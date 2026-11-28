@@ -97,11 +97,11 @@ The review requires a linked issue authored by a repository writer or the Beever
 or a linked issue with a maintainer's scope-confirming comment; otherwise a pass is inconclusive.
 
 Repository administrators must configure the Actions secret `CLAUDE_CODE_OAUTH_TOKEN` before
-using the workflow. After the workflow reaches `main`, verify it on a pull request and only then
-add `opus/semantic-review` to the required status checks on `main` and `release/*` if desired.
-Preserve the existing `check` requirement and approval rules. A required status also blocks fork
-and Dependabot pull requests because the workflow does not publish a status for them; maintainers
-must decide how to handle those contributions before enforcing it.
+using the workflow. Once the workflow reaches `main`, `opus/semantic-review` is required on both
+`main` and `release/*`, alongside the existing `check` requirement. The semantic review replaces
+required human approvals: the rulesets require zero approvals, and a person presses merge.
+The workflow does not publish a status for fork or Dependabot pull requests, so requiring that
+status blocks them; this is a known limitation, as in OSS.
 
 ## Licensing
 
