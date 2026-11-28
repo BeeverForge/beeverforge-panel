@@ -1,0 +1,176 @@
+// @vitest-environment node
+// These checks exercise the simulator's real view functions, not copies of their output. The
+// pinned schema permits extra fields and many optional fields, so this is not yet full coverage.
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import WebSocket from "ws";
+import { Contract } from "./contract.ts";
+import { Factory } from "./factory.ts";
+import { ProductRoom } from "./product.ts";
+import type { Outcome } from "./types.ts";
+import { decisions, engineFrame, floor, inbox, jobDetail, journalJobs, metrics } from "./views.ts";
+
+const contract = new Contract();
+const factory = { jobs: [], projects: [], speed: 1 } as unknown as Factory;
+
+describe("simulator views against the pinned contract", () => {
+  afterEach(() => vi.useRealTimers());
+  it.each([
+    ["/api/v1/floor", () => floor(factory)],
+    ["/api/v1/floor/{project}", () => floor(factory, "example")],
+    ["/api/v1/inbox", () => inbox(factory)],
+    ["/api/v1/decisions", () => decisions(factory)],
+    ["/api/v1/jobs", () => journalJobs(factory)],
+    ["/api/v1/metrics", () => metrics(factory, null)],
+    ["/api/v1/temporal/jobs", () => engineFrame(factory)],
+  ])("validates %s", (path, view) => {
+    expect(() => contract.response("GET", path, 200, view())).not.toThrow();
+  });
+
+  it("rejects a view with a field of the wrong type", () => {
+    expect(() => contract.response("GET", "/api/v1/floor", 200, { ...floor(factory), rung: "nine" })).toThrow();
+  });
+
+  it("uses the supplied contract instead of a copied response schema", () => {
+    const spec = JSON.parse(readFileSync("contract/openapi.json", "utf8"));
+    spec.components.schemas.FloorRead.required = ["new_required_field"];
+    const changed = new Contract(spec);
+    expect(() => changed.response("GET", "/api/v1/floor", 200, floor(factory))).toThrow(/new_required_field/);
+  });
+
+  it("does not pretend an unmodelled response has been validated", () => {
+    expect(() => contract.response("POST", "/api/preview/{project}/{unit}/start", 200, {})).toThrow(/No JSON response schema/);
+  });
+
+  it("validates the real temporal stream payload against the jobs event", () => {
+    expect(() => contract.event("jobs", engineFrame(factory))).not.toThrow();
+    expect(() => contract.event("jobs", { ...engineFrame(factory), jobs: "not a list" })).toThrow();
+  });
+
+  it("maps the floor's project and the product's key out of legacy frames", () => {
+    expect(() => contract.event("update", { kind: "update", project: "example", projects: [], chat: null })).not.toThrow();
+    expect(() => contract.event("history", { kind: "history", product: "example", turns: [], staged: null, earlier: "" })).not.toThrow();
+    expect(() => contract.event("history", { kind: "history", turns: [], staged: null, earlier: "" })).toThrow();
+    expect(() => contract.event("history", { kind: "earlier", product: "example", turns: [], staged: null, earlier: "" })).toThrow();
+  });
+
+  it("preserves a log row's kind and a message acknowledgement's id", () => {
+    expect(() => contract.event("log", { ts: "now", job_id: "job", ticket_id: "1", kind: "note", message: "working" })).not.toThrow();
+    expect(() => contract.event("ack", { kind: "ack", id: "message-1", product: "example", ok: true, text: "received" })).not.toThrow();
+    expect(() => contract.event("log", { ts: "now", job_id: "job", ticket_id: "1", kind: "invented", message: "working" })).toThrow();
+  });
+
+  it("requires the typed-answer sentence on a proposal confirmation", () => {
+    const frame = {
+      kind: "reply", product: "example", seq: 1, id: "reply-1", text: "Confirm?",
+      type: "answer", in_reply_to: "message-1", options: { token: "t", approve: "Yes", reject: "No" }, final: true,
+    };
+    expect(() => contract.event("reply", frame)).toThrow();
+    expect(() => contract.event("reply", { ...frame, options: { ...frame.options, typed: "Reply yes or no." } })).not.toThrow();
+    expect(() => contract.event("reply", { ...frame, options: null })).not.toThrow();
+    expect(() => contract.event("reply", { ...frame, options: [] })).toThrow();
+  });
+
+  it("validates frames actually sent by the product socket", async () => {
+    const room = new ProductRoom(new Factory("http://unused.invalid", 1));
+    const server = createServer();
+    server.on("upgrade", (req, socket, head) => room.upgrade(req, socket, head));
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("No listening address");
+    const socket = new WebSocket(`ws://127.0.0.1:${address.port}/api/product/stream`);
+    const seen = new Set<string>();
+    let answered = false;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error(`Missing product frames; received ${[...seen].join(", ")}`)), 8000);
+        socket.on("error", (error) => {
+          clearTimeout(timeout);
+          reject(error);
+        });
+        socket.on("message", (raw) => {
+          try {
+            const frame = JSON.parse(raw.toString()) as Record<string, unknown>;
+            const kind = String(frame.kind);
+            if (kind === "reply") {
+              expect(frame.type).toBe("answer");
+              if (!answered) expect(frame.options).toMatchObject({ token: expect.any(String), approve: expect.any(String), reject: expect.any(String), typed: expect.any(String) });
+              else expect(frame.options).toBeNull();
+            }
+            contract.event(kind, frame);
+            seen.add(kind);
+            if (kind === "hello") socket.send(JSON.stringify({ kind: "subscribe", project: "example", session: "one" }));
+            if (kind === "history") {
+              socket.send(JSON.stringify({ kind: "earlier", before: "0" }));
+              socket.send(JSON.stringify({ kind: "say", id: "message-1", text: "I need an export" }));
+            }
+            if (kind === "staged" && frame.staged && typeof frame.staged === "object") {
+              const token = (frame.staged as { token: string }).token;
+              answered = true;
+              void (async () => {
+                for (const yes of [undefined, false, "false", 1]) {
+                  await expect(room.act("product_answer", { project: "example", token, answer: "approve", yes })).rejects.toMatchObject({ status: 400 });
+                }
+                await expect(room.act("product_answer", { project: "example", token, answer: "yes", yes: true })).rejects.toMatchObject({ status: 400 });
+                const [, data] = await room.act("product_answer", { project: "example", token, answer: "approve", yes: true, message_id: "message-1" });
+                expect(data.outcome).toBe("done");
+              })().catch((error: unknown) => { clearTimeout(timeout); reject(error); });
+            }
+            if (kind === "reply" && answered && frame.options === null) {
+              clearTimeout(timeout);
+              resolve();
+            }
+          } catch (error) {
+            clearTimeout(timeout);
+            reject(error);
+          }
+        });
+      });
+      for (const kind of ["hello", "subscribed", "history", "earlier", "ack", "said", "presence", "reply", "staged"]) {
+        expect(seen.has(kind), `missing ${kind}`).toBe(true);
+      }
+    } finally {
+      socket.terminate();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  }, 10000);
+
+  it.each<Outcome>([
+    "merge_human", "merge_rejected", "merge_auto", "decision", "repair_then_merge",
+    "rate_limit", "fail_hold", "prod_approval", "wedged",
+  ])("validates actual job views and log rows through %s", async (outcome) => {
+    vi.useFakeTimers();
+    const f = new Factory("http://unused.invalid", 1);
+    // No background pickup: this test explicitly starts one synthetic card.
+    f.projects = [];
+    f.force("example", outcome);
+    const job = await f.start("example", { ref: "1", column: "TO-DO", title: "Example card" }, false);
+    const seen = new Set<string>();
+    for (let i = 0; i < 50; i++) {
+      contract.response("GET", "/api/v1/temporal/jobs", 200, engineFrame(f));
+      contract.response("GET", "/api/v1/floor", 200, floor(f));
+      contract.response("GET", "/api/v1/inbox", 200, inbox(f));
+      contract.response("GET", "/api/v1/decisions", 200, decisions(f));
+      contract.response("GET", "/api/v1/jobs", 200, journalJobs(f));
+      contract.response("GET", "/api/v1/jobs/{project}/{issue}/detail", 200, jobDetail(f, "example", "1"));
+      contract.event("jobs", engineFrame(f));
+      for (const event of job.events) contract.event("log", { ...event });
+      const step = job.steps[job.step];
+      if (step?.park) seen.add(step.park);
+      if (job.status !== "running" || (step?.park && step.park !== "rate_limit")) {
+        const expected = {
+          merge_human: "merge_gate", merge_rejected: "merge_gate", merge_auto: null,
+          decision: "decision", repair_then_merge: "merge_gate", rate_limit: "rate_limit",
+          fail_hold: "fail_hold", prod_approval: "prod_approval", wedged: "wedged",
+        }[outcome];
+        if (expected) expect(seen.has(expected)).toBe(true);
+        else expect(job.status).toBe("completed");
+        return;
+      }
+      vi.setSystemTime(job.stepEndsAt + 1);
+      f.tick();
+    }
+    throw new Error(`${outcome} did not finish or park within 50 steps`);
+  });
+});

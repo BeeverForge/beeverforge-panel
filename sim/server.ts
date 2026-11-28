@@ -221,13 +221,18 @@ on("GET", "/api/jobs/{project}/{issue}/stream", (req, res, m) => {
 
 on("POST", "/api/temporal/act/{project}/{issue}", async (req, res, m) => {
   const b = await json(req);
+  if (b.action !== "resume" && b.action !== "skip") {
+    return send(res, 400, { detail: "action must be 'resume' or 'skip'" });
+  }
   try {
+    const choice = typeof b.choice === "string" ? b.choice : "";
     const message =
       b.action === "skip"
         ? await factory.skip(dec(m[1]), dec(m[2]))
-        : factory.resume(dec(m[1]), dec(m[2]), typeof b.choice === "string" ? b.choice : undefined);
-    ok(res, message);
+        : factory.resume(dec(m[1]), dec(m[2]), choice || undefined);
+    send(res, 200, { ok: true, action: b.action, choice: choice || null, message });
   } catch (e) {
+    if (e instanceof Refused) return send(res, e.status, { detail: e.message });
     refuse(res, e);
   }
 });
@@ -323,7 +328,7 @@ on("POST", "/api/act/{name}", async (req, res, m) => {
 
 // ── previews ─────────────────────────────────────────────────────────────────────────────────
 
-on("GET", "/api/preview/{project}/{unit}", (_q, res, m) => send(res, 200, previews.read(dec(m[1]), dec(m[2]))));
+read("preview/{project}/{unit}", (_q, res, m) => send(res, 200, previews.read(dec(m[1]), dec(m[2]))));
 on("POST", "/api/preview/{project}/{unit}/{verb}", (_q, res, m) => {
   try {
     send(res, 200, previews.act(dec(m[1]), dec(m[2]), dec(m[3])));

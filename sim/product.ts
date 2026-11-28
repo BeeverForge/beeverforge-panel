@@ -25,6 +25,7 @@ interface Staged {
   token: string;
   approve: string;
   reject: string;
+  typed: string;
   /** What a yes records. */
   records: string;
 }
@@ -89,10 +90,15 @@ export class ProductRoom {
         return [`erased — ${AGENT} will not remember what you said in it`, {}];
       }
       case "product_answer": {
-        const token = String(params.token ?? "");
+        const consent = params.yes === true || (typeof params.yes === "string" && ["true", "yes", "y", "1"].includes(params.yes.trim().toLowerCase()));
+        if (!consent) throw new Refused(400, "nothing was answered — send yes to confirm what was staged");
+        const token = String(params.token ?? "").trim();
+        if (!token) throw new Refused(400, "which proposal — the token is missing");
+        const answer = String(params.answer ?? "").trim().toLowerCase();
+        if (answer !== "approve" && answer !== "reject") throw new Refused(400, "a staged proposal is answered with approve or reject");
         const found = [...this.conversations.values()].find((c) => c.staged?.token === token);
         if (!found?.staged) throw new Refused(409, "that proposal changed or was already answered — nothing was recorded");
-        const yes = /^(yes|approve|confirm|y|sim)$/i.test(String(params.answer ?? ""));
+        const yes = answer === "approve";
         const staged = found.staged;
         found.staged = null;
         this.broadcast(found, { kind: "staged", product: project, staged: null });
@@ -122,7 +128,7 @@ export class ProductRoom {
     const id = `r${this.seq}`;
     c.turns.push({ role: "agent", actor: AGENT, text, ts: new Date().toISOString(), id, in_reply_to: inReplyTo, mine: false, overheard: false });
     this.broadcast(c, { kind: "presence", product: project, state: "answering", ahead: 0 });
-    this.broadcast(c, { kind: "reply", product: project, seq: this.seq++, id, text, type: staged ? "proposal" : "answer", in_reply_to: inReplyTo, options: staged ? { token: staged.token, approve: staged.approve, reject: staged.reject } : null, final: true });
+    this.broadcast(c, { kind: "reply", product: project, seq: this.seq++, id, text, type: "answer", in_reply_to: inReplyTo, options: staged ? { token: staged.token, approve: staged.approve, reject: staged.reject, typed: staged.typed } : null, final: true });
     if (staged) {
       c.staged = staged;
       this.broadcast(c, { kind: "staged", product: project, staged: { token: staged.token, approve: staged.approve, reject: staged.reject } });
@@ -184,7 +190,7 @@ export class ProductRoom {
       const what = text.replace(/^@?\w+[,:]?\s*/i, "").replace(/[.?!]+$/, "");
       return [
         `I can write that down as a requirement:\n\n**${what.charAt(0).toUpperCase()}${what.slice(1)}**\n\n- Asked by: you\n- What must be true: I will draft the criteria with you before anything is built.\n\nIt lands as *proposed*; nothing is built until somebody accepts it.`,
-        { token: randomUUID(), approve: "Confirm and record", reject: "Do not record", records: `a proposed requirement — "${what}"` },
+        { token: randomUUID(), approve: "Confirm and record", reject: "Do not record", typed: "Or just reply yes or no.", records: `a proposed requirement — "${what}"` },
       ];
     }
     if (/status|where|progress|doing|shipped|done/i.test(text)) {

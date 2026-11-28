@@ -89,5 +89,5 @@ export const q = {
   promote: (project: string, issue: string) =>
     queryOptions({ queryKey: keys.promote(project, issue), queryFn: ({ signal }) => get<PromoteRead>(`/api/v1/promote/${seg(project)}/${seg(issue)}`, signal) }),
   preview: (project: string, unit: string) =>
-    queryOptions({ queryKey: keys.preview(project, unit), queryFn: ({ signal }) => get<PreviewRead>(`/api/preview/${seg(project)}/${seg(unit)}`, signal) }),
+    queryOptions({ queryKey: keys.preview(project, unit), queryFn: ({ signal }) => get<PreviewRead>(`/api/v1/preview/${seg(project)}/${seg(unit)}`, signal) }),
 };

@@ -1,0 +1,58 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { PreviewRead } from "../../api/types";
+import { Preview } from "./Preview";
+
+const fixture = vi.hoisted(() => ({
+  data: {} as PreviewRead,
+  now: Date.UTC(2026, 0, 2, 12),
+}));
+
+vi.mock("../../api/queries", () => ({
+  keys: { preview: (project: string, unit: string) => ["preview", project, unit] },
+  q: {
+    preview: (project: string, unit: string) => ({
+      queryKey: ["preview", project, unit],
+      queryFn: async () => fixture.data,
+      staleTime: Infinity,
+    }),
+  },
+}));
+vi.mock("../../live/clock", async (original) => ({
+  ...await original<typeof import("../../live/clock")>(),
+  useNow: () => fixture.now,
+}));
+
+let client: QueryClient;
+beforeEach(() => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+});
+afterEach(() => {
+  cleanup();
+  client.clear();
+});
+
+it("does not treat the starting sentence as a starting state", async () => {
+  fixture.data = {
+    state: "ended", live: false, starting: "Building the change", headline: "The preview ended",
+    can_start: true,
+  };
+  render(<QueryClientProvider client={client}><Preview project="p" unit="1" /></QueryClientProvider>);
+  expect(await screen.findByText("The preview ended")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Start it again" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Take it down" })).toBeNull();
+});
+
+it("shows a live preview's Unix-second timestamps as current times", async () => {
+  fixture.data = {
+    state: "live", live: true, starting: "Building the change", headline: "The change is running",
+    started_at: fixture.now / 1000 - 120, expires_at: fixture.now / 1000 + 3600,
+    services: [{ name: "web", url: "https://preview.example/", from_change: true }],
+  };
+  render(<QueryClientProvider client={client}><Preview project="p" unit="1" /></QueryClientProvider>);
+  expect(await screen.findByRole("link", { name: "Try it" })).toBeTruthy();
+  expect(screen.getByText(/started 2 minutes ago/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Take it down" })).toBeTruthy();
+});

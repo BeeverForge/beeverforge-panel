@@ -430,13 +430,13 @@ export interface PreviewRead {
   unit?: string;
   live?: boolean;
   state?: string;
-  starting?: boolean;
+  starting?: string;
   headline?: string;
   why?: string;
   services?: PreviewService[];
   can_start?: boolean;
-  expires_at?: string;
-  started_at?: string;
+  expires_at?: number;
+  started_at?: number;
   started_by?: string;
   stale?: string[];
   missing?: string[];

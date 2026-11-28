@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+    "/api/v1/preview/{project}/{unit}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Link
+         * @description One unit's preview as the panel shows it, and the way into it, for somebody the panel
+         *     already let in (ADR-0050; the design on #265, §5.5).
+         *
+         *     `{state, live, services: [{name, url, from_change, health}], images, base_moved, notes,
+         *     missing, stale, proposal_url, why, log_dir, expires_at, commits, can_start, ...}`. Each URL is
+         *     on the service's own host and carries a key that opens this unit only, for minutes — never the
+         *     panel's credential, which a preview's scripts must not be able to read — and CHAINS through
+         *     every other exposed service's door first, so one click opens them all. The service NOT from
+         *     the change comes first: the screens a person opens are usually the part the change did not
+         *     touch.
+         *
+         *     `can_start` and `stale` ARE JUDGED HERE, NOT READ: from the deployment (a runtime named) and
+         *     the forge (an open pull request of the unit, the head it points at now), asked at most once a
+         *     minute per unit (`preview/demand.py`). What the job wrote when it offered the preview is never
+         *     the answer — the moment a person merges what was missing, the card can start one.
+         */
+        get: operations["preview_link_api_v1_preview__project___unit__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/preview/{project}/{unit}": {
         parameters: {
             query?: never;
@@ -13,6 +47,7 @@ export interface paths {
         };
         /**
          * Preview Link
+         * @deprecated
          * @description One unit's preview as the panel shows it, and the way into it, for somebody the panel
          *     already let in (ADR-0050; the design on #265, §5.5).
          *
@@ -363,6 +398,15 @@ export interface paths {
          * Attention
          * @description Jobs that need a human — the operator's inbox (A5). One place to see every
          *     on-hold / needs-refinement / paused / awaiting-approval job across projects.
+         *
+         *     A job whose workflow is not running and whose ticket is closed has nothing left for a person
+         *     (#651); it is read once per project, bounded, and a read that fails keeps the entry listed.
+         *
+         *     THIS READ WRITES (#652): a job it drops because its ticket is closed gets its ending recorded
+         *     — one `merged` event and ending row when the ticket's pull request merged, `closed` otherwise —
+         *     so GET /api/attention is how those endings reach the metrics. The forge reads of the whole pass
+         *     share one deadline inside this route's bound; a job it cuts off writes nothing and stays
+         *     listed with a note.
          */
         get: operations["attention_api_v1_attention_get"];
         put?: never;
@@ -385,6 +429,15 @@ export interface paths {
          * @deprecated
          * @description Jobs that need a human — the operator's inbox (A5). One place to see every
          *     on-hold / needs-refinement / paused / awaiting-approval job across projects.
+         *
+         *     A job whose workflow is not running and whose ticket is closed has nothing left for a person
+         *     (#651); it is read once per project, bounded, and a read that fails keeps the entry listed.
+         *
+         *     THIS READ WRITES (#652): a job it drops because its ticket is closed gets its ending recorded
+         *     — one `merged` event and ending row when the ticket's pull request merged, `closed` otherwise —
+         *     so GET /api/attention is how those endings reach the metrics. The forge reads of the whole pass
+         *     share one deadline inside this route's bound; a job it cuts off writes nothing and stays
+         *     listed with a note.
          */
         get: operations["attention_api_attention_get"];
         put?: never;
@@ -2570,6 +2623,57 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * CatalogActionRefusal
+         * @description A catalogued action's refused outcome, with its sentence also in `detail`.
+         */
+        CatalogActionRefusal: {
+            /**
+             * Ok
+             * @constant
+             */
+            ok: false;
+            /** Message */
+            message: string;
+            /** Code */
+            code: string;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /** Detail */
+            detail: string;
+        };
+        /**
+         * CatalogActionSuccess
+         * @description The common successful outcome; `data` is owned by the individual catalogued action.
+         */
+        CatalogActionSuccess: {
+            /**
+             * Ok
+             * @constant
+             */
+            ok: true;
+            /** Message */
+            message: string;
+            /**
+             * Code
+             * @constant
+             */
+            code: "";
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * CatalogAdmissionRefusal
+         * @description A refusal before the catalogue is reached, such as an area-scoped credential.
+         */
+        CatalogAdmissionRefusal: {
+            /** Detail */
+            detail: string;
+        };
         /** ChannelMessage */
         ChannelMessage: {
             /** Kind */
@@ -2875,6 +2979,8 @@ export interface components {
             pr_url?: string | null;
             /** Cost Usd */
             cost_usd?: number | null;
+            /** Note */
+            note?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -3047,6 +3153,90 @@ export interface components {
             /** Options */
             options?: components["schemas"]["Option"][] | null;
             answer?: components["schemas"]["HowToAnswer"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PreviewRead
+         * @description One preview's status and short-lived links, when a deployment exposes previews.
+         */
+        PreviewRead: {
+            /** Unit */
+            unit?: string | null;
+            /** State */
+            state?: string | null;
+            /** Live */
+            live?: boolean | null;
+            /** Services */
+            services?: components["schemas"]["PreviewServiceRead"][] | null;
+            /** Headline */
+            headline?: string | null;
+            /** Starting */
+            starting?: string | null;
+            /** Started At */
+            started_at?: number | null;
+            /** Ended At */
+            ended_at?: number | null;
+            /** Link */
+            link?: string | null;
+            /** Images */
+            images?: {
+                [key: string]: string;
+            } | null;
+            /** Base Moved */
+            base_moved?: {
+                [key: string]: string;
+            } | null;
+            /** Notes */
+            notes?: string[] | null;
+            /** Missing */
+            missing?: string[] | null;
+            /** Stale */
+            stale?: string[] | null;
+            /** Proposal Url */
+            proposal_url?: string | null;
+            /** Log Dir */
+            log_dir?: string | null;
+            /** Expires At */
+            expires_at?: number | null;
+            /** Commits */
+            commits?: {
+                [key: string]: string;
+            } | null;
+            /** Cards */
+            cards?: string[] | null;
+            /** Pr Urls */
+            pr_urls?: string[] | null;
+            /** Started By */
+            started_by?: string | null;
+            /** Who */
+            who?: string | null;
+            /** Can Start */
+            can_start?: boolean | null;
+            /** Own Shape */
+            own_shape?: string | null;
+            /** Shape From */
+            shape_from?: string | null;
+            /** Can Allow Shape */
+            can_allow_shape?: boolean | null;
+            /** Why */
+            why?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PreviewServiceRead
+         * @description One service exposed by a live preview.
+         */
+        PreviewServiceRead: {
+            /** Name */
+            name?: string | null;
+            /** Url */
+            url?: string | null;
+            /** From Change */
+            from_change?: boolean | null;
+            /** Health */
+            health?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -3628,6 +3818,36 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * TemporalActRefusal
+         * @description The action's sentence, as rendered by FastAPI's HTTPException handler.
+         */
+        TemporalActRefusal: {
+            /** Detail */
+            detail: string;
+        };
+        /**
+         * TemporalActResult
+         * @description The legacy decision route's actual success body, including an absent choice as null.
+         */
+        TemporalActResult: {
+            /**
+             * Ok
+             * @constant
+             */
+            ok: true;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "resume" | "skip";
+            /** Choice */
+            choice: string | null;
+            /** Message */
+            message: string;
+        } & {
+            [key: string]: unknown;
+        };
         /** Toggle */
         Toggle: {
             /** Enabled */
@@ -3724,6 +3944,38 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    preview_link_api_v1_preview__project___unit__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                unit: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     preview_link_api_preview__project___unit__get: {
         parameters: {
             query?: never;
@@ -3742,7 +3994,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PreviewRead"];
                 };
             };
             /** @description Validation Error */
@@ -5139,9 +5391,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["TemporalActResult"];
+                };
+            };
+            /** @description The action was refused. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemporalActRefusal"];
+                };
+            };
+            /** @description The action was refused. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemporalActRefusal"];
+                };
+            };
+            /** @description The action was refused. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemporalActRefusal"];
+                };
+            };
+            /** @description The action was refused. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemporalActRefusal"];
                 };
             };
             /** @description Validation Error */
@@ -5151,6 +5437,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The action was refused. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemporalActRefusal"];
+                };
+            };
+            /** @description The action was refused. */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemporalActRefusal"];
+                };
+            };
+            /** @description The action was refused. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemporalActRefusal"];
                 };
             };
         };
@@ -5705,7 +6018,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["CatalogActionSuccess"];
+                };
+            };
+            /** @description The action was refused. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogActionRefusal"];
+                };
+            };
+            /** @description The action or its admission was refused. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogActionRefusal"] | components["schemas"]["CatalogAdmissionRefusal"];
+                };
+            };
+            /** @description The action was refused. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogActionRefusal"];
+                };
+            };
+            /** @description The action was refused. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogActionRefusal"];
                 };
             };
             /** @description Validation Error */
@@ -5715,6 +6064,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The action was refused. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogActionRefusal"];
+                };
+            };
+            /** @description The action was refused. */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogActionRefusal"];
+                };
+            };
+            /** @description The action or its admission was refused. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogActionRefusal"] | components["schemas"]["CatalogAdmissionRefusal"];
                 };
             };
         };
