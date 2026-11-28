@@ -87,6 +87,22 @@ Name each new runtime dependency and why the panel needs it in the template's **
 dependencies** section. CI checks this. Explain any unrun tests or outstanding manual or
 live-service validation in the pull request.
 
+## Opus semantic review
+
+The Opus workflow reviews eligible pull requests after CI is requested and posts its findings and
+an `opus/semantic-review` commit status. It reviews open, non-draft pull requests from branches in
+this repository, excluding Dependabot; it does not review forks. A maintainer can request another
+review with `gh workflow run opus-semantic-review.yml -R BeeverForge/beeverforge-panel -f pr=NUMBER`.
+The review requires a linked issue authored by a repository writer or the BeeverForge factory app,
+or a linked issue with a maintainer's scope-confirming comment; otherwise a pass is inconclusive.
+
+Repository administrators must configure the Actions secret `CLAUDE_CODE_OAUTH_TOKEN` before
+using the workflow. After the workflow reaches `main`, verify it on a pull request and only then
+add `opus/semantic-review` to the required status checks on `main` and `release/*` if desired.
+Preserve the existing `check` requirement and approval rules. A required status also blocks fork
+and Dependabot pull requests because the workflow does not publish a status for them; maintainers
+must decide how to handle those contributions before enforcing it.
+
 ## Licensing
 
 This project is Apache-2.0 ([LICENSE](LICENSE)). Under Apache-2.0 §5, unless you explicitly say
