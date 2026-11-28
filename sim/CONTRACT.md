@@ -12,7 +12,7 @@ read from `contract/` on the next run; there is no copied model in the test. A s
 that each versioned read registered in `sim/server.ts` has a transport test.
 
 The event schema describes a future envelope. The pinned core's
-[`docs/reference/the-front-end-api.md`](https://github.com/BeeverForge/beeverforge-oss/blob/9b83236dd1f98a7e32f03756fd4df843c20428c8/docs/reference/the-front-end-api.md#4-streams)
+[`docs/reference/the-front-end-api.md`](https://github.com/BeeverForge/beeverforge-oss/blob/5fc4f940223f505c21e55b13f2974d1779f97276/docs/reference/the-front-end-api.md#4-streams)
 explains how to map today's wire frames into it. The test uses that mapping only for validation;
 it does not change what the simulator sends.
 
@@ -22,10 +22,9 @@ This is **not** complete coverage of issue #5. The transport tests do not cover 
 refusal, socket frame or state reached after answering a gate. Most lifecycle tests call the view
 functions directly rather than reading every state through the transports.
 `openapi.json` has empty schemas for some operations; the helper refuses to call these validated.
-The pinned core commit is an integration of the as-yet-unmerged core PRs
-BeeverForge/beeverforge-oss#756, #758 and #759, not a commit on core `main`. It describes temporal
-action responses, the common catalogue action envelope and preview reads, checked through the
-simulator's HTTP routes. The contents of each catalogue action's `data` and other action responses
+Since core PRs BeeverForge/beeverforge-oss#756, #758 and #759, the pinned contract describes
+temporal action responses, the common catalogue action envelope and the versioned preview read,
+and the simulator's HTTP routes are checked against them. The contents of each catalogue action's `data` and other action responses
 still lack detailed schemas. A schema also permits additional properties and cannot prove that the
 simulator behaves like the core.
 
