@@ -20,7 +20,7 @@ changed schema is read from `contract/` on the next run; there is no copied mode
   route the simulator forwards to the rig unchanged, so its answer is the core's own.
 
 The event schema describes a future envelope. The pinned core's
-[`docs/reference/the-front-end-api.md`](https://github.com/BeeverForge/beeverforge-oss/blob/3bf03942119546cd5a45ef92aaab4d347d1b6b32/docs/reference/the-front-end-api.md#4-streams)
+[`docs/reference/the-front-end-api.md`](https://github.com/BeeverForge/beeverforge-oss/blob/00be02a92f2bf42ec906883ae0070de6b88c2073/docs/reference/the-front-end-api.md#4-streams)
 explains how to map today's wire frames into it. The test uses that mapping only for validation;
 it does not change what the simulator sends.
 
