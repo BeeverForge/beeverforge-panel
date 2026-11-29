@@ -2,8 +2,9 @@
 // from `contract/vocabulary.json`, so a list the core grows is held to from the next contract pull.
 //
 // What is refused is a list written down as data: two or more of one list's keys together in an
-// array, an object's names or values, a type, or a chain of comparisons. Comparing one key, and a
-// `switch` that does something different for each, are behaviour and are allowed.
+// array, an object's names or values, a type, a chain of comparisons, or cases that share one body.
+// Comparing one key, and a `switch` that does something different for each, are behaviour and are
+// allowed.
 import ts from "typescript";
 
 type Keyed = { key: string }[];
@@ -100,6 +101,15 @@ function groups(node: ts.Node): string[][] {
   }
   if (ts.isTypeLiteralNode(node) || ts.isInterfaceDeclaration(node)) return [present(node.members.map((m) => nameOf(m.name)))];
   if (ts.isUnionTypeNode(node)) return [present(node.types.map((t) => (ts.isLiteralTypeNode(t) ? text(t.literal) : undefined)))];
+  if (ts.isCaseBlock(node)) {
+    // `case "a": case "b":` names its keys together: a run of cases up to the body they share.
+    const runs: string[][] = [[]];
+    for (const clause of node.clauses) {
+      if (ts.isCaseClause(clause)) runs.at(-1)!.push(...present([text(clause.expression)]));
+      if (clause.statements.length) runs.push([]);
+    }
+    return runs;
+  }
   // Only the top of a chain: its parts would report the same keys again.
   if (isChain(node)) {
     let up: ts.Node = node.parent;

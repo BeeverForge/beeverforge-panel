@@ -36,6 +36,7 @@ describe("the guard", () => {
     ["a type's names", `interface Hints { backlog: string; needs_action: string }`, "board stages: backlog, needs_action"],
     ["a chain of comparisons", `const ok = state === "merged" || (state === "done" && !x);`, "states: merged, done"],
     ["a chain of refusals", `if (state !== "paused" && state !== "on_hold") go();`, "attention states: paused, on_hold"],
+    ["cases that share a body", `switch (s) { case "merged": case "done": return true; default: return false; }`, "states: merged, done"],
   ])("refuses %s", (_name, source, said) => {
     expect(found(source).join("\n")).toContain(said);
   });
