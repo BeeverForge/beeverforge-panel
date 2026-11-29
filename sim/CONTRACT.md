@@ -66,7 +66,7 @@ them when updating that file.
 | Simulator outcome | Core at `contract/core-ref` |
 |---|---|
 | `decision` | `beeverforge/runtime/temporal/workflow.py` (the workflow's parked action); `beeverforge/api/app.py` (`/api/v1/inbox`) |
-| `merge_human`, `merge_rejected`, `repair_then_merge` | `beeverforge/runtime/temporal/view.py` (merge wait and review); `beeverforge/api/app.py` (inbox merge options) |
+| `merge_human`, `merge_rejected`, `merge_comments`, `repair_then_merge` | `beeverforge/runtime/temporal/view.py` (merge wait, review, and `can_address`); `beeverforge/api/app.py` (inbox merge options) |
 | `merge_auto` | `beeverforge/runtime/temporal/view.py` (automatic merge wait) |
 | `rate_limit` | `beeverforge/runtime/temporal/workflow.py` (rate-limit parking); `beeverforge/runtime/temporal/view.py` (parked action) |
 | `fail_hold` | `beeverforge/runtime/temporal/workflow.py` (held and refinement outcomes); `beeverforge/runtime/temporal/view.py` (parked action) |

@@ -139,7 +139,7 @@ describe("simulator views against the pinned contract", () => {
   }, 10000);
 
   it.each<Outcome>([
-    "merge_human", "merge_rejected", "merge_auto", "decision", "repair_then_merge",
+    "merge_human", "merge_rejected", "merge_comments", "merge_auto", "decision", "repair_then_merge",
     "rate_limit", "fail_hold", "prod_approval", "wedged",
   ])("validates actual job views and log rows through %s", async (outcome) => {
     vi.useFakeTimers();
@@ -162,7 +162,7 @@ describe("simulator views against the pinned contract", () => {
       if (step?.park) seen.add(step.park);
       if (job.status !== "running" || (step?.park && step.park !== "rate_limit")) {
         const expected = {
-          merge_human: "merge_gate", merge_rejected: "merge_gate", merge_auto: null,
+          merge_human: "merge_gate", merge_rejected: "merge_gate", merge_comments: "merge_gate", merge_auto: null,
           decision: "decision", repair_then_merge: "merge_gate", rate_limit: "rate_limit",
           fail_hold: "fail_hold", prod_approval: "prod_approval", wedged: "wedged",
         }[outcome];
