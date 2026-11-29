@@ -583,6 +583,9 @@ export interface paths {
          *     factory delivers, so the open cards alone left Done empty; the recent cards closed as delivered
          *     are read back into it (`_delivered_cards`), and the same card, drawn the same way, opens on the
          *     closed card's controls and moves through the same `card_move` as any other.
+         *
+         *     EACH COLUMN ARRIVES WITH ITS STAGE (#229), and the board with the names of its queue and its
+         *     backlog (`column_view`), so a screen never reads a stage out of a name.
          */
         get: operations["board_view_api_v1_board__project__get"];
         put?: never;
@@ -623,6 +626,9 @@ export interface paths {
          *     factory delivers, so the open cards alone left Done empty; the recent cards closed as delivered
          *     are read back into it (`_delivered_cards`), and the same card, drawn the same way, opens on the
          *     closed card's controls and moves through the same `card_move` as any other.
+         *
+         *     EACH COLUMN ARRIVES WITH ITS STAGE (#229), and the board with the names of its queue and its
+         *     backlog (`column_view`), so a screen never reads a stage out of a name.
          */
         get: operations["board_view_api_board__project__get"];
         put?: never;
@@ -2530,12 +2536,24 @@ export interface components {
         /**
          * BoardRead
          * @description `/api/board/{project}` — `columns`/`cards` are `None` when the board could not be read.
+         *
+         *     `column_keys` is the stage of each of `columns`, in the same order: `backlog`, `todo`,
+         *     `in_progress`, `in_review`, `needs_review`, `needs_action`, `done`, or `""` for a column the
+         *     project maps to no stage. `pickup_column` is the column work is picked up from, which a
+         *     misconfigured board may not have. `backlog_column` is the column of a card nobody queued, and
+         *     `None` on a board that has none. All three are `None` wherever `columns` is.
          */
         BoardRead: {
             /** Project */
             project?: string | null;
             /** Columns */
             columns?: string[] | null;
+            /** Column Keys */
+            column_keys?: string[] | null;
+            /** Pickup Column */
+            pickup_column?: string | null;
+            /** Backlog Column */
+            backlog_column?: string | null;
             /** Cards */
             cards?: components["schemas"]["BoardCard"][] | null;
             /** Poll Seconds */

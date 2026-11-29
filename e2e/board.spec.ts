@@ -28,6 +28,48 @@ test("a card moves to the queue from the keyboard, and back", async ({ page }) =
   await expect(backlog.locator(`[data-card="${ref}"]`)).toBeVisible();
 });
 
+// BeeverForge/beeverforge-panel#34. The rig's boards keep the platform's names, so the read is
+// renamed on its way to the browser as a Jira project's would arrive: the names change, the stages
+// the server gave stay. The card_create is answered here, because no board holds these names.
+test("a board that renamed its columns keeps its stages, and a new card is offered its two columns", async ({ page }) => {
+  const renamed: Record<string, string> = { Backlog: "To Do", "TO-DO": "Ready for Work", "Needs Action": "Blocked" };
+  const rename = (name: string) => renamed[name] ?? name;
+  await page.route("**/api/v1/board/atlas-docs", async (route) => {
+    const response = await route.fetch();
+    const board = (await response.json()) as { columns: string[]; pickup_column: string; backlog_column: string; cards: { column: string }[] };
+    await route.fulfill({
+      response,
+      json: {
+        ...board,
+        columns: board.columns.map(rename),
+        pickup_column: rename(board.pickup_column),
+        backlog_column: rename(board.backlog_column),
+        cards: board.cards.map((c) => ({ ...c, column: rename(c.column) })),
+      },
+    });
+  });
+  const sent: unknown[] = [];
+  await page.route("**/api/act/card_create", async (route) => {
+    sent.push((route.request().postDataJSON() as { params: { column: string } }).params.column);
+    await route.fulfill({ json: { ok: true, message: "opened #99", code: "", data: { refusal: "" } } });
+  });
+
+  await page.goto("/p/atlas-docs/board");
+  await expect(page.getByRole("region", { name: /^To Do/ })).toHaveAttribute("data-stage", "backlog");
+  await expect(page.getByRole("region", { name: /^Ready for Work/ })).toHaveAttribute("data-stage", "todo");
+  await expect(page.getByRole("region", { name: /^Blocked/ })).toHaveAttribute("data-stage", "needs_action");
+
+  await page.getByRole("button", { name: "New card" }).click();
+  const form = page.getByRole("dialog", { name: "New card" });
+  await form.getByLabel("Title").fill("Print-friendly guide pages");
+  await expect(form.getByRole("radio", { name: /not queued yet\s*To Do/ })).toBeChecked();
+  // A person clicks the segment: the radio inside it is hidden and takes no pointer.
+  await form.getByText("the queue — pickup takes it").click();
+  await expect(form.getByRole("radio", { name: /Ready for Work/ })).toBeChecked();
+  await form.getByRole("button", { name: "Create and queue" }).click();
+  await expect.poll(() => sent).toEqual(["Ready for Work"]);
+});
+
 test("the board has no serious accessibility violation", async ({ page }) => {
   await page.goto("/p/harbour-ledger/board");
   await page.getByRole("region", { name: /^Backlog/ }).waitFor();

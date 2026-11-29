@@ -28,7 +28,8 @@ export function useBoardWrites(project: string) {
       toast.alarm(`#${issue} stays where it was`, said(e));
     },
     onSuccess: (out, { issue, column }) => {
-      if (/to-?do/i.test(column)) toast.ok(`#${issue} is in the queue`, "Pickup takes it in order — the line runs one card at a time.");
+      const queue = client.getQueryData<BoardRead>(keys.board(project))?.pickup_column;
+      if (column === queue) toast.ok(`#${issue} is in the queue`, "Pickup takes it in order — the line runs one card at a time.");
       else toast.ok(`#${issue}`, out.message);
     },
     onSettled: refresh,
