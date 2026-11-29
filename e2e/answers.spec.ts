@@ -39,7 +39,9 @@ async function itemFor(page: Page) {
   return item;
 }
 
-async function answer(page: Page, path: RegExp, click: () => Promise<void>, expected: Record<string, unknown>) {
+// `shows` is the panel's own words, for a route that answers no sentence: the production approval
+// answers `{ok, signaled}`.
+async function answer(page: Page, path: RegExp, click: () => Promise<void>, expected: Record<string, unknown>, shows?: string) {
   const responsePromise = page.waitForResponse((response) => response.request().method() === "POST" && path.test(new URL(response.url()).pathname));
   await click();
   const response = await responsePromise;
@@ -47,8 +49,8 @@ async function answer(page: Page, path: RegExp, click: () => Promise<void>, expe
   expect(response.request().postDataJSON()).toMatchObject(expected);
   const result = await response.json() as { message?: string; ok?: boolean };
   expect(result.ok).not.toBe(false);
-  expect(result.message).toBeTruthy();
-  await expect(page.getByRole("region", { name: "Notifications" })).toContainText(result.message!);
+  if (!shows) expect(result.message).toBeTruthy();
+  await expect(page.getByRole("region", { name: "Notifications" })).toContainText(shows ?? result.message!);
 }
 
 const gateCases: { name: string; button: string; action: string; outcome?: string; click?: (page: Page, item: Locator) => Promise<void> }[] = [
@@ -126,5 +128,5 @@ test("a person can approve a production release", async ({ page }) => {
     await dialog.getByLabel("Approver login").fill("operator");
     await dialog.getByLabel("Password").fill("test-password");
     await dialog.getByRole("button", { name: "Release 1.2.3" }).click();
-  }, { approver: "operator", password: "test-password", version: "1.2.3" });
+  }, { approver: "operator", password: "test-password", version: "1.2.3" }, "Releasing 1.2.3");
 });

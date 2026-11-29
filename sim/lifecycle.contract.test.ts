@@ -48,6 +48,7 @@ describe("contract after a simulated answer", () => {
     { outcome: "merge_human", target: "merge_gate", answer: "review" },
     { outcome: "merge_human", target: "merge_gate", answer: "adjust" },
     { outcome: "merge_human", target: "merge_gate", answer: "discard" },
+    { outcome: "merge_comments", target: "merge_gate", answer: "address" },
     { outcome: "prod_approval", target: "prod_approval", answer: "approve" },
     { outcome: "wedged", target: "wedged", answer: "stop" },
   ] as const)("$outcome: $answer", async ({ outcome, target, answer }) => {
@@ -79,7 +80,7 @@ describe("contract after a simulated answer", () => {
       const step = job.steps[job.step];
       if (job.status !== "running" || (step?.park && step.park !== "rate_limit")) {
         if (answer === "merge" || answer === "approve") expect(job.status).toBe("completed");
-        if (answer === "decision" || answer === "retry" || answer === "adjust") expect(step?.park).toBe("merge_gate");
+        if (answer === "decision" || answer === "retry" || answer === "adjust" || answer === "address") expect(step?.park).toBe("merge_gate");
         return;
       }
       vi.setSystemTime(job.stepEndsAt + 1);
