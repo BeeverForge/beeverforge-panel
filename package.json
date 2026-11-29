@@ -25,7 +25,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "lint": "eslint .",
-    "lint:sh": "shellcheck -s bash scripts/rig.bash",
+    "lint:sh": "shellcheck -s bash scripts/rig.bash scripts/rig-install-check.bash",
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test"

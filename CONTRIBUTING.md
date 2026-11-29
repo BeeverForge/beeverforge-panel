@@ -42,9 +42,11 @@ the core also needs access to its Python dependencies. Playwright may need addit
 dependencies on Linux. The rig uses synthetic data and its own registry and home directory; see
 the [test bed](README.md#the-test-bed) for what it does.
 
-CI runs the platform and browser checks on Linux and Windows, and ShellCheck for the rig on
-Linux. Run `npm run lint:sh` when ShellCheck is available. Report any checks you could not run;
-do not treat a unit-test pass as proof of the browser or live-service behaviour.
+CI runs the platform and browser checks on Linux and Windows. On Linux it also runs ShellCheck
+for the rig and checks that `rig:install` moves a venv holding an earlier core. Run
+`npm run lint:sh` when ShellCheck is available, and `bash scripts/rig-install-check.bash` (in WSL
+on Windows) after changing how the rig installs. Report any checks you could not run; do not treat
+a unit-test pass as proof of the browser or live-service behaviour.
 
 ## Reading the system first
 
