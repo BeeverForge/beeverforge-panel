@@ -13,6 +13,26 @@ import { decisions, engineFrame, floor, inbox, jobDetail, journalJobs, metrics }
 
 const contract = new Contract();
 const factory = { jobs: [], projects: [], speed: 1 } as unknown as Factory;
+type Keyed = { key: string; label?: string }[];
+const words = JSON.parse(readFileSync("contract/vocabulary.json", "utf8")) as { states: Keyed; needs: Keyed; gate_answers: Keyed; attention: string[] };
+const keysOf = (rows: Keyed) => rows.map((r) => r.key);
+
+/** The panel reads why a job needs a person, and its choices, off the job's row: the simulator's
+ *  must be in the core's words and must say what its inbox says. */
+function speaksTheCoresWords(f: Factory) {
+  const asks = new Map(inbox(f).map((i) => [`${i.project}#${i.issue}`, i]));
+  for (const row of engineFrame(f).jobs) {
+    const ask = asks.get(`${row.project}#${row.issue}`);
+    expect(keysOf(words.states)).toContain(row.state);
+    expect(row.attention, row.state).toBe(row.status === "running" && words.attention.includes(row.state));
+    expect(row.need, row.state).toBe(ask?.kind ?? null);
+    expect(row.options === null, row.state).toBe(row.need === null);
+    if (row.need !== null) expect(keysOf(words.needs)).toContain(row.need);
+    expect(row.options ?? []).toEqual(ask?.options ?? []);
+    if (row.need !== "merge") continue;
+    for (const option of row.options!) expect(option.label, String(option.key)).toBe(words.gate_answers.find((a) => a.key === option.key)?.label);
+  }
+}
 
 describe("simulator views against the pinned contract", () => {
   afterEach(() => vi.useRealTimers());
@@ -157,6 +177,7 @@ describe("simulator views against the pinned contract", () => {
       contract.response("GET", "/api/v1/jobs", 200, journalJobs(f));
       contract.response("GET", "/api/v1/jobs/{project}/{issue}/detail", 200, jobDetail(f, "example", "1"));
       contract.event("jobs", engineFrame(f));
+      speaksTheCoresWords(f);
       for (const event of job.events) contract.event("log", { ...event });
       const step = job.steps[job.step];
       if (step?.park) seen.add(step.park);

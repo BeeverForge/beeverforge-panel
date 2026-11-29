@@ -2379,6 +2379,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vocabulary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Vocabulary
+         * @description The words the server owns — the stations of the line and the states of a job, the kinds of
+         *     ask, the board's stages, the merge gate's answers — and the name this deployment gives its
+         *     panel, so a front end reads them instead of keeping a copy. Every credential may read it.
+         */
+        get: operations["vocabulary_api_v1_vocabulary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/factory/{project}": {
         parameters: {
             query?: never;
@@ -2562,6 +2584,21 @@ export interface components {
             board?: boolean | null;
             card?: components["schemas"]["CardDetail"] | null;
             pr?: components["schemas"]["PullRequestDetail"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * BoardStageWord
+         * @description One stage of a board (`column_keys` of the board read). `person_moves`: a person may open a
+         *     card in, or move one to, a column of this stage.
+         */
+        BoardStageWord: {
+            /** Key */
+            key?: string | null;
+            /** Meaning */
+            meaning?: string | null;
+            /** Person Moves */
+            person_moves?: boolean | null;
         } & {
             [key: string]: unknown;
         };
@@ -2762,6 +2799,15 @@ export interface components {
          * @description `/api/decisions` — every job parked on a person's decision, with its question and options.
          */
         DecisionsRead: components["schemas"]["ParkedDecision"][];
+        /** DeployWord */
+        DeployWord: {
+            /** Key */
+            key?: string | null;
+            /** Word */
+            word?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * DocumentsRead
          * @description `/api/product/{project}/documents` — `product.documents.ingest.overview`. `checked_at` is
@@ -2804,6 +2850,11 @@ export interface components {
         /**
          * EngineJob
          * @description One job as the durable engine lists it (`runtime.temporal.view.list_jobs`).
+         *
+         *     `need` is why the job needs a person, one of the vocabulary's `needs`, and `options` the choices
+         *     offered about it, as `/api/v1/inbox` gives them: `[]` where the ask carries no list (a decision
+         *     has its own in `action.decision`, an approval is a form, a rate limit waits). Both are `None`
+         *     on a job nobody is asked about.
          */
         EngineJob: {
             /** Workflow Id */
@@ -2828,6 +2879,10 @@ export interface components {
             attention?: boolean | null;
             /** Wedged */
             wedged?: boolean | null;
+            /** Need */
+            need?: string | null;
+            /** Options */
+            options?: components["schemas"]["Option"][] | null;
         } & {
             [key: string]: unknown;
         };
@@ -2911,6 +2966,21 @@ export interface components {
             } | null;
             /** Ok */
             ok?: boolean | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * GateAnswerWord
+         * @description One answer a merge gate takes: the action's name, its button, and what to say while it is
+         *     being sent.
+         */
+        GateAnswerWord: {
+            /** Key */
+            key?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Doing */
+            doing?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -3052,6 +3122,15 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** MergeWaitWords */
+        MergeWaitWords: {
+            /** Auto */
+            auto?: string | null;
+            /** Human */
+            human?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * MessagesRead
          * @description `/api/messages/{project}` — what the factory said to a project, and what it waits to hear.
@@ -3127,6 +3206,15 @@ export interface components {
             avg_wall_s?: number | null;
             /** Agent Runs */
             agent_runs?: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** NeedWord */
+        NeedWord: {
+            /** Key */
+            key?: string | null;
+            /** Label */
+            label?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -3597,6 +3685,42 @@ export interface components {
             /** Reason */
             reason?: string | null;
             act?: components["schemas"]["HowToAnswer"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * StateWord
+         * @description One state a job is reported in. `station` is `None` for a state that says nothing about
+         *     where on the line the job is; `ended` is the word for a run that finished in it, when it has
+         *     one of its own.
+         */
+        StateWord: {
+            /** Key */
+            key?: string | null;
+            /** Station */
+            station?: string | null;
+            /** Now */
+            now?: string | null;
+            /** Past The Merge */
+            past_the_merge?: boolean | null;
+            /** Ended */
+            ended?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * StationWord
+         * @description One station of the line. `two_stage_only`: a single-agent project does not have it.
+         */
+        StationWord: {
+            /** Key */
+            key?: string | null;
+            /** Label */
+            label?: string | null;
+            /** What */
+            what?: string | null;
+            /** Two Stage Only */
+            two_stage_only?: boolean | null;
         } & {
             [key: string]: unknown;
         };
@@ -4081,6 +4205,36 @@ export interface components {
             engine?: components["schemas"]["EngineAddressRead"] | null;
             /** Addons */
             addons?: components["schemas"]["AddonRow"][] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * VocabularyRead
+         * @description `/api/v1/vocabulary` — the words the server owns, so no front end keeps a copy. `brand` is
+         *     the name this deployment gives its panel; the rest is the same on every deployment of a
+         *     version, and is committed as `docs/reference/vocabulary.json`. `attention` lists the states
+         *     that need a person, and `stream_ended` the name of the event a stream ends with.
+         */
+        VocabularyRead: {
+            /** Brand */
+            brand?: string | null;
+            /** Stations */
+            stations?: components["schemas"]["StationWord"][] | null;
+            /** States */
+            states?: components["schemas"]["StateWord"][] | null;
+            /** Needs */
+            needs?: components["schemas"]["NeedWord"][] | null;
+            /** Board Stages */
+            board_stages?: components["schemas"]["BoardStageWord"][] | null;
+            /** Deploys */
+            deploys?: components["schemas"]["DeployWord"][] | null;
+            /** Gate Answers */
+            gate_answers?: components["schemas"]["GateAnswerWord"][] | null;
+            /** Attention */
+            attention?: string[] | null;
+            merge_wait?: components["schemas"]["MergeWaitWords"] | null;
+            /** Stream Ended */
+            stream_ended?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -7441,6 +7595,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VersionRead"];
+                };
+            };
+        };
+    };
+    vocabulary_api_v1_vocabulary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VocabularyRead"];
                 };
             };
         };

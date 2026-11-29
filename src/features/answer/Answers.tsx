@@ -1,33 +1,23 @@
 // The answers to one thing that needs a person, drawn the same wherever it is asked: on the card's
-// red plate, in the Needs you column, on the line page. Which answers exist is the server's to say
-// (the inbox item's `options`, the job's own flags); this only draws them.
+// red plate, in the Needs you column, on the line page. Why it is asked and which answers exist are
+// the server's to say (`need` and `options`, on the inbox item or the job's row); this draws them.
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { EngineJob, InboxItem, InboxOption } from "../../api/types";
+import type { EngineJob, InboxItem } from "../../api/types";
 import { q } from "../../api/queries";
-import type { GateAnswer } from "../../api/actions";
+import { useWords } from "../../api/words";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { jobKey, usePending } from "./pending";
 import { useAnswer } from "./useAnswer";
 import s from "./answers.module.css";
 
-export type NeedKind = "decision" | "merge" | "approval" | "rate_limit" | "wedged" | "impediment";
-
-export function kindOf(need: InboxItem | undefined, job: EngineJob | undefined): NeedKind | null {
-  if (need?.kind) return need.kind as NeedKind;
-  if (!job || job.status !== "running") return null;
-  if (job.action?.decision) return "decision";
-  if (job.state === "awaiting_your_merge") return "merge";
-  if (job.state === "awaiting_prod_approval") return "approval";
-  if (job.action?.kind === "rate_limit") return "rate_limit";
-  if (job.wedged) return "wedged";
-  if (job.attention) return "impediment";
-  return null;
-}
+/** Why a card needs a person, as the server says: on the inbox's item, or on the job's own row
+ *  while the inbox is not read. `null` when nobody is asked. */
+export const kindOf = (need: InboxItem | undefined, job: EngineJob | undefined): string | null => need?.kind || job?.need || null;
 
 /** The question, in one sentence, for whichever kind of ask this is. */
-export function questionOf(kind: NeedKind, need: InboxItem | undefined, job: EngineJob | undefined): string {
+export function questionOf(kind: string, need: InboxItem | undefined, job: EngineJob | undefined): string {
   const note = need?.note || job?.action?.note || "";
   switch (kind) {
     case "decision":
@@ -44,15 +34,6 @@ export function questionOf(kind: NeedKind, need: InboxItem | undefined, job: Eng
       return note || "It stopped and will not restart by itself.";
   }
 }
-
-export const KICKER: Record<NeedKind, string> = {
-  decision: "Decision",
-  merge: "Pull request",
-  approval: "Release",
-  rate_limit: "Paused",
-  wedged: "Stuck",
-  impediment: "On hold",
-};
 
 /** A button that asks once more before it ends something — inline, never a modal. */
 function ConfirmInline({ label, confirm, onConfirm, disabled }: { label: string; confirm: string; onConfirm: () => void; disabled?: boolean }) {
@@ -79,7 +60,7 @@ function ConfirmInline({ label, confirm, onConfirm, disabled }: { label: string;
 interface Props {
   project: string;
   issue: string;
-  kind: NeedKind;
+  kind: string;
   need?: InboxItem;
   job?: EngineJob;
   /** On the red plate the buttons are drawn for a red ground. */
@@ -89,6 +70,7 @@ interface Props {
 export function Answers({ project, issue, kind, need, job, onPlate }: Props) {
   const pending = usePending((st) => st.byJob[jobKey(project, issue)]);
   const a = useAnswer();
+  const words = useWords();
   const [dialog, setDialog] = useState<null | "adjust" | "approve" | "stop">(null);
   const t = { project, issue };
   const busy = Boolean(pending);
@@ -133,28 +115,23 @@ export function Answers({ project, issue, kind, need, job, onPlate }: Props) {
       break;
     }
     case "merge": {
-      const act = job?.action;
-      const fallback: InboxOption[] = [
-        { key: "merge", label: "Merge" },
-        ...(act?.can_review ? [{ key: "review", label: "Re-review" }] : []),
-        ...(act?.adjusts_left === 0 ? [] : [{ key: "adjust", label: "Adjust" }]),
-        ...(act?.can_address && act?.adjusts_left !== 0 ? [{ key: "address", label: "Address comments" }] : []),
-        { key: "discard", label: "Discard" },
-      ];
-      const opts = need?.options?.length ? need.options : fallback;
+      // The inbox's list, or the same list on the job's own row: which answers exist at this gate
+      // is the server's to say.
+      const opts = need?.options?.length ? need.options : (job?.options ?? []);
       body = opts.map((o) => {
-        const key = o.key as GateAnswer;
+        const key = o.key;
+        const label = o.label ?? words.gate.get(key)?.label ?? key;
         if (key === "discard")
-          return <ConfirmInline key={key} label="Discard" confirm="Close the PR unmerged" onConfirm={() => a.gate.mutate({ ...t, answer: "discard" })} />;
+          return <ConfirmInline key={key} label={label} confirm="Close the PR unmerged" onConfirm={() => a.gate.mutate({ ...t, answer: key })} />;
         if (key === "adjust")
           return (
             <Button key={key} size="sm" title={o.consequence} onClick={() => setDialog("adjust")}>
-              Adjust…
+              {label}…
             </Button>
           );
         return (
           <Button key={key} size="sm" tier={key === "merge" ? "primary" : "plain"} title={o.consequence} onClick={() => a.gate.mutate({ ...t, answer: key })}>
-            {o.label ?? key}
+            {label}
           </Button>
         );
       });

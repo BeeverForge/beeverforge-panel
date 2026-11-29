@@ -10,9 +10,8 @@ export async function act(name: string, params: Record<string, unknown>): Promis
   return out;
 }
 
-export type GateAnswer = "merge" | "review" | "adjust" | "address" | "discard";
-
-export const answerGate = (project: string, issue: string, answer: GateAnswer, instruction?: string) =>
+/** One of the answers the server offered at a merge gate, by its catalogued action. */
+export const answerGate = (project: string, issue: string, answer: string, instruction?: string) =>
   act(answer, { project, issue, ...(instruction ? { instruction } : {}) });
 
 /** A person's decision on a parked job: `resume` (with the option chosen) or `skip`. */

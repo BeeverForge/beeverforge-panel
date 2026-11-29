@@ -4,6 +4,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { JournalEvent } from "../api/types";
 import { seg } from "../api/http";
+import { useWords } from "../api/words";
 
 export type LogLink = "connecting" | "live" | "reconnecting" | "ended";
 
@@ -35,7 +36,7 @@ function publish(feed: Feed) {
   for (const fn of feed.listeners) fn();
 }
 
-function open(project: string, issue: string, feed: Feed) {
+function open(project: string, issue: string, feed: Feed, ended: string) {
   const es = new EventSource(`/api/jobs/${seg(project)}/${seg(issue)}/stream`);
   feed.source = es;
   es.onopen = () => {
@@ -60,14 +61,14 @@ function open(project: string, issue: string, feed: Feed) {
   };
   // Ended by the server: a fresh source replays the journal from its first line, so the feed is
   // emptied first rather than written under itself.
-  es.addEventListener("ended", () => {
+  es.addEventListener(ended, () => {
     es.close();
     feed.link = "ended";
     publish(feed);
     window.setTimeout(() => {
       if (feed.users > 0 && feed.source === es) {
         feed.events = [];
-        open(project, issue, feed);
+        open(project, issue, feed, ended);
       }
     }, 10_000);
   });
@@ -79,6 +80,7 @@ const EMPTY = { events: [] as JournalEvent[], link: "connecting" as LogLink };
 export function useJobLog(project: string, issue: string, enabled = true) {
   const on = Boolean(enabled && project && issue);
   const feed = on ? feedFor(project, issue) : null;
+  const { streamEnded } = useWords();
 
   useEffect(() => {
     if (!on) return;
@@ -86,7 +88,7 @@ export function useJobLog(project: string, issue: string, enabled = true) {
     const f = feedFor(project, issue);
     window.clearTimeout(f.closeTimer);
     f.users += 1;
-    if (!f.source) open(project, issue, f);
+    if (!f.source) open(project, issue, f, streamEnded);
     return () => {
       f.users -= 1;
       // A short grace, so moving between two views of the same run keeps one connection.
@@ -100,7 +102,7 @@ export function useJobLog(project: string, issue: string, enabled = true) {
         }
       }, 4000);
     };
-  }, [on, project, issue]);
+  }, [on, project, issue, streamEnded]);
 
   return useSyncExternalStore(
     (fn) => {

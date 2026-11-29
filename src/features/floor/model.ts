@@ -5,7 +5,8 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
 import type { EngineJob, FloorVerdict, InboxItem, JournalEvent, ProjectRow } from "../../api/types";
 import { useEngine, useFloor, useInbox, useProjects } from "../../live/useLiveQueries";
-import { positionFromLog, positionOf, stationsFor, type Position, type Station } from "../../live/pipeline";
+import { positionFromLog, positionOf, stationAt, stationsFor, type Position } from "../../live/pipeline";
+import { useWords, type Station, type Words } from "../../api/words";
 import { useJobLog } from "../../live/jobLog";
 import { enteredAt } from "../answer/waiting";
 
@@ -34,16 +35,16 @@ export function useLineLog(project: string, issue: string | undefined, stream: b
   return stream ? live.events : (read.data ?? []);
 }
 
-export function placeOf(job: EngineJob | undefined, stations: Station[], events: JournalEvent[]): Position | undefined {
+export function placeOf(words: Words, job: EngineJob | undefined, stations: Station[], events: JournalEvent[]): Position | undefined {
   if (!job) return undefined;
-  const fromLog = events.length ? positionFromLog(events, stations) : undefined;
-  return positionOf(job, stations, fromLog?.at);
+  const fromLog = events.length ? positionFromLog(words, events, stations) : undefined;
+  return positionOf(words, job, stations, fromLog?.at);
 }
 
 /** The time each station of the current run took, from its `state` lines; the last one runs on.
  *  A run held at a station by a state that names none (a decision parks as `on_hold`) is timed
  *  at `at` from the moment it entered that state. */
-export function stationTimes(events: JournalEvent[] | undefined, stations: Station[], here?: number) {
+export function stationTimes(words: Words, events: JournalEvent[] | undefined, stations: Station[], here?: number) {
   const out = new Map<number, { from: number; to: number | null }>();
   if (!events?.length) return out;
   let start = 0;
@@ -51,12 +52,8 @@ export function stationTimes(events: JournalEvent[] | undefined, stations: Stati
     if (e.kind === "state" && e.message === "spec_validation") start = i;
   });
   const states = events.slice(start).filter((e) => e.kind === "state" && e.ts);
-  const at = (state: string) => {
-    const key = stationKeyOf(state);
-    return key ? stations.findIndex((s) => s.key === key) : -1;
-  };
   states.forEach((e, i) => {
-    const idx = at(e.message ?? "");
+    const idx = stationAt(words, stations, e.message);
     if (idx < 0) return;
     const from = new Date(e.ts!).getTime();
     const next = states[i + 1];
@@ -71,22 +68,8 @@ export function stationTimes(events: JournalEvent[] | undefined, stations: Stati
   return out;
 }
 
-const KEY: Record<string, string> = {
-  sizing: "spec_validation",
-  spec_validation: "spec_validation",
-  preparing: "preparing",
-  planning: "planning",
-  implementing: "implementing",
-  validating: "validating",
-  repairing: "validating",
-  reviewing: "reviewing",
-  pr_open: "pr_open",
-  merging: "merge",
-  awaiting_your_merge: "merge",
-};
-const stationKeyOf = (state: string) => KEY[state];
-
 export function useLines() {
+  const words = useWords();
   const projects = useProjects();
   const engine = useEngine();
   const floor = useFloor();
@@ -102,7 +85,7 @@ export function useLines() {
   const lines: Line[] = names.map((name, i) => {
     const row = projects.data!.find((p) => p.name === name)!;
     const singleAgent = cockpits[i]?.data?.single_agent ?? true;
-    const stations = stationsFor(singleAgent);
+    const stations = stationsFor(words, singleAgent);
     const job = live.get(name);
     const need = inbox.data?.find((it) => it.project === name && it.issue === job?.issue);
     const head = inbox.data?.find((it) => it.kind !== "rate_limit");

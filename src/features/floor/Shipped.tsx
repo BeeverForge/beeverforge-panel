@@ -5,24 +5,13 @@ import { ago, money, useNow } from "../../live/clock";
 import { Dot, Note, Skeleton } from "../../ui/Button";
 import { EngineLink } from "../../ui/EngineLink";
 import { useEngine } from "../../live/useLiveQueries";
+import { useWords } from "../../api/words";
+import { toneOf } from "../../live/pipeline";
 import { useShipped } from "./model";
 import s from "./shipped.module.css";
 
-const OUTCOME: Record<string, { word: string; tone: "ok" | "alarm" | "idle" | "run" }> = {
-  merged: { word: "merged", tone: "ok" },
-  done: { word: "released", tone: "ok" },
-  skipped: { word: "skipped", tone: "idle" },
-  failed: { word: "stopped", tone: "alarm" },
-};
-
-const DEPLOY: Record<string, string> = {
-  deploying: "deploying",
-  deployed: "deployed",
-  deploy_failed: "deploy failed",
-  deploy_timeout: "deploy timed out",
-};
-
 export function Shipped({ project, limit = 6 }: { project?: string; limit?: number }) {
+  const words = useWords();
   const { runs, total, costs, loading, journalUnread } = useShipped(limit, project);
   const hint = useEngine().data?.ui_hint;
   const now = useNow();
@@ -53,8 +42,9 @@ export function Shipped({ project, limit = 6 }: { project?: string; limit?: numb
       ) : (
         <ol className={s.rows}>
           {runs.map((r) => {
-            const o = OUTCOME[r.state ?? ""] ?? { word: (r.state ?? "ended").replaceAll("_", " "), tone: "idle" as const };
-            const deploy = "deploy" in r && r.deploy ? DEPLOY[r.deploy] : undefined;
+            const outcome = words.states.get(r.state ?? "")?.ended ?? (r.state ?? "ended").replaceAll("_", " ");
+            const deployed = "deploy" in r ? r.deploy : undefined;
+            const deploy = words.deploys.get(deployed ?? "");
             const cost = costs.get(`${r.project}#${r.issue}`) ?? ("cost_usd" in r ? r.cost_usd : null);
             return (
               <li key={`${r.project}#${r.issue}#${r.close_time}`} className={s.row}>
@@ -67,11 +57,11 @@ export function Shipped({ project, limit = 6 }: { project?: string; limit?: numb
                   {r.forgotten && <span className={s.pj}>from the journal</span>}
                 </span>
                 <span className={s.when}>
-                  {o.word} {ago(r.close_time, now)}
+                  {outcome} {ago(r.close_time, now)}
                 </span>
                 <span className={s.state}>
-                  <Dot tone={deploy === "deploy failed" ? "alarm" : deploy === "deploying" ? "run" : o.tone} />
-                  {deploy ?? o.word}
+                  <Dot tone={deployed === "deploy_failed" ? "alarm" : deployed === "deploying" ? "run" : toneOf(words, r.state, "idle")} />
+                  {deploy ?? outcome}
                 </span>
                 <span className={s.cost}>{money(cost)}</span>
                 <EngineLink

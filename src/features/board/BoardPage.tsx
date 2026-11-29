@@ -7,12 +7,13 @@ import { useQuery } from "@tanstack/react-query";
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { q } from "../../api/queries";
 import type { BoardCard } from "../../api/types";
+import { useWords } from "../../api/words";
 import { useProjects } from "../../live/useLiveQueries";
 import { useFollowProject } from "../../live/LiveProvider";
 import { ago, useNow } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { useBoardWrites } from "./useBoard";
-import { queueOf, roleOf, saysStages, type ColumnRole } from "./columns";
+import { queueOf, roleOf, type ColumnRole } from "./columns";
 import { CardDrawer } from "./CardDrawer";
 import { CardForm } from "./CardForm";
 import { PrDrawer } from "./PrDrawer";
@@ -40,6 +41,7 @@ export function BoardPage() {
     },
   });
   const writes = useBoardWrites(project);
+  const words = useWords();
   const [asked, setAsked] = useState(false);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const now = useNow();
@@ -113,17 +115,15 @@ export function BoardPage() {
         </Note>
       ) : (
         <>
-          {!saysStages(board.data) ? (
-            <Note icon="alert">This server does not say what each column is for, so the board shows no hints and offers no queue. Upgrade the core.</Note>
-          ) : board.data?.pickup_column && !queueOf(board.data) ? (
+          {board.data?.pickup_column && !queueOf(board.data) && (
             <Note tone="alarm" icon="alert">
               Pickup reads the column “{board.data.pickup_column}”, which this board does not have, so no card here will be picked up.
             </Note>
-          ) : null}
+          )}
           <DndContext sensors={sensors} onDragEnd={onDragEnd} accessibility={{ screenReaderInstructions: { draggable: "Enter opens the card. The left and right arrow keys move it to the next column." } }}>
             <div className={s.columns}>
               {columns.map((col) => (
-                <Column key={col} name={col} role={roleOf(board.data, col)} cards={cards.filter((c) => c.column === col)} now={now} onOpen={open} onMove={moveBy} />
+                <Column key={col} name={col} role={roleOf(words, board.data, col)} cards={cards.filter((c) => c.column === col)} now={now} onOpen={open} onMove={moveBy} />
               ))}
             </div>
           </DndContext>

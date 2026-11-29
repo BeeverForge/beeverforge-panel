@@ -2,6 +2,7 @@
 // the fields the panel reads, because the contract types every model as `fields & {[k]: unknown}`
 // and many nested objects as plain dicts the server fills (cited beside each).
 import type { components } from "./generated/openapi";
+import type { LogData } from "./generated/events";
 
 type Schemas = components["schemas"];
 type N<T> = T | null | undefined;
@@ -143,6 +144,10 @@ export interface EngineJob {
   temporal_url?: N<string>;
   refused?: N<string>;
   deploy?: N<string>;
+  /** Why it needs a person, one of the vocabulary's `needs`; null when nobody is asked. */
+  need?: N<string>;
+  /** The choices offered about it, as the inbox gives them. */
+  options?: N<InboxOption[]>;
 }
 
 export interface EngineRead {
@@ -191,7 +196,7 @@ export interface InboxItem {
 /** One line of a run's journal (`observability/events.py::JobEvent`). */
 export interface JournalEvent {
   ts?: string;
-  kind?: string;
+  kind?: LogData["kind"];
   message?: string;
   job_id?: string;
   ticket_id?: string;

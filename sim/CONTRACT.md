@@ -46,6 +46,11 @@ A schema checks a shape; these rules keep a test from passing on a request the c
 - The tech-lead's pending questions are only yes/no confirmations, as the core's panel channel
   posts with `ask_to_confirm`. Answering one records `approve` or `reject` and resumes nothing.
   A decision is answered from the inbox, through `/api/temporal/act`.
+- Each job row carries `need` and `options` as `view._enriched` does: what the inbox says of the
+  job, by `floor.ladder.need_kind` and `answers_offered`, and `null` where nobody is asked.
+  `contract.test.ts` holds them, each row's state and the merge gate's labels to
+  `contract/vocabulary.json`. `/api/v1/vocabulary` itself is the rig's: the simulator passes it
+  through.
 - A refusal the route raises itself is `{detail}`. An action's refusal is its envelope, with the
   sentence also in `detail`: `/api/act`, the suggestion's staged action and the preview verbs.
 - A production approval checks the approver before the gate, as `approve_prod` does. A missing
@@ -66,9 +71,9 @@ them when updating that file.
 | Simulator outcome | Core at `contract/core-ref` |
 |---|---|
 | `decision` | `beeverforge/runtime/temporal/workflow.py` (the workflow's parked action); `beeverforge/api/app.py` (`/api/v1/inbox`) |
-| `merge_human`, `merge_rejected`, `merge_comments`, `repair_then_merge` | `beeverforge/runtime/temporal/view.py` (merge wait, review, and `can_address`); `beeverforge/api/app.py` (inbox merge options) |
+| `merge_human`, `merge_rejected`, `merge_comments`, `repair_then_merge` | `beeverforge/runtime/temporal/view.py` (merge wait, review, and `can_address`); `beeverforge/floor/ladder.py` (`answers_offered`: the merge options) |
 | `merge_auto` | `beeverforge/runtime/temporal/view.py` (automatic merge wait) |
 | `rate_limit` | `beeverforge/runtime/temporal/workflow.py` (rate-limit parking); `beeverforge/runtime/temporal/view.py` (parked action) |
 | `fail_hold` | `beeverforge/runtime/temporal/workflow.py` (held and refinement outcomes); `beeverforge/runtime/temporal/view.py` (parked action) |
 | `prod_approval` | `beeverforge/runtime/temporal/view.py` (production gate); `beeverforge/api/app.py` (inbox approval) |
-| `wedged` | `beeverforge/runtime/temporal/view.py` (`is_wedged`); `beeverforge/api/app.py` (inbox stop) |
+| `wedged` | `beeverforge/runtime/temporal/view.py` (`is_wedged`); `beeverforge/floor/ladder.py` (`answers_offered`: stop) |

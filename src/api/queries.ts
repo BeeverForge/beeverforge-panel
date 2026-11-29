@@ -3,6 +3,7 @@
 // contract says a front end of its own builds on.
 import { queryOptions } from "@tanstack/react-query";
 import { get, seg } from "./http";
+import { readWords, type VocabularyRead } from "./words";
 import type {
   BoardRead,
   BudgetRead,
@@ -23,6 +24,7 @@ import type {
 } from "./types";
 
 export const keys = {
+  vocabulary: ["vocabulary"] as const,
   whoami: ["whoami"] as const,
   projects: ["projects"] as const,
   engine: ["engine"] as const,
@@ -42,6 +44,14 @@ export const keys = {
 };
 
 export const q = {
+  // The words change when the deployment does, so one read lasts the visit.
+  vocabulary: () =>
+    queryOptions({
+      queryKey: keys.vocabulary,
+      queryFn: async ({ signal }) => readWords(await get<VocabularyRead>("/api/v1/vocabulary", signal)),
+      staleTime: Infinity,
+      gcTime: Infinity,
+    }),
   whoami: () => queryOptions({ queryKey: keys.whoami, queryFn: ({ signal }) => get<WhoamiRead>("/api/v1/whoami", signal), staleTime: 60_000 }),
   projects: () => queryOptions({ queryKey: keys.projects, queryFn: ({ signal }) => get<ProjectRow[]>("/api/v1/projects", signal) }),
   engine: () => queryOptions({ queryKey: keys.engine, queryFn: ({ signal }) => get<EngineRead>("/api/v1/temporal/jobs", signal) }),

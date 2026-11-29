@@ -4,6 +4,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { keys } from "../api/queries";
 import type { EngineJob, EngineRead } from "../api/types";
+import type { EndedData } from "../api/generated/events";
 import { useLive } from "./status";
 import { usePending } from "../features/answer/pending";
 
@@ -32,7 +33,8 @@ export function changedJobs(prev: EngineJob[] | null | undefined, next: EngineJo
   return out;
 }
 
-export function startEngineStream(client: QueryClient): () => void {
+/** `ended` is the server's name for the event it sends before it ends a stream. */
+export function startEngineStream(client: QueryClient, ended: string): () => void {
   const live = useLive.getState();
   let source: EventSource | null = null;
   let retry: number | undefined;
@@ -96,11 +98,11 @@ export function startEngineStream(client: QueryClient): () => void {
     };
     // The server ended the stream (signed out, not allowed, unavailable): say why, and come back
     // only once a plain read says the floor answers again.
-    es.addEventListener("ended", (ev) => {
+    es.addEventListener(ended, (ev) => {
       es.close();
       let why = "";
       try {
-        why = (JSON.parse((ev as MessageEvent).data) as { detail?: string }).detail ?? "";
+        why = (JSON.parse((ev as MessageEvent).data) as Partial<EndedData>).detail ?? "";
       } catch {
         /* the event carried no body */
       }

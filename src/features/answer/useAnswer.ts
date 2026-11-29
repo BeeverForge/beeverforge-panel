@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../api/actions";
 import { keys, q } from "../../api/queries";
 import type { ProjectRow } from "../../api/types";
+import { useWords } from "../../api/words";
 import { toast } from "../../ui/toast";
 import { pickupOnSentence } from "../board/columns";
 import { jobKey, usePending } from "./pending";
@@ -34,22 +35,15 @@ function useRun<V extends Target>(label: (v: V) => string, send: (v: V) => Promi
   });
 }
 
-const GATE_LABEL: Record<api.GateAnswer, string> = {
-  merge: "Merging",
-  review: "Re-reviewing",
-  adjust: "Sending back for a pass",
-  address: "Addressing the comments",
-  discard: "Discarding",
-};
-
 export function useAnswer() {
+  const words = useWords();
   return {
     decide: useRun<Target & { action: "resume" | "skip"; choice?: string; label?: string }>(
       (v) => (v.action === "skip" ? "Skipping" : v.choice ? `Resuming with ${v.label ?? v.choice}` : "Resuming"),
       (v) => api.decide(v.project, v.issue, v.action, v.choice),
     ),
-    gate: useRun<Target & { answer: api.GateAnswer; instruction?: string }>(
-      (v) => GATE_LABEL[v.answer],
+    gate: useRun<Target & { answer: string; instruction?: string }>(
+      (v) => words.gate.get(v.answer)?.doing ?? v.answer,
       (v) => api.answerGate(v.project, v.issue, v.answer, v.instruction),
     ),
     stop: useRun<Target & { reason: string }>(() => "Stopping", (v) => api.stopJob(v.project, v.issue, v.reason)),

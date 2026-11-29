@@ -187,6 +187,8 @@ export type Action1 = ({
 } | null)
 export type Attention = (boolean | null)
 export type Wedged = (boolean | null)
+export type Need = (string | null)
+export type Options1 = (Option[] | null)
 export type Address = (string | null)
 export type UiBase = (string | null)
 export type UiHint = (string | null)
@@ -601,6 +603,11 @@ build?: Build
 }
 /**
  * One job as the durable engine lists it (`runtime.temporal.view.list_jobs`).
+ * 
+ * `need` is why the job needs a person, one of the vocabulary's `needs`, and `options` the choices
+ * offered about it, as `/api/v1/inbox` gives them: `[]` where the ask carries no list (a decision
+ * has its own in `action.decision`, an approval is a form, a rate limit waits). Both are `None`
+ * on a job nobody is asked about.
  */
 export interface EngineJob {
 workflow_id?: WorkflowId
@@ -613,6 +620,8 @@ state?: State2
 action?: Action1
 attention?: Attention
 wedged?: Wedged
+need?: Need
+options?: Options1
 [k: string]: unknown
 }
 export interface LogEvent {

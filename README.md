@@ -48,10 +48,19 @@ npm run dev:live        # the panel on :5173, every /api call to :8787 (.env.liv
 
 ## The contract
 
-`contract/` holds the core's `openapi.json` and `events.schema.json` at one commit of the core,
-named in `contract/core-ref`; the types in `src/api/generated/` are generated from them, and the rig
-installs the core at the same commit. [contract/README.md](contract/README.md) says how to move to
-a newer core.
+`contract/` holds the core's `openapi.json`, `events.schema.json` and `vocabulary.json` at one
+commit of the core, named in `contract/core-ref`; the types in `src/api/generated/` are generated
+from the first two, and the rig installs the core at the same commit.
+[contract/README.md](contract/README.md) says how to move to a newer core.
+
+## The server's words
+
+The line's stations, what each state means, why a job needs a person and with what it is answered,
+what a board column is for, how a run ended and the panel's name are the server's. The panel reads
+them from `/api/v1/vocabulary` when it opens and keeps no copy, so against a core that does not
+serve that route it says the server needs upgrading and draws nothing else. A deployment sets the
+name with `BEEVERFORGE_PLATFORM_NAME`. `scripts/server-words.test.ts` fails when `src/` spells two
+keys of one of the core's lists together, a published sentence, or the default name.
 
 ## The test bed
 
@@ -108,8 +117,8 @@ the engine's next frame for that job lands.
 | path | what |
 |---|---|
 | `contract/` | the core's API contract at `core-ref` |
-| `src/api/` | the typed client: `generated/` from `contract/` (`npm run gen:types`), `types.ts` for the fields the server writes into untyped dicts, `queries.ts`, `actions.ts`, `http.ts` |
-| `src/live/` | the streams, the station model (`pipeline.ts`), one clock for every timer |
+| `src/api/` | the typed client: `generated/` from `contract/` (`npm run gen:types`), `types.ts` for the fields the server writes into untyped dicts, `words.ts` for the server's words, `queries.ts`, `actions.ts`, `http.ts` |
+| `src/live/` | the streams, where a job stands on the line (`pipeline.ts`), one clock for every timer |
 | `src/features/floor/` | the cabinet (lines × stations), Needs you, recently finished |
 | `src/features/line/` | one line in depth: the live station strip, its log, the tech lead, how it runs, its runs |
 | `src/features/board/` | the board, the card drawer, the card form with pickup's live verdict, pull requests, previews |
@@ -128,7 +137,7 @@ the entry and all its static imports, separately gzipped: 165 KiB maximum (about
 
 ```bash
 npm run typecheck && npm run lint
-npm test                # unit: the stream merge, the station model
+npm test                # unit: the stream merge, a job's place on the line, no copied words
 npm run e2e             # end to end against the simulator: the live floor, answering, the board,
                         # the product room, axe accessibility, phone widths (needs `npm start`)
 npm run build           # the production bundle in dist/
@@ -148,8 +157,6 @@ cursor and captions are drawn into the recording only.
 - **Not shipped.** It runs on its own dev server; no image serves the build yet.
 - **The product role's replies are the simulator's**, a few fixed patterns; a real deployment's
   come from its worker. Requirements, documents, the system map and the agenda are the rig's own.
-- **The brand name** comes from `VITE_BRAND` rather than the server's `BEEVERFORGE_PLATFORM_NAME`,
-  which the server writes only into its own page.
 - **A board read by a product-only credential** opens the product room rather than a read-only
   board.
 - **The product room cannot switch product**: it opens on the first one.

@@ -10,7 +10,7 @@
   .head,
   .row {
     display: grid;
-    grid-template-columns: var(--line-col) repeat(8, minmax(0, 1fr));
+    grid-template-columns: var(--line-col) repeat(var(--stations), minmax(0, 1fr));
   }
   .head {
     height: 34px;

@@ -3,6 +3,7 @@
 import { Link, Navigate, Outlet, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../api/queries";
+import { useWords } from "../api/words";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { useLive, STALE_AFTER_MS } from "../live/status";
 import { useEngine, useFloor } from "../live/useLiveQueries";
@@ -17,8 +18,6 @@ const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ defa
 import type { FloorRead } from "../api/types";
 import { Narration } from "./Narration";
 import s from "./shell.module.css";
-
-const BRAND = import.meta.env.VITE_BRAND || "BeeverForge";
 
 function useTheme() {
   const [theme, setTheme] = useState(() => (document.documentElement.dataset.theme === "light" ? "light" : "dark"));
@@ -59,6 +58,7 @@ function NavLink({ to, icon, children }: { to: string; icon: Parameters<typeof I
 }
 
 export function Shell() {
+  const { brand } = useWords();
   const [theme, toggleTheme] = useTheme();
   const [palette, setPalette] = useState(false);
   const [paletteUsed, setPaletteUsed] = useState(false);
@@ -88,9 +88,9 @@ export function Shell() {
         Skip to the floor
       </a>
       <header className={s.top}>
-        <Link to="/" className={s.brand} aria-label={`${BRAND} — the floor`}>
+        <Link to="/" className={s.brand} aria-label={`${brand} — the floor`}>
           <Mark size={28} />
-          <span>{BRAND}</span>
+          <span>{brand}</span>
         </Link>
         <LiveState />
         <span className={s.spacer} />
