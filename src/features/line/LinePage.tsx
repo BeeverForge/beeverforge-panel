@@ -8,13 +8,14 @@ import { q } from "../../api/queries";
 import { useEngine, useFloor, useInbox, useProjects } from "../../live/useLiveQueries";
 import { useFollowProject } from "../../live/LiveProvider";
 import { useJobLog } from "../../live/jobLog";
-import { nowOf, positionFromLog, stationsFor } from "../../live/pipeline";
+import { needLabel, useWords } from "../../api/words";
+import { nowOf, positionFromLog, stationsFor, toneOf } from "../../live/pipeline";
 import { ago, duration, money, useNow } from "../../live/clock";
 import { Button, Dot, Note, Skeleton, uiStyles } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { capitalise, Said } from "../../ui/text";
 import { EngineLink } from "../../ui/EngineLink";
-import { Answers, KICKER, kindOf, questionOf } from "../answer/Answers";
+import { Answers, kindOf, questionOf } from "../answer/Answers";
 import { WaitedFor } from "../answer/WaitedFor";
 import { waitedFrom } from "../answer/waiting";
 import { usePickup, useScan } from "../answer/useAnswer";
@@ -38,14 +39,15 @@ export function LinePage() {
   const scan = useScan();
   const [brief, setBrief] = useState<string | null>(null);
 
+  const words = useWords();
   const singleAgent = cockpit.data?.single_agent ?? true;
-  const stations = stationsFor(singleAgent);
+  const stations = stationsFor(words, singleAgent);
   const jobs = (engine.data?.jobs ?? []).filter((j) => j.project === project);
   const job = jobs.find((j) => j.status === "running");
   const log = useJobLog(project, job?.issue ?? "", Boolean(job?.issue));
-  const position = placeOf(job, stations, log.events);
-  const times = stationTimes(log.events, stations, position?.at);
-  const fromLog = positionFromLog(log.events, stations);
+  const position = placeOf(words, job, stations, log.events);
+  const times = stationTimes(words, log.events, stations, position?.at);
+  const fromLog = positionFromLog(words, log.events, stations);
   const need = inbox.data?.find((it) => it.project === project && it.issue === job?.issue);
   const kind = kindOf(need, job);
   const now = useNow();
@@ -125,12 +127,12 @@ export function LinePage() {
                 <p className={s.now} aria-live="polite">
                   {kind && kind !== "rate_limit" ? (
                     <>
-                      <Dot tone="alarm" /> {KICKER[kind]}: {questionOf(kind, need, job)}
+                      <Dot tone="alarm" /> {needLabel(words, kind)}: {questionOf(kind, need, job)}
                       <WaitedFor waited={waitedFrom(need?.parked_at ?? job.action?.parked_at, log.events)} now={now} className={s.waited} />
                     </>
                   ) : (
                     <>
-                      <Dot tone={kind === "rate_limit" ? "clock" : "run"} pulse={!kind} /> {nowOf(job.state)}
+                      <Dot tone={kind === "rate_limit" ? "clock" : "run"} pulse={!kind} /> {nowOf(words, job.state)}
                     </>
                   )}
                 </p>
@@ -206,6 +208,7 @@ export function LinePage() {
 }
 
 function RecentRuns({ project, onOpen }: { project: string; onOpen: (issue: string) => void }) {
+  const words = useWords();
   const engine = useEngine();
   const journal = useQuery({ ...q.journal(), staleTime: 15_000 });
   const [find, setFind] = useState("");
@@ -239,9 +242,9 @@ function RecentRuns({ project, onOpen }: { project: string; onOpen: (issue: stri
                 <span className={s.runNo}>#{r.issue}</span>
                 <span className={s.runTitle}>{r.title || (r.forgotten ? "from the journal on disk" : `card #${r.issue}`)}</span>
                 <span className={s.runState} data-state={r.state}>
-                  <Dot tone={r.state === "merged" || r.state === "done" ? "ok" : r.state === "failed" ? "alarm" : "idle"} />
+                  <Dot tone={toneOf(words, r.state, "idle")} />
                   {r.state.replaceAll("_", " ")}
-                  {r.deploy ? ` · ${r.deploy.replaceAll("_", " ")}` : ""}
+                  {r.deploy ? ` · ${words.deploys.get(r.deploy) ?? r.deploy.replaceAll("_", " ")}` : ""}
                 </span>
                 <span className={s.runWhen}>{ago(r.when, now)}</span>
                 <span className={s.runTook}>{r.took ? duration(r.took) : ""}</span>

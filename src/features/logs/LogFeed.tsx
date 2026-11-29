@@ -6,7 +6,8 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import type { JournalEvent } from "../../api/types";
 import s from "./log.module.css";
 
-const LABEL: Record<string, string> = {
+// Every kind of line the contract lists: a kind the core adds fails the typecheck until it is named.
+const LABEL: Record<NonNullable<JournalEvent["kind"]>, string> = {
   state: "Station",
   agent_action: "Agent",
   validation: "Gate",
@@ -20,7 +21,9 @@ const LABEL: Record<string, string> = {
 const time = (ts?: string) => (ts ? new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) : "");
 
 export function Line({ e, find }: { e: JournalEvent; find?: string }) {
-  const label = e.kind === "agent_action" && e.data?.role ? String(e.data.role).replace(/^./, (c) => c.toUpperCase()) : (LABEL[e.kind ?? ""] ?? e.kind ?? "");
+  // A newer core may write a kind this build has no name for: it is shown as written.
+  const named = e.kind ? (LABEL[e.kind] ?? e.kind) : "";
+  const label = e.kind === "agent_action" && e.data?.role ? String(e.data.role).replace(/^./, (c) => c.toUpperCase()) : named;
   const msg = e.message ?? "";
   const body =
     e.kind === "state" ? (

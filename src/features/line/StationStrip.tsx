@@ -1,6 +1,7 @@
 // The line's stations drawn large: the same marks as the cabinet — a tick and its time for what
 // passed, the gold card for where the job is, red when it waits on a person, an empty slot ahead.
-import { STATIONS, type Position, type Station } from "../../live/pipeline";
+import { useWords, type Station } from "../../api/words";
+import type { Position } from "../../live/pipeline";
 import { duration, short, useNow } from "../../live/clock";
 import { Icon } from "../../ui/Icon";
 import s from "./line.module.css";
@@ -17,10 +18,11 @@ export function StationStrip({
   singleAgent: boolean;
 }) {
   const now = useNow();
+  const words = useWords();
   return (
     <ol className={s.strip} aria-label="Stations">
-      {STATIONS.map((st) => {
-        if (st.key === "planning" && singleAgent) return null;
+      {words.stations.map((st) => {
+        if (st.twoStageOnly && singleAgent) return null;
         const idx = stations.findIndex((x) => x.key === st.key);
         const t = times.get(idx);
         const state =
@@ -30,7 +32,7 @@ export function StationStrip({
               ? "passed"
               : position.mode === "held"
                 ? "held"
-                : position.mode === "failed"
+                : position.mode === "stopped"
                   ? "failed"
                   : "here";
         const took = t ? (t.to ?? now) - t.from : null;

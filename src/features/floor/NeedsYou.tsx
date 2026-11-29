@@ -2,10 +2,11 @@
 // the red plates carry; here they are in one column so nothing that needs you is off screen.
 import { Link } from "@tanstack/react-router";
 import type { EngineJob, InboxItem } from "../../api/types";
+import { needLabel, useWords } from "../../api/words";
 import { useNow } from "../../live/clock";
 import { Dot, Note, Skeleton } from "../../ui/Button";
 import { capitalise } from "../../ui/text";
-import { Answers, KICKER, kindOf, questionOf, type NeedKind } from "../answer/Answers";
+import { Answers, kindOf, questionOf } from "../answer/Answers";
 import { WaitedFor } from "../answer/WaitedFor";
 import { useWaited } from "../answer/waiting";
 import s from "./needs.module.css";
@@ -46,7 +47,8 @@ export function NeedsYou({ items, jobs, error, loading }: { items: InboxItem[] |
 
 function Item({ it, job }: { it: InboxItem; job?: EngineJob }) {
   const now = useNow();
-  const kind = (kindOf(it, job) ?? "impediment") as NeedKind;
+  const words = useWords();
+  const kind = kindOf(it, job) ?? "impediment";
   const waited = useWaited(it.project ?? "", it.issue ?? "", it.parked_at);
   return (
     <li className={s.item}>
@@ -55,7 +57,7 @@ function Item({ it, job }: { it: InboxItem; job?: EngineJob }) {
         <Link to="/p/$project" params={{ project: it.project ?? "" }} className={s.who}>
           {it.project} #{it.issue}
         </Link>
-        <span className={s.kind}>{KICKER[kind]}</span>
+        <span className={s.kind}>{needLabel(words, kind)}</span>
         <WaitedFor waited={waited} now={now} className={s.when} />
       </div>
       {it.title && <p className={s.cardTitle}>{it.title}</p>}

@@ -13,6 +13,16 @@ test("the floor shows every line, and its sentence is the server's", async ({ pa
   await expect(page.getByRole("heading", { level: 1 })).toContainText(floor.word);
 });
 
+// BeeverForge/beeverforge-panel#7. The read is the real core's.
+test("the floor's name and stations are the server's", async ({ page }) => {
+  const words = (await (await page.request.get("/api/v1/vocabulary")).json()) as { brand: string; stations: { label: string }[] };
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: `${words.brand} — the floor` })).toBeVisible();
+  await expect(page).toHaveTitle(words.brand);
+  const cabinet = page.getByRole("region", { name: "Production lines" });
+  for (const { label } of words.stations) await expect(cabinet.getByText(label, { exact: true }).first()).toBeAttached();
+});
+
 test("a card moves to its next station without a reload", async ({ page }) => {
   const project = "atlas-docs";
   const speed = await simSpeed();

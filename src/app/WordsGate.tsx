@@ -1,0 +1,59 @@
+// Nothing is drawn until the server's words are read: the panel keeps no copy to fall back to.
+import { useEffect, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Refusal } from "../api/http";
+import { q } from "../api/queries";
+import { WordsContext } from "../api/words";
+import { Button } from "../ui/Button";
+import s from "./gate.module.css";
+
+const statusOf = (error: unknown) => (error instanceof Refusal ? error.status : 0);
+
+export function WordsGate({ children }: { children: ReactNode }) {
+  const read = useQuery({
+    ...q.vocabulary(),
+    // An API that is not up yet is asked again. A refusal is its answer until somebody signs in or
+    // upgrades, and asking again would only reopen the sign-in over whoever closed it.
+    refetchInterval: (query) => {
+      const status = statusOf(query.state.error);
+      return query.state.status === "error" && (status === 0 || status >= 500) ? 5000 : false;
+    },
+  });
+  const brand = read.data?.brand;
+  useEffect(() => {
+    if (brand) document.title = brand;
+  }, [brand]);
+
+  // A read with nothing yet forgets its error as it starts again: the page keeps saying why while
+  // it asks, rather than blinking back to "opening" every few seconds.
+  const [last, setLast] = useState<Error | null>(null);
+  if (read.error && read.error !== last) setLast(read.error);
+  const error = read.error ?? last;
+
+  if (read.data) return <WordsContext.Provider value={read.data}>{children}</WordsContext.Provider>;
+
+  const status = statusOf(error);
+  const [title, said] = !error
+    ? ["Opening the factory floor…", ""]
+    : status === 401
+      ? ["Sign in to see the factory", "This deployment asks for a credential."]
+      : status === 404
+        ? [
+            "This server is older than the panel",
+            "GET /api/v1/vocabulary answered 404, so the panel cannot read the server's words. Upgrade the server to the version this panel is built for, then reload.",
+          ]
+        : ["The panel could not read the server's words", error.message];
+  return (
+    <main className={s.gate}>
+      <div role={error ? "alert" : "status"}>
+        <h1>{title}</h1>
+        {said && <p>{said}</p>}
+      </div>
+      {error && (
+        <Button tier="primary" busy={read.isFetching} onClick={() => void read.refetch()}>
+          {status === 401 ? "Sign in" : "Try again"}
+        </Button>
+      )}
+    </main>
+  );
+}

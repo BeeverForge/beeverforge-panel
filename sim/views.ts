@@ -30,9 +30,11 @@ export const engineUi = {
     UI ? `${UI}/namespaces/${NAMESPACE}/workflows?query=${encodeURIComponent(`WorkflowId STARTS_WITH "beeverforge-${project}-"`)}` : "",
 };
 
-/** One row of `/api/v1/temporal/jobs` (`view._enriched`). */
+/** One row of `/api/v1/temporal/jobs` (`view._enriched`). `need` and `options` are the inbox's,
+ *  and both are `null` on a job nobody is asked about. */
 export function engineRow(j: Job) {
   const live = j.status === "running";
+  const asked = waitsOnAPerson(j);
   return {
     workflow_id: j.workflow_id,
     run_id: j.run_id,
@@ -44,6 +46,8 @@ export function engineRow(j: Job) {
     action: j.action ? { ...j.action } : null,
     attention: live && ATTENTION.has(j.state),
     wedged: isWedged(j),
+    need: asked ? needKind(j) : null,
+    options: asked ? answersOffered(j) : null,
     start_time: j.start_time,
     close_time: j.close_time,
     temporal_url: engineUi.run(j),
@@ -76,14 +80,45 @@ export function engineFrame(f: Factory) {
 
 // ── what needs a person (`/api/v1/inbox`) ─────────────────────────────────────────────────────
 
+/** `floor.ladder.need_kind`, in its order. */
 function needKind(j: Job): string {
   const act = j.action;
   if (act?.decision) return "decision";
-  if (j.state === "awaiting_your_merge") return "merge";
+  if (j.state === "awaiting_your_merge" || (act?.kind === "merge_wait" && !act.auto && !act.working)) return "merge";
   if (j.state === "awaiting_prod_approval") return "approval";
-  if (act?.kind === "rate_limit") return "rate_limit";
+  if (j.state === "paused" || act?.kind === "rate_limit") return "rate_limit";
   if (isWedged(j)) return "wedged";
   return "impediment";
+}
+
+/** `floor.ladder.answers_offered`: `[]` where the ask carries no list of its own. */
+function answersOffered(j: Job): Record<string, unknown>[] {
+  const a = j.action;
+  if (a?.decision) return [];
+  if (j.state === "awaiting_your_merge") {
+    let options: Record<string, unknown>[] = [
+      { key: "merge", label: "Merge", consequence: "lands the PR — the forge may still refuse it if branch protection says so, and the job will say why" },
+      { key: "adjust", label: "Adjust", needs_text: true, consequence: "one more agent pass on the SAME branch and PR, against your own words" },
+      { key: "discard", label: "Discard", consequence: "closes the PR without merging and frees the floor; the branch and its commits are untouched" },
+    ];
+    if (a?.adjusts_left === 0) options = options.filter((o) => o.key !== "adjust");
+    if (a?.can_review) {
+      options.splice(1, 0, { key: "review", label: "Re-review", consequence: "reads the pull request AS IT STANDS and replaces the verdict on this card — it changes no code, and it costs a model pass" });
+    }
+    if (a?.can_address && a.adjusts_left !== 0) {
+      options.splice(options.findIndex((o) => o.key === "adjust") + 1, 0, {
+        key: "address", label: "Address comments", consequence: "one more agent pass on the SAME branch and PR, against the review comments people left on it that still stand",
+      });
+    }
+    return options;
+  }
+  if (j.state === "awaiting_prod_approval" || j.state === "paused") return [];
+  if (isWedged(j)) return [{ key: "stop", label: "Stop — free the floor", consequence: "ends the run and puts the card back; the branch and any commits are untouched" }];
+  if (!ATTENTION.has(j.state)) return [];
+  return [
+    { key: "resume", label: "Retry from the top" },
+    { key: "skip", label: "Skip — free the floor" },
+  ];
 }
 
 function waitsOnAPerson(j: Job) {
@@ -130,22 +165,7 @@ export function inbox(f: Factory) {
     if (j.action?.decision) {
       out.push({ ...base, kind, decision: j.action.decision, answer: { method: "POST", url: actUrl, body: { action: "resume", choice: "<option key>" } } });
     } else if (j.state === "awaiting_your_merge") {
-      const a = j.action!;
-      let options: Record<string, unknown>[] = [
-        { key: "merge", label: "Merge", consequence: "lands the PR — the forge may still refuse it if branch protection says so, and the job will say why" },
-        { key: "adjust", label: "Adjust", needs_text: true, consequence: "one more agent pass on the SAME branch and PR, against your own words" },
-        { key: "discard", label: "Discard", consequence: "closes the PR without merging and frees the floor; the branch and its commits are untouched" },
-      ];
-      if (a.adjusts_left === 0) options = options.filter((o) => o.key !== "adjust");
-      if (a.can_review) {
-        options.splice(1, 0, { key: "review", label: "Re-review", consequence: "reads the pull request AS IT STANDS and replaces the verdict on this card — it changes no code, and it costs a model pass" });
-      }
-      if (a.can_address && a.adjusts_left !== 0) {
-        options.splice(options.findIndex((o) => o.key === "adjust") + 1, 0, {
-          key: "address", label: "Address comments", consequence: "one more agent pass on the SAME branch and PR, against the review comments people left on it that still stand",
-        });
-      }
-      out.push({ ...base, kind, options, answer: { method: "POST", url: "/api/act/<merge|adjust|address|discard|review>", body: { params: { project: j.project, issue: j.issue, instruction: "<adjust only>" } } } });
+      out.push({ ...base, kind, options: answersOffered(j), answer: { method: "POST", url: "/api/act/<merge|adjust|address|discard|review>", body: { params: { project: j.project, issue: j.issue, instruction: "<adjust only>" } } } });
     } else if (j.state === "awaiting_prod_approval") {
       out.push({ ...base, kind, answer: { method: "POST", url: `/api/temporal/approve/${j.project}/${j.issue}` } });
     } else if (j.state === "paused") {
@@ -155,17 +175,14 @@ export function inbox(f: Factory) {
         ...base,
         kind,
         note: "it has been running for hours with no gate and no park — nothing left can advance it",
-        options: [{ key: "stop", label: "Stop — free the floor", consequence: "ends the run and puts the card back; the branch and any commits are untouched" }],
+        options: answersOffered(j),
         answer: { method: "POST", url: "/api/act/stop", body: { params: { project: j.project, issue: j.issue, reason: "<why>" } } },
       });
     } else {
       out.push({
         ...base,
         kind,
-        options: [
-          { key: "resume", label: "Retry from the top" },
-          { key: "skip", label: "Skip — free the floor" },
-        ],
+        options: answersOffered(j),
         answer: { method: "POST", url: actUrl, body: { action: "resume | skip" } },
       });
     }

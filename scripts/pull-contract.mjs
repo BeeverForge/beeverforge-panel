@@ -11,6 +11,7 @@ const CORE = "BeeverForge/beeverforge-oss";
 const FILES = {
   "openapi.json": "docs/reference/openapi.json",
   "events.schema.json": "docs/reference/events.schema.json",
+  "vocabulary.json": "docs/reference/vocabulary.json",
 };
 
 const here = dirname(fileURLToPath(import.meta.url));

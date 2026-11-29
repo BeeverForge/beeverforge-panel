@@ -5,25 +5,25 @@ import { Link } from "@tanstack/react-router";
 import { AnimatePresence, LayoutGroup, m, useReducedMotion } from "motion/react";
 import * as Switch from "@radix-ui/react-switch";
 import type { JournalEvent } from "../../api/types";
-import { STATIONS, nowOf, type Station } from "../../live/pipeline";
+import { needLabel, useWords, type Station } from "../../api/words";
+import { nowOf } from "../../live/pipeline";
 import { duration, money, short, useNow } from "../../live/clock";
 import { Skeleton, Note, uiStyles } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { capitalise } from "../../ui/text";
 import { EngineLink } from "../../ui/EngineLink";
-import { Answers, KICKER, kindOf, questionOf } from "../answer/Answers";
+import { Answers, kindOf, questionOf } from "../answer/Answers";
 import { usePickup } from "../answer/useAnswer";
 import { WaitedFor } from "../answer/WaitedFor";
 import { waitedFrom } from "../answer/waiting";
 import { placeOf, stationTimes, useLineLog, type Line } from "./model";
 import s from "./floor.module.css";
 
-/** Where a station sits among the cabinet's columns (every line shares the eight headers). */
-const COL = new Map(STATIONS.map((st, i) => [st.key, i]));
 const STREAM_CAP = 4;
 
 export function Cabinet({ lines, loading, error }: { lines: Line[]; loading: boolean; error: unknown }) {
   const reduce = useReducedMotion();
+  const { stations } = useWords();
   if (error && !lines.length) {
     return (
       <Note tone="alarm" icon="alert">
@@ -33,10 +33,10 @@ export function Cabinet({ lines, loading, error }: { lines: Line[]; loading: boo
   }
   let streamed = 0;
   return (
-    <section className={s.cabinet} aria-label="Production lines">
+    <section className={s.cabinet} aria-label="Production lines" style={{ "--stations": stations.length } as React.CSSProperties}>
       <div className={s.head} aria-hidden="true">
         <div className={s.headCell}>Line</div>
-        {STATIONS.map((st) => (
+        {stations.map((st) => (
           <div key={st.key} className={s.headCell} title={st.what}>
             {st.label}
           </div>
@@ -61,13 +61,14 @@ export function Cabinet({ lines, loading, error }: { lines: Line[]; loading: boo
 }
 
 function SkeletonRow() {
+  const { stations } = useWords();
   return (
     <div className={s.row} aria-hidden="true">
       <div className={s.label}>
         <Skeleton w="70%" h={14} />
         <Skeleton w="40%" h={10} style={{ marginTop: 8 }} />
       </div>
-      {STATIONS.map((st) => (
+      {stations.map((st) => (
         <div key={st.key} className={s.cell}>
           <span className={s.slot} />
         </div>
@@ -77,24 +78,27 @@ function SkeletonRow() {
 }
 
 function LineRow({ line, stream, reduce }: { line: Line; stream: boolean; reduce: boolean }) {
+  const words = useWords();
+  // Every line shares the cabinet's columns, one per station; its own stations may skip some.
+  const columns = words.stations;
   const { job, stations } = line;
   const events = useLineLog(line.name, job?.issue ?? undefined, stream);
-  const position = placeOf(job, stations, events);
+  const position = placeOf(words, job, stations, events);
   const now = useNow();
   const kind = kindOf(line.need, job);
   const held = Boolean(job && position?.mode === "held" && kind && kind !== "rate_limit");
-  const running = Boolean(job && position?.mode === "running" && kind !== "rate_limit");
+  const running = Boolean(job && position?.mode === "moving" && kind !== "rate_limit");
   // A state that names no station (a run just starting) still puts its card on the line.
   if (position && position.at < 0) position.at = 0;
-  const times = stationTimes(events, stations, position?.at);
+  const times = stationTimes(words, events, stations, position?.at);
   const atKey = position ? stations[position.at]?.key : undefined;
-  const atCol = atKey ? COL.get(atKey)! : -1;
+  const atCol = columns.findIndex((x) => x.key === atKey);
   const level = line.verdict?.level ?? "unknown";
 
   const cells: React.ReactNode[] = [];
-  for (let c = 0; c < STATIONS.length; c++) {
-    const st = STATIONS[c]!;
-    if (st.key === "planning" && line.singleAgent) {
+  for (let c = 0; c < columns.length; c++) {
+    const st = columns[c]!;
+    if (st.twoStageOnly && line.singleAgent) {
       cells.push(
         <div key={st.key} className={`${s.cell} ${s.na}`} title="A single-agent line has no separate planner">
           —
@@ -125,7 +129,7 @@ function LineRow({ line, stream, reduce }: { line: Line; stream: boolean; reduce
     }
     if (!job && c === 0) {
       cells.push(
-        <div key="idle" className={`${s.cell} ${s.idleCell}`} style={{ gridColumn: `span ${STATIONS.length}` }}>
+        <div key="idle" className={`${s.cell} ${s.idleCell}`} style={{ gridColumn: `span ${columns.length}` }}>
           <span className={s.idleSlot} data-level={level}>
             {line.verdict?.clause ? capitalise(line.verdict.clause) : "Reading this line…"}
           </span>
@@ -146,7 +150,7 @@ function LineRow({ line, stream, reduce }: { line: Line; stream: boolean; reduce
   if (held) {
     const atLabel = stations[position!.at]?.label ?? "the start";
     cells.push(
-      <div key="plate" className={s.drawer} style={{ "--notch": (atCol + 0.5) / STATIONS.length } as React.CSSProperties}>
+      <div key="plate" className={s.drawer} style={{ "--notch": (atCol + 0.5) / columns.length } as React.CSSProperties}>
         {line.first ? (
           <Plate line={line} kind={kind!} atLabel={atLabel} events={events} reduce={reduce} />
         ) : (
@@ -162,7 +166,7 @@ function LineRow({ line, stream, reduce }: { line: Line; stream: boolean; reduce
 
   return (
     <div className={s.row} data-held={held || undefined} data-idle={!job || undefined}>
-      <LineLabel line={line} atLabel={atKey ? STATIONS[atCol]?.label : undefined} running={running} pips={pips} />
+      <LineLabel line={line} atLabel={columns[atCol]?.label} running={running} pips={pips} />
       {cells}
     </div>
   );
@@ -246,6 +250,7 @@ function Card({
   held: boolean;
   reduce: boolean;
 }) {
+  const words = useWords();
   const job = line.job!;
   const cost = events.reduce((sum, e) => sum + (typeof e.data?.cost_usd === "number" ? e.data.cost_usd : 0), 0);
   const total = job.start_time ? now - new Date(job.start_time).getTime() : null;
@@ -284,7 +289,7 @@ function Card({
               <Icon name="clock" size={11} /> paused — retries by itself
             </span>
           ) : merging ? (
-            <span>{job.action?.working ? "a pass is rewriting the pull request" : "merging — waiting for CI"}</span>
+            <span>{job.action?.working ? "a pass is rewriting the pull request" : nowOf(words, "merging")}</span>
           ) : detail.gates ? (
             <span className={s.gates}>
               {detail.gates.map((g) => (
@@ -296,7 +301,7 @@ function Card({
               ))}
             </span>
           ) : (
-            <span>{detail.line ?? nowOf(job.state)}</span>
+            <span>{detail.line ?? nowOf(words, job.state)}</span>
           )}
         </m.div>
       </AnimatePresence>
@@ -313,7 +318,8 @@ function Card({
   );
 }
 
-function Plate({ line, kind, atLabel, events, reduce }: { line: Line; kind: NonNullable<ReturnType<typeof kindOf>>; atLabel: string; events: JournalEvent[]; reduce: boolean }) {
+function Plate({ line, kind, atLabel, events, reduce }: { line: Line; kind: string; atLabel: string; events: JournalEvent[]; reduce: boolean }) {
+  const label = needLabel(useWords(), kind);
   const job = line.job!;
   const now = useNow();
   const waited = waitedFrom(line.need?.parked_at ?? job.action?.parked_at, events);
@@ -324,11 +330,11 @@ function Plate({ line, kind, atLabel, events, reduce }: { line: Line; kind: NonN
       animate={{ rotateX: 0, opacity: 1 }}
       transition={{ type: "spring", stiffness: 300, damping: 30 }}
       className={s.plate}
-      aria-label={`#${job.issue} needs you first: ${KICKER[kind]}`}
+      aria-label={`#${job.issue} needs you first: ${label}`}
     >
       <div className={s.plateTop}>
         <span>
-          <b>{KICKER[kind]}</b> · #{job.issue} {job.title}
+          <b>{label}</b> · #{job.issue} {job.title}
         </span>
         <span className={s.plateWhen}>
           held at {atLabel} · <WaitedFor waited={waited} now={now} />
@@ -346,7 +352,8 @@ function Plate({ line, kind, atLabel, events, reduce }: { line: Line; kind: NonN
 }
 
 /** An ask waiting its turn: one line on the card's own stock — what, how long, the answers. */
-function Strip({ line, kind, atLabel, events, reduce }: { line: Line; kind: NonNullable<ReturnType<typeof kindOf>>; atLabel: string; events: JournalEvent[]; reduce: boolean }) {
+function Strip({ line, kind, atLabel, events, reduce }: { line: Line; kind: string; atLabel: string; events: JournalEvent[]; reduce: boolean }) {
+  const label = needLabel(useWords(), kind);
   const job = line.job!;
   const now = useNow();
   const waited = waitedFrom(line.need?.parked_at ?? job.action?.parked_at, events);
@@ -360,10 +367,10 @@ function Strip({ line, kind, atLabel, events, reduce }: { line: Line; kind: NonN
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22 }}
       className={s.strip}
-      aria-label={`#${job.issue} needs you: ${KICKER[kind]}, held at ${atLabel}`}
+      aria-label={`#${job.issue} needs you: ${label}, held at ${atLabel}`}
     >
       <p className={s.stripText} title={question} data-warn={Boolean(warning) || undefined}>
-        <b>{KICKER[kind]}</b>
+        <b>{label}</b>
         {question}
       </p>
       <WaitedFor waited={waited} now={now} className={s.stripWhen} />

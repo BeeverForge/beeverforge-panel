@@ -5,7 +5,9 @@ import { Link, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
 import { useEngine } from "../../live/useLiveQueries";
+import { useWords } from "../../api/words";
 import { useJobLog } from "../../live/jobLog";
+import { toneOf } from "../../live/pipeline";
 import { ago, money, useNow } from "../../live/clock";
 import { Dot, Note, Skeleton } from "../../ui/Button";
 import { LogFeed } from "./LogFeed";
@@ -18,6 +20,7 @@ export function LogsPage() {
   const project = params.project ?? "";
   const issue = params.issue ?? "";
   const journal = useQuery(q.journal());
+  const words = useWords();
   const now = useNow();
   const [find, setFind] = useState("");
   const [state, setState] = useState("");
@@ -74,7 +77,7 @@ export function LogsPage() {
                         <span>{ago(r.updated, now)}</span>
                       </span>
                       <span className={s.rowSub}>
-                        <Dot tone={r.state === "merged" || r.state === "done" ? "ok" : /hold|fail|refine/.test(r.state ?? "") ? "alarm" : "run"} />
+                        <Dot tone={toneOf(words, r.state, "run")} />
                         {(r.state ?? "").replaceAll("_", " ")} · {r.events ?? 0} lines · {money(r.cost_usd)}
                       </span>
                     </Link>

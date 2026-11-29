@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { q } from "../../api/queries";
+import { useWords } from "../../api/words";
 import { duration, money } from "../../live/clock";
 import { Dialog } from "../../ui/Dialog";
 import { Dot, Note, Skeleton } from "../../ui/Button";
@@ -15,6 +16,7 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
   const detail = useQuery(q.jobDetail(project, issue));
   const engine = useEngine();
   const events = useQuery(q.jobEvents(project, issue));
+  const words = useWords();
   const d = detail.data;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={`${project} #${issue}${d?.title ? ` — ${d.title}` : ""}`}>
@@ -50,7 +52,7 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
             {d.deploy && (
               <div>
                 <dt>Deploy</dt>
-                <dd>{d.deploy.replaceAll("_", " ")}</dd>
+                <dd>{words.deploys.get(d.deploy) ?? d.deploy.replaceAll("_", " ")}</dd>
               </div>
             )}
           </dl>

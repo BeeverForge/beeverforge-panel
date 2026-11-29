@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keys } from "../../api/queries";
 import type { BoardRead } from "../../api/types";
+import { WORDS } from "../../testing/words";
 import { useToasts } from "../../ui/toast";
 import { usePickup } from "../answer/useAnswer";
 import { CardForm } from "./CardForm";
@@ -61,17 +62,17 @@ afterEach(() => {
 });
 
 describe("what a column is for", () => {
+  const role = (column: string) => roleOf(WORDS, RENAMED, column);
+
   it("is the server's stage, whatever the column is called", () => {
-    expect(RENAMED.columns!.map((c) => roleOf(RENAMED, c).key)).toEqual(["backlog", "todo", "needs_action", ""]);
-    expect(RENAMED.columns!.map((c) => roleOf(RENAMED, c).queue)).toEqual([false, true, false, false]);
-    expect(RENAMED.columns!.map((c) => roleOf(RENAMED, c).person)).toEqual([true, true, false, false]);
-    expect(roleOf(RENAMED, "To Do").hint).toBe("Cards nobody has queued yet");
+    expect(RENAMED.columns!.map((c) => role(c).key)).toEqual(["backlog", "todo", "needs_action", ""]);
+    expect(RENAMED.columns!.map((c) => role(c).queue)).toEqual([false, true, false, false]);
+    expect(RENAMED.columns!.map((c) => role(c).person)).toEqual([true, true, false, false]);
   });
 
-  it("is not guessed on a core that does not say it", () => {
-    const old: BoardRead = { board: true, columns: ["To Do", "Done"] };
-    expect(roleOf(old, "To Do")).toEqual({ key: "", hint: "", queue: false, person: true });
-    expect(queueOf(old)).toBeNull();
+  it("means what the server says its stage means, and nothing without a stage", () => {
+    expect(role("To Do").hint).toBe(WORDS.stages.get("backlog"));
+    expect(role("Parking").hint).toBe("");
   });
 
   it("names a queue only when the board has it", () => {

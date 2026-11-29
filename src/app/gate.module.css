@@ -1,0 +1,20 @@
+@layer components {
+  .gate {
+    display: grid;
+    gap: 16px;
+    justify-items: start;
+    align-content: center;
+    max-width: 46ch;
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding: 24px;
+  }
+  .gate h1 {
+    margin: 0 0 6px;
+    font-size: var(--t-24);
+  }
+  .gate p {
+    margin: 0;
+    color: var(--text-2);
+  }
+}

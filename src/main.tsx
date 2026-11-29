@@ -11,6 +11,7 @@ import { router } from "./app/router";
 import { LiveProvider } from "./live/LiveProvider";
 import { ensureVisitor } from "./api/http";
 import { AuthGate } from "./app/AuthGate";
+import { WordsGate } from "./app/WordsGate";
 
 ensureVisitor();
 
@@ -20,9 +21,11 @@ createRoot(document.getElementById("root")!).render(
       <MotionConfig reducedMotion="user">
         <LazyMotion features={() => import("./app/motionFeatures").then((m) => m.default)} strict>
           <AuthGate>
-            <LiveProvider>
-              <RouterProvider router={router} />
-            </LiveProvider>
+            <WordsGate>
+              <LiveProvider>
+                <RouterProvider router={router} />
+              </LiveProvider>
+            </WordsGate>
           </AuthGate>
         </LazyMotion>
       </MotionConfig>

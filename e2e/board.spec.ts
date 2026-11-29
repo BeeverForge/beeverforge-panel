@@ -68,6 +68,9 @@ test("a board that renamed its columns keeps its stages, and a new card is offer
   await expect(form.getByRole("radio", { name: /Ready for Work/ })).toBeChecked();
   await form.getByRole("button", { name: "Create and queue" }).click();
   await expect.poll(() => sent).toEqual(["Ready for Work"]);
+  // The board is read again after a write and on every job that moves. A read still being renamed
+  // when the test ends fails whichever test runs next.
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test("the board has no serious accessibility violation", async ({ page }) => {
