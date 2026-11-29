@@ -2,6 +2,9 @@
 // full, because a real one needs a container runtime the rig does not run.
 import { Refused, type Factory } from "./factory.ts";
 
+export const PREVIEW_VERBS = ["start", "stop", "rebuild", "own_shape"] as const;
+export type PreviewVerb = (typeof PREVIEW_VERBS)[number];
+
 interface Preview {
   state: "starting" | "live" | "failed" | "ended";
   startedAt: number;
@@ -71,24 +74,22 @@ export class Previews {
     };
   }
 
-  act(project: string, unit: string, verb: string) {
+  act(project: string, unit: string, verb: PreviewVerb) {
     const k = this.key(project, unit);
     const now = Date.now();
     switch (verb) {
       case "start":
       case "rebuild":
         this.held.set(k, { state: "starting", startedAt: now, liveAt: now + 9000 });
-        return { state: "starting", message: verb === "start" ? "starting the preview" : "building it again from the pull request's head", detail: "" };
+        return { state: "starting", message: verb === "start" ? "starting the preview" : "building it again from the pull request's head" };
       case "stop": {
         const p = this.held.get(k);
         if (!p) throw new Refused(409, "no preview of this card is running");
         p.state = "ended";
-        return { state: "ended", message: "taken down — its logs are kept", detail: "" };
+        return { state: "ended", message: "taken down — its logs are kept" };
       }
       case "own_shape":
-        return { state: "none", message: "this change's own shape is allowed for its next start", detail: "" };
-      default:
-        throw new Refused(400, `'${verb}' is not something a preview does`);
+        return { state: String(this.read(project, unit).state ?? ""), message: "this change's own shape is allowed for its next start" };
     }
   }
 }

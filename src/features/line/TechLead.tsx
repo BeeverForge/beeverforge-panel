@@ -28,7 +28,8 @@ export function TechLead({ project }: { project: string }) {
   const answer = useMutation({
     mutationFn: (v: { token: string; answer: string }) => answerQuestion(project, v.token, v.answer),
     onSuccess: (out) => {
-      toast.ok("Answered", out.message);
+      // Only a staged proposal's resolution carries a sentence; a plain question's answer does not.
+      toast.ok("Answered", out.message ?? `You answered ${out.answer}.`);
       refresh();
     },
     onError: (e) => toast.alarm("Not answered", (e as Error).message),

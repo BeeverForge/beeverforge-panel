@@ -38,6 +38,8 @@ interface Conversation {
 }
 
 const AGENT = "Nina";
+/** The catalogue rows the product area answers itself; every other `product_*` row is the rig's. */
+export const PRODUCT_ACTIONS = ["product_answer", "product_sessions", "product_session_rename", "product_session_delete"] as const;
 
 export class ProductRoom {
   private sockets = new WebSocketServer({ noServer: true });
@@ -62,7 +64,7 @@ export class ProductRoom {
   }
 
   handles(name: string): boolean {
-    return ["product_answer", "product_sessions", "product_session_rename", "product_session_delete"].includes(name);
+    return (PRODUCT_ACTIONS as readonly string[]).includes(name);
   }
 
   async act(name: string, params: Record<string, unknown>): Promise<[string, Record<string, unknown>]> {

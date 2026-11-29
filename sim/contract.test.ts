@@ -40,7 +40,9 @@ describe("simulator views against the pinned contract", () => {
   });
 
   it("does not pretend an unmodelled response has been validated", () => {
-    expect(() => contract.response("POST", "/api/preview/{project}/{unit}/start", 200, {})).toThrow(/No JSON response schema/);
+    // A stream's response has an empty schema; its frames are held to events instead.
+    expect(() => contract.response("GET", "/api/temporal/stream", 200, {})).toThrow(/No JSON response schema/);
+    expect(() => contract.response("POST", "/api/preview/{project}/{unit}/start", 418, {})).toThrow(/No JSON response schema/);
   });
 
   it("validates the real temporal stream payload against the jobs event", () => {

@@ -11,7 +11,7 @@ import { URL } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
 import { Factory, Refused } from "./factory.ts";
 import { decisions, engineFrame, engineRow, engineUi, floor, inbox, jobDetail, journalJobs, metrics, pullRequest } from "./views.ts";
-import { Previews } from "./previews.ts";
+import { PREVIEW_VERBS, Previews, type PreviewVerb } from "./previews.ts";
 import { ProductRoom } from "./product.ts";
 import type { Outcome } from "./types.ts";
 
@@ -35,15 +35,24 @@ const send = (res: http.ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
   res.end(JSON.stringify(body));
 };
-const ok = (res: http.ServerResponse, message: string, data: Record<string, unknown> = {}) =>
-  send(res, 200, { ok: true, message, code: "", data });
-const refuse = (res: http.ServerResponse, e: unknown) => {
+const ok = (res: http.ServerResponse, message: string, data: Record<string, unknown> = {}, beside: Record<string, unknown> = {}) =>
+  send(res, 200, { ok: true, message, code: "", data, ...beside });
+// The core's outcome codes, by the HTTP status it maps each to (`_STATUS`).
+const CODE: Record<number, string> = { 400: "invalid", 403: "denied", 404: "not_found", 409: "conflict", 500: "failed", 501: "unimplemented", 503: "unavailable" };
+/** An action's refused outcome, as `/api/act` renders one; `beside` is what a route adds to it. */
+const refuse = (res: http.ServerResponse, e: unknown, beside: Record<string, unknown> = {}) => {
   if (e instanceof Refused) {
-    const code = e.status === 409 ? "conflict" : e.status === 400 ? "invalid" : "refused";
-    return send(res, e.status, { ok: false, message: e.message, code, data: { reason: code }, detail: e.message });
+    const code = CODE[e.status] ?? "failed";
+    return send(res, e.status, { ok: false, message: e.message, code, data: { reason: code }, ...beside, detail: e.message });
   }
   console.error(e);
-  return send(res, 500, { ok: false, message: "the simulator broke on this", code: "failed", data: { reason: "raised" }, detail: String(e) });
+  return send(res, 500, { ok: false, message: "the simulator broke on this", code: "failed", data: { reason: "failed" }, ...beside, detail: String(e) });
+};
+/** A refusal the route raises itself (FastAPI's `HTTPException`): `{detail}`, nothing else. */
+const raise = (res: http.ServerResponse, e: unknown) => {
+  if (e instanceof Refused) return send(res, e.status, { detail: e.message });
+  console.error(e);
+  return send(res, 500, { detail: "the simulator broke on this" });
 };
 const dec = (s: string | undefined) => decodeURIComponent(s ?? "");
 
@@ -232,27 +241,43 @@ on("POST", "/api/temporal/act/{project}/{issue}", async (req, res, m) => {
         : factory.resume(dec(m[1]), dec(m[2]), choice || undefined);
     send(res, 200, { ok: true, action: b.action, choice: choice || null, message });
   } catch (e) {
-    if (e instanceof Refused) return send(res, e.status, { detail: e.message });
-    refuse(res, e);
+    raise(res, e);
   }
 });
 
+/** The core's `PromoteBody` fields a body lacks, refused as FastAPI does before the route runs. */
+const unparsed = (res: http.ServerResponse, b: Record<string, unknown>, fields: string[]) => {
+  const missing = fields.filter((f) => typeof b[f] !== "string");
+  if (!missing.length) return false;
+  send(res, 422, { detail: missing.map((f) => ({ type: f in b ? "string_type" : "missing", loc: ["body", f], msg: f in b ? "Input should be a valid string" : "Field required", input: f in b ? b[f] : b })) });
+  return true;
+};
+
+/** An action's project, resolved as the core's `_project` does: a name it does not know is a 404. */
+const known = (project: string) => {
+  if (factory.projects?.some((p) => p.name === project)) return project;
+  const names = factory.projects?.map((p) => p.name).join(", ") || "none";
+  throw new Refused(404, `there is no project called '${project}' on this deployment — it knows: ${names}.`);
+};
+
 on("POST", "/api/temporal/approve/{project}/{issue}", async (req, res, m) => {
+  const b = await json(req);
+  if (unparsed(res, b, ["approver", "password", "version"])) return;
   try {
-    ok(res, factory.approve(dec(m[1]), dec(m[2]), (await json(req)) as Record<string, string>));
+    factory.approve(known(dec(m[1])), dec(m[2]), b as Record<string, string>);
+    send(res, 200, { ok: true, signaled: true });
   } catch (e) {
-    refuse(res, e);
+    raise(res, e);
   }
 });
 
 on("POST", "/api/projects/{project}/scan", async (_q, res, m) => {
-  const project = dec(m[1]);
   await factory.refresh();
-  const started = await factory.pickup(project);
-  send(res, 200, {
-    message: started.length ? `picked up ${started.map((s) => `#${s.split("#")[1]}`).join(", ")}` : factory.live(project) ? `${project}'s floor is held — nothing new starts until it is free` : `nothing in ${project}'s TO-DO to pick up`,
-    started,
-  });
+  try {
+    send(res, 200, await factory.scan(known(dec(m[1]))));
+  } catch (e) {
+    raise(res, e);
+  }
 });
 
 on("POST", "/api/projects/{project}/enabled", async (req, res) => {
@@ -260,21 +285,36 @@ on("POST", "/api/projects/{project}/enabled", async (req, res) => {
   forward(req, res, raw, () => void factory.refresh().then(() => factory.emit("engine")));
 });
 
+// Who the core records an answer as: the simulator has no identity provider, so it answers as the
+// legacy shared token does (`identity.base.UNKNOWN`).
+const ANSWERED_BY = "somebody with the panel token";
+
 on("POST", "/api/messages/{project}/answer", async (req, res, m) => {
   const b = await json(req);
+  const project = dec(m[1]);
+  const token = String(b.token ?? "").trim();
+  const answer = String(b.answer ?? "").trim().toLowerCase();
+  if (!token) return send(res, 400, { detail: "which question — the token is missing" });
+  if (answer !== "approve" && answer !== "reject") {
+    return send(res, 400, { detail: `an answer is 'approve' or 'reject', not '${answer}' — a question with two buttons cannot be answered with a third thing` });
+  }
   try {
-    ok(res, factory.answer(dec(m[1]), String(b.token ?? ""), String(b.answer ?? "")));
+    factory.answer(project, token, answer);
+    send(res, 200, { project, token, answer, by: ANSWERED_BY });
   } catch (e) {
-    refuse(res, e);
+    raise(res, e);
   }
 });
 
 on("POST", "/api/messages/{project}/suggestion", async (req, res, m) => {
-  const b = await json(req);
+  const token = String((await json(req)).token ?? "").trim();
+  if (!token) return send(res, 400, { detail: "which suggestion — the token is missing" });
   try {
-    ok(res, factory.approveSuggestion(dec(m[1]), String(b.token ?? "")));
+    const { message, ...data } = factory.approveSuggestion(dec(m[1]), token);
+    ok(res, message, data, { token: data.token, action: data.action, issue: data.issue });
   } catch (e) {
-    refuse(res, e);
+    // The simulator's only refusals here are conflicts, which the core raises as `{detail}`.
+    raise(res, e);
   }
 });
 
@@ -330,10 +370,13 @@ on("POST", "/api/act/{name}", async (req, res, m) => {
 
 read("preview/{project}/{unit}", (_q, res, m) => send(res, 200, previews.read(dec(m[1]), dec(m[2]))));
 on("POST", "/api/preview/{project}/{unit}/{verb}", (_q, res, m) => {
+  const [project, unit, verb] = [dec(m[1]), dec(m[2]), dec(m[3])];
+  if (!(PREVIEW_VERBS as readonly string[]).includes(verb)) return send(res, 404, { detail: "Not Found" });
   try {
-    send(res, 200, previews.act(dec(m[1]), dec(m[2]), dec(m[3])));
+    const { message, state } = previews.act(project, unit, verb as PreviewVerb);
+    ok(res, message, { project, unit, state }, { state });
   } catch (e) {
-    refuse(res, e);
+    refuse(res, e, { state: "" });
   }
 });
 
@@ -363,6 +406,11 @@ on("POST", "/__sim/force", (_q, res, _m, url) => {
 on("POST", "/__sim/stage", async (_q, res, _m, url) => {
   const project = url.searchParams.get("project") ?? "";
   send(res, 200, { project, started: await factory.startNow(project, (url.searchParams.get("outcome") ?? "merge_human") as Outcome) });
+});
+on("POST", "/__sim/confirm", (_q, res, _m, url) => {
+  const project = url.searchParams.get("project") ?? "";
+  const text = url.searchParams.get("text") ?? "Open this as a new requirement?";
+  send(res, 200, { project, token: factory.confirm(project, text) });
 });
 on("POST", "/__sim/pickup", async (_q, res) => {
   await factory.refresh();

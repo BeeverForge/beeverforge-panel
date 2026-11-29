@@ -1,43 +1,61 @@
 # Simulator contract checks
 
-`npm test`, already run by CI, validates selected simulator views against the schemas in
-`contract/`. It drives the actual `Factory` through each scripted outcome, without an engine or
-network, and checks the engine, floor, inbox, decisions, journal and job-detail views at each
-step. It also starts the actual simulator against a private local rig double and checks selected
-HTTP responses and their deprecated aliases, both SSE streams and the floor socket. It sends and
-refuses a real decision answer, validating the reads before and after it. The product socket has
-its own live conversation test. Lifecycle tests also check the views after decisions, retries,
-skips, merge-gate answers, production approval and stopping a wedged job. A changed schema is
-read from `contract/` on the next run; there is no copied model in the test. A source guard checks
-that each versioned read registered in `sim/server.ts` has a transport test.
+`npm test`, already run by CI, validates the simulator against the schemas in `contract/`. A
+changed schema is read from `contract/` on the next run; there is no copied model in the tests.
+
+- **Views.** `sim/contract.test.ts` and `sim/lifecycle.contract.test.ts` drive the actual
+  `Factory` through each scripted outcome, without an engine or network. They check the engine,
+  floor, inbox, decisions, journal and job-detail views at each step, and again after decisions,
+  retries, skips, merge-gate answers, production approval and stopping a wedged job.
+- **Transports.** `sim/server.contract.test.ts` starts the actual simulator against a private,
+  in-process rig double. It validates an actual response from every HTTP route the simulator
+  answers itself, and each deprecated read alias. Successes and the refusals the core gives are
+  both sent: a decision, a merge-gate answer, a production approval, a confirmation's answer, a
+  tech-lead suggestion, a scan and each preview verb. Each catalogue row `/api/act/{name}` answers
+  without the rig is sent too. Both SSE streams and the floor socket's frames are validated as
+  events. The product socket has its own live conversation test.
+- **Inventory.** The routes, the versioned reads and the catalogue rows are read from
+  `sim/server.ts`'s source (the product rows from `PRODUCT_ACTIONS`). The last transport test
+  fails on any of them that no test validated. `POST /api/projects/{project}/enabled` is the one
+  route the simulator forwards to the rig unchanged, so its answer is the core's own.
 
 The event schema describes a future envelope. The pinned core's
-[`docs/reference/the-front-end-api.md`](https://github.com/BeeverForge/beeverforge-oss/blob/5fc4f940223f505c21e55b13f2974d1779f97276/docs/reference/the-front-end-api.md#4-streams)
+[`docs/reference/the-front-end-api.md`](https://github.com/BeeverForge/beeverforge-oss/blob/3bf03942119546cd5a45ef92aaab4d347d1b6b32/docs/reference/the-front-end-api.md#4-streams)
 explains how to map today's wire frames into it. The test uses that mapping only for validation;
 it does not change what the simulator sends.
 
-## Scope still missing
+## What the contract does not prove
 
-This is **not** complete coverage of issue #5. The transport tests do not cover every response,
-refusal, socket frame or state reached after answering a gate. Most lifecycle tests call the view
-functions directly rather than reading every state through the transports.
-`openapi.json` has empty schemas for some operations; the helper refuses to call these validated.
-Since core PRs BeeverForge/beeverforge-oss#756, #758 and #759, the pinned contract describes
-temporal action responses, the common catalogue action envelope and the versioned preview read,
-and the simulator's HTTP routes are checked against them. The contents of each catalogue action's `data` and other action responses
-still lack detailed schemas. A schema also permits additional properties and cannot prove that the
-simulator behaves like the core.
+Since core PRs BeeverForge/beeverforge-oss#756, #758, #759 and #765, the pinned contract describes
+every write route the simulator answers: the temporal actions, the catalogue envelope, the
+production approval, the scan, a confirmation's answer, a suggestion and the preview verbs. Some
+responses are still described loosely, and the tests say so rather than call them validated:
 
-The remaining work must exercise the actual transports and every simulator response and stream
-frame, account explicitly for operations that the pinned contract does not model, and cover
-contract updates without hiding those gaps. The simulator is removed later in #21.
+- an SSE route's HTTP response has an empty schema; its frames are held to `events.schema.json`
+  instead, and `Contract.response` refuses an empty schema;
+- the cockpit (`GET /api/factory/{project}`) and each catalogue row's `data` are open objects;
+- a schema permits additional properties, and cannot prove the simulator behaves like the core.
 
-The earlier pinned core described `reply.options` as an array even though it sent a confirmation
-object. Core PR BeeverForge/beeverforge-oss#622 corrected the schema; the simulator sends the
-complete confirmation, including `typed`, and the product socket test validates it.
-The core's `product_answer` accepts `approve` or `reject`, and requires explicit `yes` consent.
-The simulator now follows those rules instead of accepting `yes`/`no` as answers, so a test
-cannot succeed on a request the core would reject.
+Most lifecycle tests call the view functions directly rather than reading every state through the
+transports. The simulator is removed later in #21.
+
+## Where the simulator follows the core's semantics
+
+A schema checks a shape; these rules keep a test from passing on a request the core would refuse.
+
+- The tech-lead's pending questions are only yes/no confirmations, as the core's panel channel
+  posts with `ask_to_confirm`. Answering one records `approve` or `reject` and resumes nothing.
+  A decision is answered from the inbox, through `/api/temporal/act`.
+- A refusal the route raises itself is `{detail}`. An action's refusal is its envelope, with the
+  sentence also in `detail`: `/api/act`, the suggestion's staged action and the preview verbs.
+- A production approval checks the approver before the gate, as `approve_prod` does. A missing
+  field is FastAPI's 422, an empty password a 403, an unknown project a 404, and an approval that
+  is not parked a 409. A scan of an unknown project is a 404.
+- The core's `product_answer` accepts `approve` or `reject`, and requires explicit `yes` consent.
+  The simulator follows those rules instead of accepting `yes`/`no` as answers.
+- The product socket sends the complete confirmation in `reply.options`, including `typed`. An
+  earlier pinned core described it as an array; core PR BeeverForge/beeverforge-oss#622 corrected
+  the schema.
 
 ## Outcomes and the pinned core
 

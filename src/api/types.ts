@@ -10,6 +10,11 @@ export type WhoamiRead = Schemas["WhoamiRead"];
 export type PromoteRead = Schemas["PromoteRead"];
 export type BudgetRead = Schemas["BudgetRead"];
 export type VersionRead = Schemas["VersionRead"];
+export type ScanResult = Schemas["ScanResult"];
+export type ProdApprovalResult = Schemas["ProdApprovalResult"];
+export type ChannelAnswerResult = Schemas["ChannelAnswerResult"];
+export type SuggestionResult = Schemas["SuggestionResult"];
+export type PreviewActionResult = Schemas["PreviewActionResult"];
 
 /** `box_prove.health` */
 export interface BoxHealth {

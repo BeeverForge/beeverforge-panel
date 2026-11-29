@@ -2674,6 +2674,31 @@ export interface components {
             /** Detail */
             detail: string;
         };
+        /**
+         * ChannelAnswerResult
+         * @description `POST /api/messages/{project}/answer` — the answer recorded, and who gave it. A staged
+         *     proposal's resolution also carries the gate's `outcome` and its sentence; a plain question's
+         *     answer leaves both out.
+         */
+        ChannelAnswerResult: {
+            /** Project */
+            project: string;
+            /** Token */
+            token: string;
+            /**
+             * Answer
+             * @enum {string}
+             */
+            answer: "approve" | "reject";
+            /** By */
+            by: string;
+            /** Outcome */
+            outcome?: string | null;
+            /** Message */
+            message?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** ChannelMessage */
         ChannelMessage: {
             /** Kind */
@@ -2870,6 +2895,14 @@ export interface components {
             ok?: boolean | null;
         } & {
             [key: string]: unknown;
+        };
+        /**
+         * HTTPRefusal
+         * @description A refusal raised as an HTTPException: the route's or the action's own sentence.
+         */
+        HTTPRefusal: {
+            /** Detail */
+            detail: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -3157,6 +3190,53 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * PreviewActionRefusal
+         * @description A preview row's refused outcome, with its sentence also in `detail`.
+         */
+        PreviewActionRefusal: {
+            /**
+             * Ok
+             * @constant
+             */
+            ok: false;
+            /** Message */
+            message: string;
+            /** Code */
+            code: string;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /** State */
+            state: string;
+            /** Detail */
+            detail: string;
+        };
+        /**
+         * PreviewActionResult
+         * @description A preview row's successful outcome, with the preview's `state` beside it.
+         */
+        PreviewActionResult: {
+            /**
+             * Ok
+             * @constant
+             */
+            ok: true;
+            /** Message */
+            message: string;
+            /**
+             * Code
+             * @constant
+             */
+            code: "";
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /** State */
+            state: string;
+        };
+        /**
          * PreviewRead
          * @description One preview's status and short-lived links, when a deployment exposes previews.
          */
@@ -3237,6 +3317,24 @@ export interface components {
             from_change?: boolean | null;
             /** Health */
             health?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ProdApprovalResult
+         * @description `POST /api/temporal/approve/...` — the approval reached the parked workflow.
+         */
+        ProdApprovalResult: {
+            /**
+             * Ok
+             * @constant
+             */
+            ok: true;
+            /**
+             * Signaled
+             * @constant
+             */
+            signaled: true;
         } & {
             [key: string]: unknown;
         };
@@ -3421,6 +3519,24 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * ScanResult
+         * @description `POST /api/projects/{project}/scan` — the card numbers it started, left, saw and found.
+         */
+        ScanResult: {
+            /** Started */
+            started: string[];
+            /** Skipped */
+            skipped: string[];
+            /** Todo */
+            todo: string[];
+            /** Running */
+            running: string[];
+            /** Message */
+            message: string;
+        } & {
+            [key: string]: unknown;
+        };
         /** SentFile */
         SentFile: {
             /** Id */
@@ -3465,6 +3581,62 @@ export interface components {
             act?: components["schemas"]["HowToAnswer"] | null;
         } & {
             [key: string]: unknown;
+        };
+        /**
+         * SuggestionRefusal
+         * @description The staged action's refused outcome, with its sentence also in `detail`.
+         */
+        SuggestionRefusal: {
+            /**
+             * Ok
+             * @constant
+             */
+            ok: false;
+            /** Message */
+            message: string;
+            /** Code */
+            code: string;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /** Token */
+            token: string;
+            /** Action */
+            action: string | null;
+            /** Issue */
+            issue: string | null;
+            /** Detail */
+            detail: string;
+        };
+        /**
+         * SuggestionResult
+         * @description `POST /api/messages/{project}/suggestion` — the staged action's outcome, and which
+         *     proposal it was.
+         */
+        SuggestionResult: {
+            /**
+             * Ok
+             * @constant
+             */
+            ok: true;
+            /** Message */
+            message: string;
+            /**
+             * Code
+             * @constant
+             */
+            code: "";
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /** Token */
+            token: string;
+            /** Action */
+            action: string | null;
+            /** Issue */
+            issue: string | null;
         };
         /** SystemAdr */
         SystemAdr: {
@@ -4728,9 +4900,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ChannelAnswerResult"];
+                };
+            };
+            /** @description The request was refused. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The request was refused. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The request was refused. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The request was refused. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
                 };
             };
             /** @description Validation Error */
@@ -4740,6 +4946,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The request was refused. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The request was refused. */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The request was refused. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
                 };
             };
         };
@@ -4769,7 +5002,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["SuggestionResult"];
+                };
+            };
+            /** @description The suggestion or its action was refused. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionRefusal"] | components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The suggestion or its action was refused. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionRefusal"] | components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The suggestion or its action was refused. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionRefusal"] | components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The suggestion or its action was refused. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionRefusal"] | components["schemas"]["HTTPRefusal"];
                 };
             };
             /** @description Validation Error */
@@ -4779,6 +5048,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The suggestion or its action was refused. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionRefusal"] | components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The suggestion or its action was refused. */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionRefusal"] | components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The suggestion or its action was refused. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionRefusal"] | components["schemas"]["HTTPRefusal"];
                 };
             };
         };
@@ -5271,9 +5567,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ScanResult"];
+                };
+            };
+            /** @description The request was refused. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The request was refused. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The request was refused. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The request was refused. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
                 };
             };
             /** @description Validation Error */
@@ -5283,6 +5613,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The request was refused. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The request was refused. */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The request was refused. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
                 };
             };
         };
@@ -5311,9 +5668,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ProdApprovalResult"];
+                };
+            };
+            /** @description The request was refused. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The request was refused. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The request was refused. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The request was refused. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
                 };
             };
             /** @description Validation Error */
@@ -5323,6 +5714,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The request was refused. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The request was refused. */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
+                };
+            };
+            /** @description The request was refused. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPRefusal"];
                 };
             };
         };
@@ -6115,7 +6533,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PreviewActionResult"];
+                };
+            };
+            /** @description The preview row refused. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row refused. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row refused. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row refused. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
                 };
             };
             /** @description Validation Error */
@@ -6125,6 +6579,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The preview row refused. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row refused. */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row, or the gate before it, refused. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"] | components["schemas"]["HTTPRefusal"];
                 };
             };
         };
@@ -6149,7 +6630,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PreviewActionResult"];
+                };
+            };
+            /** @description The preview row refused. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row refused. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row refused. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row refused. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
                 };
             };
             /** @description Validation Error */
@@ -6159,6 +6676,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The preview row refused. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row refused. */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row, or the gate before it, refused. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"] | components["schemas"]["HTTPRefusal"];
                 };
             };
         };
@@ -6183,7 +6727,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PreviewActionResult"];
+                };
+            };
+            /** @description The preview row refused. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row refused. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row refused. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row refused. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
                 };
             };
             /** @description Validation Error */
@@ -6193,6 +6773,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The preview row refused. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row refused. */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row, or the gate before it, refused. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"] | components["schemas"]["HTTPRefusal"];
                 };
             };
         };
@@ -6217,7 +6824,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PreviewActionResult"];
+                };
+            };
+            /** @description The preview row refused. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row refused. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row refused. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row refused. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
                 };
             };
             /** @description Validation Error */
@@ -6227,6 +6870,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The preview row refused. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row refused. */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"];
+                };
+            };
+            /** @description The preview row, or the gate before it, refused. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewActionRefusal"] | components["schemas"]["HTTPRefusal"];
                 };
             };
         };
