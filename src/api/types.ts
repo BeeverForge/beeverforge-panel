@@ -10,6 +10,11 @@ export type WhoamiRead = Schemas["WhoamiRead"];
 export type PromoteRead = Schemas["PromoteRead"];
 export type BudgetRead = Schemas["BudgetRead"];
 export type VersionRead = Schemas["VersionRead"];
+export type ScanResult = Schemas["ScanResult"];
+export type ProdApprovalResult = Schemas["ProdApprovalResult"];
+export type ChannelAnswerResult = Schemas["ChannelAnswerResult"];
+export type SuggestionResult = Schemas["SuggestionResult"];
+export type PreviewActionResult = Schemas["PreviewActionResult"];
 
 /** `box_prove.health` */
 export interface BoxHealth {
@@ -430,13 +435,13 @@ export interface PreviewRead {
   unit?: string;
   live?: boolean;
   state?: string;
-  starting?: boolean;
+  starting?: string;
   headline?: string;
   why?: string;
   services?: PreviewService[];
   can_start?: boolean;
-  expires_at?: string;
-  started_at?: string;
+  expires_at?: number;
+  started_at?: number;
   started_by?: string;
   stale?: string[];
   missing?: string[];

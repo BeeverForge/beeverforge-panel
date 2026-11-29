@@ -65,11 +65,13 @@ case ${1:-serve} in
   install)
     python3 -m venv "$venv"
     "$venv/bin/pip" install -q --upgrade pip
+    # The API's enable action imports the engine SDK even though this rig runs no engine.
+    # Install the runtime extra in the isolated rig only; this does not start a worker.
     if [ -n "${BEEVERFORGE_CORE:-}" ]; then
-      "$venv/bin/pip" install -q -c "$BEEVERFORGE_CORE/constraints.txt" -e "$BEEVERFORGE_CORE"
+      "$venv/bin/pip" install -q -c "$BEEVERFORGE_CORE/constraints.txt" -e "${BEEVERFORGE_CORE}[runtime]"
     else
       "$venv/bin/pip" install -q -c "https://raw.githubusercontent.com/BeeverForge/beeverforge-oss/$core_ref/constraints.txt" \
-        "beeverforge @ git+$core_repo@$core_ref"
+        "beeverforge[runtime] @ git+$core_repo@$core_ref"
     fi
     ;;
   serve)

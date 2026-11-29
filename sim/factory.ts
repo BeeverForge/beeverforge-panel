@@ -423,7 +423,6 @@ export class Factory extends EventEmitter {
     job.action = null;
     this.queued.delete(job.run_id);
     this.cooldown.set(`${job.project}#${job.issue}`, Date.now() + this.ms(90));
-    this.pending.set(job.project, (this.pending.get(job.project) ?? []).filter((q) => q.issue !== job.issue));
     this.emit("engine");
     this.emit("chat", job.project);
   }
@@ -468,6 +467,22 @@ export class Factory extends EventEmitter {
     return started;
   }
 
+  /** A person's "scan now" on one project, answered with the card numbers the core's `scan` names. */
+  async scan(project: string) {
+    const running = this.jobs.filter((j) => j.project === project && j.status === "running").map((j) => j.issue);
+    const todo = (this.boards.get(project) ?? []).filter((c) => c.column === "TO-DO" && !this.columnOf(project, c.ref)).map((c) => c.ref);
+    const started = (await this.pickup(project)).map((s) => s.slice(s.indexOf("#") + 1));
+    const skipped = todo.filter((ref) => !started.includes(ref));
+    const message = !todo.length
+      ? `Nothing in TO-DO to run.${running.length ? ` (#${running[0]} is already running.)` : ""}`
+      : started.length
+        ? `Started ${started.length} job(s): ${started.map((s) => `#${s}`).join(", ")}${skipped.length ? ` — ${skipped.length} left in TO-DO (one at a time).` : ""}`
+        : running.length
+          ? `Floor busy (${running.length} in flight) — TO-DO will be picked up one at a time as each finishes.`
+          : "Nothing in TO-DO can start yet — the next pass picks it up.";
+    return { started, skipped, todo, running, message };
+  }
+
   // ── what a person answers ─────────────────────────────────────────────────────────────────
 
   find(project: string, issue: string) {
@@ -479,7 +494,6 @@ export class Factory extends EventEmitter {
     const job = this.find(project, issue);
     if (!job?.action || job.action.kind === "merge_wait") throw new Refused(409, `#${issue} is not parked — there is nothing to resume`);
     const kind = job.action.kind;
-    this.pending.set(project, (this.pending.get(project) ?? []).filter((q) => q.issue !== job.issue));
     if (kind === "decision") {
       const opt = job.action.decision?.options.find((o) => o.key === choice) ?? job.action.decision?.options[0];
       this.append(job, { kind: "note", message: `resumed with ${opt?.key} · ${opt?.label}` });
@@ -558,10 +572,11 @@ export class Factory extends EventEmitter {
   }
 
   approve(project: string, issue: string, body: { approver?: string; password?: string; version?: string }): string {
+    // As the core's `approve_prod`: the approver is checked before the gate is. The simulator has
+    // no password store, so any login with a password is an authorized approver.
+    if (!body.approver || !body.password) throw new Refused(403, "not an authorized approver / bad password");
     const job = this.find(project, issue);
     if (!job || job.state !== "awaiting_prod_approval") throw new Refused(409, `#${issue} is not waiting for a production approval`);
-    if (!body.approver || !body.password) throw new Refused(400, "an approval needs the approver's login and password");
-    if (!body.version) throw new Refused(400, "an approval needs the version to release");
     this.append(job, { kind: "note", message: `production release ${body.version} approved by ${body.approver}` });
     this.enter(job, job.step + 1);
     return `approved — ${body.version} is releasing`;
@@ -602,19 +617,22 @@ export class Factory extends EventEmitter {
     this.emit("chat", project);
   }
 
+  // A decision is answered from the inbox (`/api/temporal/act`), as in the core; the tech-lead only
+  // says what it makes of it.
   private ask(job: Job) {
     const d = job.action?.decision;
     if (!d) return;
-    const list = this.pending.get(job.project) ?? [];
-    list.push({
-      token: randomUUID(),
-      text: `#${job.issue}: ${d.question}`,
-      ts: this.now(),
-      options: d.options.map((o) => ({ key: o.key, label: o.label })),
-      issue: job.issue,
-    });
-    this.pending.set(job.project, list);
     this.say(job.project, { kind: "told", text: `#${job.issue} stopped on a decision. My read: ${d.advice?.take} — ${d.advice?.why}` });
+  }
+
+  /** Post a yes/no confirmation, as the core's panel channel `ask_to_confirm` does. */
+  confirm(project: string, text: string, approve = "Approve", reject = "Reject"): string {
+    const token = randomUUID();
+    const list = this.pending.get(project) ?? [];
+    list.push({ token, text, ts: this.now(), options: [{ key: "approve", label: approve }, { key: "reject", label: reject }] });
+    this.pending.set(project, list);
+    this.emit("chat", project);
+    return token;
   }
 
   suggestion = new Map<string, { token: string; action: string; issue: string; params: Record<string, unknown>; labels: Record<string, string>; live: boolean; reason: string }>();
@@ -631,19 +649,23 @@ export class Factory extends EventEmitter {
     });
   }
 
-  answer(project: string, token: string, answer: string): string {
-    const q = (this.pending.get(project) ?? []).find((p) => p.token === token);
-    if (!q) throw new Refused(409, "that question was already answered");
+  /** Record a person's answer to an open confirmation; like the core, it decides nothing else. */
+  answer(project: string, token: string, answer: "approve" | "reject") {
+    const list = this.pending.get(project) ?? [];
+    if (!list.some((p) => p.token === token)) {
+      throw new Refused(409, "that question is not open — it was answered already, or it belongs to another project. Nothing was recorded.");
+    }
+    this.pending.set(project, list.filter((p) => p.token !== token));
     this.say(project, { kind: "answered", text: answer, token });
-    return this.resume(project, q.issue, answer);
   }
 
-  approveSuggestion(project: string, token: string): string {
+  approveSuggestion(project: string, token: string) {
     const s = this.suggestion.get(project);
-    if (!s || s.token !== token) throw new Refused(409, "that suggestion is no longer staged");
+    if (!s || s.token !== token) throw new Refused(409, "that is not what the tech-lead is proposing now — reload the conversation. Nothing was done.");
     this.suggestion.delete(project);
     this.say(project, { kind: "answered", text: `▶ ${s.labels.action} ${s.labels.issue}`, token });
-    return this.resume(project, s.issue);
+    const message = this.resume(project, s.issue);
+    return { message, token: s.token, action: s.action, issue: s.issue, params: s.params };
   }
 
   askTechLead(project: string, question: string) {

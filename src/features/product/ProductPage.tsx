@@ -219,7 +219,7 @@ function Conversation({ project, agent, room, session, seed }: { project: string
   const now = useNow();
   // The token travels with the click: it names exactly the proposal that was shown.
   const answer = useMutation({
-    mutationFn: (v: { yes: boolean; token: string }) => act("product_answer", { project, token: v.token, answer: v.yes ? "yes" : "no", yes: true }),
+    mutationFn: (v: { yes: boolean; token: string }) => act("product_answer", { project, token: v.token, answer: v.yes ? "approve" : "reject", yes: true }),
     onMutate: () => chat.setStaged(null),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["product-act"] }),
     onError: (e) => toast.alarm("Not recorded", (e as Error).message),

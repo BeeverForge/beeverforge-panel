@@ -2,6 +2,9 @@
 // full, because a real one needs a container runtime the rig does not run.
 import { Refused, type Factory } from "./factory.ts";
 
+export const PREVIEW_VERBS = ["start", "stop", "rebuild", "own_shape"] as const;
+export type PreviewVerb = (typeof PREVIEW_VERBS)[number];
+
 interface Preview {
   state: "starting" | "live" | "failed" | "ended";
   startedAt: number;
@@ -24,14 +27,14 @@ export class Previews {
       unit,
       who: "",
       started_by: "",
-      images: [],
+      images: {},
       stale: [],
       missing: [],
       base_moved: {},
       notes: [],
       can_allow_shape: false,
-      own_shape: false,
-      shape_from: "the project's compose file",
+      own_shape: "",
+      shape_from: "base",
       log_dir: "",
       proposal_url: "",
     };
@@ -39,8 +42,8 @@ export class Previews {
       return {
         ...base,
         live: false,
-        state: "none",
-        starting: false,
+        state: "",
+        starting: "Building the change and starting its services",
         headline: hasChange ? "No preview of this change is running" : "There is no change to preview yet",
         why: hasChange ? "" : "a preview runs the pull request a job opened, and this card has none yet",
         services: [],
@@ -54,12 +57,12 @@ export class Previews {
       ...base,
       live,
       state: p.state,
-      starting: p.state === "starting",
+      starting: "Building the change and starting its services",
       headline: live ? "The change is running — try it before it goes in" : p.state === "starting" ? "Building the change and starting its services" : "The preview was taken down; its logs are kept",
       why: "",
       started_by: "you",
-      started_at: new Date(p.startedAt).toISOString(),
-      expires_at: new Date(p.startedAt + 4 * 3_600_000).toISOString(),
+      started_at: Math.floor(p.startedAt / 1000),
+      expires_at: Math.floor((p.startedAt + 4 * 3_600_000) / 1000),
       services: live
         ? [
             { name: "web", url: `http://web--${slug}.preview.localhost`, health: "healthy", from_change: true },
@@ -71,24 +74,22 @@ export class Previews {
     };
   }
 
-  act(project: string, unit: string, verb: string) {
+  act(project: string, unit: string, verb: PreviewVerb) {
     const k = this.key(project, unit);
     const now = Date.now();
     switch (verb) {
       case "start":
       case "rebuild":
         this.held.set(k, { state: "starting", startedAt: now, liveAt: now + 9000 });
-        return { state: "starting", message: verb === "start" ? "starting the preview" : "building it again from the pull request's head", detail: "" };
+        return { state: "starting", message: verb === "start" ? "starting the preview" : "building it again from the pull request's head" };
       case "stop": {
         const p = this.held.get(k);
         if (!p) throw new Refused(409, "no preview of this card is running");
         p.state = "ended";
-        return { state: "ended", message: "taken down — its logs are kept", detail: "" };
+        return { state: "ended", message: "taken down — its logs are kept" };
       }
       case "own_shape":
-        return { state: "none", message: "this change's own shape is allowed for its next start", detail: "" };
-      default:
-        throw new Refused(400, `'${verb}' is not something a preview does`);
+        return { state: String(this.read(project, unit).state ?? ""), message: "this change's own shape is allowed for its next start" };
     }
   }
 }

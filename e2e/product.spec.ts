@@ -1,7 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { seriousViolations } from "./a11y";
 
-test("the product role answers, and a request waits for a yes", async ({ page }) => {
+for (const choice of [
+  { button: "Do not record", answer: "reject", result: "Not recorded. Nothing was written." },
+  { button: "Confirm and record", answer: "approve", result: "Recorded: a proposed requirement" },
+]) test(`the product role sends ${choice.answer} for the person's choice`, async ({ page }) => {
   await page.goto("/product/tidepool-mobile");
   await page.getByRole("button", { name: /Your first conversation/ }).click();
   const box = page.getByLabel(/^Message /);
@@ -10,8 +13,10 @@ test("the product role answers, and a request waits for a yes", async ({ page })
   await expect(page.getByRole("main").getByText("I need the trail list to show which trails close today.").first()).toBeVisible();
   const waiting = page.getByRole("group", { name: "Waiting for your answer" });
   await expect(waiting).toBeVisible({ timeout: 20_000 });
-  await waiting.getByRole("button", { name: "Do not record" }).click();
-  await expect(page.getByText("Not recorded. Nothing was written.").last()).toBeVisible();
+  const request = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/act/product_answer");
+  await waiting.getByRole("button", { name: choice.button }).click();
+  expect((await request).postDataJSON()).toMatchObject({ params: { answer: choice.answer, yes: true } });
+  await expect(page.getByText(choice.result, { exact: false }).last()).toBeVisible();
 });
 
 test("the requirements are the product's own", async ({ page }) => {
