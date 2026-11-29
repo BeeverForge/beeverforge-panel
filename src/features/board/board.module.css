@@ -71,12 +71,12 @@
   .column[data-stage="todo"] {
     --tone: var(--text-2);
   }
-  .column[data-stage="progress"],
-  .column[data-stage="review"] {
+  .column[data-stage="in_progress"],
+  .column[data-stage="in_review"] {
     --tone: var(--run);
   }
-  .column[data-stage="needsReview"],
-  .column[data-stage="needsAction"] {
+  .column[data-stage="needs_review"],
+  .column[data-stage="needs_action"] {
     --tone: var(--alarm);
   }
   .column[data-stage="done"] {

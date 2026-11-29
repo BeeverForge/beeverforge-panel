@@ -12,23 +12,11 @@ import { useFollowProject } from "../../live/LiveProvider";
 import { ago, useNow } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { useBoardWrites } from "./useBoard";
+import { queueOf, roleOf, saysStages, type ColumnRole } from "./columns";
 import { CardDrawer } from "./CardDrawer";
 import { CardForm } from "./CardForm";
 import { PrDrawer } from "./PrDrawer";
 import s from "./board.module.css";
-
-/** What a column is for, read from its name; colour and the hint only — the server decides moves. */
-export function stageOf(name: string) {
-  const n = name.toLowerCase().replace(/[^a-z]/g, "");
-  if (n.startsWith("backlog")) return { key: "backlog", hint: "Cards nobody has queued yet", person: true };
-  if (n === "todo") return { key: "todo", hint: "The queue — pickup takes cards from here, in order", person: true };
-  if (n.startsWith("inprogress")) return { key: "progress", hint: "The factory is working on it", person: false };
-  if (n.startsWith("inreview")) return { key: "review", hint: "Its pull request is open", person: false };
-  if (n.startsWith("needsreview")) return { key: "needsReview", hint: "Its pull request waits for a person", person: false };
-  if (n.startsWith("needsaction")) return { key: "needsAction", hint: "It stopped — its latest comment says why", person: false };
-  if (n.startsWith("done")) return { key: "done", hint: "Merged, and nothing follows it", person: false };
-  return { key: "other", hint: "", person: true };
-}
 
 export function BoardIndex() {
   const projects = useProjects();
@@ -124,36 +112,44 @@ export function BoardPage() {
           The board could not be read — this is not evidence that it is empty. {board.error instanceof Error ? board.error.message : "Read it again in a moment."}
         </Note>
       ) : (
-        <DndContext sensors={sensors} onDragEnd={onDragEnd} accessibility={{ screenReaderInstructions: { draggable: "Enter opens the card. The left and right arrow keys move it to the next column." } }}>
-          <div className={s.columns}>
-            {columns.map((col) => (
-              <Column key={col} name={col} cards={cards.filter((c) => c.column === col)} now={now} onOpen={open} onMove={moveBy} />
-            ))}
-          </div>
-        </DndContext>
+        <>
+          {!saysStages(board.data) ? (
+            <Note icon="alert">This server does not say what each column is for, so the board shows no hints and offers no queue. Upgrade the core.</Note>
+          ) : board.data?.pickup_column && !queueOf(board.data) ? (
+            <Note tone="alarm" icon="alert">
+              Pickup reads the column “{board.data.pickup_column}”, which this board does not have, so no card here will be picked up.
+            </Note>
+          ) : null}
+          <DndContext sensors={sensors} onDragEnd={onDragEnd} accessibility={{ screenReaderInstructions: { draggable: "Enter opens the card. The left and right arrow keys move it to the next column." } }}>
+            <div className={s.columns}>
+              {columns.map((col) => (
+                <Column key={col} name={col} role={roleOf(board.data, col)} cards={cards.filter((c) => c.column === col)} now={now} onOpen={open} onMove={moveBy} />
+              ))}
+            </div>
+          </DndContext>
+        </>
       )}
 
       {search.card && <CardDrawer project={project} cardRef={search.card} preview={Boolean(search.preview)} onClose={closeDrawer} />}
       {search.pr && <PrDrawer project={project} pr={search.pr} onClose={closeDrawer} />}
-      {search.create && <CardForm project={project} onClose={closeDrawer} />}
+      {search.create && <CardForm project={project} board={board.data} onClose={closeDrawer} />}
     </div>
   );
 }
 
-function Column({ name, cards, now, onOpen, onMove }: { name: string; cards: BoardCard[]; now: number; onOpen: (ref: string) => void; onMove: (c: BoardCard, step: -1 | 1) => void }) {
-  const stage = stageOf(name);
+function Column({ name, role, cards, now, onOpen, onMove }: { name: string; role: ColumnRole; cards: BoardCard[]; now: number; onOpen: (ref: string) => void; onMove: (c: BoardCard, step: -1 | 1) => void }) {
   const { setNodeRef, isOver, active } = useDroppable({ id: name });
   return (
-    <section ref={setNodeRef} className={s.column} data-stage={stage.key} data-over={isOver || undefined} data-dragging={active ? (stage.person ? "open" : "factory") : undefined} aria-label={`${name}, ${cards.length} cards`}>
-      <header className={s.colHead} title={stage.hint}>
+    <section ref={setNodeRef} className={s.column} data-stage={role.key || undefined} data-over={isOver || undefined} data-dragging={active ? (role.person ? "open" : "factory") : undefined} aria-label={`${name}, ${cards.length} cards`}>
+      <header className={s.colHead} title={role.hint || undefined}>
         <span className={s.colDot} />
         <h2>{name}</h2>
         <span className={s.colCount}>{cards.length}</span>
       </header>
-      {active && !stage.person && <p className={s.factoryHint}>The factory moves cards here</p>}
+      {active && !role.person && <p className={s.factoryHint}>{role.key ? "The factory moves cards here" : "Mapped to no stage — a card cannot be moved here"}</p>}
       <ol className={s.cards}>
         {cards.length === 0 ? (
-          <li className={s.colEmpty}>{stage.key === "todo" ? "Empty — the next pickup has nothing to take" : "Read fine — nothing here"}</li>
+          <li className={s.colEmpty}>{role.queue ? "Empty — the next pickup has nothing to take" : "Read fine — nothing here"}</li>
         ) : (
           cards.map((c) => <Card key={c.ref} card={c} now={now} onOpen={onOpen} onMove={onMove} />)
         )}

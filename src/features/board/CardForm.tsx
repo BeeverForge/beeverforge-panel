@@ -5,6 +5,8 @@ import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { checkCard, useBoardWrites } from "./useBoard";
+import { queueOf } from "./columns";
+import type { BoardRead } from "../../api/types";
 import s from "./board.module.css";
 import f from "../answer/answers.module.css";
 
@@ -48,15 +50,21 @@ function parse(body: string): Draft | null {
   return d;
 }
 
-export function CardForm({ project, editing, onClose }: { project: string; editing?: { ref: string; title: string; body: string }; onClose: () => void }) {
+export function CardForm({ project, board, editing, onClose }: { project: string; board?: BoardRead; editing?: { ref: string; title: string; body: string }; onClose: () => void }) {
   const writes = useBoardWrites(project);
   const parsed = useMemo(() => (editing ? parse(editing.body) : EMPTY), [editing]);
   const [title, setTitle] = useState(editing?.title ?? "");
   const [raw, setRaw] = useState(parsed === null);
   const [draft, setDraft] = useState<Draft>(parsed ?? EMPTY);
   const [text, setText] = useState(editing?.body ?? "");
-  const [column, setColumn] = useState<"Backlog" | "TO-DO">("Backlog");
+  const [toQueue, setToQueue] = useState(false);
   const [verdict, setVerdict] = useState<{ for: string; state: "ok" | "refused" | "unread"; said: string } | null>(null);
+
+  // The project's own two columns, by the names the server gives. With no backlog the card is
+  // opened with no column named, and the server files it where a card nobody queued goes.
+  const queue = queueOf(board);
+  const backlog = board?.backlog_column ?? null;
+  const queued = toQueue && queue !== null;
 
   const body = raw ? text : compose(draft);
   const draftKey = `${title}\u0000${body}`;
@@ -78,7 +86,7 @@ export function CardForm({ project, editing, onClose }: { project: string; editi
     e.preventDefault();
     if (!title.trim()) return;
     if (editing) writes.edit.mutate({ issue: editing.ref, title: title.trim(), body }, { onSuccess: onClose });
-    else writes.create.mutate({ title: title.trim(), body, column }, { onSuccess: onClose });
+    else writes.create.mutate({ title: title.trim(), body, column: queued ? queue : (backlog ?? "") }, { onSuccess: onClose });
   };
 
   const set = (k: keyof Draft, v: string) => setDraft((d) => ({ ...d, [k]: v }));
@@ -155,7 +163,7 @@ export function CardForm({ project, editing, onClose }: { project: string; editi
           )}
           {gate.state === "refused" && (
             <>
-              <Icon name="alert" size={14} /> Pickup would refuse it: {gate.said}. It can still be saved in Backlog.
+              <Icon name="alert" size={14} /> Pickup would refuse it: {gate.said}. It can still be saved {backlog ? `in ${backlog}` : "without queueing it"}.
             </>
           )}
           {gate.state === "unread" && `Pickup could not be asked — ${gate.said}`}
@@ -164,13 +172,18 @@ export function CardForm({ project, editing, onClose }: { project: string; editi
         {!editing && (
           <fieldset className={s.where}>
             <legend className={f.label}>Put it in</legend>
-            {(["Backlog", "TO-DO"] as const).map((c) => (
-              <label key={c} className={f.seg} data-on={column === c}>
-                <input type="radio" name="column" checked={column === c} onChange={() => setColumn(c)} />
-                <span>{c === "Backlog" ? "not queued yet" : "the queue — pickup takes it"}</span>
-                <b>{c}</b>
+            <label className={f.seg} data-on={!queued}>
+              <input type="radio" name="column" checked={!queued} onChange={() => setToQueue(false)} />
+              <span>not queued yet</span>
+              {backlog && <b>{backlog}</b>}
+            </label>
+            {queue && (
+              <label className={f.seg} data-on={queued}>
+                <input type="radio" name="column" checked={queued} onChange={() => setToQueue(true)} />
+                <span>the queue — pickup takes it</span>
+                <b>{queue}</b>
               </label>
-            ))}
+            )}
           </fieldset>
         )}
 
@@ -179,7 +192,7 @@ export function CardForm({ project, editing, onClose }: { project: string; editi
             Cancel
           </Button>
           <Button tier="primary" type="submit" disabled={!title.trim()} busy={writes.create.isPending || writes.edit.isPending}>
-            {editing ? "Save" : column === "TO-DO" ? "Create and queue" : "Create card"}
+            {editing ? "Save" : queued ? "Create and queue" : "Create card"}
           </Button>
         </DialogActions>
       </form>

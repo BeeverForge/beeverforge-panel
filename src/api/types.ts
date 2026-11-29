@@ -298,6 +298,12 @@ export interface BoardCard {
 export interface BoardRead {
   project?: N<string>;
   columns?: N<string[]>;
+  /** The stage of each of `columns`, in order; "" for a column mapped to no stage. */
+  column_keys?: N<string[]>;
+  /** The column pickup reads, which a misconfigured board may not have. */
+  pickup_column?: N<string>;
+  /** The column of a card nobody queued; null on a board that has none. */
+  backlog_column?: N<string>;
   cards?: N<BoardCard[]>;
   poll_seconds?: N<number>;
   board?: N<boolean>;

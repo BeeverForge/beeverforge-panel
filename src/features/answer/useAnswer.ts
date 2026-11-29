@@ -2,9 +2,10 @@
 // travels, and the server's own sentence when it lands or is refused.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../api/actions";
-import { keys } from "../../api/queries";
+import { keys, q } from "../../api/queries";
 import type { ProjectRow } from "../../api/types";
 import { toast } from "../../ui/toast";
+import { pickupOnSentence } from "../board/columns";
 import { jobKey, usePending } from "./pending";
 
 const said = (e: unknown) => (e instanceof Error ? e.message : "it did not say why");
@@ -74,7 +75,15 @@ export function usePickup() {
       if (ctx?.before) client.setQueryData(keys.projects, ctx.before);
       toast.alarm(`${project} — pickup not changed`, said(e));
     },
-    onSuccess: (_out, { project, enabled }) => toast.ok(project, enabled ? "Pickup is on — the next card in TO-DO will be taken" : "Pickup is off — no new card will be taken"),
+    onSuccess: (_out, { project, enabled }) => {
+      if (!enabled) return void toast.ok(project, "Pickup is off — no new card will be taken");
+      // The queue is the project's own column, so its board is asked for the name. Not awaited:
+      // the switch and the floor are read again without waiting for a tracker to answer.
+      void client
+        .fetchQuery({ ...q.board(project), staleTime: 60_000, retry: false })
+        .catch(() => undefined)
+        .then((board) => toast.ok(project, pickupOnSentence(board)));
+    },
     onSettled: () => {
       void client.invalidateQueries({ queryKey: keys.projects });
       void client.invalidateQueries({ queryKey: ["floor"] });

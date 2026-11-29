@@ -83,7 +83,7 @@ export function LinePage() {
             {enabled ? "Pickup on" : "Pickup off"}
           </label>
           {!job && (
-            <Button icon="scan" busy={scan.isPending} onClick={() => scan.mutate(project)} title="Read this line's TO-DO now instead of waiting for the next pickup">
+            <Button icon="scan" busy={scan.isPending} onClick={() => scan.mutate(project)} title="Read this line's queue now instead of waiting for the next pickup">
               Pick up the next card now
             </Button>
           )}
