@@ -13,7 +13,7 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
   const now = useNow();
   const read = useQuery({
     ...q.preview(project, unit),
-    refetchInterval: (query) => (query.state.data?.starting || query.state.data?.state === "starting" ? 3000 : false),
+    refetchInterval: (query) => (query.state.data?.state === "starting" ? 3000 : false),
   });
   const verb = useMutation({
     mutationFn: (v: "start" | "stop" | "rebuild") => previewVerb(project, unit, v),
@@ -26,13 +26,14 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
   const p = read.data;
   if (!p) return null;
   const web = p.services?.find((x) => x.url && x.from_change);
+  const starting = p.state === "starting";
   return (
     <section className={s.preview} data-state={p.state} aria-labelledby={`pv-${unit}`}>
       <h3 id={`pv-${unit}`} className={s.h3}>
         Preview
       </h3>
       <p>
-        <Dot tone={p.live ? "ok" : p.starting ? "run" : "idle"} pulse={p.starting} /> {p.headline}
+        <Dot tone={p.live ? "ok" : starting ? "run" : "idle"} pulse={starting} /> {p.headline}
       </p>
       {p.why && <p className={s.sub}>{p.why}</p>}
       {!!p.services?.length && (
@@ -64,7 +65,7 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
             Try it
           </a>
         )}
-        {(p.live || p.starting) && (
+        {(p.live || starting) && (
           <>
             <Button size="sm" busy={verb.isPending && verb.variables === "rebuild"} onClick={() => verb.mutate("rebuild")}>
               Rebuild from the latest change
@@ -74,7 +75,7 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
             </Button>
           </>
         )}
-        {p.expires_at && p.live && <span className={s.sub}>up until {new Date(p.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · started {ago(p.started_at, now)}</span>}
+        {p.expires_at && p.live && <span className={s.sub}>up until {new Date(p.expires_at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · started {ago(p.started_at ? new Date(p.started_at * 1000).toISOString() : undefined, now)}</span>}
       </div>
     </section>
   );

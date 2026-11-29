@@ -127,10 +127,10 @@ export interface ChatMessage {
   by?: string;
 }
 
+/** A yes/no confirmation waiting on a person: the core's `ask_to_confirm`, never a decision. */
 export interface PendingQuestion {
   token: string;
   text: string;
   ts: string;
-  options: { key: string; label: string }[];
-  issue: string;
+  options: { key: "approve" | "reject"; label: string }[];
 }

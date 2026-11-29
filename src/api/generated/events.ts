@@ -128,7 +128,10 @@ export type Id10 = string
 export type Text4 = string
 export type Type = string
 export type InReplyTo1 = string
-export type Options1 = (unknown[] | null)
+export type Token4 = string
+export type Approve1 = string
+export type Reject1 = string
+export type Typed = string
 export type Final = boolean
 export type Kind9 = "staged"
 export type Id11 = string
@@ -461,7 +464,7 @@ data: ReplyData
 [k: string]: unknown
 }
 /**
- * The role answered. `options` are the choices it offers, `null` when it offers none.
+ * The role answered. `options` is its proposal's confirmation, or `null` without one.
  */
 export interface ReplyData {
 seq: Seq1
@@ -469,8 +472,18 @@ id: Id10
 text: Text4
 type: Type
 in_reply_to: InReplyTo1
-options: Options1
+options: (ConfirmationOptions | null)
 final: Final
+[k: string]: unknown
+}
+/**
+ * A proposal's confirmation, including the sentence for an answer typed without buttons.
+ */
+export interface ConfirmationOptions {
+token: Token4
+approve: Approve1
+reject: Reject1
+typed: Typed
 [k: string]: unknown
 }
 export interface StagedEvent {
