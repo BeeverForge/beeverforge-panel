@@ -53,6 +53,11 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os == 'Linux' }}
         run: npm run lint:sh
 
+      # A contributor's venv outlives a pin. Linux only: Windows runs this same script in WSL.
+      - name: The rig's install moves a venv left at an earlier core
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os == 'Linux' }}
+        run: bash scripts/rig-install-check.bash
+
       - name: Unit tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm test

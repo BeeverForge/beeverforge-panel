@@ -49,6 +49,14 @@ rig_env() {
   done < <(env)
 }
 
+# The commit the venv's core was installed from, as pip recorded it; empty for any other install.
+installed_core() {
+  "$venv/bin/python" -I -c '
+import importlib.metadata, json
+record = importlib.metadata.distribution("beeverforge").read_text("direct_url.json") or "{}"
+print(json.loads(record).get("vcs_info", {}).get("commit_id", ""))'
+}
+
 make_repo() {
   local dir=$1 name=$2
   [ -d "$dir/.git" ] && return 0
@@ -72,6 +80,15 @@ case ${1:-serve} in
     else
       "$venv/bin/pip" install -q -c "https://raw.githubusercontent.com/BeeverForge/beeverforge-oss/$core_ref/constraints.txt" \
         "beeverforge[runtime] @ git+$core_repo@$core_ref"
+      # Two commits of the core can declare one version, and pip then keeps the core the venv
+      # already holds, though it installs what the new one depends on. Replace the core alone.
+      "$venv/bin/pip" install -q --force-reinstall --no-deps "beeverforge @ git+$core_repo@$core_ref"
+      installed=$(installed_core)
+      if [ "$installed" != "$core_ref" ]; then
+        printf 'the rig holds core %s, but contract/core-ref names %s. Delete %s and install again.\n' \
+          "${installed:-of no recorded commit}" "$core_ref" "$venv" >&2
+        exit 1
+      fi
     fi
     ;;
   serve)
