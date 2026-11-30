@@ -7,6 +7,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryHistory, createRouter, RouterProvider, useParams } from "@tanstack/react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WordsContext } from "../api/words";
+import { LiveProvider } from "../live/LiveProvider";
 import { WORDS } from "../testing/words";
 import { routeTree } from "./router";
 
@@ -15,7 +16,15 @@ const server = vi.hoisted(() => ({
   projects: ["acme", "borea", "ceres"] as string[],
   products: ["borea", "ceres"] as string[],
   refuseProjects: false,
+  failProjects: false,
+  failProducts: false,
 }));
+
+// The live provider is the real one; its two streams are not opened, and what the floor socket is
+// asked to follow is written down.
+const followed = vi.hoisted(() => [] as string[]);
+vi.mock("../live/engine", () => ({ startEngineStream: () => () => {} }));
+vi.mock("../live/floorSocket", () => ({ startFloorSocket: () => ({ follow: (p: string) => followed.push(p), close: () => {} }) }));
 
 vi.mock("../api/http", async (original) => {
   const http = await original<typeof import("../api/http")>();
@@ -25,9 +34,13 @@ vi.mock("../api/http", async (original) => {
       if (path === "/api/v1/whoami") return { id: "tester", scopes: server.scopes };
       if (path === "/api/v1/projects") {
         if (server.refuseProjects) throw new http.Refusal(403, { detail: "not yours" });
+        if (server.failProjects) throw new http.Refusal(500, { detail: "the registry is locked" });
         return server.projects.map((name) => ({ name, enabled: true }));
       }
-      if (path === "/api/v1/product/projects") return server.products.map((name) => ({ name }));
+      if (path === "/api/v1/product/projects") {
+        if (server.failProducts) throw new http.Refusal(500, { detail: "the registry is locked" });
+        return server.products.map((name) => ({ name }));
+      }
       if (path === "/api/v1/temporal/jobs") return { jobs: [] };
       if (path === "/api/v1/floor") return { word: "Armed", clause: "nothing is running", level: "ok" };
       return [];
@@ -53,11 +66,13 @@ let client: QueryClient;
 
 async function open(address: string) {
   const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [address] }) });
-  client = new QueryClient();
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <WordsContext.Provider value={WORDS}>
-        <RouterProvider router={router} />
+        <LiveProvider>
+          <RouterProvider router={router} />
+        </LiveProvider>
       </WordsContext.Provider>
     </QueryClientProvider>,
   );
@@ -79,6 +94,9 @@ beforeEach(() => {
   server.projects = ["acme", "borea", "ceres"];
   server.products = ["borea", "ceres"];
   server.refuseProjects = false;
+  server.failProjects = false;
+  server.failProducts = false;
+  followed.length = 0;
 });
 afterEach(cleanup);
 
@@ -163,11 +181,77 @@ describe("a name the registry does not hold", () => {
     expect(screen.getByTestId("page").textContent).toBe(shown);
   });
 
-  it("is not remembered as the line visited last", async () => {
+  it("is neither remembered as the line visited last nor followed", async () => {
     localStorage.setItem("bf.line", "ceres");
     await open("/p/gone/logs");
     await listRead();
     expect(localStorage.getItem("bf.line")).toBe("ceres");
+    expect(followed).toEqual([]);
+  });
+});
+
+describe("the line on screen", () => {
+  it.each(["/p/borea", "/p/borea/logs", "/p/borea/costs"])("is followed and remembered at %s", async (address) => {
+    await open(address);
+    await waitFor(() => expect(followed).toContain("borea"));
+    expect(localStorage.getItem("bf.line")).toBe("borea");
+  });
+
+  it("is taken as named by a credential refused the list", async () => {
+    server.scopes = ["product"];
+    server.refuseProjects = true;
+    await open("/p/ceres/product");
+    await waitFor(() => expect(localStorage.getItem("bf.line")).toBe("ceres"));
+  });
+
+  it("waits for a list that failed for another reason", async () => {
+    localStorage.setItem("bf.line", "ceres");
+    server.failProjects = true;
+    await open("/p/typo/board");
+    await opened("board typo");
+    await waitFor(() => expect(client.getQueryState(["projects"])?.status).toBe("error"));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(localStorage.getItem("bf.line")).toBe("ceres");
+    expect(followed).toEqual([]);
+  });
+});
+
+describe("a read that failed is said as one, never as nothing there", () => {
+  it.each(["/board", "/costs"])("at %s", async (address) => {
+    server.failProjects = true;
+    await open(address);
+    expect(await screen.findByText(/The project list could not be read.*the registry is locked/)).toBeTruthy();
+    expect(screen.queryByText(/No project is registered/)).toBeNull();
+  });
+
+  it("at /product", async () => {
+    server.failProducts = true;
+    await open("/product");
+    expect(await screen.findByText(/The projects with a product role could not be read.*the registry is locked/)).toBeTruthy();
+    expect(screen.queryByText(/No project here has a product role/)).toBeNull();
+  });
+});
+
+describe("the top bar's mark of the current page", () => {
+  const current = () =>
+    Array.from(document.querySelectorAll('header nav [aria-current="page"]')).map((a) => a.textContent);
+
+  it.each([
+    ["/p/borea/board", "Board"],
+    ["/p/borea/logs", "Logs"],
+    ["/p/borea/logs/3", "Logs"],
+    ["/p/borea/costs", "Costs"],
+    ["/p/borea/product", "Product"],
+    ["/logs", "Logs"],
+  ])("at %s is on %s", async (address, name) => {
+    await open(address);
+    await waitFor(() => expect(current()).toEqual([name]));
+  });
+
+  it("is on no link at a line's own page", async () => {
+    await open("/p/borea");
+    await opened("line borea");
+    expect(current()).toEqual([]);
   });
 });
 

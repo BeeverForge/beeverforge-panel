@@ -50,8 +50,10 @@ function LiveState() {
 }
 
 function NavLink({ to, icon, children }: { to: string; icon: Parameters<typeof Icon>[0]["name"]; children: ReactNode }) {
+  // A line's own page of this kind is under the line, outside the link's path, and is current too.
+  const onALine = useRouterState({ select: (st) => /^\/p\/[^/]+(\/[^/]+)/.exec(st.location.pathname)?.[1] === to });
   return (
-    <Link to={to} className={s.nav} activeProps={{ "aria-current": "page" }} activeOptions={{ exact: false }}>
+    <Link to={to} className={s.nav} activeProps={{ "aria-current": "page" }} activeOptions={{ exact: false }} aria-current={onALine ? "page" : undefined}>
       <Icon name={icon} size={15} />
       <span>{children}</span>
     </Link>
