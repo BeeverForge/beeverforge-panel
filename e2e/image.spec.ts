@@ -61,6 +61,9 @@ const pages = [
   { url: "/logs", ready: (page: Page) => page.getByRole("complementary", { name: "Runs" }).locator("ol li").first() },
   { url: "/costs", ready: (page: Page) => page.getByRole("group", { name: /Filters/ }) },
   { url: "/product/harbour-ledger", ready: (page: Page) => page.getByText("Finance can download the week's reconciled lines") },
+  { url: "/p/harbour-ledger/logs", ready: (page: Page) => page.getByRole("complementary", { name: "Runs" }).locator("ol li").first() },
+  { url: "/p/quarry-api/costs", ready: (page: Page) => page.getByRole("group", { name: /Filters/ }) },
+  { url: "/p/harbour-ledger/product", ready: (page: Page) => page.getByText("Finance can download the week's reconciled lines") },
 ];
 
 for (const target of pages) {

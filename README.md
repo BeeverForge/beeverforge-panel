@@ -68,7 +68,7 @@ A setting it cannot read stops the container with a sentence naming it.
 | request | answered by |
 |---|---|
 | any host under the preview domain, every path | the core, whose answer comes back as it was |
-| `/`, `/board`, `/costs`, `/logs…`, `/product…`, `/p/{project}` and its `board`, `card`, `pr` and `preview` paths | the image: the page, never stored |
+| `/`, `/board`, `/costs`, `/logs…`, `/product…`, `/p/{project}` and its `board`, `logs`, `costs`, `product`, `card`, `pr` and `preview` paths | the image: the page, never stored |
 | `/assets/*` | the image, kept for a year |
 | `/layer-order.css`, `/theme.js`, `/favicon.svg` | the image, asked about every time |
 | everything else (the API, the streams, the sockets, the sign-in) | the core, with the path, the `Host` and the `X-Forwarded-Proto` as they arrived |

@@ -18,6 +18,8 @@ const server = vi.hoisted(() => ({
   refuseProjects: false,
   failProjects: false,
   failProducts: false,
+  spent: [] as string[],
+  failSpend: false,
 }));
 
 // The live provider is the real one; its two streams are not opened, and what the floor socket is
@@ -40,6 +42,10 @@ vi.mock("../api/http", async (original) => {
       if (path === "/api/v1/product/projects") {
         if (server.failProducts) throw new http.Refusal(500, { detail: "the registry is locked" });
         return server.products.map((name) => ({ name }));
+      }
+      if (path.startsWith("/api/v1/metrics")) {
+        if (server.failSpend) throw new http.Refusal(500, { detail: "the store would not answer" });
+        return { project: server.spent[0] ?? "", projects: server.spent };
       }
       if (path === "/api/v1/temporal/jobs") return { jobs: [] };
       if (path === "/api/v1/floor") return { word: "Armed", clause: "nothing is running", level: "ok" };
@@ -96,6 +102,8 @@ beforeEach(() => {
   server.refuseProjects = false;
   server.failProjects = false;
   server.failProducts = false;
+  server.spent = [];
+  server.failSpend = false;
   followed.length = 0;
 });
 afterEach(cleanup);
@@ -229,6 +237,51 @@ describe("a read that failed is said as one, never as nothing there", () => {
     await open("/product");
     expect(await screen.findByText(/The projects with a product role could not be read.*the registry is locked/)).toBeTruthy();
     expect(screen.queryByText(/No project here has a product role/)).toBeNull();
+  });
+});
+
+describe("spend kept on disk, when the project list names no line", () => {
+  beforeEach(() => {
+    server.spent = ["gone", "borea"];
+  });
+
+  it("is reached from /costs while the list cannot be read", async () => {
+    server.failProjects = true;
+    const router = await open("/costs");
+    await opened("costs gone");
+    expect(router.state.location.pathname).toBe("/p/gone/costs");
+  });
+
+  it("is reached from /costs when no project is registered", async () => {
+    server.projects = [];
+    await open("/costs");
+    await opened("costs gone");
+  });
+
+  it("opens on the line visited last, where that line has spend", async () => {
+    localStorage.setItem("bf.line", "borea");
+    server.failProjects = true;
+    await open("/costs");
+    await opened("costs borea");
+  });
+
+  it.each([
+    ["the list cannot be read", true],
+    ["no project is registered", false],
+  ])("is said as unread when it cannot be read and %s", async (_, failProjects) => {
+    server.failProjects = failProjects;
+    server.projects = [];
+    server.failSpend = true;
+    await open("/costs");
+    expect(await screen.findByText(/Spend could not be read.*the store would not answer/)).toBeTruthy();
+    expect(screen.queryByText(/No project is registered/)).toBeNull();
+  });
+
+  it("is said as none only when there is no project and no spend", async () => {
+    server.projects = [];
+    server.spent = [];
+    await open("/costs");
+    expect(await screen.findByText(/No project is registered yet, so there is no spend to show/)).toBeTruthy();
   });
 });
 
