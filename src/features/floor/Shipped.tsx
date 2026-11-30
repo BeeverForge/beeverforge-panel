@@ -19,11 +19,10 @@ export function Shipped({ project, limit = 6 }: { project?: string; limit?: numb
     <section className={s.box} aria-labelledby="shipped-title">
       <div className={s.head}>
         <h2 id="shipped-title">Recently finished</h2>
-        {total > limit && (
-          <Link to="/logs" className={s.more}>
-            All {total} runs
-          </Link>
-        )}
+        {/* Always there: with no page links in the top bar, this is the floor's way to every run. */}
+        <Link to="/logs" className={s.more}>
+          {total > limit ? `All ${total} runs` : "All runs"}
+        </Link>
       </div>
       {loading ? (
         <div className={s.rows} aria-hidden="true">

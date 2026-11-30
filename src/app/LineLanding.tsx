@@ -1,14 +1,15 @@
-// `/board` and `/costs` name no line: they open that page of the line visited last.
+// `/board` and `/costs` name no line: they open that page of the line visited last, and the floor,
+// where a line is chosen, when there is none.
 import { Navigate } from "@tanstack/react-router";
 import { useProjects } from "../live/useLiveQueries";
 import { Note, Skeleton } from "../ui/Button";
-import { landingLine } from "./lines";
+import { lastLine } from "./lines";
 
-function LineLanding({ to, page }: { to: "/p/$project/board" | "/p/$project/costs"; page: string }) {
+function LineLanding({ to }: { to: "/p/$project/board" | "/p/$project/costs" }) {
   const projects = useProjects();
   if (projects.isPending) return <Skeleton w="100%" h={300} />;
-  const line = landingLine((projects.data ?? []).map((p) => p.name ?? "").filter(Boolean));
-  if (line) return <Navigate to={to} params={{ project: line }} replace />;
+  const last = lastLine();
+  if (projects.data?.some((p) => p.name === last)) return <Navigate to={to} params={{ project: last }} replace />;
   if (projects.isError) {
     return (
       <Note tone="alarm" icon="alert">
@@ -16,8 +17,8 @@ function LineLanding({ to, page }: { to: "/p/$project/board" | "/p/$project/cost
       </Note>
     );
   }
-  return <Note>No project is registered yet, so there is no {page} to show.</Note>;
+  return <Navigate to="/" replace />;
 }
 
-export const BoardLanding = () => <LineLanding to="/p/$project/board" page="board" />;
-export const CostsLanding = () => <LineLanding to="/p/$project/costs" page="spend" />;
+export const BoardLanding = () => <LineLanding to="/p/$project/board" />;
+export const CostsLanding = () => <LineLanding to="/p/$project/costs" />;

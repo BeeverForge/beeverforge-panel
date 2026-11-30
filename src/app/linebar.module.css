@@ -1,0 +1,251 @@
+@layer components {
+  /* It takes the bar's free room, and the line's name is what gives way when there is little. */
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .crumb {
+    flex: none;
+    color: var(--text-4);
+  }
+  .picker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 240px;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--r-3);
+    background: none;
+    font-size: var(--t-14);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+  }
+  .picker:hover {
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+  }
+  /* The only line there is: its name, which is no control. */
+  .picker.alone {
+    border-color: transparent;
+    background: none;
+    cursor: default;
+  }
+  .picker svg {
+    flex: none;
+    color: var(--text-3);
+  }
+  .pickerName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rule {
+    flex: none;
+    width: 1px;
+    height: 22px;
+    margin: 0 6px;
+    background: var(--rule);
+  }
+  .tabs {
+    display: flex;
+    gap: 2px;
+  }
+  .tab,
+  .menuItem {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    border-radius: var(--r-3);
+    color: var(--text-2);
+    font-size: var(--t-13);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .tab {
+    padding: 7px 10px;
+  }
+  .tab:hover,
+  .menuItem:hover {
+    color: var(--text);
+    text-decoration: none;
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+  }
+  .tab[aria-current="page"],
+  .menuItem[aria-current="page"] {
+    color: var(--text);
+    background: color-mix(in srgb, var(--text) 9%, transparent);
+  }
+
+  /* the narrow bar's two lists */
+  .pages,
+  .more {
+    display: none;
+    flex: none;
+    align-items: center;
+    height: 32px;
+    border-radius: var(--r-3);
+    background: none;
+    cursor: pointer;
+  }
+  .pages {
+    gap: 6px;
+    padding: 0 9px;
+    border: 1px solid var(--rule);
+    font-size: var(--t-13);
+    font-weight: 500;
+  }
+  /* The top bar says at which widths this one shows. */
+  .more {
+    place-items: center;
+    width: 32px;
+    border: 1px solid var(--rule);
+    color: var(--text-2);
+  }
+  .menu {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    overflow: auto;
+  }
+  .menuItem {
+    gap: 10px;
+    min-height: 40px;
+    padding: 0 10px;
+    border: 0;
+    background: none;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  /* the line picker */
+  .command {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .findRow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--rule);
+    color: var(--text-3);
+  }
+  .findRow:focus-within {
+    box-shadow: inset 0 -2px 0 var(--focus);
+  }
+  .find {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font-size: var(--t-14);
+    outline: none;
+  }
+  .lines {
+    max-height: 360px;
+    overflow: auto;
+    padding: 6px;
+  }
+  .none {
+    padding: 14px 10px;
+    color: var(--text-2);
+  }
+  .unread {
+    padding: 12px;
+  }
+  .line {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 36px;
+    padding: 0 10px;
+    border-radius: var(--r-2);
+    cursor: pointer;
+  }
+  /* A lighter wash than the palette's: a line's coral word has to hold 4.5:1 on it, and held
+     4.24:1 at 9%. */
+  .line[data-selected="true"] {
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+  }
+  .lineName {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lineWord {
+    font-size: var(--t-12);
+    font-weight: 600;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .lineWord[data-running] {
+    color: var(--run);
+  }
+  .lineWord[data-level="warn"],
+  .lineWord[data-level="err"] {
+    color: var(--alarm);
+  }
+  .lineWord[data-level="clock"] {
+    color: var(--clock);
+  }
+  .here {
+    display: grid;
+    place-items: center;
+    width: 14px;
+    color: var(--text-2);
+  }
+
+  @media (max-width: 899px) {
+    .tabs,
+    .rule {
+      display: none;
+    }
+    .pages {
+      display: inline-flex;
+    }
+  }
+  @media (max-width: 420px) {
+    .crumb {
+      display: none;
+    }
+    .picker {
+      gap: 6px;
+      padding: 0 8px;
+      font-size: var(--t-13);
+    }
+    .pages {
+      padding: 0 7px;
+    }
+    .pages > svg:first-child {
+      display: none;
+    }
+  }
+  @media (max-width: 360px) {
+    /* The narrowest phones: the name keeps its room, and the list it opens shows each line's
+       state. */
+    .bar,
+    .picker,
+    .pages {
+      gap: 4px;
+    }
+    .picker,
+    .pages {
+      padding: 0 6px;
+    }
+    .picker > i {
+      display: none;
+    }
+  }
+}

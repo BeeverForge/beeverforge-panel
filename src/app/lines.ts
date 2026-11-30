@@ -1,4 +1,5 @@
-// Which line a page is about, when its address says it and when it does not.
+// Which line a page is about, when its address says it and when it does not, and the pages a line
+// has.
 const LAST_LINE = "bf.line";
 
 export function lastLine(): string {
@@ -26,3 +27,32 @@ export function landingLine(names: string[]): string | undefined {
 
 /** Whether an address is the product room's, the one area a product-only credential may open. */
 export const isProductAddress = (path: string) => /^\/(p\/[^/]+\/)?product(\/|$)/.test(path);
+
+/** A line's pages, in the order the top bar offers them. */
+export const LINE_PAGES = [
+  { page: "line", label: "Line", icon: "line", to: "/p/$project" },
+  { page: "board", label: "Board", icon: "board", to: "/p/$project/board" },
+  { page: "logs", label: "Logs", icon: "logs", to: "/p/$project/logs" },
+  { page: "costs", label: "Costs", icon: "costs", to: "/p/$project/costs" },
+  { page: "product", label: "Product", icon: "product", to: "/p/$project/product" },
+] as const;
+
+export type LinePage = (typeof LINE_PAGES)[number]["page"];
+
+export const linePage = (page: LinePage) => LINE_PAGES.find((p) => p.page === page)!;
+
+/** Which of a line's pages an address is on; none when the address is not a line's. */
+export function linePageOf(path: string): LinePage | undefined {
+  const found = /^\/p\/[^/]+(?:\/([^/]+))?/.exec(path);
+  if (!found) return undefined;
+  return LINE_PAGES.find((p) => p.page === (found[1] ?? "line"))?.page;
+}
+
+/** Whether a line may be offered its product room. `products` is the list of the lines that have
+ *  the role, or undefined while it is unread: an unread list hides nothing, and the room says why
+ *  it cannot open. */
+export const mayHaveProduct = (line: string, products: string[] | undefined) => !products || products.includes(line);
+
+/** The page that choosing another line opens: the same one, unless that line has no such page. */
+export const samePageOn = (page: LinePage | undefined, line: string, products: string[] | undefined): LinePage =>
+  !page || (page === "product" && !mayHaveProduct(line, products)) ? "line" : page;

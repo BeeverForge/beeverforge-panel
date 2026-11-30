@@ -87,7 +87,11 @@ const tap = async (locator) => {
 };
 
 const cabinet = page.getByRole("region", { name: "Production lines" });
-const nav = page.getByRole("navigation", { name: "Main" });
+const nav = page.getByRole("navigation", { name: /^Pages of / });
+const choose = async (line) => {
+  await tap(page.getByRole("button", { name: /choose another line$/ }));
+  await tap(page.getByRole("option", { name: new RegExp(`^${line}`) }));
+};
 
 try {
   // 1 — the floor, starting up
@@ -131,8 +135,7 @@ try {
 
   // 5 — the board, and a new card with pickup's verdict
   await tap(nav.getByRole("link", { name: "Board" }));
-  await page.getByRole("tab", { name: "harbour-ledger" }).waitFor();
-  await tap(page.getByRole("tab", { name: "harbour-ledger" }));
+  await choose("harbour-ledger");
   await hold(1500);
   await caption("The board, from the tracker. Writing a card? Pickup tells you if it would take it — while you type.");
   await tap(page.getByRole("button", { name: "New card" }));
@@ -151,8 +154,6 @@ try {
 
   // 6 — the product room
   await tap(nav.getByRole("link", { name: "Product" }));
-  // The room opens on the first product; this tour is about the one with requirements written.
-  await page.goto(BASE + "/p/harbour-ledger/product");
   const box = page.getByLabel(/^Message /);
   await box.waitFor();
   await page.getByText("Finance can download the week's reconciled lines").waitFor();

@@ -58,6 +58,7 @@ says otherwise.
 | the product room: the project room and your own conversations (new, rename, delete), the conversation with staged proposals, attachments, requirements (accept, drop, break down, ask), what is waiting on you, documents, cards (triage, what is waiting), the system map | yes |
 | sign-in: a token form instead of a browser prompt, the login page redirect, sign out, a product-only credential sent to the product room | yes |
 | the old URLs (`/p/<project>/card/<ref>`, `/pr/<ref>`, `/preview/<ref>`, `/logs/...`, `/product/<project>`) | yes, redirected to where each moved: into the board, or to the line's own page |
+| moving between lines and between a line's pages | yes: inside a line the top bar offers its pages and, filtered as you type, every other line; spend of a removed line stays linked from the costs page |
 | served by the API itself | **not yet** — see README, "Not done" |
 | the read-only board for a product-only credential | **not yet** — it opens the product room |
 

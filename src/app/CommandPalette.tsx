@@ -1,63 +1,81 @@
-// Find anything by typing: a project, a page, a card on any board, or something to do.
+// Find anything by typing: a line, any page of a line, a card on any board, or something to do.
 import { Command } from "cmdk";
 import * as D from "@radix-ui/react-dialog";
 import { useQueries } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { q } from "../api/queries";
 import { useProjects } from "../live/useLiveQueries";
 import { Icon } from "../ui/Icon";
 import { useScan } from "../features/answer/useAnswer";
+import { LINE_PAGES, mayHaveProduct } from "./lines";
+import { useProducts } from "./useProducts";
 import s from "./palette.module.css";
 
-export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+export function CommandPalette({ open, onOpenChange, productOnly }: { open: boolean; onOpenChange: (o: boolean) => void; productOnly: boolean }) {
   const navigate = useNavigate();
   const projects = useProjects();
-  const names = (projects.data ?? []).map((p) => p.name ?? "").filter(Boolean);
+  const products = useProducts(open);
+  const names = productOnly ? [] : (projects.data ?? []).map((p) => p.name ?? "").filter(Boolean);
   const boards = useQueries({ queries: names.map((n) => ({ ...q.board(n), enabled: open, staleTime: 15_000 })) });
   const scan = useScan();
+  const [term, setTerm] = useState("");
 
+  const change = (next: boolean) => {
+    if (!next) setTerm("");
+    onOpenChange(next);
+  };
   const go = (to: string) => {
-    onOpenChange(false);
+    change(false);
     void navigate({ to });
   };
+  const at = (line: string, path = "") => go(`/p/${encodeURIComponent(line)}${path}`);
 
   return (
-    <D.Root open={open} onOpenChange={onOpenChange}>
+    <D.Root open={open} onOpenChange={change}>
       <D.Portal>
         <D.Overlay className={s.scrim} />
         <D.Content className={s.box} aria-label="Find">
-          <D.Title className="sr-only">Find a card, a project or an action</D.Title>
+          <D.Title className="sr-only">Find a card, a line, a page or an action</D.Title>
           <D.Description className="sr-only">Type to filter; Enter opens the highlighted result.</D.Description>
           <Command label="Find" loop>
             <div className={s.inputRow}>
               <Icon name="search" size={15} />
-              <Command.Input className={s.input} placeholder="Find a card, a project or an action…" />
+              <Command.Input className={s.input} placeholder="Find a card, a project or an action…" value={term} onValueChange={setTerm} />
             </div>
             <Command.List className={s.list}>
               <Command.Empty className={s.empty}>Nothing matches. Card numbers work too: try “#3”.</Command.Empty>
-              <Command.Group heading="Pages" className={s.group}>
-                <Command.Item className={s.item} onSelect={() => go("/")}>
-                  <Icon name="board" size={14} /> The floor
-                </Command.Item>
-                <Command.Item className={s.item} onSelect={() => go("/board")}>
-                  <Icon name="board" size={14} /> Board
-                </Command.Item>
-                <Command.Item className={s.item} onSelect={() => go("/logs")}>
-                  <Icon name="logs" size={14} /> Logs
-                </Command.Item>
-                <Command.Item className={s.item} onSelect={() => go("/costs")}>
-                  <Icon name="costs" size={14} /> Costs
-                </Command.Item>
-                <Command.Item className={s.item} onSelect={() => go("/product")}>
-                  <Icon name="product" size={14} /> Product room
-                </Command.Item>
-              </Command.Group>
+              {!productOnly && (
+                <Command.Group heading="Pages" className={s.group}>
+                  <Command.Item className={s.item} onSelect={() => go("/")}>
+                    <Icon name="board" size={14} /> The floor
+                  </Command.Item>
+                  <Command.Item className={s.item} keywords={["logs"]} onSelect={() => go("/logs")}>
+                    <Icon name="logs" size={14} /> All runs
+                  </Command.Item>
+                </Command.Group>
+              )}
               <Command.Group heading="Lines" className={s.group}>
                 {names.map((n) => (
-                  <Command.Item key={n} className={s.item} value={`line ${n}`} onSelect={() => go(`/p/${encodeURIComponent(n)}`)}>
+                  <Command.Item key={n} className={s.item} value={`line ${n}`} onSelect={() => at(n)}>
                     <Icon name="chevronRight" size={14} /> {n}
                   </Command.Item>
                 ))}
+                {/* A line's other pages are offered once something is typed: unasked, they would bury the lines. */}
+                {term.trim() &&
+                  names.flatMap((n) =>
+                    LINE_PAGES.filter((p) => p.page !== "line" && (p.page !== "product" || mayHaveProduct(n, products.names))).map((p) => (
+                      <Command.Item key={`${n} ${p.page}`} className={s.item} value={`${n} ${p.label}`} onSelect={() => at(n, `/${p.page}`)}>
+                        <Icon name={p.icon} size={14} /> {n} · {p.label}
+                      </Command.Item>
+                    )),
+                  )}
+                {productOnly &&
+                  (products.names ?? []).map((n) => (
+                    <Command.Item key={n} className={s.item} value={`${n} Product`} onSelect={() => at(n, "/product")}>
+                      <Icon name="product" size={14} /> {n} · Product
+                    </Command.Item>
+                  ))}
               </Command.Group>
               <Command.Group heading="Cards" className={s.group}>
                 {boards.flatMap((b, i) =>
@@ -84,7 +102,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
                     className={s.item}
                     value={`scan to-do ${n}`}
                     onSelect={() => {
-                      onOpenChange(false);
+                      change(false);
                       scan.mutate(n);
                     }}
                   >

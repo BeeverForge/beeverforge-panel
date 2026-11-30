@@ -15,28 +15,6 @@
     font-weight: 700;
     letter-spacing: -0.02em;
   }
-  .tabs {
-    display: flex;
-    gap: 2px;
-    margin-top: 10px;
-    flex-wrap: wrap;
-  }
-  .tab {
-    padding: 6px 12px;
-    border-radius: var(--r-pill);
-    color: var(--text-2);
-    font-size: var(--t-13);
-    font-weight: 500;
-  }
-  .tab:hover {
-    color: var(--text);
-    text-decoration: none;
-    background: color-mix(in srgb, var(--text) 6%, transparent);
-  }
-  .tab[aria-selected="true"] {
-    color: var(--ground);
-    background: var(--text);
-  }
   .headActions {
     display: flex;
     align-items: center;

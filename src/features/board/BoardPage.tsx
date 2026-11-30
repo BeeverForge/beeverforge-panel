@@ -2,13 +2,12 @@
 // A person moves cards into the queue or back to the backlog; the columns after that are the
 // factory's, and the server says so if a card is dropped there.
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { q } from "../../api/queries";
 import type { BoardCard } from "../../api/types";
 import { useWords } from "../../api/words";
-import { useProjects } from "../../live/useLiveQueries";
 import { ago, useNow } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { useBoardWrites } from "./useBoard";
@@ -22,7 +21,6 @@ export function BoardPage() {
   const { project } = useParams({ from: "/p/$project/board" });
   const search = useSearch({ from: "/p/$project/board" });
   const navigate = useNavigate({ from: "/p/$project/board" });
-  const projects = useProjects();
   const board = useQuery({
     ...q.board(project),
     refetchInterval: (query) => {
@@ -67,13 +65,6 @@ export function BoardPage() {
       <header className={s.head}>
         <div className={s.titles}>
           <h1>Board</h1>
-          <div className={s.tabs} role="tablist" aria-label="Project">
-            {(projects.data ?? []).map((p) => (
-              <Link key={p.name} to="/p/$project/board" params={{ project: p.name ?? "" }} className={s.tab} role="tab" aria-selected={p.name === project}>
-                {p.name}
-              </Link>
-            ))}
-          </div>
         </div>
         <div className={s.headActions}>
           <span className={s.poll}>{board.data?.poll_seconds ? `Read every ${board.data.poll_seconds}s` : board.data ? "Read on change" : ""}</span>

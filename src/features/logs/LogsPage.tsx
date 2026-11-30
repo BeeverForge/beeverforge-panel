@@ -33,10 +33,10 @@ export function LogsPage() {
   return (
     <div className={s.page}>
       <header className={s.head}>
-        <h1>Logs{project ? ` — ${project}` : ""}</h1>
+        <h1>{project ? `Logs — ${project}` : "All runs"}</h1>
         {project && (
           <Link to="/logs" className={s.all}>
-            Every project
+            All runs
           </Link>
         )}
       </header>

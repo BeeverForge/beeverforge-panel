@@ -6,6 +6,7 @@ const PATHS = {
   search: <><circle cx="7" cy="7" r="4.75" /><path d="M10.6 10.6 14 14" /></>,
   theme: <><circle cx="8" cy="8" r="6" /><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" stroke="none" /></>,
   board: <><rect x="2" y="2.5" width="3.5" height="11" rx="1" /><rect x="6.25" y="2.5" width="3.5" height="7" rx="1" /><rect x="10.5" y="2.5" width="3.5" height="9" rx="1" /></>,
+  line: <><path d="M2 4h12" /><path d="M2 8h12" /><path d="M2 12h12" /><path d="M5.5 2.5v11" /></>,
   costs: <><path d="M2.5 13.5h11" /><path d="M4 11V8" /><path d="M7 11V4.5" /><path d="M10 11V6.5" /><path d="M13 11V3" /></>,
   logs: <><path d="M3 4h10" /><path d="M3 8h10" /><path d="M3 12h6" /></>,
   product: <><path d="M3 3.5h10v7H8l-3 2.5v-2.5H3z" /></>,

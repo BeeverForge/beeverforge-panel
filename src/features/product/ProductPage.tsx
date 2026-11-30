@@ -48,7 +48,9 @@ export function ProductIndex() {
 export function ProductPage() {
   const { project } = useParams({ from: "/p/$project/product" });
   const [room, setRoom] = useState(() => localStorage.getItem("bf.prod.room") !== "0");
-  const [session, setSession] = useState(() => localStorage.getItem("bf.prod.session") ?? "");
+  // A conversation belongs to one product, so the one left open is remembered per product.
+  const kept = `bf.prod.session.${project}`;
+  const [session, setSession] = useState(() => localStorage.getItem(kept) ?? "");
   const [tab, setTab] = useState(() => localStorage.getItem("bf.prod.tab") ?? "reqs");
   const [seed, setSeed] = useState<{ text: string; n: number }>({ text: "", n: 0 });
   const status = useAct<{ requirements?: number }>("product_status", project);
@@ -56,7 +58,7 @@ export function ProductPage() {
   const agent = sessions.data?.data?.agent || "the product role";
 
   useEffect(() => localStorage.setItem("bf.prod.room", room ? "1" : "0"), [room]);
-  useEffect(() => localStorage.setItem("bf.prod.session", session), [session]);
+  useEffect(() => localStorage.setItem(kept, session), [kept, session]);
   useEffect(() => localStorage.setItem("bf.prod.tab", tab), [tab]);
 
   const prefill = (text: string) => setSeed((st) => ({ text, n: st.n + 1 }));

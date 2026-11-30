@@ -1,0 +1,25 @@
+@layer components {
+  .veil {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+  }
+  .drop {
+    position: fixed;
+    z-index: 71;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--raised);
+    border: 1px solid var(--rule-strong);
+    border-radius: 10px;
+    box-shadow: var(--shadow-pop);
+    animation: fall var(--dur-1) var(--ease-out);
+  }
+  @keyframes fall {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+}

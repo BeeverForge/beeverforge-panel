@@ -32,6 +32,7 @@
   }
   .brand {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 10px;
     margin-right: 14px;
@@ -44,10 +45,14 @@
     text-decoration: none;
     color: var(--text);
   }
+  .top[data-line] .brand {
+    margin-right: 0;
+  }
   .live {
     display: inline-flex;
     align-items: center;
     gap: 7px;
+    min-width: 0;
     height: 24px;
     padding: 0 10px;
     border: 1px solid var(--rule);
@@ -56,6 +61,13 @@
     color: var(--text-2);
     white-space: nowrap;
   }
+  .live > i {
+    flex: none;
+  }
+  .liveWord {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .live[data-tone="alarm"] {
     border-color: color-mix(in srgb, var(--alarm) 50%, var(--rule));
     color: var(--text);
@@ -63,12 +75,9 @@
   .spacer {
     flex: 1;
   }
-  .navs {
-    display: flex;
-    gap: 2px;
-  }
   .nav {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 7px;
     padding: 7px 10px;
@@ -76,18 +85,16 @@
     color: var(--text-2);
     font-size: var(--t-13);
     font-weight: 500;
+    white-space: nowrap;
   }
   .nav:hover {
     color: var(--text);
     text-decoration: none;
     background: color-mix(in srgb, var(--text) 6%, transparent);
   }
-  .nav[aria-current="page"] {
-    color: var(--text);
-    background: color-mix(in srgb, var(--text) 9%, transparent);
-  }
   .iconBtn {
     display: grid;
+    flex: none;
     place-items: center;
     width: 32px;
     height: 32px;
@@ -102,8 +109,12 @@
     color: var(--text);
     border-color: var(--rule-strong);
   }
+  .top[data-line] .search {
+    width: 200px;
+  }
   .search {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 8px;
     width: 280px;
@@ -244,24 +255,54 @@
       clip: rect(0 0 0 0);
       white-space: nowrap;
     }
-    .search {
+    .search,
+    .top[data-line] .search {
       width: auto;
     }
-    .nav span {
+    /* A line's bar keeps the theme and signing out under "More", by name. */
+    .top[data-more="line"] .wide {
+      display: none;
+    }
+    .top[data-more="line"] .moreBtn {
+      display: grid;
+    }
+  }
+  @media (max-width: 899px) {
+    /* While the page is live the dot says so; anything else is said in words, on a row of its
+       own. */
+    .top[data-line] {
+      flex-wrap: wrap;
+      height: auto;
+      min-height: var(--topbar);
+      align-content: center;
+    }
+    .top[data-line] .live:not([data-tone="alarm"]) {
+      padding: 0 7px;
+      gap: 0;
+    }
+    .top[data-line] .live:not([data-tone="alarm"]) .liveWord {
       position: absolute;
       width: 1px;
       height: 1px;
-      overflow: hidden;
       clip: rect(0 0 0 0);
-      white-space: nowrap;
+    }
+    .top[data-line] .live[data-tone="alarm"] {
+      order: 1;
+      flex-basis: 100%;
+      justify-content: center;
+      margin: 0 0 8px;
     }
   }
   @media (max-width: 700px) {
     .top {
       padding: 0 12px;
-      gap: 2px;
+      gap: 4px;
     }
-    .search {
+    .top .brand {
+      margin-right: 4px;
+    }
+    .search,
+    .top[data-line] .search {
       width: 36px;
       padding: 0;
       justify-content: center;
@@ -269,8 +310,14 @@
     .search kbd {
       display: none;
     }
-    .nav {
-      padding: 7px 8px;
+    .iconBtn {
+      margin: 0;
+    }
+    .top[data-more="floor"] .wide {
+      display: none;
+    }
+    .top[data-more="floor"] .moreBtn {
+      display: grid;
     }
     .live {
       padding: 0 8px;
@@ -290,6 +337,19 @@
     }
     .main {
       padding: 0 12px 32px;
+    }
+  }
+  @media (max-width: 420px) {
+    /* The line's name needs the room more than a dot that says all is well. It stays in the
+       page for assistive technology, and trouble still takes a row of its own. */
+    .top[data-line] .live:not([data-tone="alarm"]) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      border: 0;
     }
   }
 }

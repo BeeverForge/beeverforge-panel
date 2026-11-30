@@ -326,7 +326,7 @@ A near-neutral ink and cream kit with four state colours that each mean one thin
 
 ## Layout
 
-A fixed shell, then a two-column floor. The top bar is 56px, sticky, on Night Floor with a hairline beneath: the mark and name, the live-link pill, then on the right Board, Logs, Costs and Product, the theme button and a 280px Find field with its shortcut. Under it the floor sentence row (16px top, 24px sides) carries the server's sentence at display size, the census chips, and freshness pushed to the right.
+A fixed shell, then a two-column floor. The top bar is 56px, sticky, on Night Floor with a hairline beneath, and there is only one. Outside a line it holds the mark and name, then on the right the live-link pill, Sign out, the theme button and a 280px Find field with its shortcut: no page links, because the floor is the list of lines. Inside a line the same bar holds the mark, the line picker, and the line's pages (Line, Board, Logs, Costs, Product), then the same right-hand side with a 200px Find. Under it, on the floor, the floor sentence row (16px top, 24px sides) carries the server's sentence at display size, the census chips, and freshness pushed to the right.
 
 The floor grid is the cabinet in a flexible column and a 340px Needs you column, 22px apart, inside a 24px page gutter. The cabinet's grid is a 172px line column plus eight equal station columns. A row holding a card is at least 148px tall, an idle row 64px, the head 34px; every pigeonhole pads its content by 6px. A held line adds a second grid row under its stations for the plate or strip. Recently finished runs list below the cabinet as ruled rows, number, title, when, state and a right-aligned cost.
 
@@ -336,10 +336,11 @@ The rhythm is literal pixels on a 2px grid: 6 inside pigeonholes, 10 between lis
 
 Responsive changes:
 - **1180px:** floor and line grids stack to one column; Needs you moves above the cabinet.
-- **1100px:** top-bar nav labels and the Find text become screen-reader-only; their icons remain.
-- **900px:** the cabinet folds to one strip per line. The station head hides, empty and passed cells hide, the line's stations show as a row of 16×6px pips (green passed, gold here, red held, outlined ahead), the plate or strip runs full width without its notch, and a held card's own slot hides because the pips already say where it is.
+- **1100px:** the top bar's Find text becomes screen-reader-only; its icon remains. A line's bar moves the theme and Sign out under More, with The floor, each by name; a line's pages keep their names.
+- **900px:** the cabinet folds to one strip per line. The station head hides, empty and passed cells hide, the line's stations show as a row of 16×6px pips (green passed, gold here, red held, outlined ahead), the plate or strip runs full width without its notch, and a held card's own slot hides because the pips already say where it is. Below 900px a line's bar lists its pages under the current page's name and shrinks the live pill to its dot; a page that is not live says so in words on a row of its own.
 - **760px:** line and product pages go single column; the station strip scrolls; the conversation list becomes one swipeable row.
-- **700px:** the top bar compacts to a 12px gutter, the brand name hides and Find becomes a 36px icon button; board columns snap at 82vw. Usable from 320px.
+- **700px:** the top bar compacts to a 12px gutter, the brand name hides and Find becomes a 36px icon button; on the floor, where there is signing out to name, it moves under More with the theme; board columns snap at 82vw. Usable from 320px.
+- **420px:** a line's bar hides the live dot while the page is live, and its chevron, so the line's name keeps its room; at 360px the picker drops its dot too.
 
 ## Elevation & Depth
 
@@ -397,8 +398,9 @@ Compact, typographic and colourless: the decision is filled in the text colour, 
 - **Error / Disabled:** refusals print as the server's sentence beneath; disabled controls fade.
 
 ### Navigation
-- **Top bar links:** 13px medium Warm Grey with a 16px icon, 7×10px padding, 6px corner; hover brightens to the text colour on a 6% wash; the current page holds a 9% wash. Under 1100px only the icons show.
-- **Tabs (board projects, cost views, product panes):** bare pills in Warm Grey; the selected tab fills in the text colour with ground-coloured text.
+- **Line pages (in the top bar):** 13px medium Warm Grey with a 15px icon, 7×10px padding, 6px corner; hover brightens to the text colour on a 6% wash; the current page holds a 9% wash. Product shows unless the line is known to have no product role.
+- **Line picker:** a 32px outlined button naming the line (14px semibold, ellipsis at 240px) with the dot of the server's verdict. It drops a 340px Raised Ink panel: a Find a line field over 36px rows, each with its dot, name, the server's short word in its level's colour, and a check on the current one. The selected row is a 6% wash, which keeps the coral word at 4.5:1. Choosing keeps the page; a line without a product role opens on its own page. With no other line to choose, the name stands alone, with no control.
+- **Tabs (product panes):** bare pills in Warm Grey; the selected tab fills in the text colour with ground-coloured text.
 - **Command palette:** a 620px Raised Ink box at 14vh, 50px input row, 36px items whose selection is a 9% text wash.
 
 ### The Cabinet (signature)

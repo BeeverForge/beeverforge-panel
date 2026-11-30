@@ -134,7 +134,7 @@ CI runs installation, typecheck, lint, unit tests, the production build, the dep
 the Playwright suite on both Linux and Windows for each pull request. On Windows, the browser and
 panel run natively and the core API runs in WSL. Shellcheck runs on Linux. The required `check`
 passes only if both platforms and both browser runs succeed. The initial JavaScript budget includes
-the entry and all its static imports, separately gzipped: 165 KiB maximum (about 158 KiB today).
+the entry and all its static imports, separately gzipped: 165 KiB maximum (about 160 KiB today).
 
 ```bash
 npm run typecheck && npm run lint
@@ -160,7 +160,6 @@ cursor and captions are drawn into the recording only.
   come from its worker. Requirements, documents, the system map and the agenda are the rig's own.
 - **A board read by a product-only credential** opens the product room rather than a read-only
   board.
-- **The product room cannot switch product**: it opens on the first one.
 
 ## Licence
 

@@ -1,0 +1,188 @@
+import { expect, test, type Page } from "@playwright/test";
+import { seriousViolations } from "./a11y";
+
+// BeeverForge/beeverforge-panel#49. The top bar inside a line, and the floor's without page links.
+const PAGES = ["Line", "Board", "Logs", "Costs", "Product"];
+
+const banner = (page: Page) => page.getByRole("banner");
+const tabs = (page: Page, line: string) => banner(page).getByRole("navigation", { name: `Pages of ${line}` });
+const picker = (page: Page, line: string) => banner(page).getByRole("button", { name: `${line} — choose another line` });
+const at = (path: string) => (url: URL) => url.pathname === path;
+
+test("the floor's bar links no page, and every run is reached from the floor", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("region", { name: "Production lines" }).waitFor();
+  await expect(banner(page).getByRole("navigation")).toHaveCount(0);
+  await expect(banner(page).getByRole("link")).toHaveCount(1);
+  await page.getByRole("link", { name: /^All (\d+ )?runs$/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "All runs" })).toBeVisible();
+});
+
+test("from the floor to a line's board, and on to another line's board", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("region", { name: "Production lines" }).getByRole("link", { name: "harbour-ledger", exact: true }).click();
+  await tabs(page, "harbour-ledger").getByRole("link", { name: "Board" }).click();
+  await expect(page).toHaveURL(at("/p/harbour-ledger/board"));
+  await expect(tabs(page, "harbour-ledger").getByRole("link", { name: "Board" })).toHaveAttribute("aria-current", "page");
+  await picker(page, "harbour-ledger").click();
+  await page.getByRole("option", { name: /^quarry-api/ }).click();
+  await expect(page).toHaveURL(at("/p/quarry-api/board"));
+  await expect(page.getByRole("region", { name: /^Backlog/ })).toBeVisible();
+  await expect(picker(page, "quarry-api")).toBeVisible();
+});
+
+test("the keyboard alone changes line, and Escape gives the focus back", async ({ page }) => {
+  await page.goto("/p/harbour-ledger/costs");
+  await picker(page, "harbour-ledger").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByPlaceholder("Find a line")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(picker(page, "harbour-ledger")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByPlaceholder("Find a line")).toBeFocused();
+  await page.keyboard.type("tide");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(at("/p/tidepool-mobile/costs"));
+});
+
+test("the command palette opens a line's board from both names", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("region", { name: "Production lines" }).waitFor();
+  await page.keyboard.press("Control+K");
+  await page.getByPlaceholder(/Find a card/).fill("harb board");
+  await page.getByRole("option", { name: "harbour-ledger · Board" }).click();
+  await expect(page).toHaveURL(at("/p/harbour-ledger/board"));
+});
+
+test("a line without a product role offers no product room", async ({ page }) => {
+  await page.route("**/api/v1/product/projects", (route) => route.fulfill({ json: [{ name: "harbour-ledger" }] }));
+  await page.goto("/p/atlas-docs");
+  await expect(tabs(page, "atlas-docs").getByRole("link")).toHaveText(["Line", "Board", "Logs", "Costs"]);
+  await page.goto("/p/harbour-ledger");
+  await expect(tabs(page, "harbour-ledger").getByRole("link")).toHaveText(PAGES);
+});
+
+/** Nothing scrolls the page sideways, and nothing in the bar reaches past the screen. */
+async function fits(page: Page) {
+  const over = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const wide = document.documentElement.scrollWidth - width;
+    const out = Array.from(document.querySelector("header")!.querySelectorAll("a, button, [role=status]"))
+      .map((el) => ({ el, box: el.getBoundingClientRect() }))
+      .filter(({ box }) => box.width > 0 && (box.left < -0.5 || box.right > width + 0.5))
+      .map(({ el }) => el.getAttribute("aria-label") || el.textContent);
+    return { wide: Math.max(0, wide), out };
+  });
+  expect(over).toEqual({ wide: 0, out: [] });
+}
+
+// A long name is what has to give way; no line need be registered under it to draw its bar.
+const LONG = "a-production-line-with-a-very-long-registered-name";
+
+for (const width of [320, 375, 768, 899, 900, 1024, 1100, 1440]) {
+  test(`a line's pages fit ${width}px, and each destination is named`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    for (const tail of ["", "/board", "/logs", "/costs", "/product"]) {
+      await page.goto(`/p/tidepool-mobile${tail}`);
+      await expect(picker(page, "tidepool-mobile")).toBeVisible();
+      await expect(page.locator("main h1").first()).toBeVisible();
+      await page.waitForLoadState("networkidle").catch(() => {});
+      await fits(page);
+      // Enough of the name to say which line this is, not an initial and dots.
+      expect((await picker(page, "tidepool-mobile").locator("span").boundingBox())!.width).toBeGreaterThanOrEqual(70);
+    }
+    await page.goto(`/p/${LONG}/logs`);
+    await expect(picker(page, LONG)).toBeVisible();
+    await expect(banner(page).getByRole("status")).toBeVisible();
+    await fits(page);
+
+    await page.goto("/p/tidepool-mobile/board");
+    if (width < 900) {
+      await banner(page).getByRole("button", { name: "Board — choose another page" }).click();
+      const list = page.getByRole("dialog", { name: "Pages of tidepool-mobile" });
+      await expect(list.getByRole("link")).toHaveText(PAGES);
+      for (const name of PAGES) await expect(list.getByRole("link", { name, exact: true }).getByText(name)).toBeVisible();
+      await page.keyboard.press("Escape");
+    } else {
+      for (const name of PAGES) await expect(tabs(page, "tidepool-mobile").getByRole("link", { name, exact: true }).getByText(name)).toBeVisible();
+    }
+    const more = banner(page).getByRole("button", { name: "More" });
+    if (width <= 1100) {
+      await more.click();
+      const menu = page.getByRole("dialog", { name: "More" });
+      await expect(menu.getByRole("link", { name: "The floor" })).toBeVisible();
+      await expect(menu.getByRole("button", { name: /Switch to the (light|dark) theme/ })).toBeVisible();
+    } else {
+      await expect(more).toBeHidden();
+    }
+  });
+}
+
+// The rig has no login page, so signing out is said by the read the page makes of who it is.
+for (const width of [320, 700, 768, 1024, 1440]) {
+  test(`signing out is named at ${width}px, on the floor and in a line`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.route("**/api/v1/whoami", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...((await response.json()) as object), logout: "/auth/logout" } });
+    });
+    for (const [path, folded] of [
+      ["/", width <= 700],
+      ["/p/tidepool-mobile", width <= 1100],
+    ] as const) {
+      await page.goto(path);
+      if (folded) await banner(page).getByRole("button", { name: "More" }).click();
+      const where = folded ? page.getByRole("dialog", { name: "More" }) : banner(page);
+      // The words themselves on screen, not only a name for assistive technology.
+      await expect.poll(async () => (await where.getByRole("link", { name: "Sign out" }).getByText("Sign out").boundingBox())?.width ?? 0).toBeGreaterThan(30);
+      if (folded) await page.keyboard.press("Escape");
+      await fits(page);
+    }
+    await page.unrouteAll({ behavior: "wait" });
+  });
+}
+
+for (const width of [320, 768, 1440]) {
+  test(`a page that is not live says so and still fits ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.route("**/api/temporal/stream*", (route) => route.abort());
+    for (const path of ["/p/tidepool-mobile/board", "/"]) {
+      await page.goto(path);
+      const state = banner(page).getByRole("status");
+      await expect(state).toHaveAttribute("data-tone", "alarm");
+      // In words, not only a colour: the text takes room on screen.
+      await expect.poll(async () => (await state.locator("span").boundingBox())?.width ?? 0).toBeGreaterThan(30);
+      await fits(page);
+    }
+  });
+}
+
+for (const theme of ["dark", "light"] as const) {
+  test(`the open lists have no serious accessibility violation in ${theme}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    if (theme === "light") await page.addInitScript(() => localStorage.setItem("bf_theme", "light"));
+    // The line on screen needs somebody: its coral word on the selected row is the hardest to
+    // read, and the simulator draws it only some of the time.
+    await page.route("**/api/v1/floor", async (route) => {
+      const response = await route.fetch();
+      const floor = (await response.json()) as { per_project: Record<string, object> };
+      floor.per_project["atlas-docs"] = { ...floor.per_project["atlas-docs"], level: "warn", cause: "needs_you", short: "Needs you" };
+      await route.fulfill({ response, json: floor });
+    });
+    await page.goto("/p/atlas-docs");
+    await picker(page, "atlas-docs").click();
+    await expect(page.getByRole("option", { selected: true })).toContainText("needs you");
+    expect(await seriousViolations(page)).toEqual([]);
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 375, height: 800 });
+    for (const button of ["Line — choose another page", "More"]) {
+      await banner(page).getByRole("button", { name: button }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      expect(await seriousViolations(page)).toEqual([]);
+      await page.keyboard.press("Escape");
+    }
+    // A read still being rewritten when the test ends fails whichever test runs next.
+    await page.unrouteAll({ behavior: "wait" });
+  });
+}
