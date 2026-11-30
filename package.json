@@ -23,11 +23,13 @@
     "build": "tsc -b && vite build",
     "budget": "node scripts/bundle-budget.mjs",
     "preview": "vite preview",
+    "image": "docker build -f docker/Dockerfile -t beeverforge-panel .",
     "typecheck": "tsc -b",
     "lint": "eslint .",
-    "lint:sh": "shellcheck -s bash scripts/rig.bash scripts/rig-install-check.bash",
+    "lint:sh": "shellcheck -s bash scripts/rig.bash scripts/rig-install-check.bash && shellcheck -s sh docker/panel-settings.envsh",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:image": "vitest run --config vitest.image.config.ts",
     "e2e": "playwright test"
   },
   "dependencies": {
@@ -43,6 +45,7 @@
     "@tanstack/react-router": "^1.170.46",
     "@tanstack/react-virtual": "^3.14.26",
     "cmdk": "^1.1.1",
+    "get-nonce": "^1.0.1",
     "motion": "^14.14.0",
     "openapi-fetch": "^0.17.0",
     "react": "^19.3.1",
