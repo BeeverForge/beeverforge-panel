@@ -159,12 +159,19 @@ describe("a core that does not answer", () => {
     try {
       await ask(port, `/api/v1/whoami?token=${SECRET}`);
       docker("rm", "-f", core);
-      for (const path of ["/api/v1/projects", ...carrying]) {
-        const answer = await ask(port, path);
+      const unanswered: [string, Record<string, string>?][] = [
+        ["/api/v1/projects"],
+        ...carrying.map((path): [string] => [path]),
+        [`/__beeverforge_preview/enter?t=${SECRET}`, { host: "web--acme--12.preview.localhost" }],
+      ];
+      for (const [path, headers] of unanswered) {
+        const answer = await ask(port, path, { headers });
         expect([502, 504], path).toContain(answer.status);
         expect((JSON.parse(answer.text) as { detail: string }).detail, path).toContain("docker compose");
+        // The image's own answer, on either host: not to be framed either.
+        expect(answer.headers["x-frame-options"], path).toBe("DENY");
+        expect(answer.headers["content-security-policy"], path).toContain("frame-ancestors 'none'");
       }
-      expect((await ask(port, `/__beeverforge_preview/enter?t=${SECRET}`, { headers: { host: "web--acme--12.preview.localhost" } })).status).toBeGreaterThanOrEqual(502);
       expect((await ask(port, "/")).status).toBe(200);
       // Takes the address the core left, so the new core has another.
       docker("run", "-d", "--name", holder, "--network", network, "node:24-alpine", "sleep", "120");
