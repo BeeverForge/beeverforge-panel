@@ -75,8 +75,8 @@ A setting it cannot read stops the container with a sentence naming it.
 
 Nothing on the deployment's host may be framed. The page's policy is `default-src 'self'` and allows
 no inline script or style, except the `<style>` elements two of the panel's libraries write, let in
-by a nonce minted for each response. So an image a card or a pull request links on another host is
-not loaded: no request leaves the deployment. The image's log leaves out every query string, where a
+by a nonce minted for each response. No request leaves the deployment. An image named in a card, a
+pull request or an agent's message is never drawn: it is a link to follow, or text. The image's log leaves out every query string, where a
 socket's credential travels. TLS is the deployment's to put in front, as it is for the core: the
 image passes on the `X-Forwarded-Proto` it receives and sets none.
 
