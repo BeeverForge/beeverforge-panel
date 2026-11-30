@@ -49,7 +49,7 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run lint
 
-      - name: Shellcheck the rig
+      - name: Shellcheck the rig and the image's settings
         if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os == 'Linux' }}
         run: npm run lint:sh
 
@@ -123,16 +123,53 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
 
-  # Keep the ruleset's required context stable. A failed, skipped or cancelled platform or E2E
-  # run must never make this required check green.
+  # The image a deployment runs (docker/Dockerfile): its routing and headers asked of a container of
+  # it, then the browser suite through it. Linux only: the image is a Linux image.
+  image:
+    name: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PANEL_IMAGE: beeverforge-panel:ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install panel dependencies
+        run: npm run setup
+      - name: Build the panel's image
+        id: build
+        run: docker build -f docker/Dockerfile -t "$PANEL_IMAGE" .
+      - name: The image serves the pages and passes everything else to the core
+        run: npm run test:image
+      - name: Install Chromium
+        id: chromium
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: npx playwright install --with-deps chromium
+      - name: Exercise the panel as its image serves it
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: node scripts/ci-e2e.mjs
+      - name: Retain browser failure artifacts
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-image
+          path: test-results/
+          if-no-files-found: ignore
+
+  # Keep the ruleset's required context stable. A failed, skipped or cancelled platform, E2E or
+  # image run must never make this required check green.
   check:
     name: check
     if: ${{ always() }}
-    needs: [platform, e2e]
+    needs: [platform, e2e, image]
     runs-on: ubuntu-latest
     steps:
-      - name: Require both platforms and both browser runs
+      - name: Require both platforms, both browser runs and the image
         env:
           PLATFORM_RESULT: ${{ needs.platform.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
-        run: test "$PLATFORM_RESULT" = success && test "$E2E_RESULT" = success
+          IMAGE_RESULT: ${{ needs.image.result }}
+        run: test "$PLATFORM_RESULT" = success && test "$E2E_RESULT" = success && test "$IMAGE_RESULT" = success

@@ -1,0 +1,14 @@
+# Only what the image is built from reaches the builder: nothing else of a checkout, no local
+# settings and no secret, can end up in a layer.
+*
+!.npmrc
+!LICENSE
+!NOTICE
+!docker
+!index.html
+!package.json
+!package-lock.json
+!public
+!scripts/install-scripts.mjs
+!src
+!vite.config.ts

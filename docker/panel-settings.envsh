@@ -1,0 +1,54 @@
+# Sourced by the nginx image's entrypoint before it writes the configuration. The image's two
+# settings are checked here, so a mistake stops the container with a sentence that names it, and
+# nothing a setting holds reaches the configuration unchecked.
+
+panel_refuse() {
+    echo "beeverforge-panel: $1" >&2
+    exit 1
+}
+
+# ── where the core is ────────────────────────────────────────────────────────────────────────────
+PANEL_CORE=${BEEVERFORGE_CORE_URL%/}
+panel_shape="BEEVERFORGE_CORE_URL must be http://<host>[:<port>], with no path: it is '${BEEVERFORGE_CORE_URL}'"
+case $PANEL_CORE in
+    http://?*) ;;
+    *) panel_refuse "$panel_shape" ;;
+esac
+panel_authority=${PANEL_CORE#http://}
+# `case` reads the whole value, newlines too; the pattern after it can then be line by line.
+case $panel_authority in
+    *[!]A-Za-z0-9._:[-]*) panel_refuse "$panel_shape" ;;
+esac
+printf '%s\n' "$panel_authority" |
+    grep -Eq '^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*)(:[0-9]{1,5})?$' ||
+    panel_refuse "$panel_shape"
+# The core's name is looked up in DNS while the panel runs, and `localhost` is not in it.
+case $panel_authority in
+    localhost | localhost:*)
+        panel_refuse "BEEVERFORGE_CORE_URL names 'localhost', which is this container: use the core's service name, or an address" ;;
+esac
+export PANEL_CORE
+
+# ── the hosts that are previews ──────────────────────────────────────────────────────────────────
+# Read as the core reads it (`preview.domain`): any case, no spaces or dots at either end.
+panel_domain=$(printf '%s' "${BEEVERFORGE_PREVIEW_DOMAIN:-}" | tr '[:upper:]' '[:lower:]')
+panel_domain=${panel_domain#"${panel_domain%%[![:space:].]*}"}
+panel_domain=${panel_domain%"${panel_domain##*[![:space:].]}"}
+if [ -z "$panel_domain" ]; then
+    # No host is a preview: a pattern nothing matches.
+    PANEL_PREVIEW_HOSTS='(?!)'
+else
+    panel_shape="BEEVERFORGE_PREVIEW_DOMAIN must be a domain name, or empty: it is '${BEEVERFORGE_PREVIEW_DOMAIN}'"
+    case $panel_domain in
+        *[!a-z0-9._-]*) panel_refuse "$panel_shape" ;;
+    esac
+    printf '%s\n' "$panel_domain" | grep -Eq '^[a-z0-9_-]+(\.[a-z0-9_-]+)*$' || panel_refuse "$panel_shape"
+    # The domain itself or anything under it, whether or not the host names a preview.
+    PANEL_PREVIEW_HOSTS="^(?:.+\\.)?$(printf '%s' "$panel_domain" | sed 's/\./\\./g')\$"
+fi
+export PANEL_PREVIEW_HOSTS
+
+PANEL_RESOLVERS=${NGINX_LOCAL_RESOLVERS:-127.0.0.11}
+export PANEL_RESOLVERS
+
+unset panel_shape panel_authority panel_domain
