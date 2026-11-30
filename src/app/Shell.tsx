@@ -17,6 +17,7 @@ import { usePickup } from "../features/answer/useAnswer";
 const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ default: m.CommandPalette })));
 import type { FloorRead } from "../api/types";
 import { Narration } from "./Narration";
+import { isProductAddress } from "./lines";
 import s from "./shell.module.css";
 
 function useTheme() {
@@ -49,8 +50,10 @@ function LiveState() {
 }
 
 function NavLink({ to, icon, children }: { to: string; icon: Parameters<typeof Icon>[0]["name"]; children: ReactNode }) {
+  // A line's own page of this kind is under the line, outside the link's path, and is current too.
+  const onALine = useRouterState({ select: (st) => /^\/p\/[^/]+(\/[^/]+)/.exec(st.location.pathname)?.[1] === to });
   return (
-    <Link to={to} className={s.nav} activeProps={{ "aria-current": "page" }} activeOptions={{ exact: false }}>
+    <Link to={to} className={s.nav} activeProps={{ "aria-current": "page" }} activeOptions={{ exact: false }} aria-current={onALine ? "page" : undefined}>
       <Icon name={icon} size={15} />
       <span>{children}</span>
     </Link>
@@ -126,7 +129,7 @@ export function Shell() {
       {onFloor && <FloorBar project="" />}
       <BuildSplit />
       <main id="main" className={s.main}>
-        {productOnly && !path.startsWith("/product") ? <Navigate to="/product" replace /> : <Outlet />}
+        {productOnly && !isProductAddress(path) ? <Navigate to="/product" replace /> : <Outlet />}
       </main>
       {paletteUsed && (
         <Suspense fallback={null}>

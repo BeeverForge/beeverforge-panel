@@ -16,6 +16,7 @@ export type ProdApprovalResult = Schemas["ProdApprovalResult"];
 export type ChannelAnswerResult = Schemas["ChannelAnswerResult"];
 export type SuggestionResult = Schemas["SuggestionResult"];
 export type PreviewActionResult = Schemas["PreviewActionResult"];
+export type ProductProject = Schemas["ProductProject"];
 
 /** `box_prove.health` */
 export interface BoxHealth {

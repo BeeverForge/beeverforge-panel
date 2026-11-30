@@ -6,6 +6,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Tabs from "@radix-ui/react-tabs";
 import { act } from "../../api/actions";
 import { get, seg, authHeaders } from "../../api/http";
+import { q } from "../../api/queries";
+import { landingLine } from "../../app/lines";
 import type { ActResult } from "../../api/types";
 import { newSession, useProductConversation, type Turn } from "../../live/productSocket";
 import { ago, useNow } from "../../live/clock";
@@ -35,15 +37,16 @@ const useAct = <T,>(name: string, project: string, extra: Record<string, unknown
   });
 
 export function ProductIndex() {
-  const list = useQuery({ queryKey: ["product-projects"], queryFn: () => get<{ name?: string }[]>("/api/v1/product/projects") });
+  const list = useQuery(q.productProjects());
   if (list.isPending) return <Skeleton w="100%" h={300} />;
-  const first = list.data?.[0]?.name;
-  if (!first) return <Note>No project here has a product role yet — the product room opens once one does.</Note>;
-  return <Navigate to="/product/$project" params={{ project: first }} replace />;
+  const line = landingLine((list.data ?? []).map((p) => p.name ?? "").filter(Boolean));
+  if (line) return <Navigate to="/p/$project/product" params={{ project: line }} replace />;
+  if (list.isError) return <Note tone="alarm">The projects with a product role could not be read — {list.error.message}</Note>;
+  return <Note>No project here has a product role yet — the product room opens once one does.</Note>;
 }
 
 export function ProductPage() {
-  const { project } = useParams({ from: "/product/$project" });
+  const { project } = useParams({ from: "/p/$project/product" });
   const [room, setRoom] = useState(() => localStorage.getItem("bf.prod.room") !== "0");
   const [session, setSession] = useState(() => localStorage.getItem("bf.prod.session") ?? "");
   const [tab, setTab] = useState(() => localStorage.getItem("bf.prod.tab") ?? "reqs");

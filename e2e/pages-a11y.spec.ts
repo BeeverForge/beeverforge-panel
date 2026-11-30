@@ -8,7 +8,7 @@ const pages = [
   { name: "board", url: "/p/harbour-ledger/board", ready: "Backlog", role: "region" },
   { name: "logs", url: "/logs", ready: "Find a run", role: "searchbox" },
   { name: "costs", url: "/costs", ready: "Filters", role: "group" },
-  { name: "product room", url: "/product/harbour-ledger", ready: "Finance can download the week's reconciled lines", role: "text" },
+  { name: "product room", url: "/p/harbour-ledger/product", ready: "Finance can download the week's reconciled lines", role: "text" },
 ] as const;
 
 for (const theme of ["dark", "light"] as const) {

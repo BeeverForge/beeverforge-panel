@@ -5,7 +5,7 @@ for (const choice of [
   { button: "Do not record", answer: "reject", result: "Not recorded. Nothing was written." },
   { button: "Confirm and record", answer: "approve", result: "Recorded: a proposed requirement" },
 ]) test(`the product role sends ${choice.answer} for the person's choice`, async ({ page }) => {
-  await page.goto("/product/tidepool-mobile");
+  await page.goto("/p/tidepool-mobile/product");
   await page.getByRole("button", { name: /Your first conversation/ }).click();
   const box = page.getByLabel(/^Message /);
   await box.fill("I need the trail list to show which trails close today.");
@@ -20,13 +20,13 @@ for (const choice of [
 });
 
 test("the requirements are the product's own", async ({ page }) => {
-  await page.goto("/product/harbour-ledger");
+  await page.goto("/p/harbour-ledger/product");
   await expect(page.getByText("Finance can download the week's reconciled lines")).toBeVisible();
   await expect(page.getByText("read from the code", { exact: false })).toBeVisible();
 });
 
 test("the product room has no serious accessibility violation", async ({ page }) => {
-  await page.goto("/product/harbour-ledger");
+  await page.goto("/p/harbour-ledger/product");
   await page.getByText("Finance can download the week's reconciled lines").waitFor();
   expect(await seriousViolations(page)).toEqual([]);
 });

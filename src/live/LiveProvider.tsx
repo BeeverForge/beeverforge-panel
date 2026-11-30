@@ -25,10 +25,11 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   return <FollowContext.Provider value={(p) => socket.current?.follow(p)}>{children}</FollowContext.Provider>;
 }
 
-/** Point the floor socket at the project on screen, so its tech-lead conversation is pushed. */
+/** Point the floor socket at the project on screen, so its tech-lead conversation is pushed. With
+ *  no project named, it stays on the one it follows. */
 export function useFollowProject(project: string) {
   const follow = useContext(FollowContext);
   useEffect(() => {
-    follow(project);
+    if (project) follow(project);
   }, [follow, project]);
 }

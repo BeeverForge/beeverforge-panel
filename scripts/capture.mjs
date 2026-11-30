@@ -18,10 +18,10 @@ const shots = [
   { file: "line.png", path: "/p/tidepool-mobile", width: 1440, height: 900, full: true },
   { file: "line-mobile.png", path: "/p/tidepool-mobile", width: 390, height: 844, full: true, mobile: true },
   { file: "board.png", path: "/p/harbour-ledger/board", width: 1440, height: 900 },
-  { file: "product.png", path: "/product/harbour-ledger", width: 1440, height: 900 },
-  { file: "product-mobile.png", path: "/product/harbour-ledger", width: 390, height: 844, mobile: true },
-  { file: "costs.png", path: "/costs?project=quarry-api", width: 1440, height: 900 },
-  { file: "logs.png", path: "/logs/harbour-ledger", width: 1440, height: 900 },
+  { file: "product.png", path: "/p/harbour-ledger/product", width: 1440, height: 900 },
+  { file: "product-mobile.png", path: "/p/harbour-ledger/product", width: 390, height: 844, mobile: true },
+  { file: "costs.png", path: "/p/quarry-api/costs", width: 1440, height: 900 },
+  { file: "logs.png", path: "/p/harbour-ledger/logs", width: 1440, height: 900 },
 ];
 
 for (const s of shots.filter((x) => x.file.includes(only))) {

@@ -2,14 +2,13 @@
 // A person moves cards into the queue or back to the backlog; the columns after that are the
 // factory's, and the server says so if a card is dropped there.
 import { useEffect, useState } from "react";
-import { Link, Navigate, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { q } from "../../api/queries";
 import type { BoardCard } from "../../api/types";
 import { useWords } from "../../api/words";
 import { useProjects } from "../../live/useLiveQueries";
-import { useFollowProject } from "../../live/LiveProvider";
 import { ago, useNow } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { useBoardWrites } from "./useBoard";
@@ -19,19 +18,10 @@ import { CardForm } from "./CardForm";
 import { PrDrawer } from "./PrDrawer";
 import s from "./board.module.css";
 
-export function BoardIndex() {
-  const projects = useProjects();
-  const first = projects.data?.[0]?.name;
-  if (projects.isPending) return <Skeleton w="100%" h={300} />;
-  if (!first) return <Note>No project is registered yet, so there is no board to show.</Note>;
-  return <Navigate to="/p/$project/board" params={{ project: first }} replace />;
-}
-
 export function BoardPage() {
   const { project } = useParams({ from: "/p/$project/board" });
   const search = useSearch({ from: "/p/$project/board" });
   const navigate = useNavigate({ from: "/p/$project/board" });
-  useFollowProject(project);
   const projects = useProjects();
   const board = useQuery({
     ...q.board(project),

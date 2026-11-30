@@ -28,7 +28,7 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
         </div>
       ) : d?.error ? (
         <Note tone="alarm" icon="alert">
-          {d.error}. The run's journal may still have its log: <Link to="/logs/$project/$issue" params={{ project, issue }}>open the log</Link>.
+          {d.error}. The run's journal may still have its log: <Link to="/p/$project/logs/$issue" params={{ project, issue }}>open the log</Link>.
         </Note>
       ) : d ? (
         <div className={s.brief}>
@@ -116,7 +116,7 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
                 Pull request
               </a>
             )}
-            <Link to="/logs/$project/$issue" params={{ project, issue }} onClick={onClose}>
+            <Link to="/p/$project/logs/$issue" params={{ project, issue }} onClick={onClose}>
               The full log
             </Link>
             <EngineLink href={d.temporal_url} hint={engine.data?.ui_hint} what={`run #${issue}`} label="Open in the engine" iconAfter size={12} className={s.briefEngine} offClassName={s.briefEngineOff} />

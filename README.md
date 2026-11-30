@@ -68,7 +68,7 @@ A setting it cannot read stops the container with a sentence naming it.
 | request | answered by |
 |---|---|
 | any host under the preview domain, every path | the core, whose answer comes back as it was |
-| `/`, `/board`, `/costs`, `/logs…`, `/product…`, `/p/{project}` and its `board`, `card`, `pr` and `preview` paths | the image: the page, never stored |
+| `/`, `/board`, `/costs`, `/logs…`, `/product…`, `/p/{project}` and its `board`, `logs`, `costs`, `product`, `card`, `pr` and `preview` paths | the image: the page, never stored |
 | `/assets/*` | the image, kept for a year |
 | `/layer-order.css`, `/theme.js`, `/favicon.svg` | the image, asked about every time |
 | everything else (the API, the streams, the sockets, the sign-in) | the core, with the path, the `Host` and the `X-Forwarded-Proto` as they arrived |
@@ -154,6 +154,7 @@ the engine's next frame for that job lands.
 | path | what |
 |---|---|
 | `contract/` | the core's API contract at `core-ref` |
+| `src/app/` | the shell, the command palette and the addresses: every page of a line is under `/p/<project>/`, and the earlier addresses redirect there |
 | `src/api/` | the typed client: `generated/` from `contract/` (`npm run gen:types`), `types.ts` for the fields the server writes into untyped dicts, `words.ts` for the server's words, `queries.ts`, `actions.ts`, `http.ts` |
 | `src/live/` | the streams, where a job stands on the line (`pipeline.ts`), one clock for every timer |
 | `src/features/floor/` | the cabinet (lines × stations), Needs you, recently finished |

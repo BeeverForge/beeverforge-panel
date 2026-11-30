@@ -152,7 +152,7 @@ try {
   // 6 — the product room
   await tap(nav.getByRole("link", { name: "Product" }));
   // The room opens on the first product; this tour is about the one with requirements written.
-  await page.goto(BASE + "/product/harbour-ledger");
+  await page.goto(BASE + "/p/harbour-ledger/product");
   const box = page.getByLabel(/^Message /);
   await box.waitFor();
   await page.getByText("Finance can download the week's reconciled lines").waitFor();

@@ -69,7 +69,7 @@ export function LogsPage() {
                 const on = r.project === project && r.issue === issue;
                 return (
                   <li key={`${r.project}#${r.issue}`}>
-                    <Link to="/logs/$project/$issue" params={{ project: r.project ?? "", issue: r.issue ?? "" }} className={s.row} aria-current={on ? "page" : undefined}>
+                    <Link to="/p/$project/logs/$issue" params={{ project: r.project ?? "", issue: r.issue ?? "" }} className={s.row} aria-current={on ? "page" : undefined}>
                       <span className={s.rowTop}>
                         <b>
                           {r.project} #{r.issue}
