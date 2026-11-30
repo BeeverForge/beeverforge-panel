@@ -1,0 +1,88 @@
+// @vitest-environment jsdom
+// BeeverForge/beeverforge-panel#43. The page waits for one read before it draws anything, and the
+// browser itself would wait minutes on a request lost on its way. The read is given up, asked
+// again and, while nothing answers, explained. These run the panel's own request and retry rules
+// over a `fetch` that does not answer.
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useWords } from "../api/words";
+import { READ } from "../testing/words";
+import { queryClient } from "./queryClient";
+import { WordsGate } from "./WordsGate";
+
+type Answer = (signal: AbortSignal) => Promise<Response>;
+
+const sent: AbortSignal[] = [];
+/** A request that is never answered: only whoever sent it can end it. */
+const lost: Answer = (signal) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+const after =
+  (ms: number): Answer =>
+  () =>
+    new Promise((resolve) => setTimeout(() => resolve(new Response(JSON.stringify(READ))), ms));
+
+/** The answers in the order the requests arrive; the last one answers every later request. */
+function serve(...answers: Answer[]) {
+  vi.stubGlobal("fetch", (_path: string, init: RequestInit) => {
+    sent.push(init.signal!);
+    return (answers[sent.length - 1] ?? answers.at(-1)!)(init.signal!);
+  });
+}
+
+function Page() {
+  return <p>the floor of {useWords().brand}</p>;
+}
+
+const open = () =>
+  render(
+    <QueryClientProvider client={queryClient}>
+      <WordsGate>
+        <Page />
+      </WordsGate>
+    </QueryClientProvider>,
+  );
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+beforeEach(() => {
+  sent.length = 0;
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  cleanup();
+  queryClient.clear();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("a read of the server's words that gets no answer", () => {
+  it("is given up and asked again, and the page opens", async () => {
+    serve(lost, after(0));
+    open();
+    await pass(7_900);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.aborted).toBe(false);
+    await pass(1_100);
+    expect(sent[0]!.aborted).toBe(true);
+    expect(sent).toHaveLength(2);
+    expect(screen.getByText("the floor of Acme Factory")).toBeTruthy();
+  });
+
+  it("is explained while the server stays silent, and asked for as long as it is", async () => {
+    serve(lost);
+    open();
+    await pass(27_000);
+    expect(sent).toHaveLength(3);
+    expect(screen.getByRole("alert").textContent).toContain("the panel could not reach its API");
+    await pass(5_000);
+    expect(sent).toHaveLength(4);
+    expect(screen.queryByText(/the floor of/)).toBeNull();
+  });
+
+  it("is not confused with a slow one: an answer in time is kept", async () => {
+    serve(after(7_000));
+    open();
+    await pass(7_100);
+    expect(screen.getByText("the floor of Acme Factory")).toBeTruthy();
+    expect(sent).toHaveLength(1);
+  });
+});

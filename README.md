@@ -58,8 +58,8 @@ from the first two, and the rig installs the core at the same commit.
 The line's stations, what each state means, why a job needs a person and with what it is answered,
 what a board column is for, how a run ended and the panel's name are the server's. The panel reads
 them from `/api/v1/vocabulary` when it opens and keeps no copy, so against a core that does not
-serve that route it says the server needs upgrading and draws nothing else. A deployment sets the
-name with `BEEVERFORGE_PLATFORM_NAME`. `scripts/server-words.test.ts` fails when `src/` spells two
+serve that route it says the server needs upgrading and draws nothing else. A read with no answer in
+8 s is given up and asked again. A deployment sets the name with `BEEVERFORGE_PLATFORM_NAME`. `scripts/server-words.test.ts` fails when `src/` spells two
 keys of one of the core's lists together, a published sentence, or the default name.
 
 ## The test bed
