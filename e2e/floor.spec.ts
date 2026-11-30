@@ -23,6 +23,19 @@ test("the floor's name and stations are the server's", async ({ page }) => {
   for (const { label } of words.stations) await expect(cabinet.getByText(label, { exact: true }).first()).toBeAttached();
 });
 
+// BeeverForge/beeverforge-panel#43. The first read is held and never answered, as one lost on its
+// way; the floor waits for it, so it has to be asked again.
+test("a read of the server's words that gets no answer is asked again, and the floor opens", async ({ page }) => {
+  let asked = 0;
+  await page.route("**/api/v1/vocabulary", async (route) => {
+    asked += 1;
+    if (asked > 1) await route.continue();
+  });
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Production lines" })).toBeVisible();
+  expect(asked).toBe(2);
+});
+
 test("a card moves to its next station without a reload", async ({ page }) => {
   const project = "atlas-docs";
   const speed = await simSpeed();

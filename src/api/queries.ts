@@ -23,6 +23,10 @@ import type {
   WhoamiRead,
 } from "./types";
 
+/** The page draws nothing until the words are read, and the browser would wait minutes on a request
+ *  lost on its way: a read with no answer for this long is given up, and so can be asked again. */
+const WORDS_WAIT_MS = 8000;
+
 export const keys = {
   vocabulary: ["vocabulary"] as const,
   whoami: ["whoami"] as const,
@@ -48,7 +52,15 @@ export const q = {
   vocabulary: () =>
     queryOptions({
       queryKey: keys.vocabulary,
-      queryFn: async ({ signal }) => readWords(await get<VocabularyRead>("/api/v1/vocabulary", signal)),
+      queryFn: async ({ signal }) => {
+        const late = new AbortController();
+        const timer = setTimeout(() => late.abort(new DOMException("the API did not answer in time", "TimeoutError")), WORDS_WAIT_MS);
+        try {
+          return readWords(await get<VocabularyRead>("/api/v1/vocabulary", AbortSignal.any([signal, late.signal])));
+        } finally {
+          clearTimeout(timer);
+        }
+      },
       staleTime: Infinity,
       gcTime: Infinity,
     }),
