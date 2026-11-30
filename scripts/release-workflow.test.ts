@@ -1,6 +1,8 @@
 // @vitest-environment node
 // What the release publishes, and that nothing else publishes it (BeeverForge/beeverforge-panel#58).
-// The workflow needs a registry and a signed identity to run, so this reads what it says, parsed.
+// The workflow needs a registry and a signed identity to run, so this reads what it says, parsed,
+// and runs the one step whose behaviour is its script.
+import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
@@ -27,7 +29,10 @@ interface Workflow {
 const folder = new URL("../.github/workflows/", import.meta.url);
 const workflows = Object.fromEntries(readdirSync(folder).map((name) => [name, parse(readFileSync(new URL(name, folder), "utf8")) as Workflow]));
 const release = workflows["release.yml"]!;
-const stepsOf = (workflow: Workflow) => Object.values(workflow.jobs).flatMap((job) => job.steps ?? []);
+/** Whether a job signs in to a registry, pushes to one, or holds the permission to. */
+const publishes = (job: Job) =>
+  job.permissions?.packages === "write" ||
+  (job.steps ?? []).some((step) => step.uses?.startsWith("docker/login-action@") || step.with?.push === true || /docker\s+(push|login)|--push\b/.test(step.run ?? ""));
 const using = (job: Job, action: string) => {
   const found = job.steps.filter((step) => step.uses?.startsWith(`${action}@`));
   expect(found, `one step uses ${action}`).toHaveLength(1);
@@ -40,13 +45,14 @@ describe("the release", () => {
     expect(release.on).toEqual({ push: { tags: ["v*"] } });
   });
 
-  it("is the only workflow that publishes an image", () => {
-    const pushes = Object.entries(workflows).filter(([, workflow]) =>
-      stepsOf(workflow).some((step) => step.uses?.startsWith("docker/login-action@") || step.with?.push === true || /docker\s+(push|login)|--push\b/.test(step.run ?? "")),
+  it("is the only workflow that publishes an image, and one job of it", () => {
+    const publishers = Object.entries(workflows).flatMap(([name, workflow]) =>
+      Object.entries(workflow.jobs)
+        .filter(([, job]) => publishes(job))
+        .map(([job]) => `${name}: ${job}`),
     );
-    expect(pushes.map(([name]) => name)).toEqual(["release.yml"]);
-    const writers = Object.entries(workflows).filter(([, w]) => [w.permissions, ...Object.values(w.jobs).map((job) => job.permissions)].some((p) => p?.packages === "write"));
-    expect(writers.map(([name]) => name)).toEqual(["release.yml"]);
+    expect(publishers).toEqual(["release.yml: publish"]);
+    expect(Object.entries(workflows).filter(([, workflow]) => workflow.permissions?.packages === "write")).toEqual([]);
   });
 
   it("publishes only after the tag matches the package and the image's tests pass", () => {
@@ -54,7 +60,15 @@ describe("the release", () => {
     const runs = release.jobs.checks!.steps.map((step) => step.run ?? "");
     expect(runs).toContain('node scripts/release-version.mjs "$GITHUB_REF_NAME"');
     expect(runs).toContain("npm run test:image");
-    expect(release.jobs.checks!.steps.filter((step) => "continue-on-error" in step || "if" in step)).toEqual([]);
+  });
+
+  it("lets no job and no step run past a failure", () => {
+    // `if: always()` on a later job, or `continue-on-error` anywhere, publishes what a check refused
+    // or ends green where it failed.
+    const past = Object.entries(release.jobs).flatMap(([name, job]) =>
+      [job, ...job.steps].filter((part) => "if" in part || "continue-on-error" in part).map(() => name),
+    );
+    expect(past).toEqual([]);
   });
 
   it("publishes the panel's image for both architectures, with an SBOM and its provenance", () => {
@@ -94,14 +108,45 @@ describe("the release", () => {
     expect(meta.flavor).toBe("latest=false");
   });
 
-  it("says the reference to name, and pulls it without signing in", () => {
+  it("pulls the published digest in a job that has not signed in", () => {
     const job = release.jobs.pullable!;
     expect(job.needs).toBe("publish");
     expect(publish).toMatchObject({ outputs: { digest: "${{ steps.build.outputs.digest }}" } });
-    expect(job.steps.some((step) => step.uses)).toBe(false);
-    const [step] = job.steps;
-    expect(step!.env?.REFERENCE).toBe("${{ env.IMAGE }}:${{ github.ref_name }}@${{ needs.publish.outputs.digest }}");
-    expect(step!.run).toContain('docker pull "$REFERENCE"');
-    expect(step!.run).toContain("GITHUB_STEP_SUMMARY");
+    expect(job.permissions).toBeUndefined();
+    expect(job.steps).toHaveLength(1);
+    expect(job.steps[0]!.uses).toBeUndefined();
+    expect(JSON.stringify(job)).not.toMatch(/docker\s+login|secrets\.|github\.token/);
+    expect(job.steps[0]!.env?.REFERENCE).toBe("${{ env.IMAGE }}:${{ github.ref_name }}@${{ needs.publish.outputs.digest }}");
+  });
+});
+
+// The step's own script, run by bash with a stand-in for docker. Linux only, which is where the
+// workflow runs: a Windows machine's `bash` may be anything.
+describe.skipIf(process.platform === "win32")("the last step", () => {
+  const reference = "ghcr.io/acme/panel:v1.0.0@sha256:0123";
+  const pull = (docker: number) =>
+    spawnSync("bash", ["-s"], {
+      encoding: "utf8",
+      input: [
+        "summary=$(mktemp)",
+        `export GITHUB_STEP_SUMMARY=$summary REFERENCE='${reference}'`,
+        `docker() { printf 'asked: docker %s\\n' "$*"; return ${docker}; }`,
+        `trap 'printf "summary:\\n"; cat "$summary"; rm -f "$summary"' EXIT`,
+        release.jobs.pullable!.steps[0]!.run,
+      ].join("\n"),
+    });
+
+  it("fails, saying the remedy, when the image cannot be pulled", () => {
+    const run = pull(1);
+    expect(run.status).toBe(1);
+    expect(run.stdout).toContain(`asked: docker pull ${reference}`);
+    expect(run.stdout).toMatch(/^::error [^\n]*Change visibility, Public/m);
+  });
+
+  it("passes when it can, with the reference in the run's summary", () => {
+    const run = pull(0);
+    expect(run.status).toBe(0);
+    expect(run.stdout).not.toContain("::error");
+    expect(run.stdout.split("summary:\n")[1]).toContain(reference);
   });
 });

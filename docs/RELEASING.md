@@ -46,3 +46,7 @@ mistake uses up the version**, and the fix is the next one.
 
 The image is tagged with the release's own tag. A final release also moves `X.Y` and `X`; a
 candidate moves neither. Nothing is tagged `latest`.
+
+**What a release does not check.** The tests run on an `amd64` image built before publishing, and
+the published images are built again: the base images are named by version line, not by digest, so
+the two builds can differ. The `arm64` image is not tested.
