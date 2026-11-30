@@ -1,0 +1,128 @@
+# The panel's image: its own files on the deployment's host, every other path to the core, and
+# every request under the preview domain to the core whole (the core's ADR-0059 D4). The values in
+# ${...} are written at start from the settings panel-settings.envsh has checked.
+
+# The core is looked up again while the panel runs: a recreated container has a new address. Over
+# IPv4 only, where the compose file has the core listen: an IPv6 address of its name would be tried
+# from a container that may not reach it.
+resolver ${PANEL_RESOLVERS} valid=10s ipv6=off;
+resolver_timeout 5s;
+
+server_tokens off;
+# The core's limits are the ones that count. An attachment, or a sign-in cookie, that the core
+# accepts is not refused on the way to it.
+client_max_body_size 0;
+large_client_header_buffers 4 32k;
+underscores_in_headers on;
+
+# Only a WebSocket is upgraded: an upgrade to anything else is not carried to the core.
+map $http_upgrade $panel_upgrade {
+    default "";
+    "~*^websocket$" $http_upgrade;
+}
+map $panel_upgrade $panel_connection {
+    default upgrade;
+    "" close;
+}
+
+# The log leaves the query out: a socket, a preview's door and an invitation carry a key there.
+map $request_uri $panel_logged_path {
+    "~^(?<panel_path_only>[^?]*)" $panel_path_only;
+}
+log_format panel '$remote_addr [$time_local] "$request_method $panel_logged_path $server_protocol" $status $body_bytes_sent host="$http_host"';
+
+# ── a preview ────────────────────────────────────────────────────────────────────────────────────
+# Chosen by the Host before any path is read: a preview's host never gets a file of the panel's, and
+# what the core answers there comes back as it was.
+server {
+    listen 8080;
+    server_name "~${PANEL_PREVIEW_HOSTS}";
+
+    set $panel_core "${PANEL_CORE}";
+    access_log /var/log/nginx/access.log panel;
+    # An error line quotes the request, and a preview's door has its key in the query.
+    error_log /var/log/nginx/error.log crit;
+
+    location / {
+        include panel/proxy.conf;
+        proxy_pass $panel_core;
+    }
+
+    include panel/unreachable.conf;
+}
+
+# ── the deployment's host ────────────────────────────────────────────────────────────────────────
+server {
+    listen 8080 default_server;
+    server_name _;
+
+    set $panel_core "${PANEL_CORE}";
+    root /usr/share/beeverforge-panel;
+    access_log /var/log/nginx/access.log panel;
+
+    # Never framed, whatever answers: the panel's buttons merge pull requests and release to
+    # production, and a preview is a page on a sibling host running code nobody reviewed yet. A
+    # location with headers of its own repeats these, which nginx would otherwise drop.
+    include panel/never-framed.conf;
+    proxy_hide_header X-Frame-Options;
+
+    # Every other path is the core's, as the browser wrote it: `proxy_pass` with no path of its own
+    # forwards the request line untouched.
+    location / {
+        include panel/proxy.conf;
+        proxy_pass $panel_core;
+    }
+    # The streams, the sockets and the sign-in can carry a credential in the query, so their failures
+    # are not written with the request line in them.
+    location ~ ^/api/(?:stream|product/stream|temporal/stream|inbox/stream|jobs/[^/]+/[^/]+/stream)$ {
+        error_log /var/log/nginx/error.log crit;
+        include panel/proxy.conf;
+        proxy_pass $panel_core;
+    }
+    # A pattern, not a prefix: nginx answers a prefix's bare name (`/auth`) with a redirect of its own.
+    location ~ ^/auth/ {
+        error_log /var/log/nginx/error.log crit;
+        include panel/proxy.conf;
+        proxy_pass $panel_core;
+    }
+
+    # Every address of a page: the panel's router's, and those the core's own page answers. A new
+    # route belongs here too; image/pages.test.ts asks the image for every one the router has.
+    location = / {
+        include panel/page.conf;
+    }
+    location ~ ^/(?:board|costs|logs|product)/?$ {
+        include panel/page.conf;
+    }
+    location ~ ^/logs/[^/]+(?:/[^/]+)?/?$ {
+        include panel/page.conf;
+    }
+    location ~ ^/product/[^/]+/?$ {
+        include panel/page.conf;
+    }
+    location ~ ^/p/[^/]+(?:/board|/pr/[^/]+)?/?$ {
+        include panel/page.conf;
+    }
+    # A card's reference may hold slashes.
+    location ~ ^/p/[^/]+/(?:card|preview)/ {
+        include panel/page.conf;
+    }
+
+    # What the build wrote under a name that changes with its content: kept for a year.
+    location ^~ /assets/ {
+        include panel/never-framed.conf;
+        include panel/compressed.conf;
+        # Without `always`: a file that is not there is not remembered as missing.
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+    }
+    # The files whose names stay: asked about every time.
+    location ~ ^/(?:layer-order\.css|theme\.js|favicon\.svg)$ {
+        include panel/never-framed.conf;
+        include panel/compressed.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri =404;
+    }
+
+    include panel/unreachable.conf;
+}
