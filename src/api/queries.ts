@@ -53,12 +53,18 @@ export const q = {
     queryOptions({
       queryKey: keys.vocabulary,
       queryFn: async ({ signal }) => {
-        const late = new AbortController();
-        const timer = setTimeout(() => late.abort(new DOMException("the API did not answer in time", "TimeoutError")), WORDS_WAIT_MS);
+        // One signal for both ways a read ends early, the query's cancel and the time limit, joined
+        // by hand: `AbortSignal.any` is missing in Chrome before 116 and Safari before 17.4, where
+        // calling it kept the page from ever opening (#45).
+        const read = new AbortController();
+        const cancel = () => read.abort(signal.reason);
+        signal.addEventListener("abort", cancel);
+        const timer = setTimeout(() => read.abort(new DOMException("the API did not answer in time", "TimeoutError")), WORDS_WAIT_MS);
         try {
-          return readWords(await get<VocabularyRead>("/api/v1/vocabulary", AbortSignal.any([signal, late.signal])));
+          return readWords(await get<VocabularyRead>("/api/v1/vocabulary", read.signal));
         } finally {
           clearTimeout(timer);
+          signal.removeEventListener("abort", cancel);
         }
       },
       staleTime: Infinity,
