@@ -12,9 +12,10 @@ two sockets. The core is headless; this panel replaces the page it still serves 
 ([BeeverForge/beeverforge-oss#590](https://github.com/BeeverForge/beeverforge-oss/pull/590)).
 
 **Not shipped yet.** A deployment still serves the core's `panel.html`. The panel will reach a
-deployment as an image of its own that the core's compose file starts, serving the built files and
-passing `/api` to the core on the same origin. The work is tracked in the milestone
-[The new panel](https://github.com/BeeverForge/beeverforge-panel/milestones).
+deployment as an [image of its own](#the-image) that the core's compose file starts, serving the
+built files and passing everything else to the core on the same origin. The image builds from this
+repository; it is not published yet, and the compose file does not start it. The work is tracked in
+the milestone [The new panel](https://github.com/BeeverForge/beeverforge-panel/milestones).
 
 What it is for: the operator who keeps the floor open all day. Every production line is on one
 screen, each live card sits at the station it has reached and moves when the server says it moved,
@@ -45,6 +46,42 @@ Against a real deployment instead (for example `docker compose up` on :8787):
 ```bash
 npm run dev:live        # the panel on :5173, every /api call to :8787 (.env.live)
 ```
+
+## The image
+
+How the panel reaches a deployment (the core's ADR-0059 D4): nginx serving the built files, in
+front of the core on the same origin, so the credential cookie and both sockets work as they do on
+the core's own page. Node builds it; the image that runs has none.
+
+```bash
+npm run image            # docker build -f docker/Dockerfile -t beeverforge-panel .
+docker run --network <the core's> -p 127.0.0.1:8787:8080 beeverforge-panel
+```
+
+| setting | what it is | default |
+|---|---|---|
+| `BEEVERFORGE_CORE_URL` | where the core is: `http://<host>[:<port>]`, a name the container's DNS answers with an IPv4 address (a compose service), or an address | `http://panel:8787`, the core's compose service |
+| `BEEVERFORGE_PREVIEW_DOMAIN` | the core's own setting, and it must be the same value: every request under it goes to the core whole. Empty turns that off | `preview.localhost` |
+
+A setting it cannot read stops the container with a sentence naming it.
+
+| request | answered by |
+|---|---|
+| any host under the preview domain, every path | the core, whose answer comes back as it was |
+| `/`, `/board`, `/costs`, `/logs…`, `/product…`, `/p/{project}` and its `board`, `logs`, `costs`, `product`, `card`, `pr` and `preview` paths | the image: the page, never stored |
+| `/assets/*` | the image, kept for a year |
+| `/layer-order.css`, `/theme.js`, `/favicon.svg` | the image, asked about every time |
+| everything else (the API, the streams, the sockets, the sign-in) | the core, with the path, the `Host` and the `X-Forwarded-Proto` as they arrived |
+
+Nothing on the deployment's host may be framed. The page's policy is `default-src 'self'` and allows
+no inline script or style, except the `<style>` elements two of the panel's libraries write, let in
+by a nonce minted for each response. So an image a card or a pull request links on another host is
+not loaded: no request leaves the deployment. The image's log leaves out every query string, where a
+socket's credential travels. TLS is the deployment's to put in front, as it is for the core: the
+image passes on the `X-Forwarded-Proto` it receives and sets none.
+
+A new page route needs its address in `docker/panel.conf.template`; `npm run test:image` asks the
+image for every route the router has.
 
 ## The contract
 
@@ -126,24 +163,31 @@ the engine's next frame for that job lands.
 | `src/features/logs/`, `costs/`, `product/` | every run's log; spend, autonomy and the knowledge-map A/B; the product owner's room |
 | `src/features/answer/` | every answer a person gives the floor, drawn the same wherever it is asked |
 | `src/styles/tokens.css` | the design tokens, both themes |
+| `docker/`, `image/` | the panel's image, and the tests that ask a container of it |
 | `PRODUCT.md`, `DESIGN.md`, `.impeccable/` | the product record and the design direction this was built to |
 
 ## Checks
 
 CI runs installation, typecheck, lint, unit tests, the production build, the dependency policy and
 the Playwright suite on both Linux and Windows for each pull request. On Windows, the browser and
-panel run natively and the core API runs in WSL. Shellcheck runs on Linux. The required `check`
-passes only if both platforms and both browser runs succeed. The initial JavaScript budget includes
-the entry and all its static imports, separately gzipped: 165 KiB maximum (about 160 KiB today).
+panel run natively and the core API runs in WSL. Shellcheck runs on Linux. On Linux it also builds
+the [image](#the-image), tests a container of it and runs the Playwright suite through it. The
+required `check` passes only if both platforms, both browser runs and the image succeed. The initial
+JavaScript budget includes the entry and all its static imports, separately gzipped: 165 KiB maximum
+(about 160 KiB today).
 
 ```bash
 npm run typecheck && npm run lint
 npm test                # unit: the stream merge, a job's place on the line, no copied words
 npm run e2e             # end to end against the simulator: the live floor, answering, the board,
                         # the product room, axe accessibility, phone widths (needs `npm start`)
+npm run test:image      # needs Docker: builds the image and asks a container of it
 npm run build           # the production bundle in dist/
 npm run budget          # check the initial JavaScript after building
 ```
+
+`PANEL_IMAGE=<tag> node scripts/ci-e2e.mjs` runs the whole browser suite through an image, with the
+simulator as its core.
 
 ## Recording a demo
 
@@ -155,7 +199,8 @@ cursor and captions are drawn into the recording only.
 
 ## Known gaps
 
-- **Not shipped.** It runs on its own dev server; no image serves the build yet.
+- **Not shipped.** The image is not published, and the core's compose file does not start it.
+- **The image has only met the simulator** and a stand-in for the core, not a real deployment.
 - **The product role's replies are the simulator's**, a few fixed patterns; a real deployment's
   come from its worker. Requirements, documents, the system map and the agenda are the rig's own.
 - **A board read by a product-only credential** opens the product room rather than a read-only

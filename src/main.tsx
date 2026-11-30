@@ -12,13 +12,15 @@ import { LiveProvider } from "./live/LiveProvider";
 import { ensureVisitor } from "./api/http";
 import { AuthGate } from "./app/AuthGate";
 import { WordsGate } from "./app/WordsGate";
+import { adoptPageNonce } from "./app/nonce";
 
 ensureVisitor();
+const nonce = adoptPageNonce();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <MotionConfig reducedMotion="user">
+      <MotionConfig reducedMotion="user" nonce={nonce}>
         <LazyMotion features={() => import("./app/motionFeatures").then((m) => m.default)} strict>
           <AuthGate>
             <WordsGate>
