@@ -2,7 +2,7 @@
 // every task, how many cards merged untouched, and the knowledge-map A/B. Filters narrow spend by
 // pass; autonomy is the card record's and is never re-filtered.
 import { useMemo, useState } from "react";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
 import type { Autonomy, MetricsTask } from "../../api/types";
@@ -30,11 +30,10 @@ const tok = (v: number | null) => (v == null ? "—" : v >= 1e6 ? `${(v / 1e6).t
 type SortKey = "date" | "cost_usd" | "wall_s" | "turns" | "ticket";
 
 export function CostsPage() {
-  const search = useSearch({ from: "/costs" });
-  const navigate = useNavigate({ from: "/costs" });
-  const metrics = useQuery(q.metrics(search.project ?? ""));
+  const { project } = useParams({ from: "/p/$project/costs" });
+  const metrics = useQuery(q.metrics(project));
   const d = metrics.data;
-  const project = d?.project ?? search.project ?? "";
+  const first = d?.projects?.[0];
   const [f, setF] = useState({ model: "", harness: "", role: "", know: "", from: "", to: "" });
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "date", dir: -1 });
 
@@ -82,7 +81,7 @@ export function CostsPage() {
           <h1>Costs</h1>
           <div className={s.tabs} role="tablist" aria-label="Project">
             {(d?.projects ?? []).map((p) => (
-              <Link key={p} to="/costs" search={{ project: p }} role="tab" aria-selected={p === project} className={s.tab}>
+              <Link key={p} to="/p/$project/costs" params={{ project: p }} role="tab" aria-selected={p === project} className={s.tab}>
                 {p}
               </Link>
             ))}
@@ -190,9 +189,14 @@ export function CostsPage() {
           </section>
         </>
       )}
-      {search.project && !d?.projects?.includes(search.project) && d && (
+      {d && !d.projects?.includes(project) && (
         <p className={s.none}>
-          No spend recorded for “{search.project}”. <button type="button" className={s.link} onClick={() => void navigate({ search: {} })}>Show the first project</button>
+          No spend recorded for “{project}”.{" "}
+          {first && (
+            <Link to="/p/$project/costs" params={{ project: first }} className={s.link}>
+              Show the first project
+            </Link>
+          )}
         </p>
       )}
     </div>

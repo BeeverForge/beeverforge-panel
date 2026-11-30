@@ -117,6 +117,7 @@ the engine's next frame for that job lands.
 | path | what |
 |---|---|
 | `contract/` | the core's API contract at `core-ref` |
+| `src/app/` | the shell, the command palette and the addresses: every page of a line is under `/p/<project>/`, and the earlier addresses redirect there |
 | `src/api/` | the typed client: `generated/` from `contract/` (`npm run gen:types`), `types.ts` for the fields the server writes into untyped dicts, `words.ts` for the server's words, `queries.ts`, `actions.ts`, `http.ts` |
 | `src/live/` | the streams, where a job stands on the line (`pipeline.ts`), one clock for every timer |
 | `src/features/floor/` | the cabinet (lines × stations), Needs you, recently finished |

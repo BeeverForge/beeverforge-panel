@@ -17,6 +17,7 @@ import { usePickup } from "../features/answer/useAnswer";
 const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ default: m.CommandPalette })));
 import type { FloorRead } from "../api/types";
 import { Narration } from "./Narration";
+import { isProductAddress } from "./lines";
 import s from "./shell.module.css";
 
 function useTheme() {
@@ -126,7 +127,7 @@ export function Shell() {
       {onFloor && <FloorBar project="" />}
       <BuildSplit />
       <main id="main" className={s.main}>
-        {productOnly && !path.startsWith("/product") ? <Navigate to="/product" replace /> : <Outlet />}
+        {productOnly && !isProductAddress(path) ? <Navigate to="/product" replace /> : <Outlet />}
       </main>
       {paletteUsed && (
         <Suspense fallback={null}>

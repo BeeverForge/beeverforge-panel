@@ -6,7 +6,6 @@ import { useQuery } from "@tanstack/react-query";
 import * as Switch from "@radix-ui/react-switch";
 import { q } from "../../api/queries";
 import { useEngine, useFloor, useInbox, useProjects } from "../../live/useLiveQueries";
-import { useFollowProject } from "../../live/LiveProvider";
 import { useJobLog } from "../../live/jobLog";
 import { needLabel, useWords } from "../../api/words";
 import { nowOf, positionFromLog, stationsFor, toneOf } from "../../live/pipeline";
@@ -28,7 +27,6 @@ import s from "./line.module.css";
 
 export function LinePage() {
   const { project } = useParams({ from: "/p/$project" });
-  useFollowProject(project);
   const projects = useProjects();
   const row = projects.data?.find((p) => p.name === project);
   const floor = useFloor(project);
@@ -53,14 +51,6 @@ export function LinePage() {
   const now = useNow();
   const enabled = row?.enabled !== false;
   const f = floor.data;
-
-  if (projects.isSuccess && !row) {
-    return (
-      <Note tone="alarm" icon="alert">
-        No project named “{project}” is registered here. <Link to="/">Back to the floor</Link>.
-      </Note>
-    );
-  }
 
   return (
     <div className={s.page}>
@@ -92,10 +82,10 @@ export function LinePage() {
           <Link to="/p/$project/board" params={{ project }} className={s.headerLink}>
             <Icon name="board" size={14} /> Board
           </Link>
-          <Link to="/logs/$project" params={{ project }} className={s.headerLink}>
+          <Link to="/p/$project/logs" params={{ project }} className={s.headerLink}>
             <Icon name="logs" size={14} /> Logs
           </Link>
-          <Link to="/costs" search={{ project }} className={s.headerLink}>
+          <Link to="/p/$project/costs" params={{ project }} className={s.headerLink}>
             <Icon name="costs" size={14} /> Costs
           </Link>
           <EngineLink href={cockpit.data?.links?.temporal} hint={cockpit.data?.engine_ui_hint} what={`${project}'s workflows`} className={s.headerLink} offClassName={s.headerOff} />

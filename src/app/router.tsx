@@ -1,17 +1,22 @@
-// The panel's addresses. The default panel's own paths keep working (`/p/<project>/card/<ref>`
-// and friends redirect into the board), so a link anybody kept still lands.
+// The panel's addresses. Every page of one line lives under `/p/<project>`. The default panel's
+// own paths keep working (`/p/<project>/card/<ref>` and friends redirect into the board, and the
+// earlier `/logs/<project>` and `/product/<project>` into the line), so a link anybody kept still
+// lands.
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from "@tanstack/react-router";
 import { Shell } from "./Shell";
 import { FloorPage } from "../features/floor/FloorPage";
 import { NotFound } from "./NotFound";
+import { LineLayout } from "./LineLayout";
+import { BoardLanding, CostsLanding } from "./LineLanding";
 
 const root = createRootRoute({ component: Shell, notFoundComponent: NotFound });
 
 const floor = createRoute({ getParentRoute: () => root, path: "/", component: FloorPage });
 
-const line = createRoute({
-  getParentRoute: () => root,
-  path: "/p/$project",
+const line = createRoute({ getParentRoute: () => root, path: "/p/$project", component: LineLayout });
+const lineHome = createRoute({
+  getParentRoute: () => line,
+  path: "/",
   component: lazyRouteComponent(() => import("../features/line/LinePage"), "LinePage"),
 });
 
@@ -24,59 +29,87 @@ const boardSearch = (s: Record<string, unknown>): BoardSearch => ({
 });
 
 const projectBoard = createRoute({
-  getParentRoute: () => root,
-  path: "/p/$project/board",
+  getParentRoute: () => line,
+  path: "board",
   validateSearch: boardSearch,
   component: lazyRouteComponent(() => import("../features/board/BoardPage"), "BoardPage"),
 });
 const oldCard = createRoute({
-  getParentRoute: () => root,
-  path: "/p/$project/card/$ref",
+  getParentRoute: () => line,
+  path: "card/$ref",
   beforeLoad: ({ params }) => {
     throw redirect({ to: "/p/$project/board", params: { project: params.project }, search: { card: params.ref } });
   },
 });
 const oldPr = createRoute({
-  getParentRoute: () => root,
-  path: "/p/$project/pr/$ref",
+  getParentRoute: () => line,
+  path: "pr/$ref",
   beforeLoad: ({ params }) => {
     throw redirect({ to: "/p/$project/board", params: { project: params.project }, search: { pr: params.ref } });
   },
 });
 const oldPreview = createRoute({
-  getParentRoute: () => root,
-  path: "/p/$project/preview/$ref",
+  getParentRoute: () => line,
+  path: "preview/$ref",
   beforeLoad: ({ params }) => {
     throw redirect({ to: "/p/$project/board", params: { project: params.project }, search: { card: params.ref, preview: true } });
   },
 });
-const board = createRoute({
-  getParentRoute: () => root,
-  path: "/board",
-  component: lazyRouteComponent(() => import("../features/board/BoardPage"), "BoardIndex"),
+
+const lineLogs = createRoute({
+  getParentRoute: () => line,
+  path: "logs",
+  staticData: { outlivesItsLine: true },
+  component: lazyRouteComponent(() => import("../features/logs/LogsPage"), "LogsPage"),
 });
+const lineRun = createRoute({
+  getParentRoute: () => line,
+  path: "logs/$issue",
+  staticData: { outlivesItsLine: true },
+  component: lazyRouteComponent(() => import("../features/logs/LogsPage"), "LogsPage"),
+});
+const lineCosts = createRoute({
+  getParentRoute: () => line,
+  path: "costs",
+  staticData: { outlivesItsLine: true },
+  component: lazyRouteComponent(() => import("../features/costs/CostsPage"), "CostsPage"),
+});
+const lineProduct = createRoute({
+  getParentRoute: () => line,
+  path: "product",
+  component: lazyRouteComponent(() => import("../features/product/ProductPage"), "ProductPage"),
+});
+
+const board = createRoute({ getParentRoute: () => root, path: "/board", component: BoardLanding });
 
 const logs = createRoute({
   getParentRoute: () => root,
   path: "/logs",
   component: lazyRouteComponent(() => import("../features/logs/LogsPage"), "LogsPage"),
 });
-const logsProject = createRoute({
+const oldLogs = createRoute({
   getParentRoute: () => root,
   path: "/logs/$project",
-  component: lazyRouteComponent(() => import("../features/logs/LogsPage"), "LogsPage"),
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: "/p/$project/logs", params: { project: params.project } });
+  },
 });
-const logsRun = createRoute({
+const oldRun = createRoute({
   getParentRoute: () => root,
   path: "/logs/$project/$issue",
-  component: lazyRouteComponent(() => import("../features/logs/LogsPage"), "LogsPage"),
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: "/p/$project/logs/$issue", params: { project: params.project, issue: params.issue } });
+  },
 });
 
 const costs = createRoute({
   getParentRoute: () => root,
   path: "/costs",
   validateSearch: (s: Record<string, unknown>): { project?: string } => ({ project: typeof s.project === "string" ? s.project : undefined }),
-  component: lazyRouteComponent(() => import("../features/costs/CostsPage"), "CostsPage"),
+  beforeLoad: ({ search }) => {
+    if (search.project) throw redirect({ to: "/p/$project/costs", params: { project: search.project } });
+  },
+  component: CostsLanding,
 });
 
 const product = createRoute({
@@ -84,30 +117,28 @@ const product = createRoute({
   path: "/product",
   component: lazyRouteComponent(() => import("../features/product/ProductPage"), "ProductIndex"),
 });
-const productProject = createRoute({
+const oldProduct = createRoute({
   getParentRoute: () => root,
   path: "/product/$project",
-  component: lazyRouteComponent(() => import("../features/product/ProductPage"), "ProductPage"),
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: "/p/$project/product", params: { project: params.project } });
+  },
 });
 
-const tree = root.addChildren([
+export const routeTree = root.addChildren([
   floor,
-  line,
-  projectBoard,
-  oldCard,
-  oldPr,
-  oldPreview,
+  line.addChildren([lineHome, projectBoard, oldCard, oldPr, oldPreview, lineLogs, lineRun, lineCosts, lineProduct]),
   board,
   logs,
-  logsProject,
-  logsRun,
+  oldLogs,
+  oldRun,
   costs,
   product,
-  productProject,
+  oldProduct,
 ]);
 
 export const router = createRouter({
-  routeTree: tree,
+  routeTree,
   defaultPreload: "intent",
   defaultPreloadDelay: 80,
   scrollRestoration: true,
@@ -116,5 +147,9 @@ export const router = createRouter({
 declare module "@tanstack/react-router" {
   interface Register {
     router: typeof router;
+  }
+  interface StaticDataRouteOption {
+    /** The page reads what is kept on disk, so it opens for a name no longer registered. */
+    outlivesItsLine?: boolean;
   }
 }

@@ -18,6 +18,7 @@ import type {
   MessagesRead,
   MetricsRead,
   PreviewRead,
+  ProductProject,
   ProjectRow,
   PromoteRead,
   WhoamiRead,
@@ -45,6 +46,7 @@ export const keys = {
   metrics: (project: string) => ["metrics", project] as const,
   promote: (project: string, issue: string) => ["promote", project, issue] as const,
   preview: (project: string, unit: string) => ["preview", project, unit] as const,
+  productProjects: ["product-projects"] as const,
 };
 
 export const q = {
@@ -118,4 +120,7 @@ export const q = {
     queryOptions({ queryKey: keys.promote(project, issue), queryFn: ({ signal }) => get<PromoteRead>(`/api/v1/promote/${seg(project)}/${seg(issue)}`, signal) }),
   preview: (project: string, unit: string) =>
     queryOptions({ queryKey: keys.preview(project, unit), queryFn: ({ signal }) => get<PreviewRead>(`/api/v1/preview/${seg(project)}/${seg(unit)}`, signal) }),
+  // The projects that have a product role: what a product credential may list.
+  productProjects: () =>
+    queryOptions({ queryKey: keys.productProjects, queryFn: ({ signal }) => get<ProductProject[]>("/api/v1/product/projects", signal), staleTime: 60_000 }),
 };

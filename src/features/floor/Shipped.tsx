@@ -50,7 +50,7 @@ export function Shipped({ project, limit = 6 }: { project?: string; limit?: numb
               <li key={`${r.project}#${r.issue}#${r.close_time}`} className={s.row}>
                 <span className={s.n}>#{r.issue}</span>
                 <span className={s.title}>
-                  <Link to="/logs/$project/$issue" params={{ project: r.project ?? "", issue: r.issue ?? "" }}>
+                  <Link to="/p/$project/logs/$issue" params={{ project: r.project ?? "", issue: r.issue ?? "" }}>
                     {"title" in r && r.title ? r.title : `card #${r.issue}`}
                   </Link>
                   {!project && <span className={s.pj}>{r.project}</span>}
