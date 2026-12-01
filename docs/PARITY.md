@@ -99,10 +99,12 @@ Every `partial` and `missing` row is in exactly one issue.
 
 [#12](https://github.com/BeeverForge/beeverforge-panel/issues/12) also listed gold used where nothing is running. That breaks a rule of [DESIGN.md](../DESIGN.md) rather than dropping a capability, so it has no row; it was confirmed and is [#104](https://github.com/BeeverForge/beeverforge-panel/issues/104).
 
+Two more gaps that [#12](https://github.com/BeeverForge/beeverforge-panel/issues/12) listed are not open rows: the product room switches product since [#10](https://github.com/BeeverForge/beeverforge-panel/issues/10) (closed, through the line picker of E2), and "Promote to prod" is offered under the same condition on both pages (A55).
+
 ## Open questions
 
 - **Dismiss (A45, C44).** The core's page offers Dismiss on a held row, and `dismiss` is for a job whose workflow has ended. By source the inbox lists only runs the engine still holds, and the action refuses a workflow that still runs. Whether the button can ever succeed, other than on a lagging read, is the core's to settle. It was not reproduced, so nothing is filed in the core; this panel has no Dismiss, and none of the issues above asks for one.
-- **Differences kept (decided 2026-12-01, #12).** Nothing else records why these differ, and they stay as they are: each role's model is listed beside the pipeline's shape (B30); the answer to closing or removing a card is a toast instead of staying on the card (C33); a log's pull request link opens in the same tab (D16); an empty conversation offers other starter questions, which fill the box instead of sending (E64).
+- **Differences kept ([decided on #12](https://github.com/BeeverForge/beeverforge-panel/issues/12#issuecomment-7317833888), 2026-12-01).** Nothing else records why these differ, and they stay as they are: each role's model is listed beside the pipeline's shape (B30); the answer to closing or removing a card is a toast instead of staying on the card (C33); a log's pull request link opens in the same tab (D16); an empty conversation offers other starter questions, which fill the box instead of sending (E64).
 
 ## A. Shell, sign-in and the floor
 
@@ -180,7 +182,7 @@ New paths are under `src/` unless they start with `docker/` or are root document
 - Nothing was run: no server, browser or test. A59, A61, A52, A27, A23 and A16 follow from source on both sides and are worth reproducing before filing.
 - A45 doubt: the core's inbox lists only live runs (floor/ladder.py:240-254, runtime/temporal/view.py:1259-1265) and `dismiss` refuses a running workflow (actions/catalog.py:381-392). The old button should normally get that refusal; I found no source path where it succeeds except a lagging read. `beeverforge job dismiss` is the other route.
 - Product chat dock on floor pages (old 1200 starts it; 3318-3675): no dock found in the new panel (searched `useProductConversation`, `dock`). Left to the product area; no row here.
-- Leads for other areas, seen in passing and not rowed: LinePage shows no "a repair pass is rewriting this pull request" line (old 4175-4176); the card drawer offers no job answers (post-pin core #692, old 6047-6058; no `Answers` in features/board); the board page does not draw the server's `why` for a board with no columns (post-pin core #689, features/board/BoardPage.tsx:93-96); `/costs` always lands on one line, so no all-lines spend view was found (app/LineLanding.tsx:31-50).
+- Seen in passing and left to other areas' rows (B16, C44, C12): LinePage shows no "a repair pass is rewriting this pull request" line (old 4175-4176); the card drawer offers no job answers (post-pin core #692, old 6047-6058; no `Answers` in features/board); the board page does not draw the server's `why` for a board with no columns (post-pin core #689, features/board/BoardPage.tsx:93-96); `/costs` always lands on one line, so no all-lines spend view was found (app/LineLanding.tsx:31-50).
 - Old code not counted: the decisions header pill (`#decpill`, 1779-1782) has no element in the markup.
 - Old lines 4154-4545 (project floor) and 5037-5102 (run briefing) were read only where a gate, scan or promote needed them.
 - docker/: only the route list, page CSP and settings script were read. Phone layout and visual themes were not checked.
@@ -266,7 +268,7 @@ New paths are under `src/` unless they start with `docker/` or are root document
 ### Not examined in area B
 
 - Outside this range, only sampled: floor header (1626-1707), index pickup cards, decision modal (1773-1813), narration toasts and API budget. B2 and B18 may overlap another area.
-- Seen outside this range (5147-5175), for its owner: the new Adjust box sets `maxLength={2000}` (answer/Answers.tsx:208-218), equal to the core's limit (actions/catalog.py:1268), so a longer paste is silently cut; the old box set no limit so the server could refuse it.
+- Seen outside this range (5147-5175), for its owner: the new Adjust box sets `maxLength={2000}` (answer/Answers.tsx:208-218), equal to the core's limit (set at actions/catalog.py:1268, refused at 1370-1374), so a longer paste is silently cut; the old box set no limit so the server could refuse it.
 - Doubt, not reproduced: `follow()` called while the floor socket is still connecting stores the project but never sends it (src/live/floorSocket.ts:71-75; `onopen` sends nothing), so the chat might not be pushed until a reconnect. A unit test calling `follow` before open would settle it.
 - Visual claims (line breaks, colours, hidden columns) come from CSS source; nothing was run.
 - Field-by-field comparison of the preview section (6288-6405) belongs to the board area; only its presence in the briefing was checked.
