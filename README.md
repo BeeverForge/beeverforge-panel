@@ -200,6 +200,8 @@ cursor and captions are drawn into the recording only.
 
 ## Known gaps
 
+- **Not at parity.** [docs/PARITY.md](docs/PARITY.md) lists what the default panel does and this one
+  does not yet, with the issue for each.
 - **Not shipped.** No [release](docs/RELEASING.md) of the image has been cut, and the core's compose
   file does not start it.
 - **The image has only met the simulator** and a stand-in for the core, not a real deployment.
