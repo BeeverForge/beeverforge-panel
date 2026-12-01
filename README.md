@@ -14,7 +14,8 @@ two sockets. The core is headless; this panel replaces the page it still serves 
 **Not shipped yet.** A deployment still serves the core's `panel.html`. The panel will reach a
 deployment as an [image of its own](#the-image) that the core's compose file starts, serving the
 built files and passing everything else to the core on the same origin. The image builds from this
-repository; it is not published yet, and the compose file does not start it. The work is tracked in
+repository and a [release](docs/RELEASING.md) publishes it. None has been cut yet, and the compose
+file does not start it. The work is tracked in
 the milestone [The new panel](https://github.com/BeeverForge/beeverforge-panel/milestones).
 
 What it is for: the operator who keeps the floor open all day. Every production line is on one
@@ -199,7 +200,8 @@ cursor and captions are drawn into the recording only.
 
 ## Known gaps
 
-- **Not shipped.** The image is not published, and the core's compose file does not start it.
+- **Not shipped.** No [release](docs/RELEASING.md) of the image has been cut, and the core's compose
+  file does not start it.
 - **The image has only met the simulator** and a stand-in for the core, not a real deployment.
 - **The product role's replies are the simulator's**, a few fixed patterns; a real deployment's
   come from its worker. Requirements, documents, the system map and the agenda are the rig's own.

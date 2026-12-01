@@ -1,0 +1,109 @@
+# Publishes the panel's image, and nothing else does (the core's ADR-0059 D4): only a version tag,
+# which only this repository's admins may create and nobody may move or delete. A mistake in a
+# release uses up its version, so everything that can refuse one runs before anything is published.
+# How to cut a release: docs/RELEASING.md. scripts/release-workflow.test.ts holds this file to it.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  # Lower case: OCI refuses an upper-case path component, which the organisation's name has.
+  IMAGE: ghcr.io/beeverforge/beeverforge-panel
+
+jobs:
+  checks:
+    name: the tagged commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install from the lockfile, with only the reviewed install scripts
+        run: npm run setup
+      - name: The tag is the version the package declares
+        run: node scripts/release-version.mjs "$GITHUB_REF_NAME"
+      - name: The image's tests pass on this commit
+        run: npm run test:image
+
+  publish:
+    name: publish the image
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      # The attestation's own credential: a short-lived token and an entry in the transparency log.
+      id-token: write
+      attestations: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The tags the core's images carry: the release's own, and for a final release `X.Y` and `X`.
+      # A candidate moves neither, and there is no `latest`, which `flavor` has to switch off as
+      # well as leave out.
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=${{ github.ref_name }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ !contains(github.ref_name, '-') }}
+            type=semver,pattern={{major}},enable=${{ !contains(github.ref_name, '-') }}
+          flavor: latest=false
+
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # What is in this image, answerable by somebody who did not build it.
+          sbom: true
+          provenance: mode=max
+
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          # The multi-arch index: what the core's compose file names.
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+  # NO SIGN-IN IN THIS JOB, on purpose: a deployment pulls this image with none, and a package that
+  # is still private would be found there, by a person's `docker compose up`.
+  pullable:
+    name: the image is pulled without signing in
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Say what the compose file is to name, and pull it
+        env:
+          REFERENCE: ${{ env.IMAGE }}:${{ github.ref_name }}@${{ needs.publish.outputs.digest }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "The reference for the core's compose file:" "" "    $REFERENCE" | tee -a "$GITHUB_STEP_SUMMARY"
+          if ! docker pull "$REFERENCE"; then
+            echo "::error title=The image cannot be pulled without signing in::A new package may be private. In the organisation's packages, open beeverforge-panel, Package settings, Change visibility, Public; then re-run this job."
+            exit 1
+          fi
