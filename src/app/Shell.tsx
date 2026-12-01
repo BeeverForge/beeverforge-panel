@@ -38,14 +38,31 @@ function useTheme() {
   return [theme, () => setTheme((t) => (t === "light" ? "dark" : "light"))] as const;
 }
 
+/** A first connection is quick. Past this long without being live, "connecting" is told in words
+ *  even where the bar shows a live page as a dot alone. */
+const OPENING_MS = 2000;
+
 function LiveState() {
   const engine = useLive((st) => st.engine);
   const floor = useLive((st) => st.floor);
   const word =
     engine === "live" ? "live" : engine === "ended" ? "signed out" : engine === "offline" ? "offline — reading every 20s" : engine === "connecting" ? "connecting" : "reconnecting";
   const tone = engine === "live" ? "ok" : engine === "connecting" ? "idle" : "alarm";
+  // Counted from when the page stopped being live, not from each new attempt: a retry must not
+  // hide the words again.
+  const live = engine === "live";
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (live) return;
+    const timer = window.setTimeout(() => setLate(true), OPENING_MS);
+    return () => {
+      window.clearTimeout(timer);
+      setLate(false);
+    };
+  }, [live]);
+  const opening = engine === "connecting" && !late;
   return (
-    <span className={s.live} data-tone={tone} title={`Jobs stream: ${engine} · project stream: ${floor}`} role="status">
+    <span className={s.live} data-tone={tone} data-opening={opening || undefined} title={`Jobs stream: ${engine} · project stream: ${floor}`} role="status">
       <Dot tone={tone === "ok" ? "ok" : tone === "alarm" ? "alarm" : "idle"} pulse={engine === "live"} />
       <span className={s.liveWord}>{word}</span>
     </span>
@@ -91,7 +108,9 @@ export function Shell() {
       <header className={s.top} data-line={line === undefined ? undefined : true} data-more={more}>
         <Link to="/" className={s.brand} aria-label={`${brand} — the floor`}>
           <Mark size={28} />
-          {line === undefined && <span>{brand}</span>}
+          {/* Inside a line the mark is the way back, and says so; a product credential has no floor
+              to go back to. */}
+          {line === undefined ? <span>{brand}</span> : !productOnly && <span className={s.floorWord}>Floor</span>}
         </Link>
         {line === undefined ? <span className={s.spacer} /> : <LineBar line={line} path={path} productOnly={productOnly} />}
         <LiveState />

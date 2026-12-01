@@ -48,6 +48,15 @@
   .top[data-line] .brand {
     margin-right: 0;
   }
+  .floorWord {
+    color: var(--text-2);
+    font-size: var(--t-13);
+    font-weight: 500;
+    letter-spacing: normal;
+  }
+  .brand:hover .floorWord {
+    color: var(--text);
+  }
   .live {
     display: inline-flex;
     align-items: center;
@@ -245,6 +254,12 @@
     padding: 0 24px 40px;
   }
 
+  @media (max-width: 1279px) {
+    /* Signed in, a line's bar is full here: Find gives room to the line's name. */
+    .top[data-line] .search {
+      width: 130px;
+    }
+  }
   @media (max-width: 1100px) {
     /* Out of sight, still the button's name. */
     .searchText {
@@ -259,8 +274,9 @@
     .top[data-line] .search {
       width: auto;
     }
-    /* A line's bar keeps the theme and signing out under "More", by name. */
-    .top[data-more="line"] .wide {
+    /* A line's bar keeps the theme, signing out and the floor under "More", by name. */
+    .top[data-more="line"] .wide,
+    .floorWord {
       display: none;
     }
     .top[data-more="line"] .moreBtn {
@@ -268,25 +284,25 @@
     }
   }
   @media (max-width: 899px) {
-    /* While the page is live the dot says so; anything else is said in words, on a row of its
-       own. */
+    /* While the page is live, or has only just begun to connect, the dot says so; anything else
+       is said in words, on a row of its own. */
     .top[data-line] {
       flex-wrap: wrap;
       height: auto;
       min-height: var(--topbar);
       align-content: center;
     }
-    .top[data-line] .live:not([data-tone="alarm"]) {
+    .top[data-line] .live:is([data-tone="ok"], [data-opening]) {
       padding: 0 7px;
       gap: 0;
     }
-    .top[data-line] .live:not([data-tone="alarm"]) .liveWord {
+    .top[data-line] .live:is([data-tone="ok"], [data-opening]) .liveWord {
       position: absolute;
       width: 1px;
       height: 1px;
       clip: rect(0 0 0 0);
     }
-    .top[data-line] .live[data-tone="alarm"] {
+    .top[data-line] .live:not([data-tone="ok"], [data-opening]) {
       order: 1;
       flex-basis: 100%;
       justify-content: center;
@@ -342,7 +358,7 @@
   @media (max-width: 420px) {
     /* The line's name needs the room more than a dot that says all is well. It stays in the
        page for assistive technology, and trouble still takes a row of its own. */
-    .top[data-line] .live:not([data-tone="alarm"]) {
+    .top[data-line] .live:is([data-tone="ok"], [data-opening]) {
       position: absolute;
       width: 1px;
       height: 1px;

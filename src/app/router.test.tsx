@@ -9,6 +9,7 @@ import { createMemoryHistory, createRouter, RouterProvider, useParams } from "@t
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WordsContext } from "../api/words";
 import { LiveProvider } from "../live/LiveProvider";
+import { useLive, type Link } from "../live/status";
 import { WORDS } from "../testing/words";
 import { routeTree } from "./router";
 
@@ -427,6 +428,64 @@ describe("the top bar inside a line", () => {
   });
 });
 
+describe("the link back to the floor", () => {
+  const home = () => within(screen.getByRole("banner")).getByRole("link", { name: /— the floor$/ });
+
+  it("says so in a word beside the mark, inside a line", async () => {
+    await open("/p/borea/board");
+    await opened("board borea");
+    await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
+    expect(home().textContent).toBe("Floor");
+  });
+
+  it("offers a product credential, which has no floor, no word for it", async () => {
+    server.scopes = ["product"];
+    server.refuseProjects = true;
+    await open("/p/ceres/product");
+    await opened("product ceres");
+    await waitFor(() => expect(home().textContent).toBe(""));
+  });
+
+  it("is the panel's name on the floor", async () => {
+    await open("/");
+    await opened("floor");
+    expect(home().textContent).toBe(WORDS.brand);
+  });
+});
+
+// The narrow bar shows a live page as a dot alone, and a connection only just begun the same way.
+describe("a connection that has not opened", () => {
+  const state = () => within(screen.getByRole("banner")).getByRole("status");
+  const link = (engine: Link) => act(() => useLive.getState().set({ engine }));
+  afterEach(() => useLive.setState({ engine: "connecting" }));
+
+  it("is quiet at first, and told apart once it takes long", async () => {
+    await open("/p/borea");
+    await opened("line borea");
+    expect(state().dataset.opening).toBe("true");
+    await waitFor(() => expect(state().dataset.opening).toBeUndefined(), { timeout: 4000 });
+    expect(state().textContent).toBe("connecting");
+  });
+
+  it("is not quiet again when a retry starts connecting anew", async () => {
+    await open("/p/borea");
+    await opened("line borea");
+    await link("offline");
+    expect(state().dataset.opening).toBeUndefined();
+    await act(() => new Promise((r) => setTimeout(r, 2100)));
+    await link("connecting");
+    expect(state().dataset.opening).toBeUndefined();
+  });
+
+  it("is not what a live page is", async () => {
+    await open("/p/borea");
+    await opened("line borea");
+    await link("live");
+    expect(state().dataset.tone).toBe("ok");
+    expect(state().dataset.opening).toBeUndefined();
+  });
+});
+
 describe("the narrow bar's More", () => {
   const more = async () => {
     fireEvent.click(await screen.findByRole("button", { name: "More" }));
@@ -485,6 +544,14 @@ describe("a line with nowhere else to go", () => {
     await listRead();
     expect(picker()).toBeNull();
     expect(within(screen.getByRole("banner")).getByText("acme")).toBeTruthy();
+  });
+
+  it("is named, with nothing to choose, beside a registry row that has no name", async () => {
+    server.projects = ["acme", ""];
+    await open("/p/acme");
+    await opened("line acme");
+    await listRead();
+    expect(picker()).toBeNull();
   });
 
   it("is still a choice when the one line listed is another", async () => {

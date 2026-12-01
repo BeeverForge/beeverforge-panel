@@ -23,7 +23,7 @@ export function LineBar({ line, path, productOnly }: { line: string; path: strin
   );
   const current = page ? linePage(page) : undefined;
   const projects = useProjects();
-  const lines = productOnly ? products.names : projects.data?.map((p) => p.name ?? "");
+  const lines = productOnly ? products.names : projects.data?.map((p) => p.name ?? "").filter(Boolean);
   // With nowhere else to go there is nothing to choose: the name alone says where this is.
   const alone = lines?.length === 1 && lines[0] === line;
   const name = (

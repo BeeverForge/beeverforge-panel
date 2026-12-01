@@ -80,7 +80,7 @@ async function fits(page: Page) {
 // A long name is what has to give way; no line need be registered under it to draw its bar.
 const LONG = "a-production-line-with-a-very-long-registered-name";
 
-for (const width of [320, 375, 768, 899, 900, 1024, 1100, 1440]) {
+for (const width of [320, 375, 768, 899, 900, 1024, 1100, 1101, 1440]) {
   test(`a line's pages fit ${width}px, and each destination is named`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     for (const tail of ["", "/board", "/logs", "/costs", "/product"]) {
@@ -115,12 +115,14 @@ for (const width of [320, 375, 768, 899, 900, 1024, 1100, 1440]) {
       await expect(menu.getByRole("button", { name: /Switch to the (light|dark) theme/ })).toBeVisible();
     } else {
       await expect(more).toBeHidden();
+      // With no More, the way back to the floor is named in the bar itself.
+      await expect(banner(page).getByRole("link", { name: /the floor$/ }).getByText("Floor", { exact: true })).toBeVisible();
     }
   });
 }
 
 // The rig has no login page, so signing out is said by the read the page makes of who it is.
-for (const width of [320, 700, 768, 1024, 1440]) {
+for (const width of [320, 700, 768, 1024, 1101, 1440]) {
   test(`signing out is named at ${width}px, on the floor and in a line`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.route("**/api/v1/whoami", async (route) => {
@@ -138,6 +140,10 @@ for (const width of [320, 700, 768, 1024, 1440]) {
       await expect.poll(async () => (await where.getByRole("link", { name: "Sign out" }).getByText("Sign out").boundingBox())?.width ?? 0).toBeGreaterThan(30);
       if (folded) await page.keyboard.press("Escape");
       await fits(page);
+      // Signed in is when a line's wide bar is fullest: the line's name still shows whole.
+      if (path !== "/" && width > 1100) {
+        expect(await picker(page, "tidepool-mobile").locator("span").evaluate((name) => name.scrollWidth - name.clientWidth)).toBeLessThanOrEqual(0);
+      }
     }
     await page.unrouteAll({ behavior: "wait" });
   });
@@ -155,6 +161,20 @@ for (const width of [320, 768, 1440]) {
       await expect.poll(async () => (await state.locator("span").boundingBox())?.width ?? 0).toBeGreaterThan(30);
       await fits(page);
     }
+  });
+}
+
+for (const width of [320, 768]) {
+  test(`a connection that does not open is said in words at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    // Never answered, so the stream neither opens nor fails.
+    await page.route("**/api/temporal/stream*", () => {});
+    await page.goto("/p/tidepool-mobile/board");
+    const state = banner(page).getByRole("status");
+    await expect(state).toHaveText("connecting");
+    await expect.poll(async () => (await state.locator("span").boundingBox())?.width ?? 0).toBeGreaterThan(30);
+    await fits(page);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 }
 
