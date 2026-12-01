@@ -42,25 +42,9 @@ with what is on the floor at that moment, because they count elements.
 
 ## Parity
 
-Everything the default panel does is here, built on the same routes, except where the last column
-says otherwise.
-
-| area | in the new panel |
-|---|---|
-| the floor's verdict, its census, the "also" causes, the build-split banner, the live/reconnecting state | yes |
-| what needs you: decisions, merge gates (merge, re-review, adjust, address comments, discard), production approval, usage-limit pauses, held cards (resume, skip), wedged jobs (stop) | yes, with the server's options |
-| projects: pickup switch, scan TO-DO now, register a new project with the address read back | yes |
-| a line: live stations and timings, live log, cost, the credential in use, the merge gate, the cockpit, every run with search and paging, the run briefing | yes |
-| the tech lead: its conversation, its questions with options, its staged action, asking it something; its narration as notifications | yes |
-| the board: columns from the server, drag and keyboard moves, the card drawer, the card form with pickup's live verdict, close / remove / reopen with a reason, the thread and comments, pull requests with their diff and merge, previews | yes |
-| logs: every run from the journals, search, filter by state, live tail, show all | yes |
-| costs: filters, totals, spend per day, by model and harness, autonomy, the knowledge-map A/B, the task table | yes, sortable |
-| the product room: the project room and your own conversations (new, rename, delete), the conversation with staged proposals, attachments, requirements (accept, drop, break down, ask), what is waiting on you, documents, cards (triage, what is waiting), the system map | yes |
-| sign-in: a token form instead of a browser prompt, the login page redirect, sign out, a product-only credential sent to the product room | yes |
-| the old URLs (`/p/<project>/card/<ref>`, `/pr/<ref>`, `/preview/<ref>`, `/logs/...`, `/product/<project>`) | yes, redirected to where each moved: into the board, or to the line's own page |
-| moving between lines and between a line's pages | yes: inside a line the top bar offers its pages and, filtered as you type, every other line; spend of a removed line stays linked from the costs page |
-| served by the API itself | **not yet** — see README, "Not done" |
-| the read-only board for a product-only credential | **not yet** — it opens the product room |
+The new panel does not yet do everything the default one does.
+[docs/PARITY.md](docs/PARITY.md) maps every capability of `panel.html` to where it is here, and
+links the issue that closes each gap.
 
 ## Defects of the default panel found while reading it, not carried over
 
