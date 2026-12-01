@@ -11,9 +11,9 @@ export function useEngine() {
   return useQuery({ ...q.engine(), refetchInterval: whileDown(link, 20_000) });
 }
 
-export function useFloor(project = "") {
+export function useFloor(project = "", enabled = true) {
   const link = useLive((s) => s.engine);
-  return useQuery({ ...q.floor(project), refetchInterval: whileDown(link, 20_000) });
+  return useQuery({ ...q.floor(project), enabled, refetchInterval: whileDown(link, 20_000) });
 }
 
 export function useInbox() {

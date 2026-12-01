@@ -7,7 +7,7 @@ const pages = [
   { name: "line", url: "/p/tidepool-mobile", ready: "tidepool-mobile", role: "heading" },
   { name: "board", url: "/p/harbour-ledger/board", ready: "Backlog", role: "region" },
   { name: "logs", url: "/logs", ready: "Find a run", role: "searchbox" },
-  { name: "costs", url: "/costs", ready: "Filters", role: "group" },
+  { name: "costs", url: "/p/quarry-api/costs", ready: "Filters", role: "group" },
   { name: "product room", url: "/p/harbour-ledger/product", ready: "Finance can download the week's reconciled lines", role: "text" },
 ] as const;
 

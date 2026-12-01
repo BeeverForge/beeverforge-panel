@@ -1,7 +1,7 @@
 // One production line in depth: where its card is and what it is doing this second, what it
 // asks of you, its live log, how it is set up, and every run it finished.
 import { useState } from "react";
-import { Link, useParams } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import * as Switch from "@radix-ui/react-switch";
 import { q } from "../../api/queries";
@@ -11,7 +11,6 @@ import { needLabel, useWords } from "../../api/words";
 import { nowOf, positionFromLog, stationsFor, toneOf } from "../../live/pipeline";
 import { ago, duration, money, useNow } from "../../live/clock";
 import { Button, Dot, Note, Skeleton, uiStyles } from "../../ui/Button";
-import { Icon } from "../../ui/Icon";
 import { capitalise, Said } from "../../ui/text";
 import { EngineLink } from "../../ui/EngineLink";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
@@ -54,12 +53,6 @@ export function LinePage() {
 
   return (
     <div className={s.page}>
-      <nav className={s.crumbs} aria-label="Breadcrumb">
-        <Link to="/">Floor</Link>
-        <Icon name="chevronRight" size={12} />
-        <span aria-current="page">{project}</span>
-      </nav>
-
       <header className={s.header}>
         <div>
           <h1 className={s.title}>{project}</h1>
@@ -79,15 +72,6 @@ export function LinePage() {
               Pick up the next card now
             </Button>
           )}
-          <Link to="/p/$project/board" params={{ project }} className={s.headerLink}>
-            <Icon name="board" size={14} /> Board
-          </Link>
-          <Link to="/p/$project/logs" params={{ project }} className={s.headerLink}>
-            <Icon name="logs" size={14} /> Logs
-          </Link>
-          <Link to="/p/$project/costs" params={{ project }} className={s.headerLink}>
-            <Icon name="costs" size={14} /> Costs
-          </Link>
           <EngineLink href={cockpit.data?.links?.temporal} hint={cockpit.data?.engine_ui_hint} what={`${project}'s workflows`} className={s.headerLink} offClassName={s.headerOff} />
         </div>
       </header>

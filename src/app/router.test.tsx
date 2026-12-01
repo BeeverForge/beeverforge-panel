@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
-// BeeverForge/beeverforge-panel#49. Every address the panel has ever had lands on its page, and one
-// that names no line lands on the line visited last. The router, the shell and the line's layout are
-// the real ones; each page is a stand-in that says which page opened for which line.
+// BeeverForge/beeverforge-panel#49. Every address the panel has ever had lands on its page, one
+// that names no line lands on the line visited last, and the top bar offers a line's pages and the
+// other lines. The router, the shell and the line's layout are the real ones; each page is a
+// stand-in that says which page opened for which line.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryHistory, createRouter, RouterProvider, useParams } from "@tanstack/react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WordsContext } from "../api/words";
 import { LiveProvider } from "../live/LiveProvider";
+import { useLive, type Link } from "../live/status";
 import { WORDS } from "../testing/words";
 import { routeTree } from "./router";
 
@@ -15,11 +17,14 @@ const server = vi.hoisted(() => ({
   scopes: ["floor", "product"] as string[],
   projects: ["acme", "borea", "ceres"] as string[],
   products: ["borea", "ceres"] as string[],
+  words: {} as Record<string, string>,
   refuseProjects: false,
+  refuseProducts: false,
   failProjects: false,
   failProducts: false,
   spent: [] as string[],
   failSpend: false,
+  logout: "",
 }));
 
 // The live provider is the real one; its two streams are not opened, and what the floor socket is
@@ -33,13 +38,14 @@ vi.mock("../api/http", async (original) => {
   return {
     ...http,
     get: async (path: string) => {
-      if (path === "/api/v1/whoami") return { id: "tester", scopes: server.scopes };
+      if (path === "/api/v1/whoami") return { id: "tester", scopes: server.scopes, logout: server.logout || null };
       if (path === "/api/v1/projects") {
         if (server.refuseProjects) throw new http.Refusal(403, { detail: "not yours" });
         if (server.failProjects) throw new http.Refusal(500, { detail: "the registry is locked" });
         return server.projects.map((name) => ({ name, enabled: true }));
       }
       if (path === "/api/v1/product/projects") {
+        if (server.refuseProducts) throw new http.Refusal(403, { detail: "not yours" });
         if (server.failProducts) throw new http.Refusal(500, { detail: "the registry is locked" });
         return server.products.map((name) => ({ name }));
       }
@@ -48,7 +54,11 @@ vi.mock("../api/http", async (original) => {
         return { project: server.spent[0] ?? "", projects: server.spent };
       }
       if (path === "/api/v1/temporal/jobs") return { jobs: [] };
-      if (path === "/api/v1/floor") return { word: "Armed", clause: "nothing is running", level: "ok" };
+      if (path === "/api/v1/floor") {
+        const per_project = Object.fromEntries(Object.entries(server.words).map(([name, short]) => [name, { short, word: short, level: "ok", cause: "armed", clause: "", cmd: "" }]));
+        return { word: "Armed", clause: "nothing is running", level: "ok", per_project };
+      }
+      if (path.startsWith("/api/v1/board/")) return { board: true, columns: [], cards: [] };
       return [];
     },
   };
@@ -93,17 +103,41 @@ async function listRead() {
   await act(() => new Promise((r) => setTimeout(r, 20)));
 }
 
+/** The line's pages as the wide bar links them. */
+const pages = () => {
+  const bar = screen.queryByRole("banner");
+  const nav = bar && within(bar).queryByRole("navigation");
+  return nav ? within(nav).getAllByRole("link") : [];
+};
+
+/** Opens the line picker and answers the names it offers. */
+async function choices() {
+  fireEvent.click(await screen.findByRole("button", { name: /choose another line/ }));
+  const options = await screen.findAllByRole("option");
+  return options.map((o) => o.getAttribute("data-value"));
+}
+
 beforeEach(() => {
   localStorage.clear();
   window.scrollTo = () => {};
+  // What the pickers' list library asks of a browser, and jsdom does not have.
+  window.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  Element.prototype.scrollIntoView = () => {};
   server.scopes = ["floor", "product"];
   server.projects = ["acme", "borea", "ceres"];
   server.products = ["borea", "ceres"];
+  server.words = {};
   server.refuseProjects = false;
+  server.refuseProducts = false;
   server.failProjects = false;
   server.failProducts = false;
   server.spent = [];
   server.failSpend = false;
+  server.logout = "";
   followed.length = 0;
 });
 afterEach(cleanup);
@@ -139,13 +173,15 @@ describe("an address the panel had before lands on the line's page", () => {
 });
 
 describe("an address that names no line", () => {
-  it.each([
-    ["/board", "board acme"],
-    ["/costs", "costs acme"],
-    ["/product", "product borea"],
-  ])("%s opens the first line on a first visit", async (from, shown) => {
-    await open(from);
-    await opened(shown);
+  it.each(["/board", "/costs"])("%s opens the floor on a first visit", async (from) => {
+    const router = await open(from);
+    await opened("floor");
+    expect(router.state.location.pathname).toBe("/");
+  });
+
+  it("/product opens the first product on a first visit", async () => {
+    await open("/product");
+    await opened("product borea");
   });
 
   it.each([
@@ -160,10 +196,10 @@ describe("an address that names no line", () => {
     await opened(shown);
   });
 
-  it("opens another line when the one visited last is gone", async () => {
+  it("opens the floor when the line visited last is gone", async () => {
     localStorage.setItem("bf.line", "gone");
     await open("/board");
-    await opened("board acme");
+    await opened("floor");
   });
 
   it("opens a product the line visited last has no role for", async () => {
@@ -285,29 +321,6 @@ describe("spend kept on disk, when the project list names no line", () => {
   });
 });
 
-describe("the top bar's mark of the current page", () => {
-  const current = () =>
-    Array.from(document.querySelectorAll('header nav [aria-current="page"]')).map((a) => a.textContent);
-
-  it.each([
-    ["/p/borea/board", "Board"],
-    ["/p/borea/logs", "Logs"],
-    ["/p/borea/logs/3", "Logs"],
-    ["/p/borea/costs", "Costs"],
-    ["/p/borea/product", "Product"],
-    ["/logs", "Logs"],
-  ])("at %s is on %s", async (address, name) => {
-    await open(address);
-    await waitFor(() => expect(current()).toEqual([name]));
-  });
-
-  it("is on no link at a line's own page", async () => {
-    await open("/p/borea");
-    await opened("line borea");
-    expect(current()).toEqual([]);
-  });
-});
-
 describe("a credential for the product area alone", () => {
   beforeEach(() => {
     server.scopes = ["product"];
@@ -323,5 +336,330 @@ describe("a credential for the product area alone", () => {
   it.each(["/p/ceres/board", "/p/ceres/logs", "/", "/costs"])("is taken to the product room from %s", async (address) => {
     const router = await open(address);
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/p\/(borea|ceres)\/product$/));
+  });
+
+  it("is offered the product room and no other page", async () => {
+    await open("/p/ceres/product");
+    await opened("product ceres");
+    await waitFor(() => expect(pages().map((a) => a.textContent)).toEqual(["Product"]));
+  });
+
+  it("chooses among the products, and stays in the product room", async () => {
+    const router = await open("/p/ceres/product");
+    await opened("product ceres");
+    expect(await choices()).toEqual(["borea", "ceres"]);
+    fireEvent.click(screen.getByRole("option", { name: /borea/ }));
+    await opened("product borea");
+    expect(router.state.location.pathname).toBe("/p/borea/product");
+  });
+});
+
+describe("the top bar outside a line", () => {
+  it.each(["/", "/logs"])("links no page at %s: the floor is the list of lines", async (address) => {
+    await open(address);
+    await opened(address === "/" ? "floor" : "logs");
+    await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
+    const bar = screen.getByRole("banner");
+    expect(within(bar).queryByRole("navigation")).toBeNull();
+    expect(within(bar).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/"]);
+    expect(within(bar).queryByRole("button", { name: /choose another/ })).toBeNull();
+  });
+});
+
+describe("the top bar inside a line", () => {
+  it("links the line's five pages and marks the one on screen", async () => {
+    await open("/p/borea/board");
+    await opened("board borea");
+    await listRead();
+    expect(pages().map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Line", "/p/borea"],
+      ["Board", "/p/borea/board"],
+      ["Logs", "/p/borea/logs"],
+      ["Costs", "/p/borea/costs"],
+      ["Product", "/p/borea/product"],
+    ]);
+    expect(pages().filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.textContent)).toEqual(["Board"]);
+  });
+
+  it.each([
+    ["/p/borea", "Line"],
+    ["/p/borea/logs", "Logs"],
+    ["/p/borea/logs/3", "Logs"],
+    ["/p/borea/board?card=7", "Board"],
+    ["/p/borea/costs", "Costs"],
+    ["/p/borea/product", "Product"],
+  ])("marks the page of %s", async (address, label) => {
+    await open(address);
+    await waitFor(() => expect(pages().filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.textContent)).toEqual([label]));
+  });
+
+  it("offers no product room to a line without a product role", async () => {
+    await open("/p/acme");
+    await opened("line acme");
+    await waitFor(() => expect(pages().map((a) => a.textContent)).toEqual(["Line", "Board", "Logs", "Costs"]));
+  });
+
+  it("keeps the product room offered while its list cannot be read", async () => {
+    server.refuseProducts = true;
+    await open("/p/acme");
+    await opened("line acme");
+    await waitFor(() => expect(client.getQueryState(["product-projects"])?.status).toBe("error"));
+    expect(pages().map((a) => a.textContent)).toContain("Product");
+  });
+
+  it("keeps the product room named while it is the page on screen", async () => {
+    await open("/p/acme/product");
+    await opened("product acme");
+    await waitFor(() => expect(client.getQueryData(["product-projects"])).toBeDefined());
+    expect(pages().map((a) => a.textContent)).toContain("Product");
+  });
+
+  it("lists the same pages under the current one, where the narrow bar shows that", async () => {
+    const router = await open("/p/borea/board");
+    await opened("board borea");
+    await listRead();
+    fireEvent.click(screen.getByRole("button", { name: "Board — choose another page" }));
+    const list = await screen.findByRole("dialog", { name: "Pages of borea" });
+    expect(within(list).getAllByRole("link").map((a) => a.textContent)).toEqual(["Line", "Board", "Logs", "Costs", "Product"]);
+    fireEvent.click(within(list).getByRole("link", { name: "Costs" }));
+    await opened("costs borea");
+    expect(router.state.location.pathname).toBe("/p/borea/costs");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("the link back to the floor", () => {
+  const home = () => within(screen.getByRole("banner")).getByRole("link", { name: /— the floor$/ });
+
+  it("says so in a word beside the mark, inside a line", async () => {
+    await open("/p/borea/board");
+    await opened("board borea");
+    await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
+    expect(home().textContent).toBe("Floor");
+  });
+
+  it("offers a product credential, which has no floor, no word for it", async () => {
+    server.scopes = ["product"];
+    server.refuseProjects = true;
+    await open("/p/ceres/product");
+    await opened("product ceres");
+    await waitFor(() => expect(home().textContent).toBe(""));
+  });
+
+  it("is the panel's name on the floor", async () => {
+    await open("/");
+    await opened("floor");
+    expect(home().textContent).toBe(WORDS.brand);
+  });
+});
+
+// The narrow bar shows a live page as a dot alone, and a connection only just begun the same way.
+describe("a connection that has not opened", () => {
+  const state = () => within(screen.getByRole("banner")).getByRole("status");
+  const link = (engine: Link) => act(() => useLive.getState().set({ engine }));
+  afterEach(() => useLive.setState({ engine: "connecting" }));
+
+  it("is quiet at first, and told apart once it takes long", async () => {
+    await open("/p/borea");
+    await opened("line borea");
+    expect(state().dataset.opening).toBe("true");
+    await waitFor(() => expect(state().dataset.opening).toBeUndefined(), { timeout: 4000 });
+    expect(state().textContent).toBe("connecting");
+  });
+
+  it("is not quiet again when a retry starts connecting anew", async () => {
+    await open("/p/borea");
+    await opened("line borea");
+    await link("offline");
+    expect(state().dataset.opening).toBeUndefined();
+    await act(() => new Promise((r) => setTimeout(r, 2100)));
+    await link("connecting");
+    expect(state().dataset.opening).toBeUndefined();
+  });
+
+  it("is not what a live page is", async () => {
+    await open("/p/borea");
+    await opened("line borea");
+    await link("live");
+    expect(state().dataset.tone).toBe("ok");
+    expect(state().dataset.opening).toBeUndefined();
+  });
+});
+
+describe("the narrow bar's More", () => {
+  const more = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    return screen.findByRole("dialog", { name: "More" });
+  };
+  const named = (menu: HTMLElement) => Array.from(menu.querySelectorAll("a, button")).map((el) => el.textContent);
+
+  it("names the floor, the theme and signing out inside a line", async () => {
+    server.logout = "/auth/logout";
+    await open("/p/borea");
+    await opened("line borea");
+    await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
+    expect(named(await more())).toEqual(["The floor", "Switch to the light theme", "Sign out"]);
+  });
+
+  it("offers no floor to a product credential", async () => {
+    server.scopes = ["product"];
+    server.refuseProjects = true;
+    server.logout = "/auth/logout";
+    await open("/p/ceres/product");
+    await opened("product ceres");
+    await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
+    expect(named(await more())).toEqual(["Switch to the light theme", "Sign out"]);
+  });
+
+  it("is on the floor only where there is signing out to name", async () => {
+    await open("/");
+    await opened("floor");
+    await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+    cleanup();
+    server.logout = "/auth/logout";
+    await open("/");
+    await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
+    expect(named(await more())).toEqual(["Switch to the light theme", "Sign out"]);
+  });
+});
+
+describe("a line with nowhere else to go", () => {
+  const picker = () => screen.queryByRole("button", { name: /choose another line/ });
+
+  it("is named, with nothing to choose, for a credential with one product", async () => {
+    server.scopes = ["product"];
+    server.refuseProjects = true;
+    server.products = ["ceres"];
+    await open("/p/ceres/product");
+    await opened("product ceres");
+    await waitFor(() => expect(picker()).toBeNull());
+    expect(within(screen.getByRole("banner")).getByText("ceres")).toBeTruthy();
+  });
+
+  it("is named, with nothing to choose, on a floor of one line", async () => {
+    server.projects = ["acme"];
+    await open("/p/acme");
+    await opened("line acme");
+    await listRead();
+    expect(picker()).toBeNull();
+    expect(within(screen.getByRole("banner")).getByText("acme")).toBeTruthy();
+  });
+
+  it("is named, with nothing to choose, beside a registry row that has no name", async () => {
+    server.projects = ["acme", ""];
+    await open("/p/acme");
+    await opened("line acme");
+    await listRead();
+    expect(picker()).toBeNull();
+  });
+
+  it("is still a choice when the one line listed is another", async () => {
+    server.projects = ["acme"];
+    await open("/p/gone/logs");
+    await opened("logs gone");
+    await listRead();
+    expect(picker()).toBeTruthy();
+  });
+});
+
+describe("choosing another line", () => {
+  it("offers every line, in the floor's order, with the server's word", async () => {
+    server.words = { acme: "Armed", borea: "Needs you", ceres: "Stopped" };
+    await open("/p/borea/board");
+    await opened("board borea");
+    await choices();
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["acmearmed", "boreaneeds youcurrent line", "ceresstopped"]);
+  });
+
+  it.each([
+    ["/p/borea", "ceres", "/p/ceres", "line ceres"],
+    ["/p/borea/board", "ceres", "/p/ceres/board", "board ceres"],
+    ["/p/borea/board?card=7", "ceres", "/p/ceres/board", "board ceres"],
+    ["/p/borea/logs", "ceres", "/p/ceres/logs", "logs ceres"],
+    ["/p/borea/logs/3", "ceres", "/p/ceres/logs", "logs ceres"],
+    ["/p/borea/costs", "ceres", "/p/ceres/costs", "costs ceres"],
+    ["/p/borea/product", "ceres", "/p/ceres/product", "product ceres"],
+    ["/p/borea/product", "acme", "/p/acme", "line acme"],
+  ])("from %s to %s opens %s", async (from, line, to, shown) => {
+    const router = await open(from);
+    await listRead();
+    await waitFor(() => expect(client.getQueryData(["product-projects"])).toBeDefined());
+    await choices();
+    fireEvent.click(screen.getByRole("option", { name: new RegExp(`^${line}`) }));
+    await opened(shown);
+    expect(router.state.location.pathname + router.state.location.searchStr).toBe(to);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("filters the lines as they are typed", async () => {
+    await open("/p/borea");
+    await opened("line borea");
+    await choices();
+    fireEvent.change(screen.getByPlaceholderText("Find a line"), { target: { value: "cer" } });
+    await waitFor(() => expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([expect.stringMatching(/^ceres/)]));
+  });
+
+  it("says that the lines could not be read, never that there are none", async () => {
+    server.refuseProjects = true;
+    await open("/p/borea/logs");
+    await opened("logs borea");
+    fireEvent.click(screen.getByRole("button", { name: "borea — choose another line" }));
+    expect(await screen.findByText(/The lines could not be read — not yours/)).toBeTruthy();
+  });
+
+  it("starts the next line's page afresh", async () => {
+    await open("/p/borea/product");
+    await opened("product borea");
+    const first = screen.getByTestId("page");
+    await choices();
+    fireEvent.click(screen.getByRole("option", { name: /^ceres/ }));
+    await opened("product ceres");
+    expect(screen.getByTestId("page")).not.toBe(first);
+  });
+});
+
+describe("the command palette", () => {
+  const find = async (term: string) => {
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const input = await screen.findByPlaceholderText(/Find a card/);
+    fireEvent.change(input, { target: { value: term } });
+  };
+  const offered = () => screen.queryAllByRole("option").map((o) => o.textContent?.trim());
+
+  it("reaches a page of a line by typing both", async () => {
+    const router = await open("/");
+    await opened("floor");
+    await find("cere board");
+    fireEvent.click(await screen.findByRole("option", { name: "ceres · Board" }));
+    await opened("board ceres");
+    expect(router.state.location.pathname).toBe("/p/ceres/board");
+  });
+
+  it("offers every run, and no page that names no line", async () => {
+    await open("/");
+    await opened("floor");
+    await find("");
+    await waitFor(() => expect(offered()).toContain("acme"));
+    expect(offered()).toContain("All runs");
+    for (const old of ["Board", "Logs", "Costs", "Product room"]) expect(offered()).not.toContain(old);
+    expect(offered()).not.toContain("acme · Board");
+  });
+
+  it("offers the product room on a line with a product role, and not on one without", async () => {
+    await open("/");
+    await opened("floor");
+    await find("product");
+    await waitFor(() => expect(offered()).toContain("borea · Product"));
+    await waitFor(() => expect(offered()).not.toContain("acme · Product"));
+  });
+
+  it("offers a product credential its products and no other page", async () => {
+    server.scopes = ["product"];
+    server.refuseProjects = true;
+    await open("/p/ceres/product");
+    await opened("product ceres");
+    await find("");
+    await waitFor(() => expect(screen.getAllByRole("option").map((o) => o.textContent?.trim())).toEqual(["borea · Product", "ceres · Product"]));
   });
 });

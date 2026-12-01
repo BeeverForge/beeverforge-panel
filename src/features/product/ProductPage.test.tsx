@@ -1,0 +1,59 @@
+// @vitest-environment jsdom
+// BeeverForge/beeverforge-panel#49. A person moves between products from the top bar, so the
+// conversation left open is each product's own.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ProductPage } from "./ProductPage";
+
+const room = vi.hoisted(() => ({ project: "", opened: [] as string[] }));
+vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => ({}) }));
+vi.mock("../../api/actions", () => ({ act: async () => ({ ok: true, message: "", data: {} }) }));
+vi.mock("../../live/productSocket", () => ({
+  newSession: () => "new",
+  useProductConversation: (project: string, shared: boolean, session: string) => {
+    room.opened.push(`${project} ${shared ? "room" : session || "first"}`);
+    return { turns: [], presence: { state: "idle" }, ready: true, earlier: false, refusal: "", staged: null, setStaged: () => {}, say: () => true, loadEarlier: () => {} };
+  },
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+  Navigate: () => null,
+  useParams: () => ({ project: room.project }),
+}));
+
+const open = (project: string) => {
+  room.project = project;
+  room.opened = [];
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ProductPage />
+    </QueryClientProvider>,
+  );
+};
+
+beforeEach(() => {
+  localStorage.clear();
+  localStorage.setItem("bf.prod.room", "0");
+  Element.prototype.scrollTo = () => {};
+});
+afterEach(cleanup);
+
+describe("the conversation a product was left on", () => {
+  it("is opened for that product alone", () => {
+    localStorage.setItem("bf.prod.session.borea", "s1");
+    open("borea");
+    expect(room.opened.at(-1)).toBe("borea s1");
+    cleanup();
+    open("ceres");
+    expect(room.opened.at(-1)).toBe("ceres first");
+  });
+
+  it("is remembered under the product's own name", () => {
+    localStorage.setItem("bf.prod.session.borea", "s1");
+    open("ceres");
+    expect(localStorage.getItem("bf.prod.session.ceres")).toBe("");
+    expect(localStorage.getItem("bf.prod.session.borea")).toBe("s1");
+  });
+});

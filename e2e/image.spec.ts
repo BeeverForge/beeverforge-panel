@@ -59,7 +59,6 @@ const pages = [
   { url: "/p/tidepool-mobile", ready: (page: Page) => page.getByRole("heading", { name: "tidepool-mobile", level: 1 }) },
   { url: "/p/harbour-ledger/board", ready: (page: Page) => page.getByRole("region", { name: /^Backlog/ }) },
   { url: "/logs", ready: (page: Page) => page.getByRole("complementary", { name: "Runs" }).locator("ol li").first() },
-  { url: "/costs", ready: (page: Page) => page.getByRole("group", { name: /Filters/ }) },
   { url: "/product/harbour-ledger", ready: (page: Page) => page.getByText("Finance can download the week's reconciled lines") },
   { url: "/p/harbour-ledger/logs", ready: (page: Page) => page.getByRole("complementary", { name: "Runs" }).locator("ol li").first() },
   { url: "/p/quarry-api/costs", ready: (page: Page) => page.getByRole("group", { name: /Filters/ }) },
@@ -80,6 +79,35 @@ for (const target of pages) {
     await expect.poll(() => page.evaluate(() => [...document.fonts].some((face) => face.family.includes("Archivo") && face.status === "loaded"))).toBe(true);
   });
 }
+
+// The line picker and the narrow bar's lists are placed beside the control that opened them by a
+// style written while the panel runs.
+test("a line's lists drop from their controls, under the policy", async ({ page }) => {
+  await watch(page);
+  await page.goto("/p/atlas-docs");
+  for (const [width, button, name] of [
+    [1440, "atlas-docs — choose another line", "Choose a line"],
+    [375, "Line — choose another page", "Pages of atlas-docs"],
+    [375, "More", "More"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    const control = page.getByRole("banner").getByRole("button", { name: button });
+    // Measured first: behind an open list the rest of the page is hidden from a search by role.
+    await expect(control).toBeVisible();
+    const from = (await control.boundingBox())!;
+    await control.click();
+    const list = page.getByRole("dialog", { name });
+    await expect(list).toBeVisible();
+    // A refused style would leave the list at the page's corner, not under its control. Polled:
+    // the list falls into place.
+    await expect.poll(async () => Math.abs(((await list.boundingBox())?.y ?? 0) - (from.y + from.height + 6))).toBeLessThan(2);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  const styles = await inserted(page);
+  expect(styles.filter((style) => !style.nonce || !style.applied)).toEqual([]);
+  expect(await refused(page)).toEqual([]);
+});
 
 test("a dialog holds the page still behind it, under the policy", async ({ page }) => {
   await watch(page);

@@ -1,10 +1,11 @@
-// The frame every page shares: the brand, whether this page is live, where to go, and — on the
-// floor's pages — the factory's one-sentence verdict, said by the server and never computed here.
-import { Link, Navigate, Outlet, useRouterState } from "@tanstack/react-router";
+// The frame every page shares: the brand, inside a line the line and its pages, whether this page
+// is live, and — on the floor — the factory's one-sentence verdict, said by the server and never
+// computed here.
+import { Link, Navigate, Outlet, useMatch, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../api/queries";
 import { useWords } from "../api/words";
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useLive, STALE_AFTER_MS } from "../live/status";
 import { useEngine, useFloor } from "../live/useLiveQueries";
 import { ago, useNow } from "../live/clock";
@@ -18,6 +19,8 @@ const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ defa
 import type { FloorRead } from "../api/types";
 import { Narration } from "./Narration";
 import { isProductAddress } from "./lines";
+import { LineBar } from "./LineBar";
+import { MoreMenu } from "./MoreMenu";
 import s from "./shell.module.css";
 
 function useTheme() {
@@ -35,28 +38,34 @@ function useTheme() {
   return [theme, () => setTheme((t) => (t === "light" ? "dark" : "light"))] as const;
 }
 
+/** A first connection is quick. Past this long without being live, "connecting" is told in words
+ *  even where the bar shows a live page as a dot alone. */
+const OPENING_MS = 2000;
+
 function LiveState() {
   const engine = useLive((st) => st.engine);
   const floor = useLive((st) => st.floor);
   const word =
     engine === "live" ? "live" : engine === "ended" ? "signed out" : engine === "offline" ? "offline — reading every 20s" : engine === "connecting" ? "connecting" : "reconnecting";
   const tone = engine === "live" ? "ok" : engine === "connecting" ? "idle" : "alarm";
+  // Counted from when the page stopped being live, not from each new attempt: a retry must not
+  // hide the words again.
+  const live = engine === "live";
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (live) return;
+    const timer = window.setTimeout(() => setLate(true), OPENING_MS);
+    return () => {
+      window.clearTimeout(timer);
+      setLate(false);
+    };
+  }, [live]);
+  const opening = engine === "connecting" && !late;
   return (
-    <span className={s.live} data-tone={tone} title={`Jobs stream: ${engine} · project stream: ${floor}`} role="status">
+    <span className={s.live} data-tone={tone} data-opening={opening || undefined} title={`Jobs stream: ${engine} · project stream: ${floor}`} role="status">
       <Dot tone={tone === "ok" ? "ok" : tone === "alarm" ? "alarm" : "idle"} pulse={engine === "live"} />
-      {word}
+      <span className={s.liveWord}>{word}</span>
     </span>
-  );
-}
-
-function NavLink({ to, icon, children }: { to: string; icon: Parameters<typeof Icon>[0]["name"]; children: ReactNode }) {
-  // A line's own page of this kind is under the line, outside the link's path, and is current too.
-  const onALine = useRouterState({ select: (st) => /^\/p\/[^/]+(\/[^/]+)/.exec(st.location.pathname)?.[1] === to });
-  return (
-    <Link to={to} className={s.nav} activeProps={{ "aria-current": "page" }} activeOptions={{ exact: false }} aria-current={onALine ? "page" : undefined}>
-      <Icon name={icon} size={15} />
-      <span>{children}</span>
-    </Link>
   );
 }
 
@@ -67,7 +76,13 @@ export function Shell() {
   const [paletteUsed, setPaletteUsed] = useState(false);
   if (palette && !paletteUsed) setPaletteUsed(true);
   const path = useRouterState({ select: (st) => st.location.pathname });
+  const line = useMatch({ from: "/p/$project", shouldThrow: false, select: (m) => m.params.project });
   const me = useQuery(q.whoami());
+  const logout = (me.data?.logout as string | null | undefined) || undefined;
+  const themeLabel = theme === "light" ? "Switch to the dark theme" : "Switch to the light theme";
+  // A line's bar runs out of room sooner than the floor's, which needs "More" only to keep
+  // signing out in words on a phone.
+  const more = line !== undefined ? "line" : logout ? "floor" : undefined;
   const scopes = me.data?.scopes as string[] | null | undefined;
   // A credential for the product area alone has no floor to show: its page is the product room.
   const productOnly = Array.isArray(scopes) && scopes.includes("product") && !scopes.includes("floor");
@@ -90,41 +105,30 @@ export function Shell() {
       <a href="#main" className={s.skip}>
         Skip to the floor
       </a>
-      <header className={s.top}>
+      <header className={s.top} data-line={line === undefined ? undefined : true} data-more={more}>
         <Link to="/" className={s.brand} aria-label={`${brand} — the floor`}>
           <Mark size={28} />
-          <span>{brand}</span>
+          {/* Inside a line the mark is the way back, and says so; a product credential has no floor
+              to go back to. */}
+          {line === undefined ? <span>{brand}</span> : !productOnly && <span className={s.floorWord}>Floor</span>}
         </Link>
+        {line === undefined ? <span className={s.spacer} /> : <LineBar line={line} path={path} productOnly={productOnly} />}
         <LiveState />
-        <span className={s.spacer} />
-        <nav className={s.navs} aria-label="Main">
-          <NavLink to="/board" icon="board">
-            Board
-          </NavLink>
-          <NavLink to="/logs" icon="logs">
-            Logs
-          </NavLink>
-          <NavLink to="/costs" icon="costs">
-            Costs
-          </NavLink>
-          <NavLink to="/product" icon="product">
-            Product
-          </NavLink>
-        </nav>
-        {me.data?.logout && (
-          <a className={s.nav} href={me.data.logout as string} title={`Signed in as ${me.data.display ?? me.data.id}`}>
+        {logout && (
+          <a className={`${s.nav} ${s.wide}`} href={logout} title={`Signed in as ${me.data?.display ?? me.data?.id}`}>
             <Icon name="user" size={15} />
             <span>Sign out</span>
           </a>
         )}
-        <button type="button" className={s.iconBtn} onClick={toggleTheme} aria-label={theme === "light" ? "Switch to the dark theme" : "Switch to the light theme"} title="Theme">
+        <button type="button" className={`${s.iconBtn} ${s.wide}`} onClick={toggleTheme} aria-label={themeLabel} title="Theme">
           <Icon name="theme" size={15} />
         </button>
         <button type="button" className={s.search} onClick={() => setPalette(true)}>
           <Icon name="search" size={14} />
-          <span className={s.searchText}>Find a card or project</span>
+          <span className={s.searchText}>{line === undefined ? "Find a card or project" : "Find"}</span>
           <kbd>{navigator.platform.includes("Mac") ? "⌘K" : "Ctrl K"}</kbd>
         </button>
+        {more && <MoreMenu themeLabel={themeLabel} onTheme={toggleTheme} logout={logout} floor={more === "line" && !productOnly} className={s.moreBtn} />}
       </header>
       {onFloor && <FloorBar project="" />}
       <BuildSplit />
@@ -133,7 +137,7 @@ export function Shell() {
       </main>
       {paletteUsed && (
         <Suspense fallback={null}>
-          <CommandPalette open={palette} onOpenChange={setPalette} />
+          <CommandPalette open={palette} onOpenChange={setPalette} productOnly={productOnly} />
         </Suspense>
       )}
       <Narration />

@@ -175,7 +175,7 @@ panel run natively and the core API runs in WSL. Shellcheck runs on Linux. On Li
 the [image](#the-image), tests a container of it and runs the Playwright suite through it. The
 required `check` passes only if both platforms, both browser runs and the image succeed. The initial
 JavaScript budget includes the entry and all its static imports, separately gzipped: 165 KiB maximum
-(about 158 KiB today).
+(about 160 KiB today).
 
 ```bash
 npm run typecheck && npm run lint
@@ -207,7 +207,6 @@ cursor and captions are drawn into the recording only.
   come from its worker. Requirements, documents, the system map and the agenda are the rig's own.
 - **A board read by a product-only credential** opens the product room rather than a read-only
   board.
-- **The product room cannot switch product**: it opens on the first one.
 
 ## Licence
 

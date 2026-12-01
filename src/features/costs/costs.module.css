@@ -10,26 +10,17 @@
     font-weight: 700;
     letter-spacing: -0.02em;
   }
-  .tabs {
-    display: flex;
-    gap: 2px;
-    margin-top: 10px;
-    flex-wrap: wrap;
-  }
-  .tab {
-    padding: 6px 12px;
-    border-radius: var(--r-pill);
+  .removed {
+    margin-top: 6px;
+    font-size: var(--t-12);
     color: var(--text-2);
-    font-size: var(--t-13);
   }
-  .tab:hover {
-    text-decoration: none;
+  .removed a {
+    text-decoration: underline;
+  }
+  .removed a[aria-current="page"] {
     color: var(--text);
-    background: color-mix(in srgb, var(--text) 6%, transparent);
-  }
-  .tab[aria-selected="true"] {
-    color: var(--ground);
-    background: var(--text);
+    font-weight: 600;
   }
   .filters {
     display: flex;
@@ -284,13 +275,6 @@
   }
   .none {
     color: var(--text-3);
-  }
-  .link {
-    border: 0;
-    background: none;
-    color: var(--link);
-    cursor: pointer;
-    padding: 0;
   }
   @media (max-width: 900px) {
     .figures,

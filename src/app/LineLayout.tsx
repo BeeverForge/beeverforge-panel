@@ -30,5 +30,7 @@ export function LineLayout() {
       </Note>
     );
   }
-  return <Outlet />;
+  // Keyed by the line: nothing one line's page holds (a filter, a draft, an open run) follows to
+  // the next.
+  return <Outlet key={project} />;
 }
