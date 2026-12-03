@@ -146,4 +146,34 @@
     outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
+  /* What the server refused with, inside the dialog that asked, with what was typed still above it. */
+  .refusal {
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    border: 1px solid var(--alarm);
+    background: var(--alarm-wash);
+    border-radius: var(--r-3);
+    font-size: var(--t-13);
+    line-height: 1.45;
+  }
+  .link {
+    border: 0;
+    background: none;
+    color: var(--link);
+    font-size: inherit;
+    cursor: pointer;
+    padding: 0;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  /* What an answer leaves alone, said under the button that asks for it. */
+  .armedNote {
+    flex-basis: 100%;
+    font-size: var(--t-12);
+    line-height: 1.4;
+    color: var(--text-2);
+  }
+  .row[data-plate="true"] .armedNote {
+    color: var(--plate-text);
+  }
 }
