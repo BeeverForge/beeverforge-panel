@@ -36,24 +36,34 @@ export function questionOf(kind: string, need: InboxItem | undefined, job: Engin
 }
 
 /** A button that asks once more before it ends something — inline, never a modal. */
-function ConfirmInline({ label, confirm, onConfirm, disabled }: { label: string; confirm: string; onConfirm: () => void; disabled?: boolean }) {
+function ConfirmInline({ label, confirm, note, title, onConfirm, disabled }: { label: string; confirm: string; note?: string; title?: string; onConfirm: () => void; disabled?: boolean }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
     if (!armed) return;
-    const id = window.setTimeout(() => setArmed(false), 4000);
+    // Long enough to read what is kept before deciding.
+    const id = window.setTimeout(() => setArmed(false), note ? 8000 : 4000);
     return () => window.clearTimeout(id);
-  }, [armed]);
+  }, [armed, note]);
   return (
-    <Button
-      tier={armed ? "plain" : "quiet"}
-      size="sm"
-      disabled={disabled}
-      className={armed ? s.armed : undefined}
-      onClick={() => (armed ? (setArmed(false), onConfirm()) : setArmed(true))}
-      aria-live="polite"
-    >
-      {armed ? confirm : label}
-    </Button>
+    <>
+      <Button
+        tier={armed ? "plain" : "quiet"}
+        size="sm"
+        disabled={disabled}
+        title={title}
+        className={armed ? s.armed : undefined}
+        onClick={() => (armed ? (setArmed(false), onConfirm()) : setArmed(true))}
+        aria-live="polite"
+      >
+        {armed ? confirm : label}
+      </Button>
+      {/* What the answer leaves alone, said before it is given: the asking is only fair if it does. */}
+      {armed && note && (
+        <span className={s.armedNote} role="status">
+          {note}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -75,14 +85,27 @@ export function Answers({ project, issue, kind, need, job, onPlate }: Props) {
   const t = { project, issue };
   const busy = Boolean(pending);
 
+  // The dialogs stay drawn while an answer travels: closed at once, one that is refused would lose
+  // what was typed in it (#66), and the sentence the server refuses with has nowhere to be said.
+  const dialogs = (
+    <>
+      {dialog === "adjust" && <AdjustDialog {...t} left={job?.action?.adjusts_left} onClose={() => setDialog(null)} />}
+      {dialog === "approve" && <ApproveDialog {...t} title={need?.title ?? job?.title ?? ""} onClose={() => setDialog(null)} />}
+      {dialog === "stop" && <StopDialog {...t} onClose={() => setDialog(null)} />}
+    </>
+  );
   if (pending) {
     return (
-      <div className={s.row} data-plate={onPlate}>
-        <span className={s.sending} role="status">
-          <span className={s.spinner} aria-hidden="true" />
-          {pending.label}…
-        </span>
-      </div>
+      <>
+        <div className={s.row} data-plate={onPlate}>
+          <span className={s.sending} role="status">
+            <span className={s.spinner} aria-hidden="true" />
+            {pending.label}…
+          </span>
+        </div>
+  
+        {dialogs}
+      </>
     );
   }
 
@@ -122,7 +145,16 @@ export function Answers({ project, issue, kind, need, job, onPlate }: Props) {
         const key = o.key;
         const label = o.label ?? words.gate.get(key)?.label ?? key;
         if (key === "discard")
-          return <ConfirmInline key={key} label={label} confirm="Close the PR unmerged" onConfirm={() => a.gate.mutate({ ...t, answer: key })} />;
+          return (
+            <ConfirmInline
+              key={key}
+              label={label}
+              title={o.consequence}
+              confirm="Close the PR unmerged"
+              note="Nothing is deleted: the branch and its commits stay, so this can be picked up again."
+              onConfirm={() => a.gate.mutate({ ...t, answer: key })}
+            />
+          );
         if (key === "adjust")
           return (
             <Button key={key} size="sm" title={o.consequence} onClick={() => setDialog("adjust")}>
@@ -177,9 +209,7 @@ export function Answers({ project, issue, kind, need, job, onPlate }: Props) {
       <div className={s.row} data-plate={onPlate}>
         {body}
       </div>
-      {dialog === "adjust" && <AdjustDialog {...t} left={job?.action?.adjusts_left} onClose={() => setDialog(null)} />}
-      {dialog === "approve" && <ApproveDialog {...t} title={need?.title ?? job?.title ?? ""} onClose={() => setDialog(null)} />}
-      {dialog === "stop" && <StopDialog {...t} onClose={() => setDialog(null)} />}
+      {dialogs}
     </>
   );
 }
@@ -197,35 +227,52 @@ function AdjustDialog({ project, issue, left, onClose }: { project: string; issu
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (!text.trim()) return;
-          a.gate.mutate({ project, issue, answer: "adjust", instruction: text.trim() });
-          onClose();
+          if (!text.trim() || a.gate.isPending) return;
+          // Closed only once the server has taken it: a refusal leaves the words where they were.
+          a.gate.mutate({ project, issue, answer: "adjust", instruction: text.trim() }, { onSuccess: onClose });
         }}
       >
         <label className={s.label} htmlFor="adjust-text">
           What should change
         </label>
+        {/* No limit is set here: the server refuses an instruction that is too long, in a sentence
+            that names its size and its ceiling, and this box repeating the ceiling would be a
+            second definition of it. A browser's own cut of a longer paste is silent, and what it
+            cuts is what is sent. */}
         <textarea
           id="adjust-text"
           className={s.textarea}
           rows={5}
-          maxLength={2000}
           value={text}
           onChange={(e) => setText(e.target.value)}
+          aria-describedby="adjust-count"
           placeholder="The empty week should still download a file with the header row."
-         
         />
-        <div className={s.count}>{text.length} / 2000</div>
+        <div className={s.count} id="adjust-count">
+          {text.length} character{text.length === 1 ? "" : "s"} — all of it reaches the agent
+        </div>
+        <Refusal error={a.gate.error} />
         <DialogActions>
           <Button tier="quiet" onClick={onClose}>
             Cancel
           </Button>
-          <Button tier="primary" type="submit" disabled={!text.trim()}>
+          <Button tier="primary" type="submit" disabled={!text.trim()} busy={a.gate.isPending}>
             Send back
           </Button>
         </DialogActions>
       </form>
     </Dialog>
+  );
+}
+
+/** What the server refused with, in its own words, inside the dialog that asked: closing on a
+ *  refusal would lose what was typed, and a toast is gone before it is read. */
+function Refusal({ error }: { error: unknown }) {
+  if (!error) return null;
+  return (
+    <p className={s.refusal} role="alert">
+      {error instanceof Error && error.message ? error.message : "The server refused it and did not say why."}
+    </p>
   );
 }
 
@@ -278,12 +325,25 @@ function ApproveDialog({ project, issue, title, onClose }: { project: string; is
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          a.approve.mutate({ project, issue, approver, password, version, comment });
-          onClose();
+          if (a.approve.isPending) return;
+          // Closed only once the server has accepted the release: a refusal (a wrong password, an
+          // approver who may not) leaves every field as it was, to be corrected and sent again.
+          a.approve.mutate({ project, issue, approver, password, version, comment }, { onSuccess: onClose });
         }}
       >
         <p className={s.hint}>
-          {info.isPending ? "Reading the latest release…" : info.data?.latest_tag ? `In production now: ${info.data.latest_tag}` : "No release has been tagged yet."}
+          {info.isPending ? "Reading the latest release…" : info.isError ? (
+            <>
+              The latest release could not be read — {info.error.message}. Nothing here says which version is in production, so check it before choosing one.{" "}
+              <button type="button" className={s.link} onClick={() => void info.refetch()}>
+                Read it again
+              </button>
+            </>
+          ) : info.data?.latest_tag ? (
+            `In production now: ${info.data.latest_tag}`
+          ) : (
+            "No release has been tagged yet."
+          )}
         </p>
         <fieldset className={s.bumps}>
           <legend className={s.label}>Version</legend>
@@ -314,11 +374,12 @@ function ApproveDialog({ project, issue, title, onClose }: { project: string; is
           <span className={s.label}>Comment (optional)</span>
           <input className={s.input} value={comment} onChange={(e) => setComment(e.target.value)} />
         </label>
+        <Refusal error={a.approve.error} />
         <DialogActions>
           <Button tier="quiet" onClick={onClose}>
             Not now
           </Button>
-          <Button tier="primary" type="submit" disabled={!approver || !password || !version}>
+          <Button tier="primary" type="submit" disabled={!approver || !password || !version} busy={a.approve.isPending}>
             Release {version}
           </Button>
         </DialogActions>
