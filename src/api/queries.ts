@@ -2,6 +2,7 @@
 // can write the same entry a fetch would have filled. Reads use the versioned `/api/v1/` paths the
 // contract says a front end of its own builds on.
 import { queryOptions } from "@tanstack/react-query";
+import { mergeEngineFrame } from "../live/engineFrame";
 import { get, seg } from "./http";
 import { readWords, type VocabularyRead } from "./words";
 import type {
@@ -74,7 +75,13 @@ export const q = {
     }),
   whoami: () => queryOptions({ queryKey: keys.whoami, queryFn: ({ signal }) => get<WhoamiRead>("/api/v1/whoami", signal), staleTime: 60_000 }),
   projects: () => queryOptions({ queryKey: keys.projects, queryFn: ({ signal }) => get<ProjectRow[]>("/api/v1/projects", signal) }),
-  engine: () => queryOptions({ queryKey: keys.engine, queryFn: ({ signal }) => get<EngineRead>("/api/v1/temporal/jobs", signal) }),
+  // A read is merged the way a stream frame is: one that could not read the jobs (`jobs: null`)
+  // keeps the list the engine last gave, marked as that, instead of emptying the floor (#64).
+  engine: () =>
+    queryOptions({
+      queryKey: keys.engine,
+      queryFn: async ({ signal, client }) => mergeEngineFrame(client.getQueryData<EngineRead>(keys.engine), await get<EngineRead>("/api/v1/temporal/jobs", signal)),
+    }),
   floor: (project = "") =>
     queryOptions({
       queryKey: keys.floor(project),

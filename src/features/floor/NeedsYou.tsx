@@ -3,7 +3,7 @@
 import { Link } from "@tanstack/react-router";
 import type { EngineJob, InboxItem } from "../../api/types";
 import { needLabel, useWords } from "../../api/words";
-import { useNow } from "../../live/clock";
+import { duration, useNow } from "../../live/clock";
 import { Dot, Note, Skeleton } from "../../ui/Button";
 import { capitalise } from "../../ui/text";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
@@ -11,29 +11,40 @@ import { WaitedFor } from "../answer/WaitedFor";
 import { useWaited } from "../answer/waiting";
 import s from "./needs.module.css";
 
-export function NeedsYou({ items, jobs, error, loading }: { items: InboxItem[] | undefined; jobs: EngineJob[]; error: unknown; loading: boolean }) {
+/** What the server said when a read of what needs you failed, as it said it. */
+const reasonOf = (error: unknown) => (error instanceof Error && error.message ? error.message : "no answer");
+
+export function NeedsYou({ items, jobs, error, loading, readAt }: { items: InboxItem[] | undefined; jobs: EngineJob[]; error: unknown; loading: boolean; readAt?: number }) {
   const count = items?.length ?? 0;
+  const now = useNow();
+  // A read that failed after a good one leaves the last list in place: that list may be old, and
+  // an empty one is not "nothing needs you" either (#64).
+  const failed = !loading && Boolean(error);
   return (
     <aside className={s.col} aria-labelledby="needs-title">
       <h2 id="needs-title" className={s.title}>
         Needs you
-        <span className={s.count} data-some={count > 0} aria-label={`${count} waiting`}>
+        <span className={s.count} data-some={count > 0} aria-label={failed && count === 0 ? "could not be checked" : `${count} waiting${failed ? ", as last read" : ""}`}>
           {count > 0 && <Dot tone="alarm" />}
-          {loading ? "…" : count}
+          {loading ? "…" : failed && count === 0 ? "?" : count}
         </span>
       </h2>
+      {failed && (
+        <Note tone="alarm" icon="alert">
+          Could not check what needs you — {reasonOf(error)}. This is not the same as nothing waiting.
+          {items !== undefined && readAt
+            ? ` ${count > 0 ? "Below is what it said" : "The last answer, from"} ${duration(now - readAt)} ago${count > 0 ? "" : ", was that nothing waited"}; it may have changed.`
+            : ""}
+        </Note>
+      )}
       {loading ? (
         <div className={s.item} aria-hidden="true">
           <Skeleton w="60%" h={12} />
           <Skeleton w="90%" h={14} style={{ marginTop: 10 }} />
           <Skeleton w="50%" h={26} style={{ marginTop: 14 }} />
         </div>
-      ) : items === undefined && error ? (
-        <Note tone="alarm" icon="alert">
-          Could not check what needs you — the engine may be unreachable. This is not the same as nothing waiting.
-        </Note>
       ) : count === 0 ? (
-        <Note>Nothing needs you. The floor asks only when it cannot decide.</Note>
+        failed ? null : <Note>Nothing needs you. The floor asks only when it cannot decide.</Note>
       ) : (
         <ol className={s.list}>
           {items!.map((it) => (

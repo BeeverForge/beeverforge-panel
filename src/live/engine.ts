@@ -3,35 +3,11 @@
 // sentence, what needs you, the boards — are asked again at once instead of on a timer.
 import type { QueryClient } from "@tanstack/react-query";
 import { keys } from "../api/queries";
-import type { EngineJob, EngineRead } from "../api/types";
+import type { EngineRead } from "../api/types";
 import type { EndedData } from "../api/generated/events";
+import { changedJobs, mergeEngineFrame } from "./engineFrame";
 import { useLive } from "./status";
 import { usePending } from "../features/answer/pending";
-
-/** A frame that omits a key keeps the last one; `jobs: null` keeps the list and marks it unread. */
-export function mergeEngineFrame(prev: EngineRead | undefined, frame: EngineRead): EngineRead {
-  const kept = prev ?? {};
-  return {
-    ...frame,
-    intake: frame.intake ?? kept.intake,
-    build: frame.build ?? kept.build,
-    address: frame.address ?? kept.address,
-    ui_base: frame.ui_base ?? kept.ui_base,
-    jobs: frame.jobs === null || frame.jobs === undefined ? (kept.jobs ?? null) : frame.jobs,
-  };
-}
-
-const jobKey = (j: EngineJob) => `${j.project}#${j.issue}`;
-const jobSig = (j: EngineJob) =>
-  JSON.stringify([j.run_id, j.status, j.state, j.action ?? null, j.deploy ?? null, j.wedged ?? false]);
-
-/** The cards whose job changed between two frames. */
-export function changedJobs(prev: EngineJob[] | null | undefined, next: EngineJob[] | null | undefined) {
-  const before = new Map((prev ?? []).map((j) => [`${j.run_id}`, jobSig(j)]));
-  const out = new Set<string>();
-  for (const j of next ?? []) if (before.get(`${j.run_id}`) !== jobSig(j)) out.add(jobKey(j));
-  return out;
-}
 
 /** `ended` is the server's name for the event it sends before it ends a stream. */
 export function startEngineStream(client: QueryClient, ended: string): () => void {
@@ -83,7 +59,7 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
         usePending.getState().clear(k);
       }
       client.setQueryData(keys.engine, merged);
-      useLive.getState().set({ engine: "live", engineAt: Date.now(), jobsUnread: frame.jobs === null });
+      useLive.getState().set({ engine: "live", engineAt: Date.now() });
       nudge();
     };
     es.onerror = () => {
@@ -128,3 +104,6 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
     source?.close();
   };
 }
+
+// Both were here before the read the query client makes needed them too.
+export { changedJobs, mergeEngineFrame };

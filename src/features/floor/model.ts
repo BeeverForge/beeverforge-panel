@@ -27,6 +27,9 @@ export interface Line {
   runHint: string | undefined;
 }
 
+/** What a line says of itself while the floor cannot be read: not the verdict it had, not "reading". */
+const UNREAD: FloorVerdict = { word: "Unknown", short: "Unknown", level: "unknown", cause: "unread", clause: "the floor could not be read just now", cmd: "" };
+
 /** A live run's log for a card on screen: streamed while few runs are live, read on change past
  *  that, so the page never holds more connections than a browser allows one origin. */
 export function useLineLog(project: string, issue: string | undefined, stream: boolean) {
@@ -92,7 +95,8 @@ export function useLines() {
     return {
       name,
       row,
-      verdict: floor.data?.per_project?.[name],
+      // The newest read of the floor failed: no line keeps the verdict it was given before.
+      verdict: floor.isError ? UNREAD : floor.data?.per_project?.[name],
       stations,
       singleAgent,
       job,

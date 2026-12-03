@@ -10,8 +10,6 @@ interface LiveState {
   product: Link;
   /** When the last engine frame or read landed (ms epoch), or null before the first. */
   engineAt: number | null;
-  /** The engine answered `jobs: null`: the list shown is the last one read. */
-  jobsUnread: boolean;
   endedWhy: string;
   set: (patch: Partial<Omit<LiveState, "set">>) => void;
 }
@@ -21,7 +19,6 @@ export const useLive = create<LiveState>((set) => ({
   floor: "connecting",
   product: "connecting",
   engineAt: null,
-  jobsUnread: false,
   endedWhy: "",
   set: (patch) => set(patch),
 }));

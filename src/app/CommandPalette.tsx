@@ -5,6 +5,7 @@ import { useQueries } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { q } from "../api/queries";
+import { scanOffered, useJobsRead } from "../live/jobsRead";
 import { useProjects } from "../live/useLiveQueries";
 import { Icon } from "../ui/Icon";
 import { useScan } from "../features/answer/useAnswer";
@@ -19,6 +20,7 @@ export function CommandPalette({ open, onOpenChange, productOnly }: { open: bool
   const names = productOnly ? [] : (projects.data ?? []).map((p) => p.name ?? "").filter(Boolean);
   const boards = useQueries({ queries: names.map((n) => ({ ...q.board(n), enabled: open, staleTime: 15_000 })) });
   const scan = useScan();
+  const jobsRead = useJobsRead();
   const [term, setTerm] = useState("");
 
   const change = (next: boolean) => {
@@ -96,7 +98,8 @@ export function CommandPalette({ open, onOpenChange, productOnly }: { open: bool
                 )}
               </Command.Group>
               <Command.Group heading="Do" className={s.group}>
-                {names.map((n) => (
+                {/* Only where a scan could start something: over a job list the engine answered, on a line no job holds. */}
+                {names.filter((n) => scanOffered(jobsRead, n)).map((n) => (
                   <Command.Item
                     key={`scan ${n}`}
                     className={s.item}

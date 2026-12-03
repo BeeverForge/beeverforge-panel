@@ -7,6 +7,7 @@ import { q } from "../api/queries";
 import { useWords } from "../api/words";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useLive, STALE_AFTER_MS } from "../live/status";
+import { useFloorHeard } from "../live/heard";
 import { useEngine, useFloor } from "../live/useLiveQueries";
 import { ago, useNow } from "../live/clock";
 import { Chip, Dot, Skeleton } from "../ui/Button";
@@ -164,32 +165,38 @@ function FloorBar({ project }: { project: string }) {
   const floor = useFloor(project);
   const engineAt = useLive((st) => st.engineAt);
   const link = useLive((st) => st.engine);
-  const unread = useLive((st) => st.jobsUnread);
   const now = useNow();
   const pickup = usePickup();
-  const f = floor.data as FloorRead | undefined;
+  // The newest read of the floor failed: the verdict the server gave before is not repeated, whether
+  // it is still in hand or not. After a refusal it was given to somebody else (#64).
+  const heard = useFloorHeard(floor);
+  const f = heard ? undefined : (floor.data as FloorRead | undefined);
   // A quiet floor sends nothing: while the stream is open, silence is "nothing changed". Only a
   // stream that is down, with the last read old, makes what is shown stale.
   const lastRead = Math.max(engineAt ?? 0, floor.dataUpdatedAt || 0);
   const stale = link !== "live" && lastRead > 0 && now - lastRead > STALE_AFTER_MS;
   const census = f?.census;
-  const level = floor.isError && !f ? "unknown" : (f?.level ?? "unknown");
+  const level = heard ? heard.level : (f?.level ?? "unknown");
 
   return (
     <section className={s.floor} aria-label="The floor" data-level={level}>
       <div className={s.sentence} aria-live="polite">
         {floor.isPending ? (
           <Skeleton w={420} h={22} />
+        ) : heard ? (
+          <h1>
+            <span className={s.word}>{heard.word}</span> — {heard.clause}
+          </h1>
         ) : !f ? (
-          <h1>Unknown — this page could not read the floor. {floor.error instanceof Error ? floor.error.message : ""}</h1>
+          <h1>Unknown — this page could not read the floor.</h1>
         ) : (
           <h1>
             <span className={s.word}>{f.word}</span> — {f.clause}
           </h1>
         )}
-        {f?.detail && (
+        {(heard?.detail ?? f?.detail) && (
           <p className={s.detail}>
-            <Said text={f.detail} />
+            <Said text={(heard?.detail ?? f?.detail)!} />
           </p>
         )}
       </div>
@@ -205,18 +212,16 @@ function FloorBar({ project }: { project: string }) {
             ))}
         </div>
       )}
-      <div className={s.fresh} data-stale={stale || unread || undefined}>
-        {unread
-          ? "The engine did not answer — showing the last list it gave"
-          : stale
-            ? `Not live — last read ${ago(new Date(lastRead).toISOString(), now)}`
-            : link === "live"
-              ? engineAt
-                ? `Last change ${ago(new Date(engineAt).toISOString(), now)}`
-                : "Live"
-              : lastRead
-                ? `Read ${ago(new Date(lastRead).toISOString(), now)} · reconnecting`
-                : ""}
+      <div className={s.fresh} data-stale={stale || undefined}>
+        {stale
+          ? `Not live — last read ${ago(new Date(lastRead).toISOString(), now)}`
+          : link === "live"
+            ? engineAt
+              ? `Last change ${ago(new Date(engineAt).toISOString(), now)}`
+              : "Live"
+            : lastRead
+              ? `Read ${ago(new Date(lastRead).toISOString(), now)} · reconnecting`
+              : ""}
       </div>
       {f?.actions?.some((a) => a.key === "enable") && (
         <div className={s.floorActions}>
