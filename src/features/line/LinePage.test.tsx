@@ -279,7 +279,7 @@ describe("a merge gate on a line's page", () => {
     open();
     expect(await screen.findByText("Review rejected it")).toBeTruthy();
     expect(screen.getByText(/this platform's own reviewer rejected the change \(score 58\)/)).toBeTruthy();
-    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(expect.arrayContaining(["high: the deliverable is not reachable", "gates failed: test"]));
+    expect(within(screen.getByRole("list", { name: "What the review found" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["high: the deliverable is not reachable", "gates failed: test"]);
     expect(screen.getByText("Ana tried it and accepted it — on an older head").closest("[data-accepted]")?.getAttribute("data-tone")).toBe("warn");
     expect(await screen.findByText("Preview stale — the pull request moved after the preview was built")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Merge" })).toBeTruthy();
@@ -314,6 +314,18 @@ describe("a pull request the platform is landing, or an agent is rewriting", () 
     expect(screen.getByText("adjust pass 2: the empty week")).toBeTruthy();
     expect(screen.getByRole("link", { name: "View the pull request #12" })).toBeTruthy();
     expect(screen.queryByText(/Auto-merge is armed/)).toBeNull();
+  });
+
+  it("says which pass it is when the job says how many it has and how many are left", async () => {
+    server.jobs = [watching({ auto: false, working: true, note: "ana asked for a change", adjust_passes: 3, adjusts_left: 1 })];
+    open();
+    expect(await screen.findByText("A repair pass you asked for (pass 2 of 3) is rewriting this pull request — it will ask again when the pass ends.")).toBeTruthy();
+  });
+
+  it("does not make up a pass number the job did not give, or one that cannot be", async () => {
+    server.jobs = [watching({ auto: false, working: true, adjust_passes: 3, adjusts_left: 3 })];
+    open();
+    expect(await screen.findByText("A repair pass you asked for is rewriting this pull request — it will ask again when the pass ends.")).toBeTruthy();
   });
 
   it("links only to a web address", async () => {

@@ -52,6 +52,11 @@
   .facts[data-ground="page"] .review[data-level="ok"] .word {
     color: var(--ok);
   }
+  /* On the cream card stock the warning is the plate's own red, the one the design sets for it. */
+  .facts[data-ground="card"] .review[data-level="warn"] .word,
+  .facts[data-ground="card"] .line[data-tone="warn"] {
+    color: var(--plate);
+  }
   .facts[data-ground="plate"] {
     color: var(--plate-text);
   }

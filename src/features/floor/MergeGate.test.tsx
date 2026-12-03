@@ -149,7 +149,12 @@ describe("a strip at a merge gate", () => {
     expect(within(s).getByText("Bia tried it and accepted it").closest("[data-accepted]")?.getAttribute("data-tone")).toBeNull();
     const up = await within(s).findByText(/Preview up/);
     expect(up.closest("[data-preview]")?.getAttribute("data-preview")).toBe("up");
-    expect(within(s).getByRole("link", { name: "open it from the card" })).toBeTruthy();
+    // The real router builds the address: the card and its preview, on this line's board.
+    const link = within(s).getByRole("link", { name: "open it from the card" });
+    expect(link.getAttribute("href")).toMatch(/^\/p\/borea\/board\?/);
+    // The router writes a card number as a JSON string, which the board route reads back as the number.
+    expect(JSON.parse(new URL(link.getAttribute("href")!, "http://panel.test").searchParams.get("card")!)).toBe("9");
+    expect(link.getAttribute("href")).toMatch(/preview=true/);
   });
 
   it("shows every point the review sent, as the plate does: the findings are not for the plate alone", async () => {

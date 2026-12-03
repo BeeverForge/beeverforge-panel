@@ -105,7 +105,14 @@ describe("the preview at a gate", () => {
     expect(screen.queryByText(/Preview up/)).toBeNull();
   });
 
-  it("says nothing when it is not up, when its read failed, and where Merge is not on offer", async () => {
+  it("gives the reason it is stale whether or not anything is running: the reason is about the head", async () => {
+    server.preview = { live: false, stale: ["the head moved"] };
+    draw({});
+    expect(await screen.findByText("Preview stale — the head moved")).toBeTruthy();
+    expect(screen.queryByText(/Preview up/)).toBeNull();
+  });
+
+  it("says nothing when it is neither up nor stale, when its read failed, and where Merge is not on offer", async () => {
     server.preview = { live: false, stale: [] };
     const first = draw({});
     await waitFor(() => expect(server.asked).toHaveLength(1));

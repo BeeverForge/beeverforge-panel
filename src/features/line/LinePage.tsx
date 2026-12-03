@@ -202,9 +202,15 @@ export function LinePage() {
 function MergeWatch({ action }: { action: JobAction }) {
   const pr = action.pr_url && /^https?:\/\//i.test(action.pr_url) ? action.pr_url : null;
   const number = pr?.split("/").filter(Boolean).pop();
+  // Which pass, when the job says. The engine counts a pass before it starts it, so the budget less
+  // what is left is the pass that is running. A pass in flight publishes only its note today (the
+  // wait is replaced with `{pr_url, auto, working, note}`), whose words say who asked and for what.
+  const budget = action.adjust_passes;
+  const left = action.adjusts_left;
+  const pass = typeof budget === "number" && typeof left === "number" && budget - left >= 1 && budget - left <= budget ? ` (pass ${budget - left} of ${budget})` : "";
   return (
     <div className={s.watch} data-working={action.working || undefined}>
-      <p>{action.working ? "A repair pass you asked for is rewriting this pull request — it will ask again when the pass ends." : "Auto-merge is armed: nothing is asked of you."}</p>
+      <p>{action.working ? `A repair pass you asked for${pass} is rewriting this pull request — it will ask again when the pass ends.` : "Auto-merge is armed: nothing is asked of you."}</p>
       {action.note && <p>{action.note}</p>}
       {pr && (
         <a className={s.prLink} href={pr} target="_blank" rel="noreferrer">

@@ -15,9 +15,10 @@ export const acceptedOf = (need: InboxItem | undefined, job: EngineJob | undefin
   return a?.said ? a : null;
 };
 
-/** What the preview says at a merge gate: up, or why it is out of date; nothing when there is
- *  nothing to say. Asked at most once a minute per card, and a read that fails says nothing: a
- *  line is drawn only for what was read, never for what is absent. */
+/** What the preview says at a merge gate: why it is out of date, whether or not it is up (the
+ *  old page said so too, and the reason is about the head, not about whether anything runs), or
+ *  that it is up; nothing when it is neither. Asked at most once a minute per card, and a read that
+ *  fails says nothing: a line is drawn only for what was read, never for what is absent. */
 export function usePreviewAtGate(project: string, issue: string, enabled: boolean) {
   const read = useQuery({ ...q.preview(project, issue), staleTime: 60_000, enabled: enabled && Boolean(project && issue) });
   const p = read.data;
