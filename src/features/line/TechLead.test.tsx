@@ -108,29 +108,48 @@ describe("a question that waits", () => {
 });
 
 describe("a suggestion", () => {
-  const suggestion = { token: "s1", action: "resume", issue: "7", labels: { action: "Retry from the top", issue: "#7" }, live: true, reason: "" };
+  // As the core stages one: the verb and the card, what the proposal adds to them, and what each parameter of the verb is.
+  const suggestion = {
+    token: "s1",
+    action: "resume",
+    issue: "7",
+    params: {},
+    labels: { project: "the project's name in this deployment's registry", issue: "the ticket's number on the client's board, digits only", choice: "which of the options the parked job offered" },
+    live: true,
+    reason: "",
+  };
 
   it("is on the turn it was proposed in, with its button there", async () => {
     serve([row("said", "#7 is on hold. Retrying is the usual answer.", "2026-12-03T10:00:00Z", { token: "s1" }), row("said", "A later word.", "2026-12-03T10:05:00Z")], { suggestion });
     const thread = await draw();
     const [proposed, later] = turns(thread);
-    expect(within(proposed!).getByText("Retry from the top")).toBeTruthy();
+    expect(within(proposed!).getByText(/It proposes:/).textContent).toBe("It proposes: resume #7");
     expect(within(proposed!).getByRole("button", { name: "Do it" })).toBeTruthy();
     expect(within(later!).queryByRole("button", { name: "Do it" })).toBeNull();
+  });
+
+  it("shows what an adjust will change, above its button, on the turn it was proposed in", async () => {
+    const adjust = { token: "s2", action: "adjust", issue: "87", params: { instruction: "Keep the header row on an empty week." }, labels: { instruction: "WHAT TO CHANGE" }, live: true, reason: "" };
+    serve([row("said", "I would send #87 back for one more pass.", "2026-12-03T10:00:00Z", { token: "s2" })], { suggestion: adjust });
+    const thread = await draw();
+    const proposed = turns(thread)[0]!;
+    expect(within(proposed).getByText(/It proposes:/).textContent).toBe("It proposes: adjust #87");
+    expect(within(proposed).getByText("Keep the header row on an empty week.")).toBeTruthy();
+    expect(within(proposed).getByText("WHAT TO CHANGE")).toBeTruthy();
   });
 
   it("is still shown, at the end, when the turn it was proposed in is not in the conversation", async () => {
     serve([row("said", "something else", "2026-12-03T10:00:00Z", { token: "other" })], { suggestion });
     const thread = await draw();
     expect(within(thread).getAllByRole("button", { name: "Do it" })).toHaveLength(1);
-    expect(turns(thread).at(-1)!.textContent).toContain("Retry from the top");
+    expect(turns(thread).at(-1)!.textContent).toContain("It proposes: resume #7");
   });
 
-  it("says why one that is no longer offered is not, in the server's words", async () => {
-    serve([row("said", "#7 is on hold.", "2026-12-03T10:00:00Z", { token: "s1" })], { suggestion: { ...suggestion, live: false, reason: "it was replaced by a newer one" } });
+  it("says why one that is no longer offered is not, as a sentence and with the remedy", async () => {
+    serve([row("said", "#7 is on hold.", "2026-12-03T10:00:00Z", { token: "s1" })], { suggestion: { ...suggestion, live: false, reason: "expired" } });
     const thread = await draw();
     expect(within(thread).queryByRole("button", { name: "Do it" })).toBeNull();
-    expect(within(thread).getByText("it was replaced by a newer one")).toBeTruthy();
+    expect(within(thread).getByText(/ask again so the tech lead looks at the floor as it is now/)).toBeTruthy();
   });
 });
 

@@ -476,6 +476,31 @@
     padding-top: 6px;
     border-top: 1px solid var(--rule);
   }
+  .proposes {
+    margin: 0;
+  }
+  /* What the proposal will do, above the button that does it. */
+  .params {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    font-size: var(--t-12);
+  }
+  .params dt {
+    color: var(--text-3);
+    font-weight: 600;
+  }
+  .params dd {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .params small {
+    color: var(--text-3);
+    font-size: var(--t-11);
+  }
   .pending {
     display: flex;
     flex-direction: column;

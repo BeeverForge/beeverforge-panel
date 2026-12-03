@@ -10,6 +10,7 @@ import { ago, useNow } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toast";
+import { Proposal } from "./Proposal";
 import { threadOf } from "./thread";
 import s from "./line.module.css";
 
@@ -57,22 +58,7 @@ export function TechLead({ project }: { project: string }) {
   // The suggestion is the row it was proposed in; one whose row is no longer in the conversation
   // is still shown, at the end, so a decision the platform waits on is never lost from view.
   const proposedIn = sug?.token ? thread.find((it) => it.kind === "turn" && it.token === sug.token) : undefined;
-  const proposal = (sg: StagedSuggestion) => (
-    <div className={s.proposal}>
-      <span>
-        It proposes: <b>{sg.labels?.action ?? sg.action}</b> {sg.labels?.issue ?? (sg.issue ? `#${sg.issue}` : "")}
-      </span>
-      {sg.live === false ? (
-        <span className={s.quiet}>{sg.reason}</span>
-      ) : (
-        <div className={s.askRow}>
-          <Button size="sm" tier="primary" icon="play" busy={approve.isPending} onClick={() => approve.mutate(sg.token ?? "")}>
-            Do it
-          </Button>
-        </div>
-      )}
-    </div>
-  );
+  const proposal = (sg: StagedSuggestion) => <Proposal suggestion={sg} busy={approve.isPending} onApprove={(token) => approve.mutate(token)} />;
 
   // Opens on the newest message and follows new ones, until the reader scrolls back to read.
   const box = useRef<HTMLOListElement>(null);

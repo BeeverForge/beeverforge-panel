@@ -52,6 +52,20 @@ const COLUMN_OF: Record<string, string> = {
 const MODELS = ["claude-sonnet-4-5", "claude-opus-4-1", "gpt-5-codex"];
 const HARNESSES = ["claude_code", "claude_code", "codex"];
 
+/** What the core's catalogue says each parameter of a verb the tech lead may propose is
+ *  (`ActionSpec.described`, from the shared `PARAMS` prose): every parameter the row takes. */
+const PROJECT = "the project's name in this deployment's registry, e.g. `podbeam`";
+const ISSUE = "the ticket's number on the client's board, digits only, e.g. `87`";
+const DESCRIBED: Record<string, Record<string, string>> = {
+  resume: { project: PROJECT, issue: ISSUE, choice: "which of the options the parked job offered — its exact label" },
+  adjust: {
+    project: PROJECT,
+    issue: ISSUE,
+    instruction:
+      "WHAT TO CHANGE, in one or two concrete sentences the coding pass will work from: name the file or behaviour and the change wanted, not the symptom. It is shown on the button a person presses, so it must be readable by them too",
+  },
+};
+
 export class Factory extends EventEmitter {
   speed: number;
   readonly backend: string;
@@ -638,14 +652,18 @@ export class Factory extends EventEmitter {
   suggestion = new Map<string, { token: string; action: string; issue: string; params: Record<string, unknown>; labels: Record<string, string>; live: boolean; reason: string }>();
 
   /** The suggestion is proposed in a said row that carries its token, as in the core; the token is returned for that row. */
-  private stage(job: Job) {
+  private stage(job: Job, action = "resume", params: Record<string, string> = {}) {
     const token = randomUUID();
     this.suggestion.set(job.project, {
       token,
-      action: "resume",
+      action,
       issue: job.issue,
-      params: { project: job.project, issue: job.issue },
-      labels: { action: "Retry from the top", issue: `#${job.issue}` },
+      // Only what the proposal adds to the project and the card, as the core stages it (an
+      // `adjust` carries its instruction; a `resume` carries nothing more) ...
+      params,
+      // ... and what each parameter of the verb is, all of them, as its catalogue row describes
+      // them: descriptions, never the values and never the verb's own name.
+      labels: DESCRIBED[action] ?? {},
       live: true,
       reason: "",
     });
