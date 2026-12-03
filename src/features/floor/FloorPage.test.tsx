@@ -13,14 +13,17 @@ import { WORDS } from "../../testing/words";
 import { FloorPage } from "./FloorPage";
 
 const DEADLINE = "the engine did not answer the job list within 3s (BEEVERFORGE_ENGINE_DEADLINE)";
-const server = vi.hoisted(() => ({ jobs: [] as unknown[] | null }));
+const server = vi.hoisted(() => ({ jobs: [] as unknown[] | null, projectsFail: false }));
 
 vi.mock("../../api/http", async (original) => {
   const http = await original<typeof import("../../api/http")>();
   return {
     ...http,
     get: async (path: string) => {
-      if (path === "/api/v1/projects") return [{ name: "acme", enabled: true }];
+      if (path === "/api/v1/projects") {
+        if (server.projectsFail) throw new http.Refusal(500, { detail: "the registry is locked" });
+        return [{ name: "acme", enabled: true }];
+      }
       if (path === "/api/v1/temporal/jobs") return server.jobs === null ? { connected: false, jobs: null, error: DEADLINE } : { connected: true, jobs: server.jobs };
       if (path.startsWith("/api/factory/")) return {};
       if (path.startsWith("/api/v1/floor")) return { word: "Armed", clause: "nothing is running", level: "ok", per_project: {} };
@@ -49,6 +52,7 @@ const askAgain = () => act(async () => void (await client.refetchQueries({ query
 
 beforeEach(() => {
   server.jobs = [];
+  server.projectsFail = false;
   window.scrollTo = () => {};
   window.ResizeObserver ??= class {
     observe() {}
@@ -90,3 +94,29 @@ describe("the floor's job list", () => {
     await waitFor(() => expect(screen.queryByText(/could not be read just now/)).toBeNull());
   });
 });
+
+describe("a line's pickup on the cabinet", () => {
+  const askAgain = (key: readonly unknown[]) => act(async () => void (await client.refetchQueries({ queryKey: key })));
+
+  it("is on while the project list answers", async () => {
+    open();
+    expect(await screen.findByText("Pickup on")).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Pickup for acme" }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("is unknown once the newest read of the project list failed: the row it kept is not this moment's", async () => {
+    open();
+    await screen.findByText("Pickup on");
+    server.projectsFail = true;
+    await askAgain(keys.projects);
+    expect(await screen.findByText("Pickup unknown")).toBeTruthy();
+    expect(screen.queryByText("Pickup on")).toBeNull();
+    const toggle = screen.getByRole("switch", { name: "Pickup for acme is unknown" }) as HTMLButtonElement;
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(toggle.disabled).toBe(true);
+    server.projectsFail = false;
+    await askAgain(keys.projects);
+    expect(await screen.findByText("Pickup on")).toBeTruthy();
+  });
+});
+

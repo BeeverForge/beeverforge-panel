@@ -753,6 +753,11 @@ describe("the command palette's actions", () => {
     await opened("floor");
     await find();
     await waitFor(() => expect(client.getQueryData(["engine"])).toBeDefined());
-    expect(offered().filter((o) => o?.startsWith("Pick up"))).toEqual([]);
+    // The lines are known before it is asked: with none, there would be no scan to offer either.
+    const input = screen.getByPlaceholderText(/Find a card/);
+    fireEvent.change(input, { target: { value: "acme" } });
+    await screen.findByRole("option", { name: "acme" });
+    fireEvent.change(input, { target: { value: "scan to-do" } });
+    await waitFor(() => expect(screen.queryAllByRole("option")).toEqual([]));
   });
 });

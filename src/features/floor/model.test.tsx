@@ -10,7 +10,7 @@ import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { useLines } from "./model";
 
-const server = { floor: "ok" as "ok" | "fails" };
+const server = { floor: "ok" as "ok" | "fails" | "refused", projects: "ok" as "ok" | "fails" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const ARMED = { word: "Armed", short: "armed", level: "ok", cause: "armed", clause: "nothing is running", cmd: "" };
 
@@ -23,9 +23,11 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 
 beforeEach(() => {
   server.floor = "ok";
+  server.projects = "ok";
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   vi.stubGlobal("fetch", async (path: string) => {
-    if (path === "/api/v1/projects") return json([{ name: "acme", enabled: true }]);
+    if (path === "/api/v1/projects") return server.projects === "fails" ? json({ detail: "the registry is locked" }, 500) : json([{ name: "acme", enabled: true }]);
+    if (path === "/api/v1/floor" && server.floor === "refused") return json({ detail: "this credential may not read the floor" }, 403);
     if (path === "/api/v1/floor") return server.floor === "fails" ? json({ detail: "the floor store is locked" }, 500) : json({ word: "Armed", clause: "nothing is running", level: "ok", per_project: { acme: ARMED } });
     if (path === "/api/v1/temporal/jobs") return json({ connected: true, jobs: [] });
     if (path.startsWith("/api/factory/")) return json({});
@@ -62,3 +64,27 @@ describe("a line's verdict on the floor", () => {
     await waitFor(() => expect(result.current.lines[0]?.verdict?.short).toBe("armed"));
   });
 });
+
+describe("a line on the floor of a session the server declined", () => {
+  it("says it may not read the floor, which is not the same as a floor that could not be reached", async () => {
+    const { result } = renderHook(() => useLines(), { wrapper });
+    await waitFor(() => expect(result.current.lines[0]?.verdict?.short).toBe("armed"));
+    server.floor = "refused";
+    await act(() => client.invalidateQueries({ queryKey: ["floor"] }));
+    await waitFor(() => expect(result.current.lines[0]?.verdict).toMatchObject({ level: "warn", short: "Refused", clause: "this session may not read the floor" }));
+  });
+});
+
+describe("whether a line's pickup is known", () => {
+  it("is known while the project list answers, and not once its newest read failed", async () => {
+    const { result } = renderHook(() => useLines(), { wrapper });
+    await waitFor(() => expect(result.current.lines[0]?.pickupKnown).toBe(true));
+    server.projects = "fails";
+    await act(() => client.invalidateQueries({ queryKey: ["projects"] }));
+    await waitFor(() => expect(result.current.lines[0]?.pickupKnown).toBe(false));
+    server.projects = "ok";
+    await act(() => client.invalidateQueries({ queryKey: ["projects"] }));
+    await waitFor(() => expect(result.current.lines[0]?.pickupKnown).toBe(true));
+  });
+});
+

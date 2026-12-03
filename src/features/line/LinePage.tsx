@@ -54,8 +54,9 @@ export function LinePage() {
   const need = inbox.data?.find((it) => it.project === project && it.issue === job?.issue);
   const kind = kindOf(need, job);
   const now = useNow();
-  // A project list that is loading or failed says nothing of this line: pickup is unknown, never on.
-  const pickupWord = row ? (row.enabled !== false ? "on" : "off") : "unknown";
+  // A project list that is loading, or whose newest read failed (the row it kept is the last one
+  // read), says nothing of this line now: pickup is unknown, never on.
+  const pickupWord = row && !projects.isError ? (row.enabled !== false ? "on" : "off") : "unknown";
   // The newest read of this line's verdict failed: the one it had is not repeated (#64).
   const heard = useFloorHeard(floor);
   const f = heard ? undefined : floor.data;
@@ -72,7 +73,7 @@ export function LinePage() {
         </div>
         <div className={s.headerActions}>
           <label className={s.pickup} title={pickupWord === "unknown" ? `The project list ${projects.isError ? `could not be read — ${(projects.error as Error).message}` : "has not been read yet"}, so this line's pickup is not known.` : undefined}>
-            <Switch.Root className={uiStyles.switch} checked={pickupWord === "on"} disabled={pickup.isPending || !row} onCheckedChange={(v) => pickup.mutate({ project, enabled: v })} aria-label={`Pickup for ${project}${pickupWord === "unknown" ? " is unknown" : ""}`}>
+            <Switch.Root className={uiStyles.switch} checked={pickupWord === "on"} disabled={pickup.isPending || pickupWord === "unknown"} onCheckedChange={(v) => pickup.mutate({ project, enabled: v })} aria-label={`Pickup for ${project}${pickupWord === "unknown" ? " is unknown" : ""}`}>
               <Switch.Thumb className={uiStyles.thumb} />
             </Switch.Root>
             {pickupWord === "on" ? "Pickup on" : pickupWord === "off" ? "Pickup off" : "Pickup unknown"}

@@ -116,6 +116,21 @@ describe("a line's pickup", () => {
     expect((pickup() as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("is unknown once a read of the project list failed after a good one, and on again when it answers", async () => {
+    open();
+    expect(await screen.findByText("Pickup on")).toBeTruthy();
+    server.projects = "fails";
+    await askAgain(keys.projects);
+    await screen.findByText("Pickup unknown");
+    await waitFor(() => expect(screen.getByText("Pickup unknown").closest("label")!.title).toContain("could not be read — the registry is locked"));
+    expect(screen.queryByText("Pickup on")).toBeNull();
+    expect(pickup().getAttribute("aria-checked")).toBe("false");
+    expect((pickup() as HTMLButtonElement).disabled).toBe(true);
+    server.projects = "row";
+    await askAgain(keys.projects);
+    expect(await screen.findByText("Pickup on")).toBeTruthy();
+  });
+
   it("is unknown when the project list could not be read, and says why", async () => {
     server.projects = "fails";
     open();

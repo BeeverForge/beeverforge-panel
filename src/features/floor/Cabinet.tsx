@@ -174,7 +174,9 @@ function LineRow({ line, stream, reduce }: { line: Line; stream: boolean; reduce
 
 function LineLabel({ line, atLabel, running, pips }: { line: Line; atLabel?: string; running: boolean; pips: { key: string; label: string; state: string }[] | null }) {
   const pickup = usePickup();
-  const enabled = line.row.enabled !== false;
+  // The project list's newest read failed: this row is the last one read, and pickup is not known.
+  const known = line.pickupKnown;
+  const enabled = known && line.row.enabled !== false;
   const level = line.verdict?.level ?? "unknown";
   return (
     <div className={s.label}>
@@ -202,13 +204,13 @@ function LineLabel({ line, atLabel, running, pips }: { line: Line; atLabel?: str
           <Switch.Root
             className={uiStyles.switch}
             checked={enabled}
-            disabled={pickup.isPending}
+            disabled={pickup.isPending || !known}
             onCheckedChange={(v) => pickup.mutate({ project: line.name, enabled: v })}
-            aria-label={`Pickup for ${line.name}`}
+            aria-label={`Pickup for ${line.name}${known ? "" : " is unknown"}`}
           >
             <Switch.Thumb className={uiStyles.thumb} />
           </Switch.Root>
-          <span>{enabled ? "Pickup on" : "Pickup off"}</span>
+          <span>{!known ? "Pickup unknown" : enabled ? "Pickup on" : "Pickup off"}</span>
         </label>
         <EngineLink href={line.engineUrl} hint={line.engineHint} what={`${line.name}'s workflows`} size={12} className={s.projEngine} offClassName={s.engineOff} />
       </div>
