@@ -5,8 +5,11 @@ import { useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import * as Switch from "@radix-ui/react-switch";
 import { q } from "../../api/queries";
+import type { JobAction } from "../../api/types";
 import { useEngine, useFloor, useInbox, useProjects } from "../../live/useLiveQueries";
 import { useJobLog } from "../../live/jobLog";
+import { runStartedAt } from "../../live/runClock";
+import { GateFacts } from "../answer/GateFacts";
 import { useFloorHeard } from "../../live/heard";
 import { jobsReadOf, scanOffered } from "../../live/jobsRead";
 import { JobsStale } from "../../live/JobsStale";
@@ -14,7 +17,7 @@ import { needLabel, useWords } from "../../api/words";
 import { nowOf, positionFromLog, stationsFor, toneOf } from "../../live/pipeline";
 import { ago, duration, money, useNow } from "../../live/clock";
 import { Button, Dot, Note, Skeleton, uiStyles } from "../../ui/Button";
-import { capitalise, Said } from "../../ui/text";
+import { Said } from "../../ui/text";
 import { EngineLink } from "../../ui/EngineLink";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
 import { WaitedFor } from "../answer/WaitedFor";
@@ -51,6 +54,9 @@ export function LinePage() {
   const position = placeOf(words, job, stations, log.events);
   const times = stationTimes(words, log.events, stations, position?.at);
   const fromLog = positionFromLog(words, log.events, stations);
+  // The current attempt's clock: a job resumed or run again keeps its first start_time, so the age
+  // of the job is not how long this run has been working.
+  const runStart = runStartedAt(log.events, job?.start_time);
   const need = inbox.data?.find((it) => it.project === project && it.issue === job?.issue);
   const kind = kindOf(need, job);
   const now = useNow();
@@ -122,11 +128,12 @@ export function LinePage() {
                     </>
                   )}
                 </p>
+                {job.action?.kind === "merge_wait" && (job.action.auto || job.action.working) && <MergeWatch action={job.action} />}
                 <StationStrip stations={stations} position={position} times={times} singleAgent={singleAgent} />
                 <dl className={s.tele}>
                   <div>
                     <dt>Running for</dt>
-                    <dd>{duration(job.start_time ? now - new Date(job.start_time).getTime() : null)}</dd>
+                    <dd title="time this attempt has been working: a run begins at its spec check, so a re-run starts over">{duration(runStart ? now - runStart : null)}</dd>
                   </div>
                   <div>
                     <dt>Spent</dt>
@@ -143,11 +150,7 @@ export function LinePage() {
                 </dl>
                 {kind && (
                   <div className={s.ask}>
-                    {kind === "merge" && need?.review?.word && need.review.clause && (
-                      <p className={s.reviewLine} data-level={need.review.level}>
-                        {capitalise(need.review.clause)}
-                      </p>
-                    )}
+                    <GateFacts project={project} issue={job.issue ?? ""} need={need} job={job} atMerge={kind === "merge"} />
                     {kind === "merge" && job.action?.pr_url && (
                       <a className={s.prLink} href={job.action.pr_url}>
                         Open the pull request
@@ -189,6 +192,31 @@ export function LinePage() {
         </aside>
       </div>
       {brief && <RunBriefing project={project} issue={brief} onClose={() => setBrief(null)} />}
+    </div>
+  );
+}
+
+/** While the platform lands a pull request by itself, or an agent rewrites it for a pass a person
+ *  asked for with Adjust, nothing is asked of anybody, and the page says what is being waited on,
+ *  where the pull request is and why it is not Merge's to press (#65). The note is the server's. */
+function MergeWatch({ action }: { action: JobAction }) {
+  const pr = action.pr_url && /^https?:\/\//i.test(action.pr_url) ? action.pr_url : null;
+  const number = pr?.split("/").filter(Boolean).pop();
+  // Which pass, when the job says. The engine counts a pass before it starts it, so the budget less
+  // what is left is the pass that is running. A pass in flight publishes only its note today (the
+  // wait is replaced with `{pr_url, auto, working, note}`), whose words say who asked and for what.
+  const budget = action.adjust_passes;
+  const left = action.adjusts_left;
+  const pass = typeof budget === "number" && typeof left === "number" && budget - left >= 1 && budget - left <= budget ? ` (pass ${budget - left} of ${budget})` : "";
+  return (
+    <div className={s.watch} data-working={action.working || undefined}>
+      <p>{action.working ? `A repair pass you asked for${pass} is rewriting this pull request — it will ask again when the pass ends.` : "Auto-merge is armed: nothing is asked of you."}</p>
+      {action.note && <p>{action.note}</p>}
+      {pr && (
+        <a className={s.prLink} href={pr} target="_blank" rel="noreferrer">
+          View the pull request{number && /^\d+$/.test(number) ? ` #${number}` : ""}
+        </a>
+      )}
     </div>
   );
 }

@@ -23,6 +23,10 @@ const server = vi.hoisted(() => ({
   floor: "ok" as "ok" | "fails" | "refused",
   /** The jobs the engine reads, `null` for a read it could not make, "refused" for a declined session. */
   jobs: [] as unknown[] | null | "refused",
+  /** What the inbox holds, the run's own log, and what each card's preview answers. */
+  inbox: [] as unknown[],
+  events: [] as unknown[],
+  preview: {} as Record<string, unknown>,
 }));
 
 vi.mock("../../api/http", async (original) => {
@@ -45,12 +49,18 @@ vi.mock("../../api/http", async (original) => {
         if (server.jobs === "refused") throw new http.Refusal(403, { detail: "this credential may not read the floor" });
         return server.jobs === null ? { connected: false, jobs: null, error: DEADLINE } : { connected: true, jobs: server.jobs };
       }
+      if (path === "/api/v1/inbox") return server.inbox;
+      if (path.startsWith("/api/v1/preview/")) {
+        const card = path.split("/").pop()!;
+        if (!(card in server.preview)) throw new Error("the preview could not be read");
+        return server.preview[card];
+      }
       if (path.startsWith("/api/factory/")) return {};
       return [];
     },
   };
 });
-vi.mock("../../live/jobLog", () => ({ useJobLog: () => ({ events: [], link: "live" }) }));
+vi.mock("../../live/jobLog", () => ({ useJobLog: () => ({ events: server.events, link: "live" }) }));
 vi.mock("./TechLead", () => ({ TechLead: () => null }));
 
 const running: EngineJob = { project: "acme", issue: "7", run_id: "r7", status: "running", state: "implementing", title: "Add a login" };
@@ -83,6 +93,9 @@ beforeEach(() => {
   server.enabled = true;
   server.floor = "ok";
   server.jobs = [];
+  server.inbox = [];
+  server.events = [];
+  server.preview = {};
   window.scrollTo = () => {};
   window.ResizeObserver ??= class {
     observe() {}
@@ -227,5 +240,131 @@ describe("a scan", () => {
     open();
     expect(await screen.findByRole("button", { name: /Pick up the next card now/ })).toBeTruthy();
     expect(within(document.body).queryByText(/could not be read/)).toBeNull();
+  });
+});
+
+
+const atGate = (over: Record<string, unknown> = {}) => ({
+  project: "acme",
+  issue: "7",
+  title: "Add a login",
+  run_id: "r7",
+  status: "running",
+  state: "awaiting_your_merge",
+  need: "merge",
+  action: { kind: "merge_wait", pr_url: "https://forge.example/acme/pull/7", auto: false },
+  options: [
+    { key: "merge", label: "Merge" },
+    { key: "discard", label: "Discard" },
+  ],
+  ...over,
+});
+
+describe("a merge gate on a line's page", () => {
+  const ask = {
+    project: "acme",
+    issue: "7",
+    title: "Add a login",
+    kind: "merge",
+    parked_at: "2026-12-03T09:00:00Z",
+    options: [{ key: "merge", label: "Merge" }],
+    review: { level: "warn", word: "Review rejected it", clause: "this platform's own reviewer rejected the change (score 58)", points: ["high: the deliverable is not reachable", "gates failed: test"] },
+    accepted: { said: "Ana tried it and accepted it — on an older head", current: false },
+  };
+
+  it("shows what the review found, the requester's acceptance and the preview, beside the answers", async () => {
+    server.jobs = [atGate()];
+    server.inbox = [ask];
+    server.preview = { "7": { live: true, stale: ["the pull request moved after the preview was built"] } };
+    open();
+    expect(await screen.findByText("Review rejected it")).toBeTruthy();
+    expect(screen.getByText(/this platform's own reviewer rejected the change \(score 58\)/)).toBeTruthy();
+    expect(within(screen.getByRole("list", { name: "What the review found" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["high: the deliverable is not reachable", "gates failed: test"]);
+    expect(screen.getByText("Ana tried it and accepted it — on an older head").closest("[data-accepted]")?.getAttribute("data-tone")).toBe("warn");
+    expect(await screen.findByText("Preview stale — the pull request moved after the preview was built")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Merge" })).toBeTruthy();
+  });
+
+  it("says the preview is up when it is", async () => {
+    server.jobs = [atGate()];
+    server.inbox = [ask];
+    server.preview = { "7": { live: true, stale: [] } };
+    open();
+    expect(await screen.findByText(/Preview up/)).toBeTruthy();
+  });
+});
+
+describe("a pull request the platform is landing, or an agent is rewriting", () => {
+  const watching = (action: Record<string, unknown>) => atGate({ need: null, state: "merge_wait", options: null, action: { kind: "merge_wait", pr_url: "https://forge.example/acme/pull/12", ...action } });
+
+  it("says what auto-merge waits on, with the note and a link to the pull request, and asks nothing", async () => {
+    server.jobs = [watching({ auto: true, note: "CI is running again on the rebased branch" })];
+    open();
+    expect(await screen.findByText("Auto-merge is armed: nothing is asked of you.")).toBeTruthy();
+    expect(screen.getByText("CI is running again on the rebased branch")).toBeTruthy();
+    const link = screen.getByRole("link", { name: "View the pull request #12" });
+    expect(link.getAttribute("href")).toBe("https://forge.example/acme/pull/12");
+    expect(screen.queryByRole("button", { name: "Merge" })).toBeNull();
+  });
+
+  it("says a pass a person asked for is rewriting the pull request, with the note and the link", async () => {
+    server.jobs = [watching({ auto: false, working: true, note: "adjust pass 2: the empty week" })];
+    open();
+    expect(await screen.findByText("A repair pass you asked for is rewriting this pull request — it will ask again when the pass ends.")).toBeTruthy();
+    expect(screen.getByText("adjust pass 2: the empty week")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "View the pull request #12" })).toBeTruthy();
+    expect(screen.queryByText(/Auto-merge is armed/)).toBeNull();
+  });
+
+  it("says which pass it is when the job says how many it has and how many are left", async () => {
+    server.jobs = [watching({ auto: false, working: true, note: "ana asked for a change", adjust_passes: 3, adjusts_left: 1 })];
+    open();
+    expect(await screen.findByText("A repair pass you asked for (pass 2 of 3) is rewriting this pull request — it will ask again when the pass ends.")).toBeTruthy();
+  });
+
+  it("does not make up a pass number the job did not give, or one that cannot be", async () => {
+    server.jobs = [watching({ auto: false, working: true, adjust_passes: 3, adjusts_left: 3 })];
+    open();
+    expect(await screen.findByText("A repair pass you asked for is rewriting this pull request — it will ask again when the pass ends.")).toBeTruthy();
+  });
+
+  it("links only to a web address", async () => {
+    server.jobs = [watching({ auto: true, pr_url: "javascript:alert(1)" })];
+    open();
+    await screen.findByText("Auto-merge is armed: nothing is asked of you.");
+    expect(screen.queryByRole("link", { name: /View the pull request/ })).toBeNull();
+  });
+
+  it("says nothing of a merge wait while a person is the one it waits on", async () => {
+    server.jobs = [atGate()];
+    server.inbox = [{ project: "acme", issue: "7", kind: "merge", options: [{ key: "merge", label: "Merge" }] }];
+    open();
+    await screen.findByRole("button", { name: "Merge" });
+    expect(screen.queryByText(/Auto-merge is armed/)).toBeNull();
+    expect(screen.queryByText(/repair pass you asked for/)).toBeNull();
+  });
+});
+
+describe("how long a run has been working", () => {
+  const running2h = () => ({ project: "acme", issue: "7", title: "Add a login", run_id: "r7", status: "running", state: "implementing", start_time: new Date(Date.now() - 2 * 3600_000 - 30_000).toISOString() });
+  const runningFor = async () => (await screen.findByText("Running for")).nextElementSibling!.textContent;
+
+  it("is the age of the job when the run never started over", async () => {
+    server.jobs = [running2h()];
+    server.events = [{ kind: "state", message: "implementing", ts: new Date(Date.now() - 600_000).toISOString() }];
+    open();
+    expect(await runningFor()).toMatch(/^2h /);
+  });
+
+  it("restarts at the latest spec check: a run that started over is not as old as the job", async () => {
+    server.jobs = [running2h()];
+    server.events = [
+      { kind: "state", message: "spec_validation", ts: new Date(Date.now() - 7_000_000).toISOString() },
+      { kind: "state", message: "reviewing", ts: new Date(Date.now() - 4_000_000).toISOString() },
+      { kind: "state", message: "spec_validation", ts: new Date(Date.now() - 200_000).toISOString() },
+      { kind: "state", message: "implementing", ts: new Date(Date.now() - 60_000).toISOString() },
+    ];
+    open();
+    expect(await runningFor()).toMatch(/^3m /);
   });
 });

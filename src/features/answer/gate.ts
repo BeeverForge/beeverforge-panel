@@ -1,0 +1,29 @@
+// What a merge gate's facts are made of, apart from how they are drawn (`GateFacts`): where the
+// requester's acceptance is read from, and what the preview says. Kept out of the component's file
+// so a hot reload of the component does not drop the state of the page.
+import { useQuery } from "@tanstack/react-query";
+import { q } from "../../api/queries";
+import type { Accepted, EngineJob, InboxItem } from "../../api/types";
+
+/** The ground it is drawn on: the colour that is legible there is not the same on all three. */
+export type Ground = "page" | "card" | "plate";
+
+/** The requester's acceptance as the person merging should read it: the item the inbox gave, or
+ *  the job's own row, which carries it too. */
+export const acceptedOf = (need: InboxItem | undefined, job: EngineJob | undefined): Accepted | null => {
+  const a = need?.accepted ?? job?.accepted;
+  return a?.said ? a : null;
+};
+
+/** What the preview says at a merge gate: why it is out of date, whether or not it is up (the
+ *  old page said so too, and the reason is about the head, not about whether anything runs), or
+ *  that it is up; nothing when it is neither. Asked at most once a minute per card, and a read that
+ *  fails says nothing: a line is drawn only for what was read, never for what is absent. */
+export function usePreviewAtGate(project: string, issue: string, enabled: boolean) {
+  const read = useQuery({ ...q.preview(project, issue), staleTime: 60_000, enabled: enabled && Boolean(project && issue) });
+  const p = read.data;
+  if (!p) return null;
+  if (p.stale?.length) return { kind: "stale" as const, said: p.stale[0]!, all: p.stale.join(" ") };
+  if (p.live) return { kind: "up" as const, said: "", all: "" };
+  return null;
+}

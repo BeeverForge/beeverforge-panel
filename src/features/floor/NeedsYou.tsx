@@ -5,8 +5,8 @@ import type { EngineJob, InboxItem } from "../../api/types";
 import { needLabel, useWords } from "../../api/words";
 import { duration, useNow } from "../../live/clock";
 import { Dot, Note, Skeleton } from "../../ui/Button";
-import { capitalise } from "../../ui/text";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
+import { GateFacts } from "../answer/GateFacts";
 import { WaitedFor } from "../answer/WaitedFor";
 import { useWaited } from "../answer/waiting";
 import s from "./needs.module.css";
@@ -73,12 +73,7 @@ function Item({ it, job }: { it: InboxItem; job?: EngineJob }) {
       </div>
       {it.title && <p className={s.cardTitle}>{it.title}</p>}
       <p className={s.q}>{questionOf(kind, it, job)}</p>
-      {it.review?.word && it.review.clause && (
-        <p className={s.meta} data-level={it.review.level}>
-          {capitalise(it.review.clause)}
-        </p>
-      )}
-      {it.accepted?.said && <p className={s.meta}>{it.accepted.said}</p>}
+      <GateFacts project={it.project ?? ""} issue={it.issue ?? ""} need={it} job={job} atMerge={kind === "merge"} />
       <Answers project={it.project ?? ""} issue={it.issue ?? ""} kind={kind} need={it} job={job} />
     </li>
   );

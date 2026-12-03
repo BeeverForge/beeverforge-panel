@@ -1,0 +1,66 @@
+@layer components {
+  .facts {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    font-size: var(--t-12);
+    line-height: 1.4;
+  }
+  .facts p {
+    margin: 0;
+  }
+  .word {
+    font-weight: 700;
+  }
+  /* What the review found: every point, in the server's words, one to a line. */
+  .points {
+    margin: 3px 0 0;
+    padding-left: 1.1em;
+  }
+  .points li + li {
+    margin-top: 2px;
+  }
+  .line {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .line svg {
+    flex: none;
+    margin-top: 2px;
+  }
+  .line[data-tone="warn"] {
+    font-weight: 600;
+  }
+  .facts a {
+    color: inherit;
+    text-underline-offset: 3px;
+  }
+  /* A review that did not approve is told apart by its words, its weight and a mark, on every
+     ground, and by colour only where that colour can be read. */
+  .review[data-level="warn"] .word,
+  .review[data-level="unknown"] .word {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+  .facts[data-ground="page"] .review[data-level="warn"] .word,
+  .facts[data-ground="page"] .line[data-tone="warn"] {
+    color: var(--alarm);
+  }
+  .facts[data-ground="page"] .review[data-level="ok"] .word {
+    color: var(--ok);
+  }
+  /* On the cream card stock the warning is the plate's own red, the one the design sets for it. */
+  .facts[data-ground="card"] .review[data-level="warn"] .word,
+  .facts[data-ground="card"] .line[data-tone="warn"] {
+    color: var(--plate);
+  }
+  .facts[data-ground="plate"] {
+    color: var(--plate-text);
+  }
+  .facts[data-ground="card"] {
+    color: var(--card-ink);
+  }
+}

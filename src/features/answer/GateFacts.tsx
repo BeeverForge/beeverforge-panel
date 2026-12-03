@@ -1,0 +1,71 @@
+// What a person deciding at a merge gate is told beside Merge: what this platform's own review
+// found (the verdict, the server's sentence and every point it sent), whether the requester has
+// tried the change and accepted it, and whether a preview of it is up or out of date. One piece,
+// drawn the same on the red plate, on a strip, in the Needs you column and on a line's page, so
+// that a pull request the review rejected and one it approved are never the same pixels (#65).
+// Every word is the server's: this decides nothing, and shows what it was sent.
+import { Link } from "@tanstack/react-router";
+import type { EngineJob, InboxItem } from "../../api/types";
+import { Icon } from "../../ui/Icon";
+import { acceptedOf, usePreviewAtGate, type Ground } from "./gate";
+import s from "./gateFacts.module.css";
+
+interface Props {
+  project: string;
+  issue: string;
+  need?: InboxItem;
+  job?: EngineJob;
+  /** Whether Merge is on offer here: the preview is only asked about at a gate. */
+  atMerge: boolean;
+  ground?: Ground;
+}
+
+export function GateFacts({ project, issue, need, job, atMerge, ground = "page" }: Props) {
+  const review = need?.review;
+  const accepted = acceptedOf(need, job);
+  const preview = usePreviewAtGate(project, issue, atMerge);
+  const points = review?.points ?? [];
+  if (!review?.word && !accepted && !preview) return null;
+  return (
+    <div className={s.facts} data-ground={ground}>
+      {review?.word && (
+        <div className={s.review} data-level={review.level}>
+          <p>
+            <b className={s.word}>{review.word}</b>
+            {review.clause ? ` — ${review.clause}` : ""}
+          </p>
+          {points.length > 0 && (
+            <ul className={s.points} aria-label="What the review found">
+              {points.map((point, i) => (
+                <li key={`${i}${point}`}>{point}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {accepted && (
+        // The requester's "that's it". Another head than the one they accepted is a warning, and
+        // the sentence says so itself.
+        <p className={s.line} data-tone={accepted.current === false ? "warn" : undefined} data-accepted>
+          <Icon name={accepted.current === false ? "alert" : "check"} size={12} />
+          <span>{accepted.said}</span>
+        </p>
+      )}
+      {preview && (
+        <p className={s.line} data-tone={preview.kind === "stale" ? "warn" : undefined} data-preview={preview.kind}>
+          <Icon name={preview.kind === "stale" ? "alert" : "check"} size={12} />
+          {preview.kind === "stale" ? (
+            <span title={preview.all}>Preview stale — {preview.said}</span>
+          ) : (
+            <span>
+              Preview up —{" "}
+              <Link to="/p/$project/board" params={{ project }} search={{ card: issue, preview: true }}>
+                open it from the card
+              </Link>
+            </span>
+          )}
+        </p>
+      )}
+    </div>
+  );
+}

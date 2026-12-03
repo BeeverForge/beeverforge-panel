@@ -414,6 +414,14 @@
     background: var(--plate);
     clip-path: polygon(50% 0, 100% 100%, 0 100%);
   }
+  /* The strip's words and, under them, what the review found: the strip grows with the points. */
+  .stripBody {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
   .stripText {
     flex: 1;
     min-width: 0;
