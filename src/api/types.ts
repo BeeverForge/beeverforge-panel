@@ -149,6 +149,8 @@ export interface EngineJob {
   need?: N<string>;
   /** The choices offered about it, as the inbox gives them. */
   options?: N<InboxOption[]>;
+  /** The requester's acceptance, on a job at its merge gate; the inbox's item carries it too. */
+  accepted?: N<Accepted>;
 }
 
 export interface EngineRead {
@@ -197,7 +199,18 @@ export interface InboxItem {
   wakes_at?: unknown;
   decision?: N<Decision>;
   options?: N<InboxOption[]>;
-  accepted?: N<{ said?: string }>;
+  accepted?: N<Accepted>;
+}
+
+/** The requester's "that's it" at a merge gate: who accepted, on which head, and the server's own
+ *  sentence (`product/accept.py`). `current` is false when the preview now shows another head than
+ *  the one that was accepted, and null when the server could not tell. */
+export interface Accepted {
+  by?: string;
+  head?: string;
+  at?: unknown;
+  current?: N<boolean>;
+  said?: string;
 }
 
 /** One line of a run's journal (`observability/events.py::JobEvent`). */
