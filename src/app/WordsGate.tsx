@@ -26,9 +26,12 @@ export function WordsGate({ children }: { children: ReactNode }) {
 
   // A read with nothing yet forgets its error as it starts again: the page keeps saying why while
   // it asks, rather than blinking back to "opening" every few seconds.
+  // A gateway's failure is asked again before it is an error (#62): while it is, `failureReason`
+  // is what the gateway said, and it is said at once rather than after the last try.
+  const failing = read.error ?? read.failureReason;
   const [last, setLast] = useState<Error | null>(null);
-  if (read.error && read.error !== last) setLast(read.error);
-  const error = read.error ?? last;
+  if (failing && failing !== last) setLast(failing);
+  const error = failing ?? last;
 
   if (read.data) return <WordsContext.Provider value={read.data}>{children}</WordsContext.Provider>;
 
