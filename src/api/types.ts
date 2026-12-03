@@ -160,6 +160,12 @@ export interface EngineRead {
   error?: N<string>;
   intake?: N<Record<string, unknown>>;
   build?: N<{ agree?: boolean; stamp?: string; built_at?: N<string>; others?: Record<string, { stamp?: string }> }>;
+  /** When the list in `jobs` was read (ms epoch), or null when none ever was. The page's, written
+   *  on every frame and read; the server never sends it. */
+  jobs_read_at?: N<number>;
+  /** Why the latest frame or read could not read the list in `jobs`, or null when it did. The
+   *  page's, like `jobs_read_at`. */
+  jobs_unread?: N<string>;
 }
 
 export interface ReviewVerdict {

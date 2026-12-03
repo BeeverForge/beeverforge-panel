@@ -21,6 +21,9 @@ const server = vi.hoisted(() => ({
   words: {} as Record<string, string>,
   refuseProjects: false,
   refuseProducts: false,
+  floorFails: false,
+  floorRefused: false,
+  jobs: [] as unknown[] | null,
   gatewayDown: false,
   failProjects: false,
   failProducts: false,
@@ -56,8 +59,10 @@ vi.mock("../api/http", async (original) => {
         if (server.failSpend) throw new http.Refusal(500, { detail: "the store would not answer" });
         return { project: server.spent[0] ?? "", projects: server.spent };
       }
-      if (path === "/api/v1/temporal/jobs") return { jobs: [] };
+      if (path === "/api/v1/temporal/jobs") return server.jobs === null ? { connected: false, jobs: null, error: "the engine did not answer the job list" } : { connected: true, jobs: server.jobs };
       if (path === "/api/v1/floor") {
+        if (server.floorFails) throw new http.Refusal(500, { detail: "the floor store is locked" });
+        if (server.floorRefused) throw new http.Refusal(403, { detail: "this credential may not read the floor" });
         const per_project = Object.fromEntries(Object.entries(server.words).map(([name, short]) => [name, { short, word: short, level: "ok", cause: "armed", clause: "", cmd: "" }]));
         return { word: "Armed", clause: "nothing is running", level: "ok", per_project };
       }
@@ -136,6 +141,9 @@ beforeEach(() => {
   server.words = {};
   server.refuseProjects = false;
   server.refuseProducts = false;
+  server.floorFails = false;
+  server.floorRefused = false;
+  server.jobs = [];
   server.gatewayDown = false;
   server.failProjects = false;
   server.failProducts = false;
@@ -665,6 +673,96 @@ describe("the command palette", () => {
     await opened("product ceres");
     await find("");
     await waitFor(() => expect(screen.getAllByRole("option").map((o) => o.textContent?.trim())).toEqual(["borea · Product", "ceres · Product"]));
+  });
+});
+
+describe("the floor's verdict in the frame", () => {
+  const frame = () => screen.getByRole("region", { name: "The floor" });
+  const verdict = () => within(frame()).getByRole("heading").textContent;
+  const askAgain = () => act(() => client.invalidateQueries({ queryKey: ["floor"] }));
+
+  it("is the server's while the newest read answered", async () => {
+    await open("/");
+    await opened("floor");
+    await waitFor(() => expect(verdict()).toBe("Armed — nothing is running"));
+    expect(frame().getAttribute("data-level")).toBe("ok");
+  });
+
+  it("is not repeated once the newest read failed: it is unknown, quotes the server and keeps the last answer as detail", async () => {
+    await open("/");
+    await opened("floor");
+    await waitFor(() => expect(verdict()).toBe("Armed — nothing is running"));
+    server.floorFails = true;
+    await askAgain();
+    await waitFor(() => expect(verdict()).toBe("Unknown — this page could not reach its own API — nothing here is current"));
+    expect(frame().getAttribute("data-level")).toBe("unknown");
+    expect(frame().textContent).toContain("the floor store is locked. The last answer said: Armed — nothing is running.");
+    expect(within(frame()).queryByText("Armed")).toBeNull();
+  });
+
+  it("is refused once the session is declined, says who is signed in and quotes the server", async () => {
+    await open("/");
+    await opened("floor");
+    await waitFor(() => expect(verdict()).toBe("Armed — nothing is running"));
+    server.floorRefused = true;
+    await askAgain();
+    await waitFor(() => expect(verdict()).toBe("Refused — this browser is signed in as tester, which may not read the floor — reload and present a credential that may"));
+    expect(frame().getAttribute("data-level")).toBe("warn");
+    expect(frame().textContent).toContain("this credential may not read the floor");
+    expect(within(frame()).queryByText("Armed")).toBeNull();
+  });
+
+  it("offers signing out as the remedy when the deployment has a sign-in", async () => {
+    server.logout = "/auth/logout";
+    await open("/");
+    await opened("floor");
+    await waitFor(() => expect(verdict()).toBe("Armed — nothing is running"));
+    server.floorRefused = true;
+    await askAgain();
+    await waitFor(() => expect(verdict()).toContain("sign out (top right) to use another identity"));
+  });
+
+  it("is the server's again once a read answers", async () => {
+    await open("/");
+    await opened("floor");
+    server.floorFails = true;
+    await askAgain();
+    await waitFor(() => expect(verdict()).toContain("Unknown"));
+    server.floorFails = false;
+    await askAgain();
+    await waitFor(() => expect(verdict()).toBe("Armed — nothing is running"));
+  });
+});
+
+describe("the command palette's actions", () => {
+  const find = async () => {
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.change(await screen.findByPlaceholderText(/Find a card/), { target: { value: "scan to-do" } });
+  };
+  const offered = () => screen.queryAllByRole("option").map((o) => o.textContent?.trim());
+
+  it("offers to pick up the next card on a line no job holds, and not on one a job holds", async () => {
+    server.jobs = [{ project: "borea", issue: "4", status: "running", state: "implementing" }];
+    await open("/");
+    await opened("floor");
+    await find();
+    await waitFor(() => expect(offered()).toContain("Pick up the next card on acme now"));
+    expect(offered()).toContain("Pick up the next card on ceres now");
+    expect(offered()).not.toContain("Pick up the next card on borea now");
+  });
+
+  it("offers none while the engine's job list could not be read", async () => {
+    server.jobs = null;
+    await open("/");
+    await opened("floor");
+    await find();
+    await waitFor(() => expect(client.getQueryData(["engine"])).toBeDefined());
+    // The lines are known before it is asked: with none, there would be no scan to offer either.
+    const input = screen.getByPlaceholderText(/Find a card/);
+    fireEvent.change(input, { target: { value: "acme" } });
+    await screen.findByRole("option", { name: "acme" });
+    fireEvent.change(input, { target: { value: "scan to-do" } });
+    await waitFor(() => expect(screen.queryAllByRole("option")).toEqual([]));
   });
 });
 

@@ -7,6 +7,9 @@ import * as Switch from "@radix-ui/react-switch";
 import { q } from "../../api/queries";
 import { useEngine, useFloor, useInbox, useProjects } from "../../live/useLiveQueries";
 import { useJobLog } from "../../live/jobLog";
+import { useFloorHeard } from "../../live/heard";
+import { jobsReadOf, scanOffered } from "../../live/jobsRead";
+import { JobsStale } from "../../live/JobsStale";
 import { needLabel, useWords } from "../../api/words";
 import { nowOf, positionFromLog, stationsFor, toneOf } from "../../live/pipeline";
 import { ago, duration, money, useNow } from "../../live/clock";
@@ -39,7 +42,10 @@ export function LinePage() {
   const words = useWords();
   const singleAgent = cockpit.data?.single_agent ?? true;
   const stations = stationsFor(words, singleAgent);
-  const jobs = (engine.data?.jobs ?? []).filter((j) => j.project === project);
+  // The list the page has, marked when the newest read of it failed: it is the last one the engine
+  // gave, or none (#64).
+  const jobsRead = jobsReadOf(engine);
+  const jobs = jobsRead.jobs.filter((j) => j.project === project);
   const job = jobs.find((j) => j.status === "running");
   const log = useJobLog(project, job?.issue ?? "", Boolean(job?.issue));
   const position = placeOf(words, job, stations, log.events);
@@ -48,26 +54,31 @@ export function LinePage() {
   const need = inbox.data?.find((it) => it.project === project && it.issue === job?.issue);
   const kind = kindOf(need, job);
   const now = useNow();
-  const enabled = row?.enabled !== false;
-  const f = floor.data;
+  // A project list that is loading, or whose newest read failed (the row it kept is the last one
+  // read), says nothing of this line now: pickup is unknown, never on.
+  const pickupWord = row && !projects.isError ? (row.enabled !== false ? "on" : "off") : "unknown";
+  // The newest read of this line's verdict failed: the one it had is not repeated (#64).
+  const heard = useFloorHeard(floor);
+  const f = heard ? undefined : floor.data;
+  const level = heard?.level ?? f?.level ?? "unknown";
 
   return (
     <div className={s.page}>
       <header className={s.header}>
         <div>
           <h1 className={s.title}>{project}</h1>
-          <p className={s.verdict} data-level={f?.level ?? "unknown"}>
-            {floor.isPending ? <Skeleton w={300} h={14} /> : f ? <><b>{f.word}</b> — {f.clause}</> : "This line's verdict could not be read."}
+          <p className={s.verdict} data-level={level}>
+            {floor.isPending ? <Skeleton w={300} h={14} /> : heard ? <><b>{heard.word}</b> — {heard.clause}</> : f ? <><b>{f.word}</b> — {f.clause}</> : "This line's verdict could not be read."}
           </p>
         </div>
         <div className={s.headerActions}>
-          <label className={s.pickup}>
-            <Switch.Root className={uiStyles.switch} checked={enabled} disabled={pickup.isPending || !row} onCheckedChange={(v) => pickup.mutate({ project, enabled: v })} aria-label={`Pickup for ${project}`}>
+          <label className={s.pickup} title={pickupWord === "unknown" ? `The project list ${projects.isError ? `could not be read — ${(projects.error as Error).message}` : "has not been read yet"}, so this line's pickup is not known.` : undefined}>
+            <Switch.Root className={uiStyles.switch} checked={pickupWord === "on"} disabled={pickup.isPending || pickupWord === "unknown"} onCheckedChange={(v) => pickup.mutate({ project, enabled: v })} aria-label={`Pickup for ${project}${pickupWord === "unknown" ? " is unknown" : ""}`}>
               <Switch.Thumb className={uiStyles.thumb} />
             </Switch.Root>
-            {enabled ? "Pickup on" : "Pickup off"}
+            {pickupWord === "on" ? "Pickup on" : pickupWord === "off" ? "Pickup off" : "Pickup unknown"}
           </label>
-          {!job && (
+          {scanOffered(jobsRead, project, heard?.refused) && (
             <Button icon="scan" busy={scan.isPending} onClick={() => scan.mutate(project)} title="Read this line's queue now instead of waiting for the next pickup">
               Pick up the next card now
             </Button>
@@ -76,6 +87,7 @@ export function LinePage() {
         </div>
       </header>
 
+      <JobsStale read={jobsRead} />
       <div className={s.grid}>
         <div className={s.main}>
           <section className={s.live} aria-labelledby="live-title">
@@ -154,13 +166,13 @@ export function LinePage() {
               </>
             ) : (
               <div className={s.idle}>
-                <p className={s.idleWord} data-level={f?.level ?? "unknown"}>
-                  {f?.word ?? "…"}
+                <p className={s.idleWord} data-level={level}>
+                  {heard?.word ?? f?.word ?? "…"}
                 </p>
-                <p>{f?.clause}</p>
-                {f?.detail && (
+                <p>{heard?.clause ?? f?.clause}</p>
+                {(heard?.detail ?? f?.detail) && (
                   <p className={s.sub}>
-                    <Said text={f.detail} />
+                    <Said text={(heard?.detail ?? f?.detail)!} />
                   </p>
                 )}
                 {f?.cmd && <code className={s.cmd}>{f.cmd}</code>}
@@ -188,8 +200,9 @@ function RecentRuns({ project, onOpen }: { project: string; onOpen: (issue: stri
   const [find, setFind] = useState("");
   const [shown, setShown] = useState(10);
   const now = useNow();
-  const fromEngine = (engine.data?.jobs ?? []).filter((j) => j.project === project && j.status !== "running");
-  const seen = new Set((engine.data?.jobs ?? []).filter((j) => j.project === project).map((j) => j.issue));
+  const jobsRead = jobsReadOf(engine);
+  const fromEngine = jobsRead.jobs.filter((j) => j.project === project && j.status !== "running");
+  const seen = new Set(jobsRead.jobs.filter((j) => j.project === project).map((j) => j.issue));
   const forgotten = (journal.data ?? []).filter((j) => j.project === project && !seen.has(j.issue));
   const all = [
     ...fromEngine.map((j) => ({ issue: j.issue ?? "", title: j.title ?? "", state: j.state ?? j.status ?? "", when: j.close_time ?? "", took: j.start_time && j.close_time ? new Date(j.close_time).getTime() - new Date(j.start_time).getTime() : null, deploy: j.deploy, url: j.temporal_url, forgotten: false })),
@@ -207,7 +220,13 @@ function RecentRuns({ project, onOpen }: { project: string; onOpen: (issue: stri
         <input className={s.find} type="search" placeholder="Find by number, title, state or date" value={find} onChange={(e) => { setFind(e.target.value); setShown(10); }} aria-label="Find a run" />
       </div>
       {!list.length ? (
-        <Note>{term ? "No run matches." : journal.isError ? "The engine has no runs and the journals could not be read — this is not evidence that nothing ran." : "Nothing ran on this line yet."}</Note>
+        <Note>
+          {term
+            ? "No run matches."
+            : journal.isError || jobsRead.state === "never"
+              ? "The engine has no runs and the journals could not be read — this is not evidence that nothing ran."
+              : "Nothing ran on this line yet."}
+        </Note>
       ) : (
         <ol className={s.runList}>
           {list.slice(0, shown).map((r) => (

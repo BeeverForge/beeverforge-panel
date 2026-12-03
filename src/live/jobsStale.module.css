@@ -1,0 +1,6 @@
+@layer components {
+  /* Stands between a page's head and what it draws from the list: room below, and none when nothing is said. */
+  .mark {
+    margin: 0 0 14px;
+  }
+}

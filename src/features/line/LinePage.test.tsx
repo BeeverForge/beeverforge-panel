@@ -1,0 +1,231 @@
+// @vitest-environment jsdom
+// BeeverForge/beeverforge-panel#64. A line's page never says more than it read: pickup that is not
+// known is not "on", a verdict whose newest read failed is not repeated, a job list the engine did
+// not give is marked and not drawn as a floor with nothing on it, and a scan is offered only where
+// it could start something. The page and its queries are the real ones; the server is a stand-in
+// whose answers a test changes between reads.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { EngineJob } from "../../api/types";
+import { WordsContext } from "../../api/words";
+import { keys } from "../../api/queries";
+import { WORDS } from "../../testing/words";
+import { LinePage } from "./LinePage";
+
+const DEADLINE = "the engine did not answer the job list within 3s (BEEVERFORGE_ENGINE_DEADLINE)";
+
+const server = vi.hoisted(() => ({
+  /** `pending` never answers; `fails` is a refusal of 500; `row` is what the list holds for the line. */
+  projects: "row" as "row" | "pending" | "fails",
+  enabled: true,
+  floor: "ok" as "ok" | "fails" | "refused",
+  /** The jobs the engine reads, `null` for a read it could not make, "refused" for a declined session. */
+  jobs: [] as unknown[] | null | "refused",
+}));
+
+vi.mock("../../api/http", async (original) => {
+  const http = await original<typeof import("../../api/http")>();
+  return {
+    ...http,
+    get: async (path: string) => {
+      if (path === "/api/v1/whoami") return { id: "tester", logout: null };
+      if (path === "/api/v1/projects") {
+        if (server.projects === "pending") return new Promise(() => {});
+        if (server.projects === "fails") throw new http.Refusal(500, { detail: "the registry is locked" });
+        return [{ name: "acme", enabled: server.enabled }];
+      }
+      if (path === "/api/v1/floor/acme") {
+        if (server.floor === "fails") throw new http.Refusal(500, { detail: "the floor store is locked" });
+        if (server.floor === "refused") throw new http.Refusal(403, { detail: "this credential may not read the floor" });
+        return { word: "Armed", clause: "nothing is running — the next card will be picked up", level: "ok" };
+      }
+      if (path === "/api/v1/temporal/jobs") {
+        if (server.jobs === "refused") throw new http.Refusal(403, { detail: "this credential may not read the floor" });
+        return server.jobs === null ? { connected: false, jobs: null, error: DEADLINE } : { connected: true, jobs: server.jobs };
+      }
+      if (path.startsWith("/api/factory/")) return {};
+      return [];
+    },
+  };
+});
+vi.mock("../../live/jobLog", () => ({ useJobLog: () => ({ events: [], link: "live" }) }));
+vi.mock("./TechLead", () => ({ TechLead: () => null }));
+
+const running: EngineJob = { project: "acme", issue: "7", run_id: "r7", status: "running", state: "implementing", title: "Add a login" };
+
+let client: QueryClient;
+
+function open() {
+  const root = createRootRoute({ component: Outlet });
+  const line = createRoute({ getParentRoute: () => root, path: "/p/$project", component: LinePage });
+  const router = createRouter({ routeTree: root.addChildren([line]), history: createMemoryHistory({ initialEntries: ["/p/acme"] }) });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <WordsContext.Provider value={WORDS}>
+        <RouterProvider router={router} />
+      </WordsContext.Provider>
+    </QueryClientProvider>,
+  );
+}
+
+/** Reads again what a stream frame or a refocus would. */
+const askAgain = (...queries: (readonly unknown[])[]) => act(async () => void (await Promise.all(queries.map((queryKey) => client.refetchQueries({ queryKey })))));
+
+const scan = () => screen.queryByRole("button", { name: /Pick up the next card now/ });
+const pickup = () => screen.getByRole("switch");
+const verdict = () => screen.getByRole("heading", { level: 1 }).nextElementSibling!.textContent;
+
+beforeEach(() => {
+  server.projects = "row";
+  server.enabled = true;
+  server.floor = "ok";
+  server.jobs = [];
+  window.scrollTo = () => {};
+  window.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  Element.prototype.scrollIntoView = () => {};
+});
+afterEach(() => {
+  cleanup();
+  client.clear();
+});
+
+describe("a line's pickup", () => {
+  it.each([
+    [true, "Pickup on"],
+    [false, "Pickup off"],
+  ])("is %s when the project list says so", async (enabled, said) => {
+    server.enabled = enabled;
+    open();
+    expect(await screen.findByText(said)).toBeTruthy();
+    expect(pickup().getAttribute("aria-checked")).toBe(String(enabled));
+  });
+
+  it("is unknown while the project list is not read, never on", async () => {
+    server.projects = "pending";
+    open();
+    expect(await screen.findByText("Pickup unknown")).toBeTruthy();
+    expect(screen.queryByText("Pickup on")).toBeNull();
+    expect(pickup().getAttribute("aria-checked")).toBe("false");
+    expect((pickup() as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("is unknown once a read of the project list failed after a good one, and on again when it answers", async () => {
+    open();
+    expect(await screen.findByText("Pickup on")).toBeTruthy();
+    server.projects = "fails";
+    await askAgain(keys.projects);
+    await screen.findByText("Pickup unknown");
+    await waitFor(() => expect(screen.getByText("Pickup unknown").closest("label")!.title).toContain("could not be read — the registry is locked"));
+    expect(screen.queryByText("Pickup on")).toBeNull();
+    expect(pickup().getAttribute("aria-checked")).toBe("false");
+    expect((pickup() as HTMLButtonElement).disabled).toBe(true);
+    server.projects = "row";
+    await askAgain(keys.projects);
+    expect(await screen.findByText("Pickup on")).toBeTruthy();
+  });
+
+  it("is unknown when the project list could not be read, and says why", async () => {
+    server.projects = "fails";
+    open();
+    const label = (await screen.findByText("Pickup unknown")).closest("label")!;
+    await waitFor(() => expect(label.title).toContain("could not be read — the registry is locked"));
+    expect(screen.queryByText("Pickup on")).toBeNull();
+  });
+});
+
+describe("a line's verdict", () => {
+  it("is the server's while the newest read answered", async () => {
+    open();
+    await waitFor(() => expect(verdict()).toContain("Armed — nothing is running"));
+  });
+
+  it("is not repeated once the newest read failed: it is unknown, quoting the server and the last answer", async () => {
+    open();
+    await waitFor(() => expect(verdict()).toContain("Armed"));
+    server.floor = "fails";
+    await askAgain(keys.floor("acme"));
+    await waitFor(() => expect(verdict()).toBe("Unknown — this page could not reach its own API — nothing here is current"));
+    expect(screen.getAllByText(/the floor store is locked/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/The last answer said: Armed — nothing is running/)).toBeTruthy();
+    expect(screen.queryByText(/^Armed$/)).toBeNull();
+  });
+
+  it("is refused, in the server's words, once the session is declined", async () => {
+    open();
+    await waitFor(() => expect(verdict()).toContain("Armed"));
+    server.floor = "refused";
+    await askAgain(keys.floor("acme"));
+    await waitFor(() => expect(verdict()).toContain("Refused — this browser is signed in as tester, which may not read the floor"));
+    expect(screen.getAllByText("this credential may not read the floor").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^Armed$/)).toBeNull();
+    // A refused session is not offered a scan either.
+    expect(scan()).toBeNull();
+  });
+});
+
+describe("a job list the engine could not give", () => {
+  it("is marked as never read, and no scan is offered over it", async () => {
+    server.jobs = null;
+    open();
+    expect(await screen.findByText(new RegExp(`could not be read — nothing here says what is running \\(${DEADLINE.replace(/[()]/g, "\\$&")}\\)`))).toBeTruthy();
+    expect(scan()).toBeNull();
+  });
+
+  it("is kept, with when it was read and why not now, and the scan is withdrawn until it is read again", async () => {
+    open();
+    expect(await screen.findByRole("button", { name: /Pick up the next card now/ })).toBeTruthy();
+    expect(screen.queryByText(/could not be read/)).toBeNull();
+
+    server.jobs = null;
+    await askAgain(keys.engine);
+    const mark = await screen.findByText(/what is shown is what the engine said \d+s ago, and it may have changed/);
+    expect(mark.textContent).toContain(DEADLINE);
+    expect(scan()).toBeNull();
+
+    // A list the engine answers again, empty or not, clears the mark and gives the scan back.
+    server.jobs = [];
+    await askAgain(keys.engine);
+    await waitFor(() => expect(scan()).not.toBeNull());
+    expect(screen.queryByText(/could not be read just now/)).toBeNull();
+  });
+
+  it("keeps the job that holds the line on screen instead of emptying the floor", async () => {
+    server.jobs = [running];
+    open();
+    expect(await screen.findByRole("heading", { name: "Add a login" })).toBeTruthy();
+    server.jobs = null;
+    await askAgain(keys.engine);
+    expect(await screen.findByText(/what is shown is what the engine said/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Add a login" })).toBeTruthy();
+    expect(scan()).toBeNull();
+  });
+
+  it("is marked too when the request itself was refused, and a declined session gets no scan", async () => {
+    server.jobs = "refused";
+    open();
+    expect(await screen.findByText(/nothing here says what is running \(this credential may not read the floor\)/)).toBeTruthy();
+    expect(scan()).toBeNull();
+  });
+});
+
+describe("a scan", () => {
+  it("is not offered under a job that holds the line", async () => {
+    server.jobs = [running];
+    open();
+    await screen.findByRole("heading", { name: "Add a login" });
+    expect(scan()).toBeNull();
+  });
+
+  it("is offered on an idle line over a list the engine answered", async () => {
+    open();
+    expect(await screen.findByRole("button", { name: /Pick up the next card now/ })).toBeTruthy();
+    expect(within(document.body).queryByText(/could not be read/)).toBeNull();
+  });
+});

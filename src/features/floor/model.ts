@@ -13,6 +13,9 @@ import { enteredAt } from "../answer/waiting";
 export interface Line {
   name: string;
   row: ProjectRow;
+  /** False once the newest read of the project list failed: `row` is then the last one read, and
+   *  whether pickup is on is not known. */
+  pickupKnown: boolean;
   verdict: FloorVerdict | undefined;
   stations: Station[];
   singleAgent: boolean;
@@ -26,6 +29,14 @@ export interface Line {
   /** The same for one run: its own link is on the job; the reason is the engine frame's. */
   runHint: string | undefined;
 }
+
+/** What a line says of itself while the floor cannot be read: not the verdict it had, not "reading". */
+const UNREAD: FloorVerdict = { word: "Unknown", short: "Unknown", level: "unknown", cause: "unread", clause: "the floor could not be read just now", cmd: "" };
+const DECLINED: FloorVerdict = { word: "Refused", short: "Refused", level: "warn", cause: "session_refused", clause: "this session may not read the floor", cmd: "" };
+const isDeclined = (error: unknown) => {
+  const status = (error as { status?: unknown } | null)?.status;
+  return status === 401 || status === 403;
+};
 
 /** A live run's log for a card on screen: streamed while few runs are live, read on change past
  *  that, so the page never holds more connections than a browser allows one origin. */
@@ -92,7 +103,10 @@ export function useLines() {
     return {
       name,
       row,
-      verdict: floor.data?.per_project?.[name],
+      pickupKnown: !projects.isError,
+      // The newest read of the floor failed: no line keeps the verdict it was given before. A
+      // refusal says so, since it is not the same as a floor that could not be reached.
+      verdict: floor.isError ? (isDeclined(floor.error) ? DECLINED : UNREAD) : floor.data?.per_project?.[name],
       stations,
       singleAgent,
       job,
