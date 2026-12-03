@@ -356,9 +356,15 @@
   }
   .criterion {
     display: flex;
-    align-items: center;
+    /* A scenario is several lines: the remove button stays by its first. */
+    align-items: flex-start;
     gap: 6px;
     width: 100%;
+  }
+  .addRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
   }
   .remove {
     display: grid;

@@ -1,64 +1,70 @@
 // A new card, or an edit of one nobody has started: written in the sections pickup reads, with the
-// pickup gate's own verdict on the draft as it is written (`card_check`).
-import { useEffect, useMemo, useState } from "react";
+// pickup gate's own verdict on the draft as it is written (`card_check`). A card is held in fields
+// only when they hold the whole of it, as the server's parser reads it; otherwise it is edited as
+// written, and nothing a person wrote is dropped by changing how it is shown (#70).
+import { useEffect, useState } from "react";
 import { Dialog, DialogActions } from "../../ui/Dialog";
-import { Button } from "../../ui/Button";
+import { Button, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
-import { checkCard, useBoardWrites } from "./useBoard";
+import { checkCard, readCard, useBoardWrites } from "./useBoard";
+import { compose, draftFrom, EMPTY, holds, SCENARIO, sameDraft, type Draft } from "./cardBody";
 import { queueOf } from "./columns";
 import type { BoardRead } from "../../api/types";
 import s from "./board.module.css";
 import f from "../answer/answers.module.css";
 
-interface Draft {
-  objective: string;
-  context: string;
-  criteria: string[];
-  inScope: string;
-  outScope: string;
-}
+/** Why a card stays as written: the form has no place for something in it, and writing it into
+ *  fields would drop that on save. */
+const AS_WRITTEN =
+  "This text carries something the fields have no place for — front matter, a paragraph above the first heading, a heading they do not have or one written twice, a bullet wrapped over two lines, or a sentence under the criteria that is not a criterion — so it is edited as written rather than through fields that would drop part of it.";
 
-const EMPTY: Draft = { objective: "", context: "", criteria: [""], inScope: "", outScope: "" };
-
-export function compose(d: Draft) {
-  const parts: string[] = [];
-  if (d.objective.trim()) parts.push(`## Objective\n${d.objective.trim()}`);
-  if (d.context.trim()) parts.push(`## Context\n${d.context.trim()}`);
-  const crit = d.criteria.map((c) => c.trim()).filter(Boolean);
-  if (crit.length) parts.push(`## Acceptance criteria\n${crit.map((c) => `- ${c}`).join("\n")}`);
-  if (d.inScope.trim()) parts.push(`## In scope\n${d.inScope.trim()}`);
-  if (d.outScope.trim()) parts.push(`## Out of scope\n${d.outScope.trim()}`);
-  return parts.join("\n\n");
-}
-
-/** A card body written in these sections reads back into them; anything else is edited as text. */
-function parse(body: string): Draft | null {
-  const sections = body.split(/^## /m).filter(Boolean);
-  const d: Draft = { ...EMPTY, criteria: [] };
-  for (const sec of sections) {
-    const [head, ...rest] = sec.split("\n");
-    const text = rest.join("\n").trim();
-    const h = (head ?? "").trim().toLowerCase();
-    if (h === "objective") d.objective = text;
-    else if (h === "context") d.context = text;
-    else if (h === "acceptance criteria") d.criteria = text.split("\n").map((l) => l.replace(/^\s*[-*]\s*(\[ \]\s*)?/, "")).filter(Boolean);
-    else if (h === "in scope") d.inScope = text;
-    else if (h === "out of scope") d.outScope = text;
-    else return null;
-  }
-  if (!d.criteria.length) d.criteria = [""];
-  return d;
-}
+const said = (e: unknown) => (e instanceof Error && e.message ? e.message : "it did not say why");
 
 export function CardForm({ project, board, editing, onClose }: { project: string; board?: BoardRead; editing?: { ref: string; title: string; body: string }; onClose: () => void }) {
   const writes = useBoardWrites(project);
-  const parsed = useMemo(() => (editing ? parse(editing.body) : EMPTY), [editing]);
-  const [title, setTitle] = useState(editing?.title ?? "");
-  const [raw, setRaw] = useState(parsed === null);
-  const [draft, setDraft] = useState<Draft>(parsed ?? EMPTY);
-  const [text, setText] = useState(editing?.body ?? "");
+  // The card as it was when the form opened: a later read of the board is not this form's to take
+  // up, since it would overwrite what has been typed.
+  const [opened] = useState(editing);
+  const [title, setTitle] = useState(opened?.title ?? "");
+  // An edit is read by the server's parser before it is shown in fields; until then it is only
+  // being read, and nothing can be saved over a card that is not yet understood.
+  const [reading, setReading] = useState(Boolean(opened));
+  const [raw, setRaw] = useState(false);
+  const [draft, setDraft] = useState<Draft>(EMPTY);
+  // The fields the card was opened as, when they hold all of it: a form left as it was saves the
+  // body it opened with, byte for byte, and not one written again from the fields.
+  const [held, setHeld] = useState<Draft | null>(null);
+  const [text, setText] = useState(opened?.body ?? "");
+  const [note, setNote] = useState("");
+  const [switching, setSwitching] = useState(false);
   const [toQueue, setToQueue] = useState(false);
   const [verdict, setVerdict] = useState<{ for: string; state: "ok" | "refused" | "unread"; said: string } | null>(null);
+
+  useEffect(() => {
+    if (!opened) return;
+    let live = true;
+    readCard(project, opened.title, opened.body)
+      .then(({ fields }) => {
+        if (!live) return;
+        const read = fields ? draftFrom(fields) : null;
+        if (read && holds(read, opened.body)) {
+          setDraft(read);
+          setHeld(read);
+        } else {
+          setRaw(true);
+          setNote(fields ? AS_WRITTEN : "The server did not say how it reads this card, so it is edited as written.");
+        }
+      })
+      .catch((e: unknown) => {
+        if (!live) return;
+        setRaw(true);
+        setNote(`The card could not be read into fields (${said(e)}), so it is edited as written.`);
+      })
+      .finally(() => live && setReading(false));
+    return () => {
+      live = false;
+    };
+  }, [project, opened]);
 
   // The project's own two columns, by the names the server gives. With no backlog the card is
   // opened with no column named, and the server files it where a card nobody queued goes.
@@ -66,7 +72,8 @@ export function CardForm({ project, board, editing, onClose }: { project: string
   const backlog = board?.backlog_column ?? null;
   const queued = toQueue && queue !== null;
 
-  const body = raw ? text : compose(draft);
+  const untouched = opened !== undefined && (raw ? text === opened.body : held !== null && sameDraft(draft, held));
+  const body = reading || untouched ? (opened?.body ?? "") : raw ? text : compose(draft);
   const draftKey = `${title}\u0000${body}`;
   const empty = !title.trim() && !body.trim();
   // The verdict shown is the one for the draft on screen; anything older is still being asked.
@@ -76,7 +83,7 @@ export function CardForm({ project, board, editing, onClose }: { project: string
     if (empty) return;
     const id = window.setTimeout(() => {
       checkCard(project, title, body)
-        .then((said) => setVerdict({ for: draftKey, state: said ? "refused" : "ok", said }))
+        .then((refusal) => setVerdict({ for: draftKey, state: refusal ? "refused" : "ok", said: refusal }))
         .catch((e: Error) => setVerdict({ for: draftKey, state: "unread", said: e.message }));
     }, 350);
     return () => window.clearTimeout(id);
@@ -84,12 +91,39 @@ export function CardForm({ project, board, editing, onClose }: { project: string
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || reading) return;
     if (editing) writes.edit.mutate({ issue: editing.ref, title: title.trim(), body }, { onSuccess: onClose });
     else writes.create.mutate({ title: title.trim(), body, column: queued ? queue : (backlog ?? "") }, { onSuccess: onClose });
   };
 
   const set = (k: keyof Draft, v: string) => setDraft((d) => ({ ...d, [k]: v }));
+
+  const toMarkdown = () => {
+    setText(body);
+    setRaw(true);
+    setNote("");
+  };
+  // Back to fields only when they can hold the whole text, as the server reads it: otherwise the
+  // text stays as written, and says why, rather than losing part of it to the switch.
+  const toSections = async () => {
+    setSwitching(true);
+    setNote("");
+    try {
+      const { fields } = await readCard(project, title, text);
+      const read = fields ? draftFrom(fields) : null;
+      if (read && holds(read, text)) {
+        setDraft(read);
+        setRaw(false);
+        if (opened && text === opened.body) setHeld(read);
+      } else {
+        setNote(fields ? AS_WRITTEN : "The server did not say how it reads this text, so it stays as written.");
+      }
+    } catch (e) {
+      setNote(`The text could not be read into fields (${said(e)}), so it stays as written.`);
+    } finally {
+      setSwitching(false);
+    }
+  };
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={editing ? `Edit #${editing.ref}` : "New card"}>
@@ -101,13 +135,25 @@ export function CardForm({ project, board, editing, onClose }: { project: string
 
         <div className={s.modeRow}>
           <span className={f.label}>Description</span>
-          <button type="button" className={s.link} onClick={() => (raw ? (setDraft(parse(text) ?? EMPTY), setRaw(false)) : (setText(compose(draft)), setRaw(true)))}>
+          <button type="button" className={s.link} disabled={reading || switching} onClick={() => (raw ? void toSections() : toMarkdown())}>
             {raw ? "Write it in sections" : "Write it as markdown"}
           </button>
         </div>
 
-        {raw ? (
-          <textarea className={f.textarea} rows={14} value={text} onChange={(e) => setText(e.target.value)} />
+        {reading ? (
+          <div role="status" aria-live="polite">
+            <p className={f.hint}>Reading the card the way pickup reads it…</p>
+            <Skeleton w="100%" h={120} />
+          </div>
+        ) : raw ? (
+          <>
+            <textarea className={f.textarea} rows={14} value={text} readOnly={switching} aria-label="Description, as written" onChange={(e) => setText(e.target.value)} />
+            {note && (
+              <p className={f.hint} role="status">
+                {note}
+              </p>
+            )}
+          </>
         ) : (
           <>
             <label className={f.field}>
@@ -122,9 +168,10 @@ export function CardForm({ project, board, editing, onClose }: { project: string
               <legend className={f.label}>Acceptance criteria — how anyone would know it is done</legend>
               {draft.criteria.map((c, i) => (
                 <div key={i} className={s.criterion}>
-                  <input
-                    className={f.input}
+                  <textarea
+                    className={f.textarea}
                     value={c}
+                    rows={Math.max(1, c.split("\n").length)}
                     aria-label={`Criterion ${i + 1}`}
                     onChange={(e) => setDraft((d) => ({ ...d, criteria: d.criteria.map((x, j) => (j === i ? e.target.value : x)) }))}
                     placeholder={i === 0 ? "a CSV with one row per reconciled line" : ""}
@@ -136,9 +183,15 @@ export function CardForm({ project, board, editing, onClose }: { project: string
                   )}
                 </div>
               ))}
-              <button type="button" className={s.link} onClick={() => setDraft((d) => ({ ...d, criteria: [...d.criteria, ""] }))}>
-                Add a criterion
-              </button>
+              <div className={s.addRow}>
+                <button type="button" className={s.link} onClick={() => setDraft((d) => ({ ...d, criteria: [...d.criteria, ""] }))}>
+                  Add a criterion
+                </button>
+                <button type="button" className={s.link} onClick={() => setDraft((d) => ({ ...d, criteria: [...d.criteria, SCENARIO] }))}>
+                  Add a scenario
+                </button>
+              </div>
+              <p className={f.hint}>One promise per row. A scenario is one criterion: its Given, When and Then stay together, and reach the agent and the reviewer as one.</p>
             </fieldset>
             <div className={f.pair}>
               <label className={f.field}>
@@ -150,6 +203,7 @@ export function CardForm({ project, board, editing, onClose }: { project: string
                 <textarea className={f.textarea} rows={2} value={draft.outScope} onChange={(e) => set("outScope", e.target.value)} />
               </label>
             </div>
+            <p className={f.hint}>One item per line; each is saved as a list item, which is what pickup reads.</p>
           </>
         )}
 
@@ -191,7 +245,7 @@ export function CardForm({ project, board, editing, onClose }: { project: string
           <Button tier="quiet" onClick={onClose}>
             Cancel
           </Button>
-          <Button tier="primary" type="submit" disabled={!title.trim()} busy={writes.create.isPending || writes.edit.isPending}>
+          <Button tier="primary" type="submit" disabled={!title.trim() || reading} busy={writes.create.isPending || writes.edit.isPending}>
             {editing ? "Save" : queued ? "Create and queue" : "Create card"}
           </Button>
         </DialogActions>

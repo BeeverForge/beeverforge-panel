@@ -5,6 +5,7 @@ import { act } from "../../api/actions";
 import { keys } from "../../api/queries";
 import type { BoardRead } from "../../api/types";
 import { toast } from "../../ui/toast";
+import type { Fields } from "./cardBody";
 
 const said = (e: unknown) => (e instanceof Error ? e.message : "it did not say why");
 
@@ -57,9 +58,20 @@ function useMutationFor(name: string, done: string, project: string, refresh: ()
   });
 }
 
-/** What pickup would make of a draft (`card_check`): "" when it would take it, else the gate's sentence. */
-export async function checkCard(project: string, title: string, body: string) {
+/** What pickup would make of a draft (`card_check`), and the draft as the server's parser reads it.
+ *  `refusal` is "" when pickup would take the card, else the gate's sentence; `fields` is what a
+ *  form can hold of the body, or null when the server did not say. */
+export async function readCard(project: string, title: string, body: string) {
   const out = await act("card_check", { project, title, body });
-  const verdict = out.data?.refusal;
-  return typeof verdict === "string" ? verdict : "";
+  const refusal = out.data?.refusal;
+  const fields = out.data?.fields;
+  return {
+    refusal: typeof refusal === "string" ? refusal : "",
+    fields: fields && typeof fields === "object" ? (fields as Fields) : null,
+  };
+}
+
+/** What pickup would make of a draft: "" when it would take it, else the gate's sentence. */
+export async function checkCard(project: string, title: string, body: string) {
+  return (await readCard(project, title, body)).refusal;
 }
