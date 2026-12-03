@@ -13,6 +13,8 @@ import { Icon } from "../../ui/Icon";
 import { capitalise } from "../../ui/text";
 import { EngineLink } from "../../ui/EngineLink";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
+import { GateFacts } from "../answer/GateFacts";
+import { runStartedAt } from "../../live/runClock";
 import { usePickup } from "../answer/useAnswer";
 import { WaitedFor } from "../answer/WaitedFor";
 import { waitedFrom } from "../answer/waiting";
@@ -255,7 +257,9 @@ function Card({
   const words = useWords();
   const job = line.job!;
   const cost = events.reduce((sum, e) => sum + (typeof e.data?.cost_usd === "number" ? e.data.cost_usd : 0), 0);
-  const total = job.start_time ? now - new Date(job.start_time).getTime() : null;
+  // The attempt on screen, not the job: a run that started over is not as old as the job that holds it.
+  const runStart = runStartedAt(events, job.start_time);
+  const total = runStart ? now - runStart : null;
   const here = since ? now - since : null;
   const detail = cardDetail(events, station.key);
   const paused = kind === "rate_limit";
@@ -325,7 +329,6 @@ function Plate({ line, kind, atLabel, events, reduce }: { line: Line; kind: stri
   const job = line.job!;
   const now = useNow();
   const waited = waitedFrom(line.need?.parked_at ?? job.action?.parked_at, events);
-  const review = line.need?.review;
   return (
     <m.article
       initial={reduce ? false : { rotateX: -70, opacity: 0.6 }}
@@ -343,11 +346,7 @@ function Plate({ line, kind, atLabel, events, reduce }: { line: Line; kind: stri
         </span>
       </div>
       <p className={s.question}>{questionOf(kind, line.need, job)}</p>
-      {kind === "merge" && review?.word && review.clause && (
-        <p className={s.verdict} data-level={review.level}>
-          {capitalise(review.clause)}
-        </p>
-      )}
+      <GateFacts project={line.name} issue={job.issue ?? ""} need={line.need} job={job} atMerge={kind === "merge"} ground="plate" />
       <Answers project={line.name} issue={job.issue ?? ""} kind={kind} need={line.need} job={job} onPlate />
     </m.article>
   );
@@ -359,10 +358,11 @@ function Strip({ line, kind, atLabel, events, reduce }: { line: Line; kind: stri
   const job = line.job!;
   const now = useNow();
   const waited = waitedFrom(line.need?.parked_at ?? job.action?.parked_at, events);
-  // A pull request the review did not approve says so beside its Merge button, in the server's words.
+  // A pull request the review did not approve says so beside its Merge button: the verdict, the
+  // server's sentence and every point it sent, under the line (`GateFacts`).
   const review = line.need?.review;
-  const warning = kind === "merge" && review?.word && review.clause && review.level !== "ok" ? capitalise(review.clause) : "";
-  const question = warning || questionOf(kind, line.need, job);
+  const warning = kind === "merge" && review?.word && review.level !== "ok";
+  const question = questionOf(kind, line.need, job);
   return (
     <m.article
       initial={reduce ? false : { opacity: 0, y: -4 }}
@@ -371,10 +371,13 @@ function Strip({ line, kind, atLabel, events, reduce }: { line: Line; kind: stri
       className={s.strip}
       aria-label={`#${job.issue} needs you: ${label}, held at ${atLabel}`}
     >
-      <p className={s.stripText} title={question} data-warn={Boolean(warning) || undefined}>
-        <b>{label}</b>
-        {question}
-      </p>
+      <div className={s.stripBody}>
+        <p className={s.stripText} title={question} data-warn={Boolean(warning) || undefined}>
+          <b>{label}</b>
+          {question}
+        </p>
+        <GateFacts project={line.name} issue={job.issue ?? ""} need={line.need} job={job} atMerge={kind === "merge"} ground="card" />
+      </div>
       <WaitedFor waited={waited} now={now} className={s.stripWhen} />
       <Answers project={line.name} issue={job.issue ?? ""} kind={kind} need={line.need} job={job} />
     </m.article>
