@@ -31,7 +31,7 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
   const c = read.data?.card;
   const words = c?.words ?? {};
 
-  if (editing && c) return <CardForm project={project} editing={{ ref, title: c.title ?? "", body: c.body ?? "" }} onClose={() => setEditing(false)} />;
+  if (editing && c) return <CardForm key={ref} project={project} editing={{ ref, title: c.title ?? "", body: c.body ?? "" }} onClose={() => setEditing(false)} />;
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={c?.title ? `#${ref} — ${c.title}` : `#${ref}`}>
