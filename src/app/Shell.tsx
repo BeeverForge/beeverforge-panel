@@ -17,6 +17,7 @@ import { usePickup } from "../features/answer/useAnswer";
 // Loaded the first time somebody opens it: most visits never do.
 const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ default: m.CommandPalette })));
 import type { FloorRead } from "../api/types";
+import { AskingAgain } from "./AskingAgain";
 import { Narration } from "./Narration";
 import { isProductAddress } from "./lines";
 import { LineBar } from "./LineBar";
@@ -132,6 +133,7 @@ export function Shell() {
       </header>
       {onFloor && <FloorBar project="" />}
       <BuildSplit />
+      <AskingAgain />
       <main id="main" className={s.main}>
         {productOnly && !isProductAddress(path) ? <Navigate to="/product" replace /> : <Outlet />}
       </main>

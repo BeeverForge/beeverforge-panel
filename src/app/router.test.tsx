@@ -3,7 +3,7 @@
 // that names no line lands on the line visited last, and the top bar offers a line's pages and the
 // other lines. The router, the shell and the line's layout are the real ones; each page is a
 // stand-in that says which page opened for which line.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, type DefaultOptions } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryHistory, createRouter, RouterProvider, useParams } from "@tanstack/react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +11,7 @@ import { WordsContext } from "../api/words";
 import { LiveProvider } from "../live/LiveProvider";
 import { useLive, type Link } from "../live/status";
 import { WORDS } from "../testing/words";
+import { retryRead } from "./queryClient";
 import { routeTree } from "./router";
 
 const server = vi.hoisted(() => ({
@@ -20,6 +21,7 @@ const server = vi.hoisted(() => ({
   words: {} as Record<string, string>,
   refuseProjects: false,
   refuseProducts: false,
+  gatewayDown: false,
   failProjects: false,
   failProducts: false,
   spent: [] as string[],
@@ -40,6 +42,7 @@ vi.mock("../api/http", async (original) => {
     get: async (path: string) => {
       if (path === "/api/v1/whoami") return { id: "tester", scopes: server.scopes, logout: server.logout || null };
       if (path === "/api/v1/projects") {
+        if (server.gatewayDown) throw new http.Refusal(504, { detail: "the BeeverForge core did not answer in time" });
         if (server.refuseProjects) throw new http.Refusal(403, { detail: "not yours" });
         if (server.failProjects) throw new http.Refusal(500, { detail: "the registry is locked" });
         return server.projects.map((name) => ({ name, enabled: true }));
@@ -80,9 +83,9 @@ vi.mock("../features/product/ProductPage", async () => {
 
 let client: QueryClient;
 
-async function open(address: string) {
+async function open(address: string, queries: DefaultOptions["queries"] = { retry: false }) {
   const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [address] }) });
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = new QueryClient({ defaultOptions: { queries } });
   render(
     <QueryClientProvider client={client}>
       <WordsContext.Provider value={WORDS}>
@@ -133,6 +136,7 @@ beforeEach(() => {
   server.words = {};
   server.refuseProjects = false;
   server.refuseProducts = false;
+  server.gatewayDown = false;
   server.failProjects = false;
   server.failProducts = false;
   server.spent = [];
@@ -661,5 +665,22 @@ describe("the command palette", () => {
     await opened("product ceres");
     await find("");
     await waitFor(() => expect(screen.getAllByRole("option").map((o) => o.textContent?.trim())).toEqual(["borea · Product", "ceres · Product"]));
+  });
+});
+
+describe("a gateway that answers for an API that did not", () => {
+  // The retry timer of a read still being asked again does not outlive the test.
+  afterEach(() => client.clear());
+
+  it("is said in the frame of every page while the read is asked again, and ends with it", async () => {
+    server.gatewayDown = true;
+    // The client the panel really builds asks again after a delay; this one waits long enough for
+    // the test to see the notice and for nothing to be asked again behind its back.
+    await open("/p/borea/board", { retry: retryRead, retryDelay: 60_000 });
+    const notice = await screen.findByText(/asking again/);
+    expect(notice.closest("[role=status]")?.textContent).toBe("The API answered 504: the BeeverForge core did not answer in time — asking again.");
+    // The page is the real shell's; the read it wanted is not drawn as an empty list.
+    expect(screen.getByRole("banner")).toBeTruthy();
+    expect(client.getQueryData(["projects"])).toBeUndefined();
   });
 });

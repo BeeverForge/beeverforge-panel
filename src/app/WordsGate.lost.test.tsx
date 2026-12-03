@@ -59,6 +59,34 @@ afterEach(() => {
   Object.defineProperty(AbortSignal, "any", any);
 });
 
+describe("a read of the server's words that a gateway failed (#62)", () => {
+  const gateway: Answer = async () => new Response(JSON.stringify({ detail: "the BeeverForge core did not answer in time: check its logs" }), { status: 504 });
+
+  it("is explained at once with the gateway's sentence, asked again, and the page opens when the core answers", async () => {
+    serve(gateway, gateway, after(0));
+    open();
+    await pass(100);
+    // Asked again, not yet an error: the page still says why it has nothing.
+    expect(sent).toHaveLength(1);
+    expect(screen.getByRole("alert").textContent).toContain("the BeeverForge core did not answer in time: check its logs");
+    expect(screen.queryByText(/the floor of/)).toBeNull();
+    // 0.8 s, then 1.6 s: the third request is answered.
+    await pass(2_700);
+    expect(sent).toHaveLength(3);
+    expect(screen.getByText("the floor of Acme Factory")).toBeTruthy();
+  });
+
+  it("keeps saying why through every try, not only after the last", async () => {
+    serve(gateway);
+    open();
+    for (const asked of [1, 2, 3]) {
+      await pass(asked === 1 ? 100 : asked === 2 ? 800 : 1_600);
+      expect(sent).toHaveLength(asked);
+      expect(screen.getByRole("alert").textContent).toContain("the BeeverForge core did not answer in time");
+    }
+  });
+});
+
 describe.each([
   { browser: "a current browser", older: false },
   { browser: "a browser without AbortSignal.any", older: true },

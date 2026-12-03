@@ -56,6 +56,13 @@ export class Refusal extends Error {
   }
 }
 
+/** A gateway in front of the API (the panel's image, a proxy, a load balancer) answering for an API
+ *  that did not: 502, 503 and 504 are not a verdict on the request, and asking again a moment later
+ *  usually works (#62). The API's own 503 and 502 land here too: asking again is harmless for a
+ *  read, and the sentence they carry is shown from the first answer, not only at the last. */
+export const isGatewayFailure = (error: unknown): error is Refusal =>
+  error instanceof Refusal && (error.status === 502 || error.status === 503 || error.status === 504);
+
 export class Unreachable extends Error {
   constructor(cause: unknown) {
     super("the panel could not reach its API — check that the deployment is running");

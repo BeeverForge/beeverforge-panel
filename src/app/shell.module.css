@@ -238,7 +238,8 @@
     color: var(--text-3);
     padding-left: 15px;
   }
-  .split {
+  .split,
+  .asking {
     display: flex;
     align-items: center;
     gap: 10px;
