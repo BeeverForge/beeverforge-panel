@@ -669,6 +669,9 @@ describe("the command palette", () => {
 });
 
 describe("a gateway that answers for an API that did not", () => {
+  // The retry timer of a read still being asked again does not outlive the test.
+  afterEach(() => client.clear());
+
   it("is said in the frame of every page while the read is asked again, and ends with it", async () => {
     server.gatewayDown = true;
     // The client the panel really builds asks again after a delay; this one waits long enough for
