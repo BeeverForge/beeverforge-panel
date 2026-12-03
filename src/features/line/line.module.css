@@ -467,6 +467,15 @@
     font-size: var(--t-11);
     color: var(--text-3);
   }
+  /* A suggestion hangs off the turn it was proposed in. */
+  .proposal {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 4px;
+    padding-top: 6px;
+    border-top: 1px solid var(--rule);
+  }
   .pending {
     display: flex;
     flex-direction: column;

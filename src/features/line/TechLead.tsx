@@ -5,11 +5,17 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMessages } from "../../live/useLiveQueries";
 import { askTechLead, answerQuestion, approveSuggestion } from "../../api/actions";
 import { keys } from "../../api/queries";
+import type { StagedSuggestion } from "../../api/types";
 import { ago, useNow } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toast";
+import { threadOf } from "./thread";
 import s from "./line.module.css";
+
+/** A turn is drawn as it was written: a line break is a line break, and a long word does not push
+ *  the conversation wider than its box. */
+const AS_WRITTEN = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
 
 export function TechLead({ project }: { project: string }) {
   const msgs = useMessages(project);
@@ -44,14 +50,34 @@ export function TechLead({ project }: { project: string }) {
   });
 
   const data = msgs.data;
-  const thread = [...(data?.messages ?? [])].slice(-12);
-  const pending = data?.pending ?? [];
+  // The whole conversation the server holds, in time order: a person's turns, the factory's, and
+  // each question still waiting for an answer where it was asked. Earlier ones are a scroll away.
+  const thread = threadOf(data);
   const sug = data?.suggestion;
+  // The suggestion is the row it was proposed in; one whose row is no longer in the conversation
+  // is still shown, at the end, so a decision the platform waits on is never lost from view.
+  const proposedIn = sug?.token ? thread.find((it) => it.kind === "turn" && it.token === sug.token) : undefined;
+  const proposal = (sg: StagedSuggestion) => (
+    <div className={s.proposal}>
+      <span>
+        It proposes: <b>{sg.labels?.action ?? sg.action}</b> {sg.labels?.issue ?? (sg.issue ? `#${sg.issue}` : "")}
+      </span>
+      {sg.live === false ? (
+        <span className={s.quiet}>{sg.reason}</span>
+      ) : (
+        <div className={s.askRow}>
+          <Button size="sm" tier="primary" icon="play" busy={approve.isPending} onClick={() => approve.mutate(sg.token ?? "")}>
+            Do it
+          </Button>
+        </div>
+      )}
+    </div>
+  );
 
   // Opens on the newest message and follows new ones, until the reader scrolls back to read.
   const box = useRef<HTMLOListElement>(null);
   const pinned = useRef(true);
-  const newest = `${thread.length}:${thread.at(-1)?.ts ?? ""}:${pending.length}:${sug?.token ?? ""}`;
+  const newest = `${thread.length}:${thread.at(-1)?.ts ?? ""}:${sug?.token ?? ""}`;
   useLayoutEffect(() => {
     const el = box.current;
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
@@ -85,41 +111,28 @@ export function TechLead({ project }: { project: string }) {
             pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
           }}
         >
-          {!thread.length && !pending.length && <li className={s.quiet}>Nothing said yet. It speaks up when a card is picked up, opens a pull request, or stops.</li>}
-          {thread.map((m, i) => (
-            <li key={`${m.ts}${i}`} className={s.msg} data-who={m.kind === "said" ? "you" : m.kind === "answered" ? "you" : "tl"}>
-              <span>{m.text}</span>
-              <time>{ago(m.ts, now)}</time>
-            </li>
-          ))}
-          {pending.map((p) => (
-            <li key={p.token} className={s.pending}>
-              <span>{p.text}</span>
-              <div className={s.askRow}>
-                {(p.options ?? []).map((o) => (
-                  <Button key={o.key} size="sm" busy={answer.isPending && answer.variables?.answer === o.key} onClick={() => answer.mutate({ token: p.token ?? "", answer: o.key ?? "" })}>
-                    {o.key} · {o.label}
-                  </Button>
-                ))}
-              </div>
-            </li>
-          ))}
-          {sug && (
-            <li className={s.pending}>
-              <span>
-                It proposes: <b>{sug.labels?.action ?? sug.action}</b> {sug.labels?.issue ?? (sug.issue ? `#${sug.issue}` : "")}
-              </span>
-              {sug.live === false ? (
-                <span className={s.quiet}>{sug.reason}</span>
-              ) : (
+          {!thread.length && !sug && <li className={s.quiet}>Nothing said yet. It speaks up when a card is picked up, opens a pull request, or stops.</li>}
+          {thread.map((it) =>
+            it.kind === "turn" ? (
+              <li key={it.key} className={s.msg} data-who={it.who}>
+                <span style={AS_WRITTEN}>{it.text}</span>
+                {sug && proposedIn === it && proposal(sug)}
+                <time title={it.ts}>{ago(it.ts, now)}</time>
+              </li>
+            ) : (
+              <li key={it.key} className={s.pending}>
+                <span style={AS_WRITTEN}>{it.question.text}</span>
                 <div className={s.askRow}>
-                  <Button size="sm" tier="primary" icon="play" busy={approve.isPending} onClick={() => approve.mutate(sug.token ?? "")}>
-                    Do it
-                  </Button>
+                  {(it.question.options ?? []).map((o) => (
+                    <Button key={o.key} size="sm" busy={answer.isPending && answer.variables?.answer === o.key} onClick={() => answer.mutate({ token: it.question.token ?? "", answer: o.key ?? "" })}>
+                      {o.key} · {o.label}
+                    </Button>
+                  ))}
                 </div>
-              )}
-            </li>
+              </li>
+            ),
           )}
+          {sug && !proposedIn && <li className={s.pending}>{proposal(sug)}</li>}
         </ol>
       )}
       <form
