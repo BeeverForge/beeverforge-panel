@@ -81,6 +81,17 @@ Tests must not depend on a contributor's credentials or private local data. Opti
 services should not make test collection fail on a clean machine. Use synthetic fixtures and
 make missing prerequisites explicit.
 
+## Issues and their priority
+
+**Every open issue carries one priority label, `p0` to `p5`, and work is taken in that order.**
+The rule is the core's, and it applies here as written:
+[PRIORITIES.md](https://github.com/BeeverForge/beeverforge-oss/blob/main/docs/PRIORITIES.md) says
+what each label means, the six questions that choose one, and who may set `p0`. One thing to
+translate: an issue of this repository blocks the BEP, the BeeverForge Enterprise Platform, when an
+open issue there names it as `beeverforge-panel#<n>`, so that is the term to search for. Label an
+issue when you open it, and give it no milestone: [epic #2](https://github.com/BeeverForge/beeverforge-panel/issues/2)
+holds the plan, and the label says how soon.
+
 ## Pull requests
 
 Keep pull requests small and focused. Target `main`, and use the
