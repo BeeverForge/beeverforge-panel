@@ -119,11 +119,15 @@ export interface Job {
   history?: boolean;
 }
 
+/** The rows the core's message store writes (`memory/messages.py`): `told` is a person speaking to the factory,
+ *  `said` is the factory speaking, `asked` opens a question that waits, `answered` closes it with the person's
+ *  `answer` and no words of its own, and `held` is the product role's own wait. */
 export interface ChatMessage {
-  kind: "said" | "answered" | "told";
+  kind: "said" | "asked" | "answered" | "told" | "held";
   text: string;
   ts: string;
   token?: string;
+  answer?: string;
   by?: string;
 }
 

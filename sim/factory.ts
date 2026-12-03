@@ -275,7 +275,7 @@ export class Factory extends EventEmitter {
     this.jobs.push(job);
     this.enter(job, 0);
     this.narrate(project, `picked up #${card.ref} — ${card.title}`, "pickup");
-    this.say(project, { kind: "told", text: `Picked up #${card.ref} · ${card.title}.` });
+    this.say(project, { kind: "said", text: `Picked up #${card.ref} · ${card.title}.` });
     console.log(`[sim] ${project} #${card.ref} started (${outcome})`);
     return job;
   }
@@ -342,11 +342,11 @@ export class Factory extends EventEmitter {
       this.ask(job);
     }
     if (step.park === "fail_hold") {
-      this.say(job.project, { kind: "told", text: `#${job.issue} is on hold: ${job.action?.note ?? "it needs a person"}. Retrying from the top is the usual answer once the card is fixed.` });
-      this.stage(job);
+      const token = this.stage(job);
+      this.say(job.project, { kind: "said", text: `#${job.issue} is on hold: ${job.action?.note ?? "it needs a person"}. Retrying from the top is the usual answer once the card is fixed.`, token });
     }
     if (step.park === "merge_gate") {
-      this.say(job.project, { kind: "told", text: `#${job.issue}'s pull request #${job.prNumber} is ready and waits for your review and merge.` });
+      this.say(job.project, { kind: "said", text: `#${job.issue}'s pull request #${job.prNumber} is ready and waits for your review and merge.` });
     }
     this.emit("engine");
   }
@@ -405,7 +405,7 @@ export class Factory extends EventEmitter {
     if (job.state === "merged" || job.state === "done") {
       job.deploy = "deploying";
       this.narrate(job.project, `merged #${job.issue} — watching the deploy`, "merge");
-      this.say(job.project, { kind: "told", text: `Merged #${job.issue}. Watching the deploy.` });
+      this.say(job.project, { kind: "said", text: `Merged #${job.issue}. Watching the deploy.` });
       setTimeout(() => {
         job.deploy = "deployed";
         this.narrate(job.project, `#${job.issue} deployed`, "deploy");
@@ -622,7 +622,7 @@ export class Factory extends EventEmitter {
   private ask(job: Job) {
     const d = job.action?.decision;
     if (!d) return;
-    this.say(job.project, { kind: "told", text: `#${job.issue} stopped on a decision. My read: ${d.advice?.take} — ${d.advice?.why}` });
+    this.say(job.project, { kind: "said", text: `#${job.issue} stopped on a decision. My read: ${d.advice?.take} — ${d.advice?.why}` });
   }
 
   /** Post a yes/no confirmation, as the core's panel channel `ask_to_confirm` does. */
@@ -631,15 +631,17 @@ export class Factory extends EventEmitter {
     const list = this.pending.get(project) ?? [];
     list.push({ token, text, ts: this.now(), options: [{ key: "approve", label: approve }, { key: "reject", label: reject }] });
     this.pending.set(project, list);
-    this.emit("chat", project);
+    this.say(project, { kind: "asked", text, token });
     return token;
   }
 
   suggestion = new Map<string, { token: string; action: string; issue: string; params: Record<string, unknown>; labels: Record<string, string>; live: boolean; reason: string }>();
 
+  /** The suggestion is proposed in a said row that carries its token, as in the core; the token is returned for that row. */
   private stage(job: Job) {
+    const token = randomUUID();
     this.suggestion.set(job.project, {
-      token: randomUUID(),
+      token,
       action: "resume",
       issue: job.issue,
       params: { project: job.project, issue: job.issue },
@@ -647,6 +649,7 @@ export class Factory extends EventEmitter {
       live: true,
       reason: "",
     });
+    return token;
   }
 
   /** Record a person's answer to an open confirmation; like the core, it decides nothing else. */
@@ -656,25 +659,25 @@ export class Factory extends EventEmitter {
       throw new Refused(409, "that question is not open — it was answered already, or it belongs to another project. Nothing was recorded.");
     }
     this.pending.set(project, list.filter((p) => p.token !== token));
-    this.say(project, { kind: "answered", text: answer, token });
+    this.say(project, { kind: "answered", text: "", token, answer });
   }
 
   approveSuggestion(project: string, token: string) {
     const s = this.suggestion.get(project);
     if (!s || s.token !== token) throw new Refused(409, "that is not what the tech-lead is proposing now — reload the conversation. Nothing was done.");
     this.suggestion.delete(project);
-    this.say(project, { kind: "answered", text: `▶ ${s.labels.action} ${s.labels.issue}`, token });
+    this.say(project, { kind: "answered", text: "", answer: "approve", token });
     const message = this.resume(project, s.issue);
     return { message, token: s.token, action: s.action, issue: s.issue, params: s.params };
   }
 
   askTechLead(project: string, question: string) {
-    this.say(project, { kind: "said", text: question, by: "you" });
+    this.say(project, { kind: "told", text: question, by: "you" });
     const live = this.live(project);
     const reply = live
       ? `#${live.issue} (${live.title}) is at ${live.state.replaceAll("_", " ")}; it has cost $${live.cost.toFixed(2)} so far.${live.action?.kind === "merge_wait" && !live.action.auto ? " Its pull request waits for your review." : ""}`
       : `Nothing is running on ${project}. The next card in TO-DO starts at the next pickup.`;
-    setTimeout(() => this.say(project, { kind: "told", text: reply }), this.ms(4));
+    setTimeout(() => this.say(project, { kind: "said", text: reply }), this.ms(4));
   }
 }
 
