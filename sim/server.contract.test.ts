@@ -387,10 +387,13 @@ describe("simulator transport against the pinned contract", () => {
     }
     expect(pr, "the scripted merge gate must have a pull request").not.toBe("");
     const board = await fetch(`${base}/api/v1/board/example?pr=${encodeURIComponent(pr)}`);
-    const boardBody = await board.json() as { pr?: { ref?: string; can_merge_here?: boolean } };
+    const boardBody = await board.json() as { pr?: { ref?: string; can_merge_here?: boolean; events?: unknown } };
     contract.response("GET", "/api/v1/board/{project}", board.status, boardBody);
     expect(boardBody.pr?.ref).toBe(`#${pr}`);
     expect(boardBody.pr?.can_merge_here).toBe(true);
+    // BeeverForge/beeverforge-panel#72. A review as the core's forge records it (`review_pr`):
+    // `event`, `body`, `at`, and a rejection is a request for changes.
+    expect(boardBody.pr?.events).toEqual([{ event: "request-changes", body: expect.any(String), at: expect.any(String) }]);
     const params = { project: "example", issue: "1" };
     const reviewed = await act("review", params);
     expect(reviewed.status).toBe(200);

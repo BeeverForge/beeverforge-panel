@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
-import { ago, useNow } from "../../live/clock";
+import { ago, exactly, useNow } from "../../live/clock";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Markdown } from "../../ui/Markdown";
@@ -163,13 +163,6 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
 
 // An app's login on a forge ends in `[bot]` (the core's page reads the same mark).
 const BOT = /\[bot\]$/;
-
-/** The moment, as the tracker gave it, in the reader's own calendar; the tracker's text when it is
- *  not a moment this browser can read. */
-function exactly(iso: string) {
-  const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? iso : at.toLocaleString([], { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-}
 
 /** One comment as the tracker holds it: who wrote it (a bot marked as one, nobody named as
  *  nobody), exactly when, and its text with the lines it was written on. */
