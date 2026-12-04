@@ -5,7 +5,7 @@ import { Link, Navigate, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Tabs from "@radix-ui/react-tabs";
 import { act } from "../../api/actions";
-import { get, seg, authHeaders } from "../../api/http";
+import { get, seg, authHeaders, isGatewayFailure, Refusal } from "../../api/http";
 import { q } from "../../api/queries";
 import { landingLine } from "../../app/lines";
 import type { ActResult } from "../../api/types";
@@ -224,12 +224,27 @@ function Conversation({ project, agent, room, session, seed }: { project: string
   const thread = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const now = useNow();
-  // The token travels with the click: it names exactly the proposal that was shown.
+  // The token travels with the click: it names exactly the proposal that was shown. THE CLICK HAS
+  // AN ID OF ITS OWN (`message_id`, the core's #402): the answer is recorded as the reply to it, so
+  // the sentence drawn here when the click returns is drawn once, and replaced by the recorded row
+  // when the conversation is read again. The server sends no frame for it, so this is the only way
+  // a person sees what their click came to before a reconnect.
   const answer = useMutation({
-    mutationFn: (v: { yes: boolean; token: string }) => act("product_answer", { project, token: v.token, answer: v.yes ? "approve" : "reject", yes: true }),
+    mutationFn: (v: { yes: boolean; token: string; id: string }) => act("product_answer", { project, token: v.token, answer: v.yes ? "approve" : "reject", yes: true, message_id: v.id }),
     onMutate: () => chat.setStaged(null),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ["product-act"] }),
-    onError: (e) => toast.alarm("Not recorded", (e as Error).message),
+    onSuccess: (out, v) => {
+      chat.note(out.message || "Done.", { answers: v.id });
+      void client.invalidateQueries({ queryKey: ["product-act"] });
+    },
+    // A REFUSAL IS THE SERVER'S ANSWER; A GATEWAY OR A DROPPED CONNECTION IS NOT ONE. Only the
+    // first is said as "Refused". For the others the answer may well have been recorded, so the
+    // note says it is not known, and answers the click like any other: if the conversation, read
+    // again, holds the recorded reply, that row replaces it.
+    onError: (e, v) => {
+      const refused = e instanceof Refusal && !isGatewayFailure(e);
+      const said = (e as Error).message || "it did not say why";
+      chat.note(refused ? said : `Whether your answer was recorded is not known: ${said}. The conversation will show it once it is read again.`, { answers: v.id, label: refused ? "Refused" : "Not confirmed" });
+    },
   });
 
   useEffect(() => {
@@ -319,10 +334,10 @@ function Conversation({ project, agent, room, session, seed }: { project: string
           <div className={s.staged} role="group" aria-label="Waiting for your answer">
             <span>Waiting for your answer</span>
             <div>
-              <Button tier="primary" size="sm" onClick={() => answer.mutate({ yes: true, token: chat.staged!.token })}>
+              <Button tier="primary" size="sm" onClick={() => answer.mutate({ yes: true, token: chat.staged!.token, id: newSession() })}>
                 {chat.staged.approve}
               </Button>
-              <Button size="sm" onClick={() => answer.mutate({ yes: false, token: chat.staged!.token })}>
+              <Button size="sm" onClick={() => answer.mutate({ yes: false, token: chat.staged!.token, id: newSession() })}>
                 {chat.staged.reject}
               </Button>
             </div>
@@ -391,8 +406,13 @@ function Conversation({ project, agent, room, session, seed }: { project: string
 
 function Bubble({ t, agent, now }: { t: Turn; agent: string; now: number }) {
   return (
-    <div className={s.bubble} data-who={t.mine ? "me" : t.who} data-sending={t.sending || undefined}>
-      {!t.mine && <span className={s.speaker}>{t.who === "agent" ? agent : t.speaker || "someone"}</span>}
+    <div className={s.bubble} data-who={t.mine ? "me" : t.who} data-sending={t.sending || undefined} data-refused={t.label === "Refused" || undefined}>
+      {!t.mine && (
+        <span className={s.speaker}>
+          {t.who === "agent" ? agent : t.speaker || "someone"}
+          {t.label ? ` · ${t.label}` : ""}
+        </span>
+      )}
       {t.who === "agent" ? <Markdown>{t.text}</Markdown> : <p>{t.text}</p>}
       {!!t.attachments?.length && (
         <ul className={s.files}>

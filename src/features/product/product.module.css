@@ -217,6 +217,10 @@
     font-weight: 600;
     color: var(--text-2);
   }
+  /* A click the server refused: the word says so, and the colour where it can be read. */
+  .bubble[data-refused] .speaker {
+    color: var(--alarm);
+  }
   .when {
     font-size: var(--t-11);
     color: var(--text-3);

@@ -103,9 +103,19 @@ export class ProductRoom {
         const yes = answer === "approve";
         const staged = found.staged;
         found.staged = null;
-        this.broadcast(found, { kind: "staged", product: project, staged: null });
         const said = yes ? `Recorded: ${staged.records}` : "Not recorded. Nothing was written.";
-        this.reply(found, project, said, String(params.message_id ?? ""));
+        // AS THE CORE ANSWERS A CLICK (`confirm.answer_staged`, the core's #402): an approval is
+        // recorded in the conversation, the person's "sim" under the click's own id and the answer as
+        // the reply to it; a rejection records nothing. NO FRAME GOES OUT for either — the answer
+        // is not the conversation's workflow speaking — so a page sees it only in what this row
+        // returns, or in the history it is handed when it subscribes again. Sending a reply here
+        // made the page look as if it drew the answer when it dropped it (#76).
+        if (yes) {
+          const id = String(params.message_id ?? "").trim() || randomUUID();
+          const ts = new Date().toISOString();
+          found.turns.push({ role: "person", actor: "you", text: "sim", ts, id, in_reply_to: "", mine: true, overheard: false });
+          found.turns.push({ role: "agent", actor: AGENT, text: said, ts, id: `r${this.seq++}`, in_reply_to: id, mine: false, overheard: false });
+        }
         return [said, { outcome: yes ? "done" : "rejected" }];
       }
       default:
