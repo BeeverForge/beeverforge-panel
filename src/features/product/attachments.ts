@@ -1,0 +1,149 @@
+// The files a message to the product role carries: each kept on the server for the conversation
+// that is open (`POST /api/product/{p}/attachments`), checked first against what the server says a
+// message may carry (`AttachmentLimitsRead`), and shown while it goes up, refused or ready.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import type { components } from "../../api/generated/openapi";
+import { authHeaders, get, seg } from "../../api/http";
+
+type Limits = components["schemas"]["AttachmentLimitsRead"];
+
+export interface Pending {
+  key: string;
+  name: string;
+  size: number;
+  type: string;
+  status: "sending" | "ready" | "refused";
+  /** The server's id for the file once it is kept. */
+  id: string;
+  /** Why it was refused, in the server's words where it gave them. */
+  why: string;
+  /** A picture of an image, drawn from memory: nothing is fetched to show it. */
+  preview: string;
+}
+
+/** A file a sent message carries, as the conversation draws it. */
+export interface Sent {
+  id: string;
+  name: string;
+  type: string;
+  size: number;
+  url?: string;
+}
+
+// What the core's page assumes when the limits could not be read: the server refuses past them.
+const MOST = 10;
+const LARGEST = 20 * 1024 * 1024;
+const PICTURE = /^image\/(png|jpeg|gif|webp)$/;
+// The server's id for a kept file: its content's hash. Anything else is not a file it kept.
+const KEPT = /^[0-9a-f]{64}$/;
+
+const mint = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("");
+const suffix = (name: string) => /\.[^.]+$/.exec(name.toLowerCase())?.[0] ?? "";
+
+export const bytes = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
+
+/** Which conversation a file is kept for: the room, or one of the person's own by its session. A
+ *  file kept without its session was bound to the person's first conversation, and a message in
+ *  any other that carried it was refused. */
+export const conversationQuery = (room: boolean, session: string) => (room ? "room=1" : session ? `room=0&session=${encodeURIComponent(session)}` : "room=0");
+
+/** A pasted screenshot arrives named "image.png": it is named for what it is, and when. */
+export function named(file: File, n: number, at = new Date()): File {
+  if (!/^image\//.test(file.type) || !/^image\.\w+$/i.test(file.name || "image.png")) return file;
+  const when = at.toISOString().slice(0, 19).replace(/[:T]/g, "-");
+  const ext = (file.type.split("/")[1] || "png").replace("jpeg", "jpg");
+  return new File([file], `screenshot-${when}${n ? `-${n}` : ""}.${ext}`, { type: file.type });
+}
+
+export function useAttachments(project: string, room: boolean, session: string) {
+  const limits = useQuery({
+    queryKey: ["product-attachment-limits", project],
+    queryFn: () => get<Limits>(`/api/v1/product/${seg(project)}/attachments`),
+    enabled: Boolean(project),
+    staleTime: Infinity,
+  });
+  const [files, setFiles] = useState<Pending[]>([]);
+  // The files as last drawn, and as just attached before the next draw: what a count is taken of.
+  const latest = useRef<Pending[]>([]);
+  useEffect(() => {
+    latest.current = files;
+  }, [files]);
+  // What is shown is kept in memory until it is removed or the conversation changes.
+  const shown = useRef<string[]>([]);
+  useEffect(
+    () => () => {
+      for (const url of shown.current) URL.revokeObjectURL(url);
+    },
+    [],
+  );
+
+  const settle = (key: string, change: Partial<Pending>) => setFiles((all) => all.map((f) => (f.key === key ? { ...f, ...change } : f)));
+
+  const upload = useCallback(
+    async (key: string, file: File) => {
+      try {
+        const res = await fetch(`/api/product/${seg(project)}/attachments?${conversationQuery(room, session)}`, {
+          method: "POST",
+          headers: { ...authHeaders(), "x-attachment-name": encodeURIComponent(file.name), "content-type": file.type || "application/octet-stream" },
+          body: file,
+        });
+        const out = (await res.json().catch(() => ({}))) as { ok?: boolean; id?: string; name?: string; type?: string; size?: number; message?: string; detail?: string };
+        if (res.ok && out.ok !== false && KEPT.test(String(out.id ?? ""))) {
+          settle(key, { status: "ready", id: out.id!, name: out.name || file.name, type: out.type || file.type, size: out.size ?? file.size });
+        } else {
+          settle(key, { status: "refused", why: out.message || out.detail || `it could not be sent (the API answered ${res.status})` });
+        }
+      } catch {
+        settle(key, { status: "refused", why: "it could not be sent — the connection failed" });
+      }
+    },
+    [project, room, session],
+  );
+
+  /** Each file is checked against what a message may carry before anything is sent: one that is
+   *  over the count, of a type the role does not read, or too large is refused here, by name. */
+  const attach = useCallback(
+    (list: FileList | File[]) => {
+      const most = limits.data?.max_per_message || MOST;
+      const largest = limits.data?.max_bytes || LARGEST;
+      const accept = limits.data?.accept ?? null;
+      // Counted against what is already attached, the files of a drop before this one included.
+      let counted = latest.current.filter((f) => f.status !== "refused").length;
+      const next = Array.from(list).map((file): [Pending, File] => {
+        const chip: Pending = { key: mint(), name: file.name || "file", size: file.size, type: file.type, status: "sending", id: "", why: "", preview: "" };
+        if (counted >= most) return [{ ...chip, status: "refused", why: `at most ${most} files in one message` }, file];
+        if (accept && !accept.includes(suffix(chip.name))) return [{ ...chip, status: "refused", why: "this type of file is not read here" }, file];
+        if (file.size > largest) return [{ ...chip, status: "refused", why: `larger than the ${bytes(largest)} a file may be` }, file];
+        counted += 1;
+        const preview = PICTURE.test(file.type) ? URL.createObjectURL(file) : "";
+        if (preview) shown.current.push(preview);
+        return [{ ...chip, preview }, file];
+      });
+      const chips = next.map(([chip]) => chip);
+      latest.current = [...latest.current, ...chips];
+      setFiles((all) => [...all, ...chips]);
+      for (const [chip, file] of next) if (chip.status === "sending") void upload(chip.key, file);
+    },
+    [limits.data, upload],
+  );
+
+  const remove = useCallback((key: string) => {
+    setFiles((all) => {
+      const gone = all.find((f) => f.key === key);
+      if (gone?.preview) URL.revokeObjectURL(gone.preview);
+      return all.filter((f) => f.key !== key);
+    });
+  }, []);
+
+  /** What goes with the message: the files that arrived, or null while one is still going up. */
+  const ready = useCallback((): Sent[] | null => {
+    if (files.some((f) => f.status === "sending")) return null;
+    return files.filter((f) => f.status === "ready").map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, url: f.preview || undefined }));
+  }, [files]);
+
+  // Cleared after a send; a picture stays in memory for the sent message that shows it.
+  const clear = useCallback(() => setFiles([]), []);
+
+  return { files, attach, remove, ready, clear };
+}

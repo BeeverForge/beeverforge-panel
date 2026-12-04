@@ -19,6 +19,25 @@ for (const choice of [
   await expect(page.getByText(choice.result, { exact: false }).last()).toBeVisible();
 });
 
+// BeeverForge/beeverforge-panel#75. A file attached in a new conversation, kept by the core for that
+// conversation (its session named), and the message that carries it shows it at once.
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+test("a file attached in a new conversation is kept for it and goes with the message", async ({ page }) => {
+  await page.goto("/p/tidepool-mobile/product");
+  await page.getByRole("button", { name: "New conversation" }).click();
+  const upload = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/product/tidepool-mobile/attachments");
+  await page.locator('input[type="file"]').setInputFiles({ name: "trail-map.png", mimeType: "image/png", buffer: PNG });
+  const asked = new URL((await upload).url()).searchParams;
+  expect(asked.get("room")).toBe("0");
+  expect(asked.get("session")).toMatch(/^[0-9a-f]{16}$/);
+  const chip = page.getByRole("list", { name: "Files for this message" }).getByRole("listitem");
+  await expect(chip).toHaveAttribute("data-status", "ready");
+  await expect(chip.locator("img")).toBeVisible();
+  await page.getByLabel(/^Message /).press("Enter");
+  await expect(page.getByRole("main").getByRole("list", { name: "Files" }).getByText("trail-map.png")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Files for this message" })).toHaveCount(0);
+});
+
 test("the requirements are the product's own", async ({ page }) => {
   await page.goto("/p/harbour-ledger/product");
   await expect(page.getByText("Finance can download the week's reconciled lines")).toBeVisible();

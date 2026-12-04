@@ -5,7 +5,7 @@ import { Link, Navigate, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Tabs from "@radix-ui/react-tabs";
 import { act } from "../../api/actions";
-import { get, seg, authHeaders, isGatewayFailure, Refusal } from "../../api/http";
+import { get, seg, isGatewayFailure, Refusal } from "../../api/http";
 import { q } from "../../api/queries";
 import { landingLine } from "../../app/lines";
 import type { ActResult } from "../../api/types";
@@ -15,6 +15,7 @@ import { Button, Note, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { Markdown } from "../../ui/Markdown";
 import { toast } from "../../ui/toast";
+import { bytes, named, useAttachments } from "./attachments";
 import { ProductCard } from "./ProductCard";
 import { ProductDocuments } from "./ProductDocuments";
 import s from "./product.module.css";
@@ -219,8 +220,9 @@ function Conversation({ project, agent, room, session, seed }: { project: string
     box.value = seed.text;
     box.focus();
   }, [seed]);
-  const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
-  const [busy, setBusy] = useState(false);
+  const attachments = useAttachments(project, room, session);
+  const [dropping, setDropping] = useState(false);
+  const [hint, setHint] = useState("");
   const thread = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const now = useNow();
@@ -254,38 +256,27 @@ function Conversation({ project, agent, room, session, seed }: { project: string
   const send = () => {
     const box = composer.current;
     const text = box?.value.trim() ?? "";
-    if (!text && !files.length) return;
+    // A MESSAGE WAITS FOR ITS FILES: sent while one is still going up, it went without it, and the
+    // file stayed in the box for a message nobody meant it for.
+    const carried = attachments.ready();
+    if (carried === null) {
+      setHint("Wait for the files to finish sending.");
+      return;
+    }
+    if (!text && !carried.length) return;
     // In the room the role answers what names it; a message from this box is meant for it.
-    const said = room && !/(^|[^\w@])@(po|product)(?!\w)/i.test(text) ? `@po ${text}` : text;
-    if (chat.say(said, files.map((f) => f.id), { page: "product", project })) {
+    const said = room && !/(^|[^\w@])@(po|product)(?!\w)/i.test(text) ? `@po ${text}`.trim() : text;
+    if (chat.say(said, carried, { page: "product", project })) {
       if (box) {
         box.value = "";
         box.style.height = "";
       }
-      setFiles([]);
+      attachments.clear();
+      setHint("");
       void client.invalidateQueries({ queryKey: ["product-act", "product_sessions", project] });
     } else {
       toast.alarm("Not sent", "The conversation is reconnecting — try again in a moment.");
     }
-  };
-
-  const upload = async (list: FileList | File[]) => {
-    setBusy(true);
-    for (const file of Array.from(list)) {
-      try {
-        const res = await fetch(`/api/product/${seg(project)}/attachments?room=${room ? 1 : 0}`, {
-          method: "POST",
-          headers: { ...authHeaders(), "x-attachment-name": encodeURIComponent(file.name), "content-type": file.type || "application/octet-stream" },
-          body: file,
-        });
-        const out = (await res.json().catch(() => ({}))) as { ok?: boolean; id?: string; name?: string; message?: string; detail?: string };
-        if (!res.ok || out.ok === false || !out.id) throw new Error(out.detail || out.message || `answered ${res.status}`);
-        setFiles((f) => [...f, { id: out.id!, name: out.name ?? file.name }]);
-      } catch (e) {
-        toast.alarm(`${file.name} — not attached`, (e as Error).message);
-      }
-    }
-    setBusy(false);
   };
 
   const thinking = chat.presence.state === "thinking" || chat.presence.state === "answering";
@@ -293,10 +284,21 @@ function Conversation({ project, agent, room, session, seed }: { project: string
   return (
     <main
       className={s.chat}
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => {
+      data-dropping={dropping || undefined}
+      onDragOver={(e) => {
+        // Only files are dropped here; the box shows it will take them while they are held over it.
+        if (![...e.dataTransfer.types].includes("Files")) return;
         e.preventDefault();
-        if (e.dataTransfer.files.length) void upload(e.dataTransfer.files);
+        setDropping(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.relatedTarget || !e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false);
+      }}
+      onDrop={(e) => {
+        setDropping(false);
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        attachments.attach(e.dataTransfer.files);
       }}
     >
       <header className={s.chatHead}>
@@ -351,12 +353,14 @@ function Conversation({ project, agent, room, session, seed }: { project: string
           send();
         }}
       >
-        {!!files.length && (
-          <ul className={s.files}>
-            {files.map((f) => (
-              <li key={f.id}>
-                <Icon name="file" size={13} /> {f.name}
-                <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((x) => x.filter((y) => y.id !== f.id))}>
+        {!!attachments.files.length && (
+          <ul className={s.files} aria-label="Files for this message">
+            {attachments.files.map((f) => (
+              <li key={f.key} data-status={f.status}>
+                {f.preview ? <img src={f.preview} alt="" className={s.thumb} /> : <Icon name="file" size={13} />}
+                <span className={s.fileName}>{f.name}</span>
+                <span className={s.fileState}>{f.status === "sending" ? "sending…" : f.status === "refused" ? `not sent: ${f.why}` : bytes(f.size)}</span>
+                <button type="button" aria-label={`Remove ${f.name}`} onClick={() => attachments.remove(f.key)}>
                   <Icon name="close" size={11} />
                 </button>
               </li>
@@ -385,16 +389,27 @@ function Conversation({ project, agent, room, session, seed }: { project: string
           onPaste={(e) => {
             if (e.clipboardData.files.length) {
               e.preventDefault();
-              void upload(e.clipboardData.files);
+              attachments.attach(Array.from(e.clipboardData.files, (f, n) => named(f, n)));
             }
           }}
         />
         <div className={s.composerRow}>
-          <button type="button" className={s.clip} onClick={() => picker.current?.click()} aria-label="Attach files" disabled={busy}>
+          <button type="button" className={s.clip} onClick={() => picker.current?.click()} aria-label="Attach files">
             <Icon name="paperclip" size={15} />
           </button>
-          <input ref={picker} type="file" multiple hidden onChange={(e) => e.target.files && void upload(e.target.files)} />
-          <span className={s.hint}>{busy ? "Attaching…" : "Enter sends · Shift+Enter for a new line · drop files here"}</span>
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              if (e.target.files) attachments.attach(e.target.files);
+              e.target.value = "";
+            }}
+          />
+          <span className={s.hint} role={hint ? "status" : undefined}>
+            {hint || "Enter sends · Shift+Enter for a new line · drop files here"}
+          </span>
           <button type="submit" className={s.send} aria-label="Send">
             <Icon name="send" size={15} />
           </button>
@@ -413,12 +428,14 @@ function Bubble({ t, agent, now }: { t: Turn; agent: string; now: number }) {
           {t.label ? ` · ${t.label}` : ""}
         </span>
       )}
-      {t.who === "agent" ? <Markdown>{t.text}</Markdown> : <p>{t.text}</p>}
+      {t.who === "agent" ? <Markdown>{t.text}</Markdown> : t.text ? <p>{t.text}</p> : null}
       {!!t.attachments?.length && (
-        <ul className={s.files}>
+        <ul className={s.files} aria-label="Files">
           {t.attachments.map((a, i) => (
             <li key={a.id ?? i}>
-              <Icon name="file" size={13} /> {a.name ?? a.id}
+              {a.url ? <img src={a.url} alt="" className={s.thumb} /> : <Icon name="file" size={13} />}
+              <span className={s.fileName}>{a.name ?? a.id}</span>
+              {a.size ? <span className={s.fileState}>{bytes(a.size)}</span> : null}
             </li>
           ))}
         </ul>
