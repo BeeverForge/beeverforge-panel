@@ -35,6 +35,8 @@ export interface RoomCard {
   opened_by_product?: string;
   started?: boolean;
   finished?: boolean;
+  /** Whether this tracker removes a card, or can only close one (`card_view`). */
+  removes?: boolean;
   open?: boolean;
   /** The close and remove controls' words (`voice.card_controls`). */
   words?: Words;
@@ -48,6 +50,8 @@ export interface RoomCard {
 interface Said {
   ok: boolean;
   message: string;
+  /** Which press it answered. */
+  how: string;
 }
 
 const failed = (e: unknown) => (e instanceof Error && e.message ? e.message : "I could not do that just now.");
@@ -71,10 +75,10 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
     setBusy(what);
     try {
       const out = await act(name, { project, ...params });
-      setSaid({ ok: true, message: out.message || "Done." });
+      setSaid({ ok: true, message: out.message || "Done.", how: what });
       after();
     } catch (e) {
-      setSaid({ ok: false, message: failed(e) });
+      setSaid({ ok: false, message: failed(e), how: what });
     } finally {
       setBusy("");
       await client.invalidateQueries({ queryKey: ["product-act", "product_board", project] });
@@ -102,11 +106,14 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
   }
   const c = read.data;
   if (read.isError || !c || !c.readable) {
-    // A REMOVED CARD IS GONE, AND THE ROW'S SENTENCE SAYS SO, not "could not be read".
+    // A CARD REMOVED FROM HERE IS GONE, AND THE ROW'S SENTENCE SAYS SO, not "could not be read".
+    // Any other press's sentence stays above the note: a refusal is not why the card is unread.
+    const removed = said?.ok && said.how === "remove";
     return (
       <div className={s.roomCard}>
         {back}
-        {outcome ?? <Note tone="alarm">This card could not be read. {read.error instanceof Error ? read.error.message : ""}</Note>}
+        {outcome}
+        {!removed && <Note tone="alarm">This card could not be read. {read.error instanceof Error ? read.error.message : ""}</Note>}
       </div>
     );
   }
@@ -219,7 +226,10 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
               <Button size="sm" tier="quiet" onClick={() => (setAsking("close"), setSaid(null))}>
                 {w.close ?? "Close card"}
               </Button>
-              {!c.started && (
+              {/* Where the server says this tracker removes a card (`card_view.removes`), as the
+                  board's drawer reads it, and on a card nobody started, as the core's product
+                  page draws it (`_bcontrols`): a started card is closed, never removed. */}
+              {c.removes && !c.started && (
                 <Button size="sm" tier="quiet" onClick={() => (setAsking("remove"), setSaid(null))}>
                   {w.remove ?? "Remove from the board"}
                 </Button>

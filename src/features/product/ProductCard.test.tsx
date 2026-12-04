@@ -21,6 +21,8 @@ const server = vi.hoisted(() => ({
   refuse: {} as Record<string, string>,
   /** What a row does to the card it was pressed on, by action. */
   after: {} as Record<string, () => void>,
+  /** A refused press leaves a card the next read cannot find. */
+  lose: false,
 }));
 
 const ROWS = ["product_withdraw_card", "product_accept_change", "product_adjust", "product_promote"];
@@ -35,7 +37,10 @@ vi.mock("../../api/actions", async () => {
       }
       if (ROWS.includes(name)) {
         server.calls.push({ name, params });
-        if (server.refuse[name]) throw new Refusal(409, { ok: false, detail: server.refuse[name] });
+        if (server.refuse[name]) {
+          if (server.lose) server.cards = {};
+          throw new Refusal(409, { ok: false, detail: server.refuse[name] });
+        }
         server.after[name]?.();
         return { ok: true, message: `${name} said it was done` };
       }
@@ -73,6 +78,7 @@ const CARD: RoomCard = {
   column: "Backlog",
   owed: "The product role owes you an answer on #7 by Friday.",
   started: false,
+  removes: true,
   words: WORDS,
   queue: { offered: true, words: { queue: "Queue it (To Do)", ask: "Putting #7 in To Do starts the work, and that spends money." } },
 };
@@ -117,6 +123,7 @@ beforeEach(() => {
   server.calls = [];
   server.refuse = {};
   server.after = {};
+  server.lose = false;
 });
 afterEach(cleanup);
 
@@ -187,6 +194,24 @@ describe("closing and removing", () => {
     const card = await openCard(STARTED);
     expect(within(card).getByRole("button", { name: "Close card" })).toBeTruthy();
     expect(within(card).queryByRole("button", { name: "Remove from the board" })).toBeNull();
+  });
+
+  // The review of #125: whether the tracker removes is the server's to say (`card_view.removes`).
+  it("offers no removal where the server says this tracker cannot remove", async () => {
+    const card = await openCard({ ...CARD, removes: false });
+    expect(within(card).getByRole("button", { name: "Close card" })).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: "Remove from the board" })).toBeNull();
+  });
+
+  it("says a card it could no longer read is unread, under the refusal that came before", async () => {
+    server.refuse.product_withdraw_card = "the tracker did not answer";
+    server.lose = true;
+    const card = await openCard(CARD);
+    fireEvent.click(within(card).getByRole("button", { name: "Close card" }));
+    fireEvent.change(within(card).getByLabelText("Why? (one line)"), { target: { value: "not needed" } });
+    fireEvent.click(within(card).getByRole("button", { name: "Confirm" }));
+    await said("the tracker did not answer");
+    expect(await screen.findByText(/^This card could not be read\./)).toBeTruthy();
   });
 
   it("keeps the reason when the row refuses, and says why in its words", async () => {
