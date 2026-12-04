@@ -101,6 +101,16 @@ serve that route it says the server needs upgrading and draws nothing else. A re
 8 s is given up and asked again. A deployment sets the name with `BEEVERFORGE_PLATFORM_NAME`. `scripts/server-words.test.ts` fails when `src/` spells two
 keys of one of the core's lists together, a published sentence, or the default name.
 
+## Names the core refuses
+
+The core's guards that read `panel.html` refuse names in it: a vendor in a heading, a chat vendor
+anywhere, an OpenFactory 0.7 name, the platform's former name, a route that names a vendor.
+`scripts/names.ts` holds this repository to the same rules, read from those guards as
+`contract/core-ref` has them, so a name the core adds is refused here from the next contract pull.
+It reads the source, the simulator and scripts, the documents, the image's files, the workflows and
+the built files, and leaves out tests, comments and `node_modules`. `ALLOWED` in that file lists
+the few names said on purpose, each with its reason.
+
 ## The test bed
 
 | piece | what it is | where |
@@ -186,6 +196,7 @@ npm run e2e             # end to end against the simulator: the live floor, answ
 npm run test:image      # needs Docker: builds the image and asks a container of it
 npm run build           # the production bundle in dist/
 npm run budget          # check the initial JavaScript after building
+npm run names           # no name the core's guards refuse, the built files included, after building
 ```
 
 `PANEL_IMAGE=<tag> node scripts/ci-e2e.mjs` runs the whole browser suite through an image, with the
