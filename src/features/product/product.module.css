@@ -526,6 +526,85 @@
     cursor: pointer;
     padding: 0;
   }
+  /* A card in the list opens in the room: the whole row is the button. */
+  .cardOpen {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+  }
+  .roomCard {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+  }
+  .roomCard > :not(button) {
+    align-self: stretch;
+  }
+  .roomCardTitle {
+    font-size: var(--t-14);
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .owed {
+    padding: 8px 10px;
+    border-left: 3px solid var(--rule-strong);
+    font-size: var(--t-13);
+    line-height: 1.45;
+    color: var(--text-2);
+  }
+  .cardActs,
+  .cardAct,
+  .confirm {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .confirm {
+    align-self: stretch;
+    padding: 10px 12px;
+    border: 1px solid var(--rule);
+    border-radius: var(--r-3);
+    background: var(--cabinet);
+    font-size: var(--t-13);
+    line-height: 1.45;
+  }
+  .confirmRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .cardInput {
+    align-self: stretch;
+    padding: 8px 10px;
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--r-2);
+    background: var(--ground);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--t-13);
+  }
+  .cardSaid {
+    padding: 8px 10px;
+    border: 1px solid var(--rule);
+    border-radius: var(--r-3);
+    font-size: var(--t-13);
+    line-height: 1.45;
+  }
+  .cardSaid[data-ok="false"] {
+    border-color: color-mix(in srgb, var(--alarm) 55%, transparent);
+    color: var(--alarm);
+  }
 
   @media (max-width: 1180px) {
     .room {
