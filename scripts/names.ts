@@ -58,6 +58,10 @@ export interface CoreNames {
   formerProse: string;
   /** `OLD_NAME`, the retired directory's name as a token. */
   retiredName: RegExp;
+  /** The routes the forge guard holds absent from the page (`"…" not in page`). */
+  refusedRoutes: string[];
+  /** The hosts the local-deployment guard holds absent from the panel's code (`"…" not in code_only(…)`). */
+  refusedHosts: string[];
   /** The keys of `deprecations.REMOVALS`: the old names the core still reads, each until a release. */
   removals: Set<string>;
 }
@@ -106,6 +110,9 @@ export function coreNames(read: (file: string) => string = (file) => readFileSyn
   const [chat, chatFile] = of("chat-vendor");
   const [former, formerFile] = of("former-name");
   const [retired, retiredFile] = of("retired-name");
+  const [forge] = of("vendor-route");
+  const [local] = of("vendor-host");
+  const absent = (source: string, from: RegExp) => [...source.matchAll(from)].map((m) => m[1]);
   const names: CoreNames = {
     headingVendors: strings(definition(panel, "VENDORS", panelFile)),
     chatVendors: new Set(strings(definition(chat, "VENDORS", chatFile)).map((v) => v.toLowerCase())),
@@ -113,6 +120,10 @@ export function coreNames(read: (file: string) => string = (file) => readFileSyn
     formerName: pattern(definition(former, "NAME", formerFile), formerFile, "NAME"),
     formerProse: strings(definition(former, "PROSE", formerFile))[0] ?? "",
     retiredName: pattern(definition(retired, "OLD_NAME", retiredFile), retiredFile, "OLD_NAME"),
+    // What the page held absent that is a route: the guard holds `VOCAB.rate_floor` beside it, a
+    // name of the old page's own script that this panel has no counterpart of.
+    refusedRoutes: absent(forge, /"([^"]+)" not in page\b/g).filter((s) => s.startsWith("/api/")),
+    refusedHosts: absent(local, /"([^"]+)" not in code_only\(/g),
     removals: new Set([...read("deprecations.py").matchAll(/\bRemoval\(\s*"([^"]+)"/g)].map((m) => m[1])),
   };
   const empty = Object.entries(names).filter(([, v]) => (v instanceof Set ? v.size : Array.isArray(v) ? v.length : String(v).length) === 0);
@@ -252,30 +263,126 @@ function retiredNameHits(piece: Piece, names: CoreNames): Hit[] {
 
 const vendorIn = (text: string, names: CoreNames) => names.headingVendors.some((v) => text.toLowerCase().includes(v.toLowerCase()));
 
-/** A route under `/api/` the panel spells, naming a vendor: `/api/github/ratelimit` was one. */
+/** A route under `/api/` the panel spells that the forge guard refuses, or that names any vendor
+ *  of the heading guard's list: the forge guard names the one route it removed, and the next vendor
+ *  route would not be that one. */
 function vendorRouteHits(piece: Piece, names: CoreNames): Hit[] {
   if (piece.identifier) return [];
-  return [...piece.text.matchAll(/\/api\/[^\s"'`$]*/g)].filter((m) => vendorIn(m[0], names)).map((m) => ({ at: piece.at + m.index, name: m[0] }));
-}
-
-/** A host whose name, its last label aside, carries a vendor's: `github.com`, `dev.azure.com`. */
-function vendorHostHits(piece: Piece, names: CoreNames): Hit[] {
-  if (piece.identifier) return [];
-  return [...piece.text.matchAll(/(?<![\w.-])(?:[a-z0-9-]+\.)+[a-z]{2,}(?![\w-])/gi)]
-    .filter((m) => vendorIn(m[0].slice(0, m[0].lastIndexOf(".")), names))
+  return [...piece.text.matchAll(/\/api\/[^\s"'`$]*/g)]
+    .filter((m) => names.refusedRoutes.some((r) => m[0].startsWith(r)) || vendorIn(m[0], names))
     .map((m) => ({ at: piece.at + m.index, name: m[0] }));
 }
 
-/** Elements this panel draws as a heading. */
-const HEADING_TAG = /^h[1-6]$/;
-/** Props a component of this panel draws as a heading: `Dialog`'s title is Radix's `Dialog.Title`. */
-export const HEADING_PROPS: Record<string, string> = { Dialog: "title" };
+/** A host the local-deployment guard refuses, or one of it, or one whose name, its last label
+ *  aside, carries a vendor of the heading guard's list: `dev.azure.com` as well as `github.com`. */
+function vendorHostHits(piece: Piece, names: CoreNames): Hit[] {
+  if (piece.identifier) return [];
+  return [...piece.text.matchAll(/(?<![\w.-])(?:[a-z0-9-]+\.)+[a-z]{2,}(?![\w-])/gi)]
+    .filter((m) => {
+      const host = m[0].toLowerCase();
+      return names.refusedHosts.some((r) => host === r || host.endsWith(`.${r}`)) || vendorIn(host.slice(0, host.lastIndexOf(".")), names);
+    })
+    .map((m) => ({ at: piece.at + m.index, name: m[0] }));
+}
+
+/** Elements drawn as a heading: `h1`–`h6`, and a dialog primitive's `Title` (Radix's is an `h2`). */
+const HEADING_TAG = /^(h[1-6]|[A-Za-z_$][\w$]*\.Title)$/;
+
+/** For each component, the props it draws as a heading. */
+export type HeadingProps = Map<string, Set<string>>;
+
+const tagOf = (file: ts.SourceFile, node: ts.JsxOpeningLikeElement) => node.tagName.getText(file);
+const isHeading = (file: ts.SourceFile, node: ts.Node): node is ts.JsxElement => ts.isJsxElement(node) && HEADING_TAG.test(tagOf(file, node.openingElement));
+
+/** Every attribute handed to a prop that its component draws as a heading. */
+function headingAttributes(file: ts.SourceFile, node: ts.Node, props: HeadingProps): ts.JsxAttribute[] {
+  if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return [];
+  const drawn = props.get(tagOf(file, node));
+  return drawn ? node.attributes.properties.filter((a): a is ts.JsxAttribute => ts.isJsxAttribute(a) && drawn.has(a.name.getText(file)) && !!a.initializer) : [];
+}
+
+/** The components a file defines (`function Name(…)`, `const Name = (…) =>`, a `memo` or
+ *  `forwardRef` around one), each with the props its first parameter takes by name, or the name of
+ *  the object it takes them in. */
+function components(file: ts.SourceFile): { name: string; named: Map<string, string>; whole?: string; body: ts.Node }[] {
+  const out: { name: string; named: Map<string, string>; whole?: string; body: ts.Node }[] = [];
+  const add = (name: string, fn: ts.SignatureDeclaration & { body?: ts.Node }) => {
+    const first = fn.parameters[0]?.name;
+    if (!/^[A-Z]/.test(name) || !first || !fn.body) return;
+    const named = new Map<string, string>();
+    if (ts.isObjectBindingPattern(first)) {
+      for (const e of first.elements) if (ts.isIdentifier(e.name)) named.set(e.name.text, e.propertyName?.getText(file) ?? e.name.text);
+    }
+    out.push({ name, named, whole: ts.isIdentifier(first) ? first.text : undefined, body: fn.body });
+  };
+  const fnOf = (node: ts.Node | undefined): (ts.SignatureDeclaration & { body?: ts.Node }) | undefined => {
+    if (!node) return undefined;
+    if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) return node;
+    return ts.isCallExpression(node) ? fnOf(node.arguments[0]) : undefined;
+  };
+  const visit = (node: ts.Node) => {
+    if (ts.isFunctionDeclaration(node) && node.name) add(node.name.text, node);
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+      const fn = fnOf(node.initializer);
+      if (fn) add(node.name.text, fn);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return out;
+}
+
+/** The props each component of the panel draws as a heading, read from the screens: a prop read
+ *  inside a heading element, or handed on to another component's heading prop (`Dialog`'s `title`
+ *  is drawn in its `D.Title`, so a dialog built on it that passes its own `title` draws it too).
+ *  Read, not listed, so a component written tomorrow that draws a prop in an `h2` is held. A prop
+ *  read through another value (`{job.title}`) is that value's, not the prop's. */
+export function headingProps(sources: { path: string; source: string }[], known: HeadingProps = new Map()): HeadingProps {
+  const props: HeadingProps = new Map([...known].map(([name, drawn]) => [name, new Set(drawn)]));
+  const files = sources.map(({ path, source }) => parse(path, source));
+  /** Adds to `into` the props of `c` read under `under`. */
+  const drawn = (c: ReturnType<typeof components>[number], under: ts.Node, into: Set<string>) => {
+    const visit = (node: ts.Node) => {
+      if (ts.isJsxAttributes(node)) return;
+      if (ts.isPropertyAccessExpression(node)) {
+        if (c.whole && ts.isIdentifier(node.expression) && node.expression.text === c.whole) into.add(node.name.text);
+        return;
+      }
+      if (ts.isIdentifier(node) && c.named.has(node.text)) into.add(c.named.get(node.text)!);
+      ts.forEachChild(node, visit);
+    };
+    visit(under);
+  };
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const file of files) {
+      for (const c of components(file)) {
+        const found = new Set<string>();
+        const visit = (node: ts.Node) => {
+          if (isHeading(file, node)) node.children.forEach((child) => drawn(c, child, found));
+          for (const a of headingAttributes(file, node, props)) drawn(c, a.initializer!, found);
+          ts.forEachChild(node, visit);
+        };
+        visit(c.body);
+        const known = props.get(c.name) ?? new Set<string>();
+        for (const prop of found) {
+          if (!known.has(prop)) {
+            known.add(prop);
+            grew = true;
+          }
+        }
+        if (known.size) props.set(c.name, known);
+      }
+    }
+  }
+  return props;
+}
 
 /** The literal text of every heading in a screen: what a heading element's children spell, and
  *  what is handed to a prop drawn as one. A value read at run time (`{name}`) is the resolved one
  *  this rule wants to see, as `${…}` is in the core's `S("…")`; an attribute of an element inside a
- *  heading (`className`, `tone`) is not its text. */
-export function headings(path: string, source: string): { at: number; text: string }[] {
+ *  heading (`className`, `tone`) is not its text. `props` defaults to what this file alone shows. */
+export function headings(path: string, source: string, props: HeadingProps = headingProps([{ path, source }])): { at: number; text: string }[] {
   const file = parse(path, source);
   const out: { at: number; text: string }[] = [];
   const literals = (node: ts.Node) => {
@@ -284,19 +391,18 @@ export function headings(path: string, source: string): { at: number; text: stri
       if (text) out.push({ at: piece.at, text });
     }
   };
-  const tag = (node: ts.JsxOpeningLikeElement) => node.tagName.getText(file);
   const visit = (node: ts.Node) => {
-    if (ts.isJsxElement(node) && HEADING_TAG.test(tag(node.openingElement))) node.children.forEach(literals);
-    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-      const prop = HEADING_PROPS[tag(node)];
-      for (const a of node.attributes.properties) {
-        if (prop && ts.isJsxAttribute(a) && a.name.getText(file) === prop && a.initializer) literals(a.initializer);
-      }
-    }
+    if (isHeading(file, node)) node.children.forEach(literals);
+    for (const a of headingAttributes(file, node, props)) literals(a.initializer!);
     ts.forEachChild(node, visit);
   };
   visit(file);
   return out;
+}
+
+/** The screens' heading props, read from every screen of the panel. */
+export function screenHeadingProps(): HeadingProps {
+  return headingProps(files().filter((p) => holds("heading-vendor", p)).map((path) => ({ path, source: readFileSync(path, "utf8") })));
 }
 
 const RULES: [Rule, (piece: Piece, names: CoreNames) => Hit[]][] = [
@@ -324,7 +430,9 @@ function holds(rule: Rule, path: string): boolean {
   }
 }
 
-export function findings(path: string, source: string, names: CoreNames): Finding[] {
+/** What `path` says that a rule holding it refuses. `props` are the components' heading props,
+ *  read from every screen by `check`; alone, a file shows only its own. */
+export function findings(path: string, source: string, names: CoreNames, props?: HeadingProps): Finding[] {
   const starts = [0];
   for (let i = source.indexOf("\n"); i >= 0; i = source.indexOf("\n", i + 1)) starts.push(i + 1);
   const line = (at: number) => {
@@ -344,7 +452,7 @@ export function findings(path: string, source: string, names: CoreNames): Findin
     for (const piece of pieces) for (const hit of hits(piece, names)) found.push({ path, line: line(hit.at), rule, name: hit.name });
   }
   if (holds("heading-vendor", path)) {
-    for (const h of headings(path, source)) if (vendorIn(h.text, names)) found.push({ path, line: line(h.at), rule: "heading-vendor", name: h.text });
+    for (const h of headings(path, source, props)) if (vendorIn(h.text, names)) found.push({ path, line: line(h.at), rule: "heading-vendor", name: h.text });
   }
   return found;
 }
@@ -444,7 +552,8 @@ export interface Verdict {
 
 export function check({ built = false, names = coreNames() }: { built?: boolean; names?: CoreNames } = {}): Verdict {
   const read = files({ built });
-  const said = read.flatMap((path) => findings(path, readFileSync(path, "utf8"), names));
+  const props = screenHeadingProps();
+  const said = read.flatMap((path) => findings(path, readFileSync(path, "utf8"), names, props));
   const offenders = held(said).map((f) => `${f.path}:${f.line} — ${f.name} — ${SAID[f.rule]} (${MIRRORS[f.rule]} in the core)`);
   const stale = ALLOWED.flatMap((a) => {
     const why: string[] = [];

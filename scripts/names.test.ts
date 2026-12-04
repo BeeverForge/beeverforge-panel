@@ -6,15 +6,40 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ALLOWED, CORE_COPIES, check, coreNames, files, findings, headings, held, MIRRORS, walk, type CoreNames, type Rule } from "./names.ts";
+import {
+  ALLOWED,
+  CORE_COPIES,
+  check,
+  coreNames,
+  files,
+  findings,
+  headingProps,
+  headings,
+  held,
+  MIRRORS,
+  screenHeadingProps,
+  walk,
+  type CoreNames,
+  type HeadingProps,
+  type Rule,
+} from "./names.ts";
 
 const names = coreNames();
+const screens = screenHeadingProps();
 const copy = (file: string) => readFileSync(`${CORE_COPIES}/${file}`, "utf8");
 const said = (path: string, source: string, read: CoreNames = names) => findings(path, source, read).map((f) => `${f.rule}: ${f.name}`);
-const by = (rule: Rule, path: string, source: string) =>
-  findings(path, source, names)
+const by = (rule: Rule, path: string, source: string, props?: HeadingProps) =>
+  findings(path, source, names, props)
     .filter((f) => f.rule === rule)
     .map((f) => f.name);
+/** The core's guard with `from` written as `to`: a guard that grew, or one that changed shape. */
+const editing = (file: string, from: string | RegExp, to: string) => (read: string) => {
+  if (read !== file) return copy(read);
+  const before = copy(read);
+  const after = before.replace(from, to);
+  if (after === before) throw new Error(`${file} no longer has ${from}`);
+  return after;
+};
 
 describe("the rules", () => {
   it("are read from the core's guards", () => {
@@ -24,27 +49,39 @@ describe("the rules", () => {
     expect("x openfactory-jobs".match(names.formerName)).toEqual(["openfactory-jobs"]);
     expect(names.formerProse).toBe("OpenFactory");
     expect(".sdlc/project.yaml".match(names.retiredName)).toEqual(["sdlc"]);
+    expect(names.refusedRoutes).toEqual(["/api/github/ratelimit"]);
+    expect(names.refusedHosts).toEqual(["github.com"]);
     expect(names.removals).toContain("openfactory-environment");
   });
 
   it("each names the core file it is read from, and that file is the one copied", () => {
-    for (const path of Object.values(MIRRORS)) expect(path).toMatch(/^tests\/test_\w+\.py$/);
-    for (const rule of ["heading-vendor", "chat-vendor", "former-name", "retired-name"] as const) {
-      expect(existsSync(`${CORE_COPIES}/${MIRRORS[rule].split("/").at(-1)}`), rule).toBe(true);
+    for (const [rule, path] of Object.entries(MIRRORS)) {
+      expect(path).toMatch(/^tests\/test_\w+\.py$/);
+      expect(existsSync(`${CORE_COPIES}/${path.split("/").at(-1)}`), rule).toBe(true);
     }
   });
 
-  it("holds a vendor the core adds to its list, from the next pull", () => {
-    const grown = coreNames((file) => (file === "test_the_core_names_no_vendor.py" ? copy(file).replace('"zulip",', '"zulip", "kakaotalk",') : copy(file)));
-    expect(said("src/x.ts", `const via = "kakaotalk";`, grown)).toEqual(["chat-vendor: kakaotalk"]);
+  it("holds a name the core adds to a guard, from the next pull", () => {
+    const vendor = coreNames(editing("test_the_core_names_no_vendor.py", '"zulip",', '"zulip", "kakaotalk",'));
+    expect(said("src/x.ts", `const via = "kakaotalk";`, vendor)).toEqual(["chat-vendor: kakaotalk"]);
     expect(said("src/x.ts", `const via = "kakaotalk";`)).toEqual([]);
+    // A route and a host neither naming a vendor of the heading guard: refused only because the
+    // guards that hold them absent say so.
+    const route = coreNames(editing("test_public_core_names_no_forge.py", '"/api/github/ratelimit" not in page', '"/api/github/ratelimit" not in page and "/api/v1/forge_quota" not in page'));
+    expect(said("src/x.ts", `get("/api/v1/forge_quota")`, route)).toEqual(["vendor-route: /api/v1/forge_quota"]);
+    expect(said("src/x.ts", `get("/api/v1/forge_quota")`)).toEqual([]);
+    const host = coreNames(editing("test_a_local_deployment_names_no_vendor.py", /^def test_the_board_link_costs/m, 'def held():\n    assert "forge.example" not in code_only(x)\n\n\ndef test_the_board_link_costs'));
+    expect(said("src/x.ts", `const u = "https://eu.forge.example/x";`, host)).toEqual(["vendor-host: eu.forge.example"]);
+    expect(said("src/x.ts", `const u = "https://eu.forge.example/x";`)).toEqual([]);
   });
 
   it("fails rather than hold nothing when a guard stops defining what is read", () => {
-    const without = (gone: string, what: RegExp) => (file: string) => (file === gone ? copy(file).replace(what, "RENAMED =") : copy(file));
-    expect(() => coreNames(without("test_the_panel_names_no_vendor.py", /^VENDORS =/m))).toThrow(/no longer defines VENDORS/);
-    expect(() => coreNames(without("test_new_code_says_no_openfactory_name.py", /^NAME =/m))).toThrow(/no longer defines NAME/);
-    expect(() => coreNames(without("test_the_namespace_is_the_products_name.py", /^OLD_NAME =/m))).toThrow(/no longer defines OLD_NAME/);
+    const failing = (file: string, from: string | RegExp, to: string) => () => coreNames(editing(file, from, to));
+    expect(failing("test_the_panel_names_no_vendor.py", /^VENDORS =/m, "RENAMED =")).toThrow(/no longer defines VENDORS/);
+    expect(failing("test_new_code_says_no_openfactory_name.py", /^NAME =/m, "RENAMED =")).toThrow(/no longer defines NAME/);
+    expect(failing("test_the_namespace_is_the_products_name.py", /^OLD_NAME =/m, "RENAMED =")).toThrow(/no longer defines OLD_NAME/);
+    expect(failing("test_public_core_names_no_forge.py", '" not in page and', '" not in the_page and')).toThrow(/read nothing for refusedRoutes/);
+    expect(failing("test_a_local_deployment_names_no_vendor.py", "not in code_only(", "not in source_of(")).toThrow(/read nothing for refusedHosts/);
     expect(() => coreNames((file) => (file === "deprecations.py" ? "" : copy(file)))).toThrow(/read nothing for removals/);
   });
 });
@@ -151,9 +188,25 @@ describe("a heading (test_the_panel_names_no_vendor.py)", () => {
     ["a heading's text", `const A = () => <h2>CI checks (GitHub)</h2>;`, "CI checks (GitHub)"],
     ["a string drawn in a heading", `const A = () => <h3>{ok ? "Claude Code" : "Runs"}</h3>;`, "Claude Code"],
     ["an element inside a heading", `const A = () => <h1>Runs on <b>Bedrock</b></h1>;`, "Bedrock"],
-    ["a dialog's title", `const A = () => <Dialog open title="Sign in to Jira" onOpenChange={f}>x</Dialog>;`, "Sign in to Jira"],
+    ["a dialog primitive's title", `const A = () => <D.Title>Sign in to GitLab</D.Title>;`, "Sign in to GitLab"],
+    ["the panel's dialog's title", `const A = () => <Dialog open title="Sign in to Jira" onOpenChange={f}>x</Dialog>;`, "Sign in to Jira"],
   ])("is refused when %s names a vendor", (_what, source, name) => {
-    expect(by("heading-vendor", "src/x.tsx", source)).toEqual([name]);
+    expect(by("heading-vendor", "src/x.tsx", source, screens)).toEqual([name]);
+  });
+
+  it.each([
+    ["it draws in an h2", `function Section({ title, children }) { return <section><h2>{title}</h2>{children}</section>; }`],
+    ["it draws in an h2 through its props", `const Section = memo((props) => <h2>{props.title ?? "…"}</h2>);`],
+    ["it hands on to the panel's dialog", `function Confirm({ title }) { return <Dialog open title={title} onOpenChange={f}>x</Dialog>; }`],
+    ["it renames on the way in", `function Section({ title: heading }) { return <h2>{heading}</h2>; }`],
+  ])("is refused in a component's prop %s", (_what, component) => {
+    const source = `${component}\nconst Section2 = () => <Section title="GitHub status" />;\nconst Confirm2 = () => <Confirm title="Jira" />;`;
+    expect(by("heading-vendor", "src/x.tsx", source, headingProps([{ path: "src/x.tsx", source }], screens))).toHaveLength(1);
+  });
+
+  it("is not a component's prop read through another value", () => {
+    const source = `function Run({ job, tone }) { return <h2 className={tone}>{job.title}</h2>; }\nconst A = () => <Run job={{ title: "x", via: "GitHub" }} tone="Azure" />;`;
+    expect(by("heading-vendor", "src/x.tsx", source)).toEqual([]);
   });
 
   it.each([
@@ -169,10 +222,16 @@ describe("a heading (test_the_panel_names_no_vendor.py)", () => {
   it("reads the panel's headings, so a rule over none cannot pass", () => {
     const read = files()
       .filter((p) => p.startsWith("src/") && p.endsWith(".tsx"))
-      .flatMap((p) => headings(p, readFileSync(p, "utf8")).map((h) => h.text));
+      .flatMap((p) => headings(p, readFileSync(p, "utf8"), screens).map((h) => h.text));
     expect(read.length).toBeGreaterThanOrEqual(20);
     expect(read).toContain("The forge refused the merge");
     expect(read).toContain("This deployment asks for a credential");
+    expect(read).toContain("Find a card, a line, a page or an action");
+  });
+
+  it("finds, in the screens, the props a component draws as a heading", () => {
+    expect(screens.get("Dialog")).toEqual(new Set(["title"]));
+    expect([...screens.keys()].length).toBeGreaterThanOrEqual(5);
   });
 
   it("sees a vendor planted in a real screen's heading", () => {
