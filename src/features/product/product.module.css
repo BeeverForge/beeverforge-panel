@@ -530,6 +530,21 @@
     flex-direction: column;
     min-width: 0;
   }
+  /* A folder of the context repository, as the company arranged it. */
+  .folder > summary {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 4px;
+    font-size: var(--t-12);
+    font-weight: 600;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+  .docActs {
+    display: flex;
+    gap: 4px;
+  }
   .findBox {
     height: 30px;
     padding: 0 10px;
