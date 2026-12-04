@@ -105,11 +105,23 @@ describe("simulator views against the pinned contract", () => {
     const seen = new Set<string>();
     let answered = false;
     let histories = 0;
-    /** Every frame that arrived after the click was answered. */
+    /** The proposal staged by the reply being read, until that reply's last frame has arrived. */
+    let staged = "";
+    let clicks = 0;
+    /** Every frame that arrived while a click was being answered. */
     const afterTheClick: string[] = [];
     try {
       await new Promise<void>((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error(`Missing product frames; received ${[...seen].join(", ")}`)), 8000);
+        const timeout = setTimeout(() => reject(new Error(`Missing product frames; received ${[...seen].join(", ")}`)), 14000);
+        /** A click on the proposal, answered while every frame that arrives is counted. */
+        const click = async (token: string, answer: "approve" | "reject", id: string) => {
+          answered = true;
+          const [said, data] = await room.act("product_answer", { project: "example", token, answer, yes: true, message_id: id });
+          await new Promise((settled) => setTimeout(settled, 300));
+          expect(afterTheClick, "the core sends no frame for a click's answer").toEqual([]);
+          answered = false;
+          return [said, data] as const;
+        };
         socket.on("error", (error) => {
           clearTimeout(timeout);
           reject(error);
@@ -131,8 +143,9 @@ describe("simulator views against the pinned contract", () => {
               socket.send(JSON.stringify({ kind: "say", id: "message-1", text: "I need an export" }));
             }
             // BeeverForge/beeverforge-panel#76. The core records a clicked yes in the conversation —
-            // "sim" under the click's id, the answer as the reply to it — and sends no frame for it:
-            // the history handed on subscribing again is where it is read.
+            // "sim" under the click's id, the answer as the reply to it — and records nothing for a
+            // no; it sends no frame for either: the history handed on subscribing again is where a
+            // recorded answer is read.
             if (kind === "history" && histories === 2) {
               const turns = frame.turns as { role: string; text: string; id: string; in_reply_to: string }[];
               expect(turns.slice(-2)).toEqual([
@@ -140,22 +153,37 @@ describe("simulator views against the pinned contract", () => {
                 expect.objectContaining({ role: "agent", text: expect.stringMatching(/^Recorded: /), in_reply_to: "click-0001" }),
               ]);
               expect(frame.staged).toBeNull();
+              socket.send(JSON.stringify({ kind: "say", id: "message-2", text: "I need the totals row too" }));
+            }
+            if (kind === "history" && histories === 3) {
+              const turns = frame.turns as { role: string; text: string; id: string; in_reply_to: string }[];
+              expect(turns.at(-1)).toMatchObject({ role: "agent", in_reply_to: "message-2" });
+              expect(turns.filter((t) => t.text === "sim")).toHaveLength(1);
+              expect(turns.some((t) => t.in_reply_to === "click-0002")).toBe(false);
               clearTimeout(timeout);
               resolve();
             }
-            if (kind === "staged" && frame.staged && typeof frame.staged === "object") {
-              const token = (frame.staged as { token: string }).token;
+            if (kind === "staged" && frame.staged && typeof frame.staged === "object") staged = (frame.staged as { token: string }).token;
+            // THE CLICK WAITS FOR THE REPLY'S LAST FRAME (`presence: idle`), so no frame of the reply
+            // that staged the proposal can arrive in another read and be counted as the click's.
+            if (kind === "presence" && frame.state === "idle" && staged) {
+              const token = staged;
+              staged = "";
+              clicks += 1;
               void (async () => {
-                for (const yes of [undefined, false, "false", 1]) {
-                  await expect(room.act("product_answer", { project: "example", token, answer: "approve", yes })).rejects.toMatchObject({ status: 400 });
+                if (clicks === 1) {
+                  for (const yes of [undefined, false, "false", 1]) {
+                    await expect(room.act("product_answer", { project: "example", token, answer: "approve", yes })).rejects.toMatchObject({ status: 400 });
+                  }
+                  await expect(room.act("product_answer", { project: "example", token, answer: "yes", yes: true })).rejects.toMatchObject({ status: 400 });
+                  const [said, data] = await click(token, "approve", "click-0001");
+                  expect(data.outcome).toBe("done");
+                  expect(said).toMatch(/^Recorded: /);
+                } else {
+                  const [said, data] = await click(token, "reject", "click-0002");
+                  expect(data.outcome).toBe("rejected");
+                  expect(said).toBe("Not recorded. Nothing was written.");
                 }
-                await expect(room.act("product_answer", { project: "example", token, answer: "yes", yes: true })).rejects.toMatchObject({ status: 400 });
-                answered = true;
-                const [said, data] = await room.act("product_answer", { project: "example", token, answer: "approve", yes: true, message_id: "click-0001" });
-                expect(data.outcome).toBe("done");
-                expect(said).toMatch(/^Recorded: /);
-                await new Promise((settled) => setTimeout(settled, 300));
-                expect(afterTheClick, "the core sends no frame for a click's answer").toEqual([]);
                 socket.send(JSON.stringify({ kind: "subscribe", project: "example", session: "one" }));
               })().catch((error: unknown) => { clearTimeout(timeout); reject(error); });
             }
@@ -172,7 +200,7 @@ describe("simulator views against the pinned contract", () => {
       socket.terminate();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
-  }, 10000);
+  }, 16000);
 
   it.each<Outcome>([
     "merge_human", "merge_rejected", "merge_comments", "merge_auto", "decision", "repair_then_merge",
