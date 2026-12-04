@@ -1,7 +1,13 @@
 // A pull request on a forge this platform holds itself: what it says, its review, and its diff.
+//
+// EACH PART IS ITS OWN READ (`app._pr_detail`): the state, the description, the reviews and the
+// diff are asked of the forge one by one, and a part the forge did not answer is `null`, which is
+// never the same as one that is empty. So each part says which it is, and one that failed does not
+// hide the others.
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
-import { ago, useNow } from "../../live/clock";
+import type { PullRequestEvent } from "../../api/types";
+import { ago, exactly, useNow } from "../../live/clock";
 import { Dialog } from "../../ui/Dialog";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Markdown } from "../../ui/Markdown";
@@ -17,53 +23,96 @@ export function PrDrawer({ project, pr, onClose }: { project: string; pr: string
     <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={`Pull request ${p?.ref ?? `#${pr}`}`} width={720}>
       {read.isPending ? (
         <Skeleton w="100%" h={200} />
-      ) : !p || p.readable === false ? (
+      ) : !p ? (
         <Note tone="alarm" icon="alert">
-          {p?.refused || "This pull request could not be read."}
+          This pull request could not be read. {read.error instanceof Error ? read.error.message : ""}
         </Note>
       ) : (
         <div className={s.drawerBody}>
           <div className={s.cardMeta}>
-            <span className={s.stateChip} data-state={p.state}>
-              {p.state}
-            </span>
+            {p.state ? (
+              <span className={s.stateChip} data-state={p.state}>
+                {p.state}
+              </span>
+            ) : (
+              <span className={s.sub}>Its state could not be read.</span>
+            )}
             {p.can_merge_here && (
               <Button size="sm" tier="primary" icon="merge" busy={writes.mergePr.isPending} onClick={() => writes.mergePr.mutate({ pr: pr.replace(/^#/, "") })}>
                 Merge
               </Button>
             )}
           </div>
-          {p.body && <Markdown>{p.body}</Markdown>}
-          {p.events === null ? (
-            <Note tone="alarm">Its history could not be read.</Note>
-          ) : (
-            !!p.events?.length && (
+
+          {/* THE FORGE'S OWN WORDS: git names the file in the way, and that name is what a person
+              acts on. Shown whenever the forge left them, on a pull request read fine too. */}
+          {p.refused && (
+            <section>
+              <h3 className={s.h3}>The forge refused the merge</h3>
+              <pre className={s.refused}>{p.refused}</pre>
+              <p className={s.sub}>These are the forge's own words, not this platform's summary of them. Clear what they name and merge again.</p>
+            </section>
+          )}
+
+          <section>
+            <h3 className={s.h3}>Description</h3>
+            {p.body === null ? (
+              <Note tone="alarm">The description could not be read — not the same as one nobody wrote.</Note>
+            ) : p.body ? (
+              <Markdown>{p.body}</Markdown>
+            ) : (
+              <p className={s.sub}>Nothing written.</p>
+            )}
+          </section>
+
+          <section>
+            <h3 className={s.h3}>Reviews</h3>
+            {p.events === null ? (
+              <Note tone="alarm">The reviews on this pull request could not be read — not the same as none recorded.</Note>
+            ) : !p.events?.length ? (
+              <p className={s.sub}>No review recorded on this pull request.</p>
+            ) : (
               <ol className={s.thread}>
                 {p.events.map((e, i) => (
-                  <li key={i}>
-                    <div className={s.commentHead}>
-                      <b>{e.by}</b> <span>{e.kind}</span> <span>{ago(e.at, now)}</span>
-                    </div>
-                    {e.said && <p>{e.said}</p>}
-                  </li>
+                  <Review key={i} e={e} now={now} />
                 ))}
               </ol>
-            )
-          )}
-          {p.diff ? (
-            <pre className={s.diff} aria-label="The change">
-              {p.diff.split("\n").map((line, i) => (
-                <span key={i} data-line={line.startsWith("+++") || line.startsWith("---") ? "file" : line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : line.startsWith("@@") ? "hunk" : undefined}>
-                  {line}
-                  {"\n"}
-                </span>
-              ))}
-            </pre>
-          ) : (
-            <p className={s.sub}>No diff to show.</p>
-          )}
+            )}
+          </section>
+
+          <section>
+            <h3 className={s.h3}>The change</h3>
+            {p.diff === null ? (
+              <Note tone="alarm">The change could not be read — not the same as a pull request that changes nothing.</Note>
+            ) : p.diff ? (
+              <pre className={s.diff} aria-label="The change">
+                {p.diff.split("\n").map((line, i) => (
+                  <span key={i} data-line={line.startsWith("+++") || line.startsWith("---") ? "file" : line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : line.startsWith("@@") ? "hunk" : undefined}>
+                    {line}
+                    {"\n"}
+                  </span>
+                ))}
+              </pre>
+            ) : (
+              <p className={s.sub}>Read fine — this pull request changes nothing.</p>
+            )}
+          </section>
         </div>
       )}
     </Dialog>
+  );
+}
+
+/** One review as the forge recorded it (`forge/local.py::review_pr`): its verdict (`approve`,
+ *  `comment`, `request-changes`), what it said, and when. */
+function Review({ e, now }: { e: PullRequestEvent; now: number }) {
+  return (
+    <li>
+      <div className={s.commentHead}>
+        <b>{e.event ? e.event.replaceAll("-", " ") : "a review with no verdict"}</b>
+        {e.at && <time dateTime={e.at}>{[exactly(e.at), ago(e.at, now)].filter(Boolean).join(" · ")}</time>}
+      </div>
+      {e.body ? <Markdown breaks>{e.body}</Markdown> : <p className={s.sub}>It said nothing more.</p>}
+    </li>
   );
 }

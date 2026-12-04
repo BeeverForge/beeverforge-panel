@@ -393,6 +393,9 @@ export function journalJobs(f: Factory) {
     .sort((a, b) => b.updated.localeCompare(a.updated));
 }
 
+/** A review's decision as the forge records it (`orchestrator/merge_policy.py::_EVENT`). */
+const REVIEW_EVENT: Record<string, string> = { approved: "approve", approved_with_findings: "comment", rejected: "request-changes" };
+
 /** The pull request a simulated job opened, as `/api/v1/board/{p}?pr=` answers (`PullRequestDetail`). */
 export function pullRequest(f: Factory, project: string, ref: string) {
   const n = Number(ref.replace(/^#/, ""));
@@ -407,11 +410,10 @@ export function pullRequest(f: Factory, project: string, ref: string) {
     readable: true,
     body: `Closes #${j.issue} — ${j.title}\n\n${j.review ? `**Review:** ${j.review.decision} (score ${j.review.score}). ${j.review.summary}` : ""}`,
     diff: `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -12,6 +12,14 @@\n-    return rows\n+    # ${j.title}\n+    if not rows:\n+        return []\n+    return [normalise(r) for r in rows]\n`,
-    events: [
-      { kind: "opened", by: "beeverforge-bot", at: j.events.find((e) => e.kind === "pr")?.ts ?? j.start_time },
-      ...(j.review ? [{ kind: "review", by: "reviewer", at: j.events.find((e) => e.kind === "review")?.ts, said: j.review.summary }] : []),
-      ...(merged ? [{ kind: "merged", by: "beeverforge-bot", at: j.close_time }] : []),
-    ],
+    // The reviews the forge recorded, as the core's local forge writes them (`review_pr`): the
+    // verdict a blocking review maps its decision to (`merge_policy.review_event`), what it said,
+    // and when. Nothing else is an event there: opening and merging are not.
+    events: j.review ? [{ event: REVIEW_EVENT[j.review.decision] ?? "comment", body: j.review.summary, at: j.events.find((e) => e.kind === "review")?.ts ?? j.start_time }] : [],
     refused: "",
     can_merge_here: open && j.state === "awaiting_your_merge",
   };

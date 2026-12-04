@@ -21,6 +21,22 @@ test.describe("a line at its merge gate after the review rejected it", () => {
     }
   });
 
+  // BeeverForge/beeverforge-panel#72. Its pull request, opened at the address the job names: the
+  // review the forge recorded, in the core's shape, and every part with its own heading.
+  test("its pull request shows the review the forge recorded, and each part on its own", async ({ page }) => {
+    // The line's history is in the list too: the job waiting at the gate is the one staged.
+    const jobs = (await (await page.request.get("/api/v1/temporal/jobs")).json()) as { jobs: { project: string; state?: string; action?: { pr_url?: string } | null }[] };
+    const address = jobs.jobs.find((j) => j.project === PROJECT && j.state === "awaiting_your_merge")?.action?.pr_url;
+    expect(address, "the staged merge gate names its pull request").toBeTruthy();
+    await page.goto(address!);
+    const drawer = page.getByRole("dialog", { name: /^Pull request #\d+$/ });
+    for (const name of ["Description", "Reviews", "The change"]) await expect(drawer.getByRole("heading", { name })).toBeVisible();
+    const review = drawer.getByRole("heading", { name: "Reviews" }).locator("xpath=..").getByRole("listitem");
+    await expect(review.locator("b")).toHaveText("request changes");
+    await expect(review.locator("time")).toHaveAttribute("datetime", /.+/);
+    expect(await seriousViolations(page)).toEqual([]);
+  });
+
   for (const theme of ["dark", "light"] as const) {
     test(`has no serious accessibility violation in the ${theme} theme`, async ({ page }) => {
       if (theme === "light") await page.addInitScript(() => localStorage.setItem("bf_theme", "light"));
