@@ -66,5 +66,12 @@ export function ago(iso: string | null | undefined, at = Date.now()): string {
   return rtf.format(Math.round(diff / 86_400), "day");
 }
 
+/** A moment as written by a tracker or a forge, in the reader's own calendar; the text it was given
+ *  when it is not a moment this browser can read. */
+export function exactly(iso: string): string {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? iso : at.toLocaleString([], { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
 export const money = (usd: number | null | undefined) =>
   usd == null ? "—" : `$${usd.toFixed(2)}`;
