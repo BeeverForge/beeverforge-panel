@@ -1,0 +1,174 @@
+// @vitest-environment jsdom
+// BeeverForge/beeverforge-panel#75. A file sent with a message is kept for the conversation that
+// is open, the room or one of the person's own by its session; what a message may carry (types,
+// size, count) is read and applied before anything goes up; each file shows its picture, size and
+// whether it is sending, refused or ready, and a message waits for them; dropping files shows the
+// box will take them; a pasted screenshot is named for when it was taken; and the message sent
+// carries its files at once. The page is the real one; the server and the conversation are
+// stand-ins.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ProductPage } from "./ProductPage";
+
+const KEPT = "a".repeat(64);
+const server = vi.hoisted(() => ({
+  limits: {} as Record<string, unknown>,
+  limitsRead: 0,
+  uploads: [] as { url: string; name: string }[],
+  /** Each upload waits for `release()` when held. */
+  hold: false,
+  waiting: [] as (() => void)[],
+  said: [] as { text: string; attachments: unknown[] }[],
+}));
+
+vi.mock("../../api/http", async (original) => ({
+  ...(await original<typeof import("../../api/http")>()),
+  get: async (path: string) => {
+    if (path !== "/api/v1/product/borea/attachments") return {};
+    server.limitsRead += 1;
+    return server.limits;
+  },
+}));
+vi.mock("../../api/actions", () => ({ act: async () => ({ ok: true, message: "", data: {} }) }));
+vi.mock("../../live/productSocket", () => ({
+  newSession: () => "new",
+  useProductConversation: () => ({
+    turns: [],
+    presence: { state: "idle" },
+    ready: true,
+    earlier: false,
+    refusal: "",
+    staged: null,
+    setStaged: () => {},
+    note: () => {},
+    say: (text: string, attachments: unknown[]) => (server.said.push({ text, attachments }), true),
+    loadEarlier: () => {},
+  }),
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+  Navigate: () => null,
+  useParams: () => ({ project: "borea" }),
+}));
+
+function open(where: { room?: boolean; session?: string } = {}) {
+  localStorage.setItem("bf.prod.room", where.room ? "1" : "0");
+  if (where.session) localStorage.setItem("bf.prod.session.borea", where.session);
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ProductPage />
+    </QueryClientProvider>,
+  );
+}
+const file = (name: string, size = 10, type = "text/plain") => new File(["x".repeat(size)], name, { type });
+const pick = (...files: File[]) => fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files } });
+const chips = () => (screen.queryByRole("list", { name: "Files for this message" }) ? within(screen.getByRole("list", { name: "Files for this message" })).getAllByRole("listitem") : []);
+const box = () => screen.getByLabelText(/^Message /) as HTMLTextAreaElement;
+const send = () => fireEvent.keyDown(box(), { key: "Enter" });
+
+beforeEach(() => {
+  localStorage.clear();
+  Element.prototype.scrollTo = () => {};
+  server.limits = { accept: [".png", ".pdf", ".txt"], max_bytes: 1000, max_per_message: 2 };
+  server.limitsRead = 0;
+  server.uploads = [];
+  server.hold = false;
+  server.waiting = [];
+  server.said = [];
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:picture", revokeObjectURL: () => {} }));
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const name = decodeURIComponent(new Headers(init.headers).get("x-attachment-name") ?? "");
+    server.uploads.push({ url, name });
+    if (server.hold) await new Promise<void>((go) => server.waiting.push(go));
+    return new Response(JSON.stringify({ ok: true, id: KEPT, name, type: "text/plain", size: 10 }), { status: 200 });
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("which conversation a file is kept for", () => {
+  it.each([
+    [{ session: "s1" }, "/api/product/borea/attachments?room=0&session=s1"],
+    [{ room: true }, "/api/product/borea/attachments?room=1"],
+    [{}, "/api/product/borea/attachments?room=0"],
+  ])("%o", async (where, url) => {
+    open(where);
+    await screen.findByLabelText(/^Message /);
+    pick(file("notes.txt"));
+    await waitFor(() => expect(server.uploads).toEqual([{ url, name: "notes.txt" }]));
+  });
+});
+
+describe("what a message may carry", () => {
+  it("is applied before anything goes up: type, size and count, each said", async () => {
+    open({ session: "s1" });
+    await screen.findByLabelText(/^Message /);
+    await waitFor(() => expect(server.limitsRead).toBe(1));
+    await new Promise((settled) => setTimeout(settled, 0));
+    pick(file("tool.exe"), file("big.pdf", 5000), file("a.txt"), file("b.txt"), file("c.txt"));
+    await waitFor(() => expect(chips()).toHaveLength(5));
+    expect(chips().map((c) => [c.getAttribute("data-status"), c.textContent])).toEqual([
+      ["refused", "tool.exenot sent: this type of file is not read here"],
+      ["refused", "big.pdfnot sent: larger than the 1000 B a file may be"],
+      [expect.any(String), expect.stringMatching(/^a\.txt/)],
+      [expect.any(String), expect.stringMatching(/^b\.txt/)],
+      ["refused", "c.txtnot sent: at most 2 files in one message"],
+    ]);
+    await waitFor(() => expect(server.uploads.map((u) => u.name)).toEqual(["a.txt", "b.txt"]));
+  });
+});
+
+describe("a file on its way", () => {
+  it("shows its picture and that it is sending, and the message waits for it", async () => {
+    server.hold = true;
+    open({ session: "s1" });
+    await screen.findByLabelText(/^Message /);
+    pick(file("shot.png", 10, "image/png"));
+    await waitFor(() => expect(chips()).toHaveLength(1));
+    expect(chips()[0]!.querySelector("img")?.getAttribute("src")).toBe("blob:picture");
+    expect(chips()[0]!.textContent).toContain("sending…");
+    fireEvent.change(box(), { target: { value: "see this" } });
+    send();
+    expect(server.said).toEqual([]);
+    expect(screen.getByText("Wait for the files to finish sending.")).toBeTruthy();
+    server.waiting.forEach((go) => go());
+    await waitFor(() => expect(chips()[0]!.getAttribute("data-status")).toBe("ready"));
+    expect(chips()[0]!.textContent).toContain("10 B");
+    send();
+    expect(server.said).toEqual([{ text: "see this", attachments: [{ id: KEPT, name: "shot.png", type: "text/plain", size: 10, url: "blob:picture" }] }]);
+    expect(chips()).toEqual([]);
+  });
+
+  it("a message of files alone is sent with them", async () => {
+    open({ session: "s1" });
+    await screen.findByLabelText(/^Message /);
+    pick(file("notes.txt"));
+    await waitFor(() => expect(chips()[0]!.getAttribute("data-status")).toBe("ready"));
+    send();
+    expect(server.said).toEqual([{ text: "", attachments: [expect.objectContaining({ id: KEPT, name: "notes.txt" })] }]);
+  });
+});
+
+describe("dropping and pasting", () => {
+  it("shows the conversation takes files while they are held over it", async () => {
+    open({ session: "s1" });
+    const chat = (await screen.findByLabelText(/^Message /)).closest("main")!;
+    fireEvent.dragOver(chat, { dataTransfer: { types: ["Files"], files: [] } });
+    expect(chat.getAttribute("data-dropping")).toBe("true");
+    fireEvent.drop(chat, { dataTransfer: { types: ["Files"], files: [file("dropped.txt")] } });
+    expect(chat.getAttribute("data-dropping")).toBeNull();
+    await waitFor(() => expect(server.uploads.map((u) => u.name)).toEqual(["dropped.txt"]));
+  });
+
+  it("names a pasted screenshot for when it was taken", async () => {
+    open({ session: "s1" });
+    await screen.findByLabelText(/^Message /);
+    fireEvent.paste(box(), { clipboardData: { files: [file("image.png", 10, "image/png")] } });
+    await waitFor(() => expect(server.uploads).toHaveLength(1));
+    expect(server.uploads[0]!.name).toMatch(/^screenshot-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}\.png$/);
+  });
+});

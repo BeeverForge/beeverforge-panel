@@ -42,6 +42,18 @@ async function open() {
   return hook;
 }
 
+// BeeverForge/beeverforge-panel#75. The sender's own message carries its files from the moment it
+// is sent: the server's `said` only confirms it, and a message of files alone was drawn blank.
+describe("a message sent with files", () => {
+  it("is drawn with them at once, and the frame names them by id", async () => {
+    const { result } = await open();
+    const files = [{ id: "a".repeat(64), name: "shot.png", type: "image/png", size: 2048, url: "blob:picture" }];
+    act(() => void result.current.say("", files));
+    expect(result.current.turns.at(-1)).toMatchObject({ who: "person", text: "", mine: true, attachments: files });
+    expect(JSON.parse(Socket.last!.sent.at(-1)!)).toMatchObject({ kind: "say", text: "", attachments: ["a".repeat(64)] });
+  });
+});
+
 describe("what a click came to", () => {
   it("is drawn at once, as the answer to that click", async () => {
     const { result } = await open();

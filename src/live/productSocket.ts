@@ -14,7 +14,8 @@ export interface Turn {
   /** Shown before the server confirmed it. */
   sending?: boolean;
   refused?: string;
-  attachments?: { id?: string; name?: string; type?: string }[];
+  /** `url` is a picture drawn from memory, for a file this page sent. */
+  attachments?: { id?: string; name?: string; type?: string; size?: number; url?: string }[];
   /** Drawn by this page, not read from the conversation: what a click on a proposal came to. */
   local?: boolean;
   /** The click it answers (`message_id`): the history's reply to it replaces this one. */
@@ -167,10 +168,14 @@ export function useProductConversation(project: string, room: boolean, session: 
     };
   }, [project, room, session]);
 
-  const say = useCallback((text: string, attachments: string[] = [], context?: Record<string, unknown>) => {
+  // THE SENDER'S OWN MESSAGE CARRIES ITS FILES AT ONCE: the server's `said` for it only confirms
+  // it, so a message drawn without them stayed blank (a message of files alone) until the
+  // conversation was read again. The frame names them by id, as the server keeps them.
+  const say = useCallback((text: string, attachments: NonNullable<Turn["attachments"]> = [], context?: Record<string, unknown>) => {
     const id = mint();
-    const frame = JSON.stringify({ kind: "say", id, text, ...(attachments.length ? { attachments } : {}), ...(context ? { context } : {}) });
-    setTurns((t) => [...t, { id, who: "person", speaker: "you", text, ts: new Date().toISOString(), mine: true, sending: true }]);
+    const ids = attachments.map((a) => a.id).filter(Boolean);
+    const frame = JSON.stringify({ kind: "say", id, text, ...(ids.length ? { attachments: ids } : {}), ...(context ? { context } : {}) });
+    setTurns((t) => [...t, { id, who: "person", speaker: "you", text, ts: new Date().toISOString(), mine: true, sending: true, ...(attachments.length ? { attachments } : {}) }]);
     const sock = ws.current;
     if (sock && sock.readyState === WebSocket.OPEN && subscribed.current) sock.send(frame);
     else outbox.current.push({ id, frame });
