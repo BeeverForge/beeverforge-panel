@@ -16,7 +16,8 @@ deployment as an [image of its own](#the-image) that the core's compose file sta
 built files and passing everything else to the core on the same origin. The image builds from this
 repository and a [release](docs/RELEASING.md) publishes it. None has been cut yet, and the compose
 file does not start it. The work is tracked in
-the milestone [The new panel](https://github.com/BeeverForge/beeverforge-panel/milestones).
+[epic #2](https://github.com/BeeverForge/beeverforge-panel/issues/2), and each issue's priority
+label says how soon ([CONTRIBUTING.md](CONTRIBUTING.md#issues-and-their-priority)).
 
 What it is for: the operator who keeps the floor open all day. Every production line is on one
 screen, each live card sits at the station it has reached and moves when the server says it moved,
