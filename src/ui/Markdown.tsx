@@ -25,11 +25,35 @@ function NamedImage({ address, alt }: { address: string; alt: string }) {
   return alt && address ? `${said} (${address})` : said;
 }
 
-export function Markdown({ children }: { children: string }) {
+/** The part of a Markdown tree this reads: a node, its text, and the nodes under it. */
+interface MdNode {
+  type: string;
+  value?: string;
+  children?: MdNode[];
+}
+
+/** Every line break written inside a paragraph is kept as one, where Markdown would join the two
+ *  lines into one. A comment is written in a box, line by line, and read the way it was typed.
+ *  Code keeps its lines anyway: it is not `text`. */
+function keepLineBreaks() {
+  const walk = (node: MdNode) => {
+    if (!node.children) return;
+    node.children = node.children.flatMap((child) => {
+      if (child.type !== "text" || !child.value?.includes("\n")) {
+        walk(child);
+        return [child];
+      }
+      return child.value.split("\n").flatMap((line, i): MdNode[] => (i ? [{ type: "break" }, { type: "text", value: line }] : [{ type: "text", value: line }]));
+    });
+  };
+  return (tree: MdNode) => walk(tree);
+}
+
+export function Markdown({ children, breaks = false }: { children: string; /** Keep each written line break. */ breaks?: boolean }) {
   return (
     <div className={s.md}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={breaks ? [remarkGfm, keepLineBreaks] : [remarkGfm]}
         components={{
           a: ({ href, children: c }) => (
             <a href={href} target="_blank" rel="noreferrer noopener">
