@@ -35,6 +35,9 @@ const server = vi.hoisted(() => ({
   holdReading: false,
   /** The reading fails with this sentence. */
   failReading: null as string | null,
+  /** Addresses whose reading waits until `waiting.get(address)()` lets it answer. */
+  slow: new Set<string>(),
+  waiting: new Map<string, () => void>(),
   answer: {} as Record<string, unknown>,
 }));
 
@@ -46,6 +49,7 @@ vi.mock("../../api/http", async (original) => ({
     const read = { repo_path: url.searchParams.get("repo_path"), repo: url.searchParams.get("repo"), params: [...url.searchParams.keys()] };
     server.reads.push(read);
     if (server.holdReading) return new Promise(() => {});
+    if (server.slow.has(read.repo_path ?? "")) await new Promise<void>((answer) => server.waiting.set(read.repo_path ?? "", answer));
     if (server.failReading) throw new Error(server.failReading);
     const out = READINGS[`${read.repo_path}|${read.repo ?? ""}`];
     if (!out) throw new Error(`the stand-in has no reading for ${read.repo_path} / ${read.repo}`);
@@ -66,6 +70,8 @@ beforeEach(() => {
   server.posts.length = 0;
   server.holdReading = false;
   server.failReading = null;
+  server.slow = new Set();
+  server.waiting = new Map();
   server.answer = DONE;
   useToasts.setState({ toasts: [] });
   onClose = vi.fn();
@@ -142,6 +148,19 @@ describe("a refusal is said before Register can be pressed", () => {
     // A registration is sent a task or two after it is asked for: give it the time to be sent.
     await new Promise((settled) => setTimeout(settled, 50));
     expect(server.posts).toHaveLength(0);
+  });
+
+  it("drops the reading of an address no longer typed, even when it answers last", async () => {
+    server.slow.add(PATH);
+    type("Name", "thing");
+    type(/^Where the code is/, PATH);
+    await waitFor(() => expect(server.waiting.has(PATH)).toBe(true));
+    type(/^Where the code is/, GITHUB);
+    await waitFor(() => expect(status()).toMatch(/^Read as github/));
+    server.waiting.get(PATH)!();
+    await new Promise((settled) => setTimeout(settled, 50));
+    expect(status()).toMatch(/^Read as github/);
+    expect(register().disabled).toBe(false);
   });
 
   it("lets a person register when the reading itself failed, and says it could not be read", async () => {

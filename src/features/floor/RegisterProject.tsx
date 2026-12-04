@@ -48,9 +48,10 @@ export function RegisterProject({ onClose }: { onClose: () => void }) {
   const [read, setRead] = useState<Reading>({ for: "", out: null, error: "" });
 
   const address = where.trim();
-  // The repository is part of the question only for a path the person marked hosted: a path with
-  // one is a hosted checkout (`kind_for`), and the server reads a URL's kind from its host alone.
-  // A repository typed for an address since changed into a path is never asked about.
+  // The repository is part of the question only once the person says the address is a hosted
+  // checkout: a path with one is a hosted checkout (`kind_for`), and the server reads a URL's kind
+  // from its host alone, with or without it. A repository typed for an address that was a URL and
+  // has since become a path is never asked about.
   const asked = hostedCheckout ? repo.trim() : "";
   const answered = address && read.for === question(address, asked) ? read : null;
   // The latest reading of this address, for the sentence under it while a newer one is asked.
@@ -62,14 +63,21 @@ export function RegisterProject({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     if (!address) return;
+    // A READING OF WHAT IS NO LONGER TYPED IS DROPPED. Without this, the answer about an address
+    // the person has since changed could land after the answer about the new one and replace it,
+    // leaving Register waiting for a reading that had already come.
+    const asking = new AbortController();
     const id = window.setTimeout(() => {
       const params = new URLSearchParams({ repo_path: address });
       if (asked) params.set("repo", asked);
-      get<AddressRead>(`/api/v1/address?${params}`)
-        .then((out) => setRead({ for: question(address, asked), out, error: "" }))
-        .catch((e: Error) => setRead({ for: question(address, asked), out: null, error: e.message }));
+      get<AddressRead>(`/api/v1/address?${params}`, asking.signal)
+        .then((out) => !asking.signal.aborted && setRead({ for: question(address, asked), out, error: "" }))
+        .catch((e: Error) => !asking.signal.aborted && setRead({ for: question(address, asked), out: null, error: e.message }));
     }, 350);
-    return () => window.clearTimeout(id);
+    return () => {
+      window.clearTimeout(id);
+      asking.abort();
+    };
   }, [address, asked]);
 
   const add = useMutation({
