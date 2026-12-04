@@ -1,0 +1,187 @@
+// @vitest-environment jsdom
+// BeeverForge/beeverforge-panel#71. A comment draft belongs to the card it was begun on: opening
+// another card starts a drawer of its own, and a post that lands clears the text it sent and
+// nothing typed since, on its own card only (the core's `test_a_completed_comment_keeps_a_newer_
+// draft.py`). A thread nobody could read offers no box; a read one says a comment cannot be taken
+// back. Each comment shows who wrote it, a bot marked as one, exactly when, and its line breaks.
+// The board and its drawer are the real ones; the server is a stand-in.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CardComment } from "../../api/types";
+import { WordsContext } from "../../api/words";
+import { WORDS } from "../../testing/words";
+import { BoardPage } from "./BoardPage";
+
+const server = vi.hoisted(() => ({
+  search: {} as Record<string, unknown>,
+  /** Each card's thread; `null` is a thread the tracker could not read. */
+  comments: {} as Record<string, unknown>,
+  posts: [] as { issue: string; message: string }[],
+  /** The answer to the post in flight, given when a test says so. */
+  land: null as null | ((out: { ok: boolean; message: string }) => void),
+  refuse: null as null | ((why: Error) => void),
+}));
+
+vi.mock("../../api/http", async (original) => ({
+  ...(await original<typeof import("../../api/http")>()),
+  get: async (path: string) => {
+    const url = new URL(path, "http://panel.invalid");
+    if (url.pathname === "/api/v1/board/acme") {
+      const card = url.searchParams.get("card")?.replace(/^#/, "");
+      if (!card) return { board: true, columns: ["To Do"], column_keys: ["backlog"], backlog_column: "To Do", cards: [] };
+      return { board: true, card: { ref: `#${card}`, readable: true, title: `Card ${card}`, body: "", state: "open", open: true, comments: card in server.comments ? server.comments[card] : [], words: {} } };
+    }
+    if (url.pathname === "/api/v1/temporal/jobs") return { connected: true, jobs: [] };
+    if (url.pathname.startsWith("/api/v1/preview/")) return { unit: "x", live: false, can_start: false };
+    return [];
+  },
+}));
+vi.mock("../../api/actions", () => ({
+  act: (name: string, params: { issue: string; message: string }) => {
+    if (name !== "card_comment") return Promise.resolve({ ok: true, message: "" });
+    server.posts.push({ issue: params.issue, message: params.message });
+    return new Promise((resolve, reject) => {
+      server.land = resolve;
+      server.refuse = reject;
+    });
+  },
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+  useNavigate: () => async () => {},
+  useParams: () => ({ project: "acme" }),
+  useSearch: () => server.search,
+}));
+
+let client: QueryClient;
+let rerender: (ui: ReactNode) => void;
+const page = () => (
+  <QueryClientProvider client={client}>
+    <WordsContext.Provider value={WORDS}>
+      <BoardPage />
+    </WordsContext.Provider>
+  </QueryClientProvider>
+);
+
+/** Opens `card` in the drawer, as the find box or Back does: the address changes, the page stays. */
+async function openCard(card: string) {
+  server.search = { card };
+  rerender(page());
+  await screen.findByRole("heading", { name: new RegExp(`^#${card} — Card ${card}$`) });
+}
+const box = () => screen.queryByLabelText(/^Comment on #/) as HTMLTextAreaElement | null;
+const type = (text: string) => fireEvent.change(box()!, { target: { value: text } });
+const post = () => fireEvent.click(screen.getByRole("button", { name: "Post comment" }));
+
+beforeEach(() => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  server.search = {};
+  server.comments = {};
+  server.posts.length = 0;
+  server.land = server.refuse = null;
+  ({ rerender } = render(page()));
+});
+afterEach(cleanup);
+
+describe("a draft belongs to its card", () => {
+  it("does not follow to another card, nor come back with Back", async () => {
+    await openCard("7");
+    type("half a thought about seven");
+    await openCard("8");
+    expect(box()!.value).toBe("");
+    await openCard("7");
+    expect(box()!.value).toBe("");
+  });
+
+  it("an open reason does not follow to another card", async () => {
+    await openCard("7");
+    fireEvent.click(screen.getByRole("button", { name: "Close card" }));
+    expect(await screen.findByLabelText("Why? (one line)")).toBeTruthy();
+    await openCard("8");
+    expect(screen.queryByLabelText("Why? (one line)")).toBeNull();
+  });
+});
+
+describe("a post that lands", () => {
+  it("clears the draft it sent", async () => {
+    await openCard("7");
+    type("  ship it  ");
+    post();
+    await waitFor(() => expect(server.land).not.toBeNull());
+    expect(server.posts).toEqual([{ issue: "7", message: "ship it" }]);
+    server.land!({ ok: true, message: "posted" });
+    await waitFor(() => expect(box()!.value).toBe(""));
+  });
+
+  it("keeps what was typed while it was on its way", async () => {
+    await openCard("7");
+    type("ship it");
+    post();
+    await waitFor(() => expect(server.land).not.toBeNull());
+    type("ship it — and one more thing");
+    server.land!({ ok: true, message: "posted" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Post comment" }).getAttribute("aria-busy")).toBeNull());
+    expect(box()!.value).toBe("ship it — and one more thing");
+  });
+
+  it("never reaches the draft of a card opened meanwhile", async () => {
+    await openCard("7");
+    type("for seven");
+    post();
+    await waitFor(() => expect(server.land).not.toBeNull());
+    await openCard("8");
+    type("for seven");
+    server.land!({ ok: true, message: "posted" });
+    await new Promise((settled) => setTimeout(settled, 50));
+    expect(box()!.value).toBe("for seven");
+  });
+
+  it("that was refused keeps the draft", async () => {
+    await openCard("7");
+    type("ship it");
+    post();
+    await waitFor(() => expect(server.refuse).not.toBeNull());
+    server.refuse!(new Error("the tracker refused the comment"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Post comment" }).getAttribute("aria-busy")).toBeNull());
+    expect(box()!.value).toBe("ship it");
+  });
+});
+
+describe("the thread", () => {
+  it("offers no comment box when it could not be read", async () => {
+    server.comments["7"] = null;
+    await openCard("7");
+    expect(screen.getByText(/The thread could not be read/)).toBeTruthy();
+    expect(box()).toBeNull();
+    expect(screen.queryByRole("button", { name: "Post comment" })).toBeNull();
+  });
+
+  it("says, under the box, that a posted comment cannot be edited or deleted", async () => {
+    await openCard("7");
+    expect(box()!.getAttribute("aria-describedby")).toBe("comment-note");
+    expect(document.getElementById("comment-note")?.textContent).toMatch(/^A posted comment cannot be edited or deleted from here/);
+  });
+
+  it("shows who wrote each comment, a bot as one, exactly when, and its line breaks", async () => {
+    const thread: CardComment[] = [
+      { author: "beeverforge[bot]", body: "Picked up.\nWorking on it.", created_at: "2026-11-30T09:05:00Z" },
+      { author: null, body: "From the tracker's import.", created_at: "2026-11-29T18:40:00Z" },
+      { author: "dana", body: "Thanks", created_at: "not a moment" },
+    ];
+    server.comments["7"] = thread;
+    await openCard("7");
+    const items = screen.getAllByRole("listitem").filter((li) => li.querySelector("time, b"));
+    const [bot, nobody, dana] = items;
+    expect(bot!.querySelector("b")?.textContent).toBe("beeverforge");
+    expect(bot!.textContent).toContain("bot");
+    expect(bot!.querySelector("time")?.getAttribute("dateTime")).toBe("2026-11-30T09:05:00Z");
+    expect(bot!.querySelector("time")?.textContent).toMatch(/2026/);
+    expect(bot!.querySelector("p")?.innerHTML.replaceAll("\n", "")).toBe("Picked up.<br>Working on it.");
+    expect(nobody!.querySelector("b")?.textContent).toBe("unattributed");
+    // A time the browser cannot read is shown as the tracker gave it, and the drawer still opens.
+    expect(dana!.querySelector("time")?.textContent).toBe("not a moment");
+    expect(dana!.textContent).not.toMatch(/\bbot\b/);
+  });
+});

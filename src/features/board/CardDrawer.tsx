@@ -97,32 +97,37 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
             ) : (
               <ol className={s.thread}>
                 {c.comments.map((m, i) => (
-                  <li key={i}>
-                    <div className={s.commentHead}>
-                      <b>{m.author || "a person on the board"}</b>
-                      <span>{ago(m.created_at, now)}</span>
-                    </div>
-                    <Markdown>{m.body ?? ""}</Markdown>
-                  </li>
+                  <Comment key={i} author={m.author} at={m.created_at} body={m.body ?? ""} now={now} />
                 ))}
               </ol>
             )}
-            <form
-              className={s.commentBox}
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!comment.trim()) return;
-                writes.comment.mutate({ issue: ref, message: comment.trim() }, { onSuccess: () => setComment("") });
-              }}
-            >
-              <label htmlFor="comment" className="sr-only">
-                Comment on #{ref}
-              </label>
-              <textarea id="comment" className={f.textarea} rows={3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Say it on the card — a job that resumes reads its comments." />
-              <Button type="submit" size="sm" disabled={!comment.trim()} busy={writes.comment.isPending}>
-                Post comment
-              </Button>
-            </form>
+            {/* A comment box over a thread nobody could read invites a second telling of what may
+                already have been said: it is offered only where the thread was read. */}
+            {Array.isArray(c.comments) && (
+              <form
+                className={s.commentBox}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const sent = comment;
+                  if (!sent.trim()) return;
+                  // A post that lands clears the draft it sent, and only that: text typed while it
+                  // was on its way is the person's next comment. A drawer opened on another card is
+                  // another drawer, which this post's answer never reaches.
+                  writes.comment.mutate({ issue: ref, message: sent.trim() }, { onSuccess: () => setComment((typed) => (typed === sent ? "" : typed)) });
+                }}
+              >
+                <label htmlFor="comment" className="sr-only">
+                  Comment on #{ref}
+                </label>
+                <textarea id="comment" className={f.textarea} rows={3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Say it on the card — a job that resumes reads its comments." aria-describedby="comment-note" />
+                <Button type="submit" size="sm" disabled={!comment.trim()} busy={writes.comment.isPending}>
+                  Post comment
+                </Button>
+                <p id="comment-note" className={s.commentNote}>
+                  A posted comment cannot be edited or deleted from here: the tracker is asked to post and to read, and nothing else. A correction is a new comment, which is also what makes it visible to the factory.
+                </p>
+              </form>
+            )}
           </section>
         </div>
       )}
@@ -153,5 +158,35 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
         </Dialog>
       )}
     </Dialog>
+  );
+}
+
+// An app's login on a forge ends in `[bot]` (the core's page reads the same mark).
+const BOT = /\[bot\]$/;
+
+/** The moment, as the tracker gave it, in the reader's own calendar; the tracker's text when it is
+ *  not a moment this browser can read. */
+function exactly(iso: string) {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? iso : at.toLocaleString([], { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+/** One comment as the tracker holds it: who wrote it (a bot marked as one, nobody named as
+ *  nobody), exactly when, and its text with the lines it was written on. */
+function Comment({ author, at, body, now }: { author?: string | null; at?: string | null; body: string; now: number }) {
+  const bot = Boolean(author && BOT.test(author));
+  return (
+    <li>
+      <div className={s.commentHead}>
+        <b>{author ? author.replace(BOT, "") : "unattributed"}</b>
+        {bot && <span className={s.botMark}>bot</span>}
+        {at && (
+          <time dateTime={at}>
+            {[exactly(at), ago(at, now)].filter(Boolean).join(" · ")}
+          </time>
+        )}
+      </div>
+      <Markdown breaks>{body}</Markdown>
+    </li>
   );
 }

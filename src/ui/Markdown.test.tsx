@@ -54,3 +54,24 @@ describe("an image in Markdown", () => {
     expect(links(shown(`[![a badge](${CHART})](https://ci.example.com)`))).toEqual([["Image: a badge", "https://ci.example.com", "_blank"]]);
   });
 });
+
+// BeeverForge/beeverforge-panel#71. A comment is read with the lines it was typed on.
+describe("line breaks", () => {
+  it("are joined as Markdown joins them, unless they are asked for", () => {
+    const page = shown("first line\nsecond line");
+    expect(page.querySelectorAll("p")).toHaveLength(1);
+    expect(page.querySelectorAll("br")).toHaveLength(0);
+  });
+
+  it("are each kept when asked for, inside emphasis and links too", () => {
+    const page = render(<Markdown breaks>{"first line\nsecond *line\nthird* [a\nlink](https://example.com)"}</Markdown>).container;
+    expect(page.querySelectorAll("br")).toHaveLength(3);
+    expect(page.querySelector("p")?.textContent).toBe("first line\nsecond line\nthird a\nlink");
+  });
+
+  it("leave code as it was written", () => {
+    const page = render(<Markdown breaks>{"```\nline one\nline two\n```"}</Markdown>).container;
+    expect(page.querySelectorAll("br")).toHaveLength(0);
+    expect(page.querySelector("code")?.textContent).toBe("line one\nline two\n");
+  });
+});

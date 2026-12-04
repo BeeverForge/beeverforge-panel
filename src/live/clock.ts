@@ -57,6 +57,8 @@ const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 export function ago(iso: string | null | undefined, at = Date.now()): string {
   if (!iso) return "";
   const diff = (new Date(iso).getTime() - at) / 1000;
+  // A time this browser cannot read has no distance from now; formatting one throws.
+  if (!Number.isFinite(diff)) return "";
   const abs = Math.abs(diff);
   if (abs < 45) return "just now";
   if (abs < 3600) return rtf.format(Math.round(diff / 60), "minute");
