@@ -1,0 +1,149 @@
+// @vitest-environment jsdom
+// BeeverForge/beeverforge-panel#69. A run's briefing states the review and the checks as the core
+// sends them: the score on the core's 0–100 scale, every finding with its severity and its place
+// (`file:line`), and each CI check's state in words, an advisory one never red, a cancelled or
+// skipped one never drawn as running, and a process check named as a person's to settle. The
+// briefing is the real one; the server is a stand-in with the core's shapes (`view.job_detail`,
+// `contracts/checks.py::as_rows`, `contracts/review.py`).
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CiCheck, JobDetail, JournalEvent } from "../../api/types";
+import { WordsContext } from "../../api/words";
+import { WORDS } from "../../testing/words";
+import { Line } from "../logs/LogFeed";
+import { RunBriefing } from "./RunBriefing";
+
+const server = vi.hoisted(() => ({ detail: {} as unknown }));
+vi.mock("../../api/http", async (original) => ({
+  ...(await original<typeof import("../../api/http")>()),
+  get: async (path: string) => {
+    if (path === "/api/v1/jobs/acme/7/detail") return server.detail;
+    if (path === "/api/v1/temporal/jobs") return { connected: true, jobs: [] };
+    return [];
+  },
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+}));
+
+const FINDINGS = [
+  { severity: "critical", description: "The export writes every customer's rows into one shared file.", file: "src/export/writer.py", line: 88 },
+  { severity: "high", description: "The new path has no test for the empty case.", file: "tests/test_export.py" },
+  { severity: "medium", description: "An error from the store is swallowed." },
+];
+
+const DETAIL: JobDetail = {
+  project: "acme",
+  issue: "7",
+  status: "completed",
+  state: "pr_open",
+  review: { score: 58, decision: "rejected", summary: "It misses a case the card names.", findings: FINDINGS },
+  ci_provider: "github",
+  ci_checks: [],
+};
+
+async function brief(detail: JobDetail) {
+  server.detail = detail;
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <WordsContext.Provider value={WORDS}>
+        <RunBriefing project="acme" issue="7" onClose={() => {}} />
+      </WordsContext.Provider>
+    </QueryClientProvider>,
+  );
+  return screen.findByText(/^Review — /);
+}
+
+const check = (name: string, row: Omit<CiCheck, "name">): CiCheck => ({ name, blocking: true, advisory: false, kind: "code", state: "", url: "", remedy: "", ...row });
+const toneOf = (li: HTMLElement) => li.querySelector("i")?.getAttribute("data-tone");
+
+afterEach(cleanup);
+
+describe("the review", () => {
+  it("is scored out of 100, as the core scores it", async () => {
+    const heading = await brief(DETAIL);
+    expect(heading.textContent).toBe("Review — rejected · score 58/100");
+  });
+
+  it("names a decision in words", async () => {
+    const heading = await brief({ ...DETAIL, review: { ...DETAIL.review, decision: "approved_with_findings", score: 85 } });
+    expect(heading.textContent).toBe("Review — approved with findings · score 85/100");
+  });
+
+  it("gives every finding its severity and its place, with the line where there is one", async () => {
+    await brief(DETAIL);
+    const items = FINDINGS.map((f) => screen.getByText(f.description).closest("li")!);
+    expect(items.map((li) => li.getAttribute("data-sev"))).toEqual(["critical", "high", "medium"]);
+    expect(items.map((li) => li.querySelector("b")?.textContent)).toEqual(["critical", "high", "medium"]);
+    expect(items.map((li) => li.querySelector("code")?.textContent ?? null)).toEqual(["src/export/writer.py:88", "tests/test_export.py", null]);
+  });
+});
+
+describe("the log's review line", () => {
+  it("gives every finding its severity and file:line", () => {
+    const e: JournalEvent = { ts: "2026-12-04T10:00:00Z", kind: "review", message: "rejected (score 58)", data: { score: 58, decision: "rejected", detail: FINDINGS } };
+    render(<Line e={e} />);
+    const items = FINDINGS.map((f) => screen.getByText(f.description).closest("li")!);
+    expect(items.map((li) => li.getAttribute("data-sev"))).toEqual(["critical", "high", "medium"]);
+    expect(items.map((li) => li.querySelector("code")?.textContent?.trim() ?? null)).toEqual(["src/export/writer.py:88", "tests/test_export.py", null]);
+  });
+});
+
+describe("the CI checks", () => {
+  it("say each state in words, and draw nothing cancelled or skipped as running", async () => {
+    await brief({
+      ...DETAIL,
+      ci_checks: [
+        check("build", { bucket: "pass", state: "SUCCESS" }),
+        check("unit", { bucket: "fail", state: "FAILURE" }),
+        check("e2e", { bucket: "fail", state: "CANCELLED" }),
+        check("lint", { bucket: "pending", state: "IN_PROGRESS" }),
+        check("docs", { bucket: "skip", state: "SKIPPED" }),
+        check("legacy-cancel", { bucket: "cancel" }),
+        check("legacy-skip", { bucket: "skipping" }),
+      ],
+    });
+    const section = screen.getByRole("heading", { name: "CI checks (github)" }).closest("section")!;
+    const rows = within(section).getAllByRole("listitem");
+    expect(rows.map((li) => li.textContent?.trim())).toEqual([
+      "build passed",
+      "unit failed",
+      "e2e cancelled",
+      "lint pending",
+      "docs skipped",
+      "legacy-cancel cancelled",
+      "legacy-skip skipped",
+    ]);
+    expect(rows.map(toneOf)).toEqual(["ok", "alarm", "alarm", "idle", "idle", "alarm", "idle"]);
+  });
+
+  it("never draws an advisory check red, and says it does not block the merge", async () => {
+    await brief({ ...DETAIL, ci_checks: [check("optional-policy", { bucket: "fail", advisory: true, blocking: false })] });
+    const row = within(screen.getByRole("heading", { name: "CI checks (github)" }).closest("section")!).getByRole("listitem");
+    expect(toneOf(row)).not.toBe("alarm");
+    expect(row.textContent).toContain("optional-policy failed");
+    expect(row.textContent).toContain("Advisory: it does not block the merge.");
+  });
+
+  it("says a process check is settled by a person on the forge, with its remedy", async () => {
+    await brief({ ...DETAIL, ci_checks: [check("Required reviewers", { bucket: "pending", kind: "process", remedy: "A reviewer from the code owners approves the pull request." })] });
+    const row = within(screen.getByRole("heading", { name: "CI checks (github)" }).closest("section")!).getByRole("listitem");
+    expect(row.textContent).toContain("Settled by a person on the forge, not by a change to the code.");
+    expect(row.textContent).toContain("A reviewer from the code owners approves the pull request.");
+  });
+
+  it("has no empty parentheses when the provider is not named", async () => {
+    await brief({ ...DETAIL, ci_provider: "", ci_checks: [check("build", { bucket: "pass" })] });
+    expect(screen.getByRole("heading", { name: "CI checks" })).toBeTruthy();
+    expect(screen.queryByText(/\(\)/)).toBeNull();
+  });
+
+  it("names a state it does not know as the core sent it, and never in gold", async () => {
+    await brief({ ...DETAIL, ci_checks: [check("odd", { bucket: "neutral" }), check("blank", { bucket: "" })] });
+    const rows = within(screen.getByRole("heading", { name: "CI checks (github)" }).closest("section")!).getAllByRole("listitem");
+    expect(rows.map((li) => li.textContent?.trim())).toEqual(["odd neutral", "blank no state given"]);
+    expect(rows.map(toneOf)).toEqual(["idle", "idle"]);
+  });
+});

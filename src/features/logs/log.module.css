@@ -70,6 +70,8 @@
     text-transform: lowercase;
     color: var(--run);
   }
+  /* The two severities the core's page draws in red: critical is never milder than high. */
+  .findings li[data-sev="critical"] b,
   .findings li[data-sev="high"] b {
     color: var(--alarm);
   }

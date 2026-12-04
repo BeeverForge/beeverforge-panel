@@ -119,21 +119,24 @@ export function decisionFor(title: string, project: string): Decision {
 
 export function reviewFor(seed: string, rejected = false): Review {
   const rnd = random(`${seed}:review`);
-  const score = rejected ? 4 + Math.floor(rnd() * 2) : 7 + Math.floor(rnd() * 3);
+  // From 0 to 100, as the core scores a review (`contracts/review.py`).
+  const score = rejected ? 40 + Math.floor(rnd() * 20) : 70 + Math.floor(rnd() * 30);
+  // Every severity the core writes, a place with and without a line among them.
   const findings = rejected
     ? [
-        { severity: "high", description: "The new path has no test for the empty case the card names.", file: "tests", line: 0 },
+        { severity: "critical", description: "The export writes every customer's rows into one shared file.", file: "src/export/writer.py", line: 88 },
+        { severity: "high", description: "The new path has no test for the empty case the card names.", file: "tests/test_export.py" },
         { severity: "medium", description: "An error from the store is swallowed and logged at debug." },
       ]
-    : score >= 9
+    : score >= 90
       ? []
       : [{ severity: "low", description: "A helper duplicates an existing formatter; consider reusing it." }];
   return {
     word: rejected ? "Rejected" : "Approved",
     level: rejected ? "warn" : "ok",
     clause: rejected
-      ? `the review rejected it (score ${score}/10) — read the findings before merging`
-      : `the review approved it (score ${score}/10)`,
+      ? `the review rejected it (score ${score}) — read the findings before merging`
+      : `the review approved it (score ${score})`,
     points: findings.map((f) => f.description),
     score,
     decision: rejected ? "rejected" : "approved",
