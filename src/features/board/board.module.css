@@ -262,6 +262,18 @@
     align-items: flex-end;
     gap: 8px;
   }
+  /* The forge's own words for a refused merge, kept as it wrote them: git names the file in the way. */
+  .refused {
+    margin: 0 0 6px;
+    padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, var(--alarm) 55%, transparent);
+    border-radius: var(--r-3);
+    background: var(--alarm-wash);
+    color: var(--alarm);
+    font-size: var(--t-12);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
   .commentNote {
     align-self: stretch;
     font-size: var(--t-12);

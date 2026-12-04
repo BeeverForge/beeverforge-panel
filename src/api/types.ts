@@ -315,13 +315,24 @@ export interface CardDetail {
   words?: Record<string, string>;
 }
 
+/** One review a forge recorded on a pull request (`forge/local.py::review_pr`). */
+export interface PullRequestEvent {
+  /** `approve`, `comment` or `request-changes`. */
+  event?: N<string>;
+  body?: N<string>;
+  at?: N<string>;
+}
+
+/** `BoardRead.pr` (`app._pr_detail`): each part is its own read, and `null` is one that failed —
+ *  never the same as empty. `state` is "" when the forge did not answer it (`readable: false`);
+ *  `refused` is the forge's own words for its last refused merge, "" when it left none. */
 export interface PullRequest {
   ref?: N<string>;
   state?: N<string>;
   readable?: N<boolean>;
   body?: N<string>;
   diff?: N<string>;
-  events?: N<{ kind?: string; by?: string; at?: string; said?: string }[]>;
+  events?: N<PullRequestEvent[]>;
   refused?: N<string>;
   can_merge_here?: N<boolean>;
 }

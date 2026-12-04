@@ -50,11 +50,12 @@ export function useBoardWrites(project: string) {
 function useMutationFor(name: string, done: string, project: string, refresh: () => void) {
   return useMutation({
     mutationFn: (params: Record<string, unknown>) => act(name, { project, ...params }),
-    onSuccess: (out) => {
-      toast.ok(done, out.message);
-      refresh();
-    },
+    onSuccess: (out) => toast.ok(done, out.message),
     onError: (e) => toast.alarm(`${done.replace(/ed$/, "")} — not done`, said(e)),
+    // READ AGAIN WHATEVER IT CAME TO: a refused write can leave words on what it was about (a
+    // refused merge leaves the forge's own on the pull request), and the page shows them only once
+    // it reads them.
+    onSettled: refresh,
   });
 }
 
