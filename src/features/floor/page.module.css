@@ -21,6 +21,12 @@
     color: var(--text-2);
     font-size: var(--t-13);
   }
+  .coordinates {
+    min-width: 0;
+    margin: 14px 0 0;
+    padding: 0;
+    border: 0;
+  }
   @media (max-width: 1180px) {
     .grid {
       grid-template-columns: minmax(0, 1fr);

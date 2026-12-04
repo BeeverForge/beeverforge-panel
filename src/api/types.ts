@@ -334,6 +334,9 @@ export interface BoardRead {
   board?: N<boolean>;
   card?: N<CardDetail>;
   pr?: N<PullRequest>;
+  /** The server's sentence for a board it read and found with no columns, where `columns` is null:
+   *  nothing can be placed on it, and it names the command that makes them (the core's #689). */
+  why?: N<string>;
 }
 
 export interface CoordinatorMessage {

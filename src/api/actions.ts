@@ -1,5 +1,6 @@
 // Every write the panel makes. Each one resolves to the server's own sentence; a refusal rejects
 // with it (`Refusal`), so the screen shows what the server said rather than a guess.
+import type { components } from "./generated/openapi";
 import { post, Refusal, seg } from "./http";
 import type { ActResult, ChannelAnswerResult, PreviewActionResult, ProdApprovalResult, ScanResult, SuggestionResult } from "./types";
 
@@ -42,5 +43,30 @@ export const approveSuggestion = (project: string, token: string) =>
 export const previewVerb = (project: string, unit: string, verb: "start" | "stop" | "rebuild" | "own_shape") =>
   post<PreviewActionResult>(`/api/preview/${seg(project)}/${seg(unit)}/${verb}`);
 
-export const registerProject = (body: { name: string; repo_path: string; repo?: string; board_owner?: string; board_number?: string }) =>
-  post<ActResult>("/api/projects", body);
+/** `POST /api/projects`: `repo_path` is the address as typed, a path or a URL; the server reads
+ *  which it is. `provider` is not offered: the server derives the kind from the address. */
+export type NewProject = Pick<components["schemas"]["NewProject"], "name" | "repo_path" | "repo" | "board_owner" | "board_number">;
+
+/** One step of what registering set up (`actions.step`): its name, what it came to (`done`,
+ *  `skipped`, `failed`), its sentence, and `left` on a skip a person still has to complete. */
+export interface SetupStep {
+  step?: string;
+  state?: string;
+  said?: string;
+  left?: boolean;
+}
+
+/** What `POST /api/projects` answers once the project is registered (the core's #689). `ok` is
+ *  false when a setup step failed; `left` names the steps a person still has to complete; the
+ *  `message` names each and the command that completes them. The route's answer is untyped in the
+ *  contract, so it is restated here from `add_project`. */
+export interface RegisterResult {
+  ok?: boolean;
+  changed?: boolean;
+  failed?: string[];
+  left?: string[];
+  steps?: SetupStep[];
+  message?: string;
+}
+
+export const registerProject = (body: NewProject) => post<RegisterResult>("/api/projects", body);

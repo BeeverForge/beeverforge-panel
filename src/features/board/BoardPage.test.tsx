@@ -58,3 +58,33 @@ describe("a project's board", () => {
     expect(screen.getByText(/Pickup reads the column “TO-DO”, which this board does not have/)).toBeTruthy();
   });
 });
+
+// BeeverForge/beeverforge-panel#63, the core's #689: a board that was read and has no columns is
+// answered as `columns: null` with the sentence that says what makes them. It is not a read that
+// failed, and nothing can be placed on it.
+describe("a board read with no columns", () => {
+  const WHY = "acme's board has no columns, so no card can be placed on it — `beeverforge project init acme` creates them";
+  const draw = async (board: BoardRead) => {
+    server.board = board;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <WordsContext.Provider value={WORDS}>
+          <BoardPage />
+        </WordsContext.Provider>
+      </QueryClientProvider>,
+    );
+    return screen.findByRole("status");
+  };
+
+  it("says the server's why, not that the board could not be read", async () => {
+    const said = await draw({ project: "acme", board: true, columns: null, column_keys: null, pickup_column: null, backlog_column: null, cards: null, why: WHY });
+    expect(said.textContent).toBe(WHY);
+    expect(screen.queryByText(/could not be read/)).toBeNull();
+    expect(screen.queryByRole("region")).toBeNull();
+  });
+
+  it("still says a board it could not read could not be read", async () => {
+    const said = await draw({ project: "acme", board: true, columns: null, cards: null });
+    expect(said.textContent).toMatch(/^The board could not be read — this is not evidence that it is empty/);
+  });
+});
