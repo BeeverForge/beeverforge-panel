@@ -103,7 +103,11 @@ async function open(address: string, queries: DefaultOptions["queries"] = { retr
   return router;
 }
 
-const opened = async (text: string) => waitFor(() => expect(screen.getByTestId("page").textContent).toBe(text));
+// A page is a lazy import, and the product's is the real module (its `ProductIndex` is kept), the
+// heaviest of them: the first test to open it waits for that import. Measured on Windows with one
+// more test file in the run: `/product/borea` missed the default one second in 3 full runs of 5,
+// and passed every time alone.
+const opened = async (text: string) => waitFor(() => expect(screen.getByTestId("page").textContent).toBe(text), { timeout: 5000 });
 
 /** A page draws before the project list answers, so what the list changes is asked after it. */
 async function listRead() {

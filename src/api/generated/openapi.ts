@@ -2563,7 +2563,8 @@ export interface components {
          *     `in_progress`, `in_review`, `needs_review`, `needs_action`, `done`, or `""` for a column the
          *     project maps to no stage. `pickup_column` is the column work is picked up from, which a
          *     misconfigured board may not have. `backlog_column` is the column of a card nobody queued, and
-         *     `None` on a board that has none. All three are `None` wherever `columns` is.
+         *     `None` on a board that has none. All three are `None` wherever `columns` is. `why` is the
+         *     sentence of a board that was read and has no columns (#689), where `columns` is `None`.
          */
         BoardRead: {
             /** Project */
@@ -2584,6 +2585,8 @@ export interface components {
             board?: boolean | null;
             card?: components["schemas"]["CardDetail"] | null;
             pr?: components["schemas"]["PullRequestDetail"] | null;
+            /** Why */
+            why?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -3524,8 +3527,9 @@ export interface components {
         /**
          * ProjectRow
          * @description One project this deployment runs: the kind of each axis, its board, whether pickup is on,
-         *     and its box's verdict (`box_prove.health`). `board` is the tracker's board option as the
-         *     registry holds it, a number or a name.
+         *     the labels it picks up first (`pickup_priority`, empty for board order) and its box's verdict
+         *     (`box_prove.health`). `board` is the tracker's board option as the registry holds it, a number
+         *     or a name.
          */
         ProjectRow: {
             /** Name */
@@ -3546,6 +3550,8 @@ export interface components {
             box?: {
                 [key: string]: unknown;
             } | null;
+            /** Pickup Priority */
+            pickup_priority?: string[] | null;
         } & {
             [key: string]: unknown;
         };

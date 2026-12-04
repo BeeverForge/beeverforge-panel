@@ -90,6 +90,12 @@ export function BoardPage() {
         </div>
       ) : board.data?.board === false ? (
         <Note>No board on this project — its tracker has no board this panel can show.</Note>
+      ) : !columns && board.data?.why ? (
+        // READ, AND NO COLUMNS: not a read that failed, so not "could not be read". The server's
+        // sentence says why nothing can be placed and which command makes the columns.
+        <Note tone="alarm" icon="alert">
+          {board.data.why}
+        </Note>
       ) : !columns || !cards ? (
         <Note tone="alarm" icon="alert">
           The board could not be read — this is not evidence that it is empty. {board.error instanceof Error ? board.error.message : "Read it again in a moment."}
