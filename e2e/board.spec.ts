@@ -78,3 +78,15 @@ test("the board has no serious accessibility violation", async ({ page }) => {
   await page.getByRole("region", { name: /^Backlog/ }).waitFor();
   expect(await seriousViolations(page)).toEqual([]);
 });
+
+// BeeverForge/beeverforge-panel#71. A card the seed commented on, read from the rig's tracker.
+test("a card's thread says who wrote each comment and when, and that a comment cannot be taken back", async ({ page }) => {
+  await page.goto("/p/harbour-ledger/board");
+  await page.getByRole("button", { name: /Flag duplicate supplier invoices/ }).click();
+  const drawer = page.getByRole("dialog", { name: /Flag duplicate supplier invoices/ });
+  const comment = drawer.getByRole("listitem").filter({ hasText: "Finance asked for this after the March double payment." });
+  await expect(comment).toBeVisible();
+  await expect(comment.locator("time")).toHaveAttribute("datetime", /.+/);
+  await expect(drawer.getByText(/^A posted comment cannot be edited or deleted from here/)).toBeVisible();
+  expect(await seriousViolations(page)).toEqual([]);
+});
