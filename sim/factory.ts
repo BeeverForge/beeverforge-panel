@@ -306,7 +306,8 @@ export class Factory extends EventEmitter {
       const rejected = Boolean(e.data?.rejected);
       const review = reviewFor(`${job.workflow_id}:${job.events.length}`, rejected);
       job.review = review;
-      out.message = `review ${review.decision} — score ${review.score}/10`;
+      // The journal's `review` line, as the core writes it (`orchestrator/machine.py::_review_said`).
+      out.message = `${review.decision} (score ${review.score})`;
       out.data = { cost_usd: e.data?.cost_usd, score: review.score, decision: review.decision, detail: review.findings };
     }
     if (e.kind === "pr") {

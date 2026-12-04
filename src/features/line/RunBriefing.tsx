@@ -3,14 +3,38 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { q } from "../../api/queries";
+import type { CiCheck } from "../../api/types";
 import { useWords } from "../../api/words";
 import { duration, money } from "../../live/clock";
 import { Dialog } from "../../ui/Dialog";
-import { Dot, Note, Skeleton } from "../../ui/Button";
+import { Dot, Note, Skeleton, type Tone } from "../../ui/Button";
 import { EngineLink } from "../../ui/EngineLink";
 import { useEngine } from "../../live/useLiveQueries";
 import { LogFeed } from "../logs/LogFeed";
 import s from "./line.module.css";
+
+// A check's state, in words. The core sends one of four buckets (`contracts/checks.py`: pass,
+// fail, pending, skip), reading a cancelled check as a failure on purpose, so a cancelled required
+// check never reads as green; `cancel` and `skipping` are the vendor spellings it reads them from,
+// and an older core passed them through. Gold is for a card that moves, so nothing here is gold.
+const BUCKETS: Record<string, { said: string; tone: Tone }> = {
+  pass: { said: "passed", tone: "ok" },
+  fail: { said: "failed", tone: "alarm" },
+  cancel: { said: "cancelled", tone: "alarm" },
+  pending: { said: "pending", tone: "idle" },
+  skip: { said: "skipped", tone: "idle" },
+  skipping: { said: "skipped", tone: "idle" },
+};
+
+/** What a check came to, in words and a tone. An advisory check cannot stop the merge, so it is
+ *  never red, whatever it came to. A failure whose forge said it was cancelled says so. */
+function checkState(c: CiCheck): { said: string; tone: Tone } {
+  const bucket = (c.bucket ?? "").toLowerCase();
+  const known = BUCKETS[bucket];
+  const said = bucket === "fail" && /^cancel/i.test(c.state ?? "") ? "cancelled" : (known?.said ?? (bucket || "no state given"));
+  const tone = known?.tone ?? "idle";
+  return { said, tone: c.advisory && tone === "alarm" ? "idle" : tone };
+}
 
 export function RunBriefing({ project, issue, onClose }: { project: string; issue: string; onClose: () => void }) {
   const detail = useQuery(q.jobDetail(project, issue));
@@ -60,14 +84,21 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
           {d.review && (
             <section>
               <h3 className={s.h3}>
-                Review — {d.review.decision} {d.review.score != null && `· ${d.review.score}/10`}
+                {/* The core scores a review from 0 to 100 (`contracts/review.py`). */}
+                Review — {d.review.decision?.replaceAll("_", " ")} {d.review.score != null && `· score ${d.review.score}/100`}
               </h3>
               {d.review.summary && <p className={s.sub}>{d.review.summary}</p>}
               {!!d.review.findings?.length && (
                 <ul className={s.findings}>
                   {d.review.findings.map((f, i) => (
                     <li key={i} data-sev={f.severity}>
-                      <b>{f.severity}</b> {f.description} {f.file && <code>{f.file}</code>}
+                      <b>{f.severity}</b> {f.description}{" "}
+                      {f.file && (
+                        <code>
+                          {f.file}
+                          {f.line ? `:${f.line}` : ""}
+                        </code>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -88,13 +119,21 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
           )}
           {!!d.ci_checks?.length && (
             <section>
-              <h3 className={s.h3}>CI checks ({d.ci_provider})</h3>
-              <ul className={s.gatesList}>
-                {d.ci_checks.map((c) => (
-                  <li key={c.name}>
-                    <Dot tone={c.bucket === "pass" ? "ok" : c.bucket === "fail" ? "alarm" : "run"} /> {c.name} {c.advisory ? "(advisory)" : ""} {c.remedy && <span className={s.sub}>{c.remedy}</span>}
-                  </li>
-                ))}
+              <h3 className={s.h3}>CI checks{d.ci_provider ? ` (${d.ci_provider})` : ""}</h3>
+              <ul className={s.checks}>
+                {d.ci_checks.map((c, i) => {
+                  const state = checkState(c);
+                  return (
+                    <li key={`${c.name}-${i}`}>
+                      <span className={s.checkHead}>
+                        <Dot tone={state.tone} /> {c.name} <span className={s.checkState}>{state.said}</span>
+                      </span>
+                      {c.advisory && <span className={s.sub}>Advisory: it does not block the merge.</span>}
+                      {c.kind === "process" && <span className={s.sub}>Settled by a person on the forge, not by a change to the code.</span>}
+                      {c.remedy && <span className={s.sub}>{c.remedy}</span>}
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           )}

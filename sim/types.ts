@@ -56,6 +56,7 @@ export interface Review {
   level: "ok" | "warn" | "unknown";
   clause: string;
   points: string[];
+  /** From 0 to 100 (`contracts/review.py::ReviewResult.score`). */
   score: number;
   decision: "approved" | "rejected";
   summary: string;

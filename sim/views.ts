@@ -405,7 +405,7 @@ export function pullRequest(f: Factory, project: string, ref: string) {
     ref: `#${n}`,
     state: merged ? "merged" : open ? "open" : "closed",
     readable: true,
-    body: `Closes #${j.issue} — ${j.title}\n\n${j.review ? `**Review:** ${j.review.decision}, score ${j.review.score}/10. ${j.review.summary}` : ""}`,
+    body: `Closes #${j.issue} — ${j.title}\n\n${j.review ? `**Review:** ${j.review.decision} (score ${j.review.score}). ${j.review.summary}` : ""}`,
     diff: `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -12,6 +12,14 @@\n-    return rows\n+    # ${j.title}\n+    if not rows:\n+        return []\n+    return [normalise(r) for r in rows]\n`,
     events: [
       { kind: "opened", by: "beeverforge-bot", at: j.events.find((e) => e.kind === "pr")?.ts ?? j.start_time },

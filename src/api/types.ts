@@ -252,6 +252,21 @@ export interface Finding {
   line?: number;
 }
 
+/** One check on a run's pull request (`contracts/checks.py::as_rows`). `bucket` is the core's:
+ *  `pass`, `fail` (a cancelled check included), `pending` or `skip`; `state` is the forge's own word,
+ *  for display. `advisory` cannot stop the merge; `kind` `process` is settled by a person on the
+ *  forge, with `remedy` saying how. */
+export interface CiCheck {
+  name?: string;
+  bucket?: string;
+  state?: string;
+  blocking?: boolean;
+  advisory?: boolean;
+  kind?: string;
+  url?: string;
+  remedy?: string;
+}
+
 /** `/api/v1/jobs/{project}/{issue}/detail` (`view.job_detail`) */
 export interface JobDetail {
   project?: string;
@@ -271,7 +286,7 @@ export interface JobDetail {
   suppressions?: { kind?: string; file?: string; snippet?: string }[];
   gates?: { name?: string; passed?: boolean }[];
   ci_provider?: string;
-  ci_checks?: { name?: string; bucket?: string; advisory?: boolean; kind?: string; remedy?: string }[];
+  ci_checks?: CiCheck[];
   pr_url?: N<string>;
   temporal_url?: string;
   deploy?: N<string>;
