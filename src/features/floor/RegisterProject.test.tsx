@@ -39,6 +39,8 @@ const server = vi.hoisted(() => ({
   slow: new Set<string>(),
   waiting: new Map<string, () => void>(),
   answer: {} as Record<string, unknown>,
+  /** The registration never comes back. */
+  holdPost: false,
 }));
 
 vi.mock("../../api/http", async (original) => ({
@@ -58,6 +60,7 @@ vi.mock("../../api/http", async (original) => ({
   post: async (path: string, body: unknown) => {
     if (path !== "/api/projects") throw new Error(`no stand-in for POST ${path}`);
     server.posts.push(body);
+    if (server.holdPost) return new Promise(() => {});
     return server.answer;
   },
 }));
@@ -69,6 +72,7 @@ beforeEach(() => {
   server.reads.length = 0;
   server.posts.length = 0;
   server.holdReading = false;
+  server.holdPost = false;
   server.failReading = null;
   server.slow = new Set();
   server.waiting = new Map();
@@ -116,7 +120,10 @@ describe("the address is read by the server, whatever it looks like", () => {
     expect(status()).toMatch(/^Read as local: a checkout on the machine the factory runs on/);
     expect(coordinateFields()).toEqual([null, null, null]);
     fireEvent.click(screen.getByRole("button", { name: "This checkout is of a hosted repository" }));
-    expect(coordinateFields().every(Boolean)).toBe(true);
+    // The repository first: the board's fields wait until the server reads the path as hosted.
+    expect(coordinateFields().map(Boolean)).toEqual([true, false, false]);
+    type("Repository (owner/name)", "o/thing");
+    await waitFor(() => expect(coordinateFields().every(Boolean)).toBe(true));
   });
 
   it("reads a path again with the repository named for it", async () => {
@@ -199,10 +206,32 @@ describe("what is sent for each kind of address", () => {
     await fillIn(PATH);
     fireEvent.click(screen.getByRole("button", { name: "This checkout is of a hosted repository" }));
     type("Repository (owner/name)", "o/thing");
+    await waitFor(() => expect(status()).toMatch(/^Read as github/));
     type("Board owner (optional)", "o");
     type("Board number (optional)", "3");
-    await waitFor(() => expect(status()).toMatch(/^Read as github/));
     expect(await submit()).toStrictEqual({ name: "thing", repo_path: PATH, repo: "o/thing", board_owner: "o", board_number: "3" });
+  });
+
+  // The review of #121: a board on a row the server reads as local is a question nobody asked.
+  it("a path marked as a hosted checkout with no repository named: no board is offered or sent", async () => {
+    // A board typed while the address was a URL, then the address made a path and marked hosted.
+    await fillIn(GITHUB);
+    type("Board owner (optional)", "o");
+    type("Board number (optional)", "3");
+    type(/^Where the code is/, PATH);
+    await waitFor(() => expect(status()).toMatch(/^Read as local/));
+    fireEvent.click(screen.getByRole("button", { name: "This checkout is of a hosted repository" }));
+    expect(screen.queryByLabelText("Board owner (optional)")).toBeNull();
+    expect(await submit()).toStrictEqual({ name: "thing", repo_path: PATH });
+  });
+
+  it("Enter pressed again while a registration is on its way sends no second one", async () => {
+    server.holdPost = true;
+    await fillIn(PATH);
+    await submit();
+    fireEvent.submit(register().form!);
+    await new Promise((settled) => setTimeout(settled, 50));
+    expect(server.posts).toHaveLength(1);
   });
 
   it("fields hidden after they were filled are not sent", async () => {

@@ -60,6 +60,10 @@ export function RegisterProject({ onClose }: { onClose: () => void }) {
   // While an edited address is read again the fields stay as they were, rather than blinking out
   // under the person's hands; Register waits for the new reading either way.
   const coordinates = Boolean(address) && (hostedCheckout || (current ?? read).out?.coordinates === true);
+  // A BOARD IS ASKED FOR ONLY WHERE THE SERVER SAYS THE ADDRESS IS HOSTED. A path marked hosted is
+  // read as local until its repository is named, and a board on a local row is a question nobody
+  // asked (the review of #121); once the reading says hosted, the board's fields appear.
+  const board = Boolean(address) && (current ?? read).out?.coordinates === true;
 
   useEffect(() => {
     if (!address) return;
@@ -83,8 +87,8 @@ export function RegisterProject({ onClose }: { onClose: () => void }) {
   const add = useMutation({
     mutationFn: () => {
       const body: NewProject = { name: name.trim(), repo_path: address };
-      if (coordinates) {
-        if (repo.trim()) body.repo = repo.trim();
+      if (coordinates && repo.trim()) body.repo = repo.trim();
+      if (board) {
         if (boardOwner.trim()) body.board_owner = boardOwner.trim();
         if (boardNumber.trim()) body.board_number = boardNumber.trim();
       }
@@ -113,7 +117,8 @@ export function RegisterProject({ onClose }: { onClose: () => void }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (name.trim() && address && !unread && !refusal) add.mutate();
+          // Enter in a field submits whether or not the button is enabled: one registration at a time.
+          if (name.trim() && address && !unread && !refusal && !add.isPending) add.mutate();
         }}
       >
         <label className={f.field}>
@@ -157,16 +162,18 @@ export function RegisterProject({ onClose }: { onClose: () => void }) {
               <span className={f.label}>Repository (owner/name)</span>
               <input className={f.input} value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="acme/ledger" />
             </label>
-            <div className={f.pair}>
-              <label className={f.field}>
-                <span className={f.label}>Board owner (optional)</span>
-                <input className={f.input} value={boardOwner} onChange={(e) => setBoardOwner(e.target.value)} placeholder="acme" />
-              </label>
-              <label className={f.field}>
-                <span className={f.label}>Board number (optional)</span>
-                <input className={f.input} value={boardNumber} onChange={(e) => setBoardNumber(e.target.value)} placeholder="1" inputMode="numeric" />
-              </label>
-            </div>
+            {board && (
+              <div className={f.pair}>
+                <label className={f.field}>
+                  <span className={f.label}>Board owner (optional)</span>
+                  <input className={f.input} value={boardOwner} onChange={(e) => setBoardOwner(e.target.value)} placeholder="acme" />
+                </label>
+                <label className={f.field}>
+                  <span className={f.label}>Board number (optional)</span>
+                  <input className={f.input} value={boardNumber} onChange={(e) => setBoardNumber(e.target.value)} placeholder="1" inputMode="numeric" />
+                </label>
+              </div>
+            )}
           </fieldset>
         )}
         <DialogActions>
