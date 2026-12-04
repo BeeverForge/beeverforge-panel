@@ -5,7 +5,7 @@ import { Link, Navigate, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Tabs from "@radix-ui/react-tabs";
 import { act } from "../../api/actions";
-import { get, seg, authHeaders } from "../../api/http";
+import { get, seg, authHeaders, isGatewayFailure, Refusal } from "../../api/http";
 import { q } from "../../api/queries";
 import { landingLine } from "../../app/lines";
 import type { ActResult } from "../../api/types";
@@ -234,7 +234,15 @@ function Conversation({ project, agent, room, session, seed }: { project: string
       chat.note(out.message || "Done.", { answers: v.id });
       void client.invalidateQueries({ queryKey: ["product-act"] });
     },
-    onError: (e) => chat.note((e as Error).message || "It did not say why.", { label: "Refused" }),
+    // A REFUSAL IS THE SERVER'S ANSWER; A GATEWAY OR A DROPPED CONNECTION IS NOT ONE. Only the
+    // first is said as "Refused". For the others the answer may well have been recorded, so the
+    // note says it is not known, and answers the click like any other: if the conversation, read
+    // again, holds the recorded reply, that row replaces it.
+    onError: (e, v) => {
+      const refused = e instanceof Refusal && !isGatewayFailure(e);
+      const said = (e as Error).message || "it did not say why";
+      chat.note(refused ? said : `Whether your answer was recorded is not known: ${said}. The conversation will show it once it is read again.`, { answers: v.id, label: refused ? "Refused" : "Not confirmed" });
+    },
   });
 
   useEffect(() => {

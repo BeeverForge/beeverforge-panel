@@ -12,15 +12,20 @@ const server = vi.hoisted(() => ({
   answers: [] as Record<string, unknown>[],
   notes: [] as [string, Record<string, unknown>][],
   refuse: "",
+  /** A status other than the server's verdict: a gateway's, or 0 for a connection that dropped. */
+  fail: null as number | null,
+  turns: [] as unknown[],
 }));
 
 vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => ({}) }));
 vi.mock("../../api/actions", async () => {
-  const { Refusal } = await import("../../api/http");
+  const { Refusal, Unreachable } = await import("../../api/http");
   return {
     act: async (name: string, params: Record<string, unknown>) => {
       if (name !== "product_answer") return { ok: true, message: "", data: {} };
       server.answers.push(params);
+      if (server.fail === 0) throw new Unreachable(new TypeError("Failed to fetch"));
+      if (server.fail) throw new Refusal(server.fail, null);
       if (server.refuse) throw new Refusal(409, { ok: false, detail: server.refuse });
       return { ok: true, message: params.answer === "approve" ? "Recorded: a proposed requirement" : "Not recorded. Nothing was written.", data: {} };
     },
@@ -29,7 +34,7 @@ vi.mock("../../api/actions", async () => {
 vi.mock("../../live/productSocket", () => ({
   newSession: () => "click-5f3a9c01",
   useProductConversation: () => ({
-    turns: [],
+    turns: server.turns,
     presence: { state: "idle" },
     ready: true,
     earlier: false,
@@ -54,6 +59,8 @@ beforeEach(() => {
   server.answers = [];
   server.notes = [];
   server.refuse = "";
+  server.fail = null;
+  server.turns = [];
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ProductPage />
@@ -80,6 +87,34 @@ describe("a click on a staged proposal", () => {
     server.refuse = "that proposal changed or was already answered — nothing was recorded";
     fireEvent.click(screen.getByRole("button", { name: "Confirm and record" }));
     await waitFor(() => expect(server.notes).toHaveLength(1));
-    expect(server.notes[0]).toEqual(["that proposal changed or was already answered — nothing was recorded", { label: "Refused" }]);
+    expect(server.notes[0]).toEqual(["that proposal changed or was already answered — nothing was recorded", { answers: "click-5f3a9c01", label: "Refused" }]);
+  });
+
+  // The review of #127: a gateway that did not answer, or a connection that dropped, is not the
+  // server refusing; the answer may have been recorded, and the history's reply replaces the note.
+  it.each([
+    ["a gateway that did not answer", 504],
+    ["a connection that dropped", 0],
+  ])("does not call %s a refusal, and answers the click", async (_what, status) => {
+    server.fail = status;
+    fireEvent.click(screen.getByRole("button", { name: "Confirm and record" }));
+    await waitFor(() => expect(server.notes).toHaveLength(1));
+    expect(server.notes[0]![0]).toMatch(/^Whether your answer was recorded is not known: .+\. The conversation will show it once it is read again\.$/);
+    expect(server.notes[0]![1]).toEqual({ answers: "click-5f3a9c01", label: "Not confirmed" });
+  });
+});
+
+describe("a note in the conversation", () => {
+  it("says a refusal is one, above its words", async () => {
+    cleanup();
+    server.turns = [{ id: "n1", who: "agent", speaker: "", text: "that proposal changed", ts: "2026-12-04T10:00:00Z", mine: false, local: true, label: "Refused" }];
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ProductPage />
+      </QueryClientProvider>,
+    );
+    const bubble = (await screen.findByText("that proposal changed")).closest("[data-who]")!;
+    expect(bubble.getAttribute("data-refused")).toBe("true");
+    expect(bubble.textContent).toContain(" · Refused");
   });
 });
