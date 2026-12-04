@@ -67,3 +67,26 @@ describe("a suggestion", () => {
     expect(rows().at(-1)).toMatchObject({ kind: "answered", text: "", token, answer: "approve" });
   });
 });
+
+describe("what a suggestion carries", () => {
+  const job = { project, issue: "7" } as unknown as Job;
+  const stage = (action?: string, params?: Record<string, string>) => (factory as unknown as { stage(j: Job, a?: string, p?: Record<string, string>): string }).stage(job, action, params);
+
+  it("is, for a resume, nothing beyond the card, and the description of each parameter of the verb, as the core stages it", () => {
+    stage();
+    const s = factory.suggestion.get(project)!;
+    expect([s.action, s.issue, s.params]).toEqual(["resume", "7", {}]);
+    expect(Object.keys(s.labels)).toEqual(["project", "issue", "choice"]);
+    // Descriptions, never the card's number or the verb's name.
+    expect(Object.values(s.labels).join(" ")).not.toContain("#7");
+    expect(s.labels.issue).toContain("the ticket's number on the client's board");
+  });
+
+  it("is, for an adjust, its instruction, and the description of what an instruction is", () => {
+    stage("adjust", { instruction: "Keep the header row on an empty week." });
+    const s = factory.suggestion.get(project)!;
+    expect(s.params).toEqual({ instruction: "Keep the header row on an empty week." });
+    expect(s.labels.instruction).toMatch(/^WHAT TO CHANGE/);
+    expect(Object.keys(s.labels)).toContain("instruction");
+  });
+});
