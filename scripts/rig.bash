@@ -23,6 +23,14 @@ core_ref=$(tr -d '[:space:]' < "$here/contract/core-ref")
 rig=${PANEL_RIG:-$HOME/.panel-rig}
 venv=${PANEL_VENV:-$HOME/.venvs/bf-panel}
 port=${PANEL_RIG_PORT:-8788}
+# AN UPPER BOUND THE CORE DOES NOT SET YET (BeeverForge/beeverforge-oss#925). opentelemetry-api
+# 1.46.0, published 2026-12-04, made `get_logger`'s arguments after the name keyword-only, and the
+# fastapi the core's constraints pin (0.143.3) passes them by position on every request: every route
+# of a fresh rig answered 500, and the browser suite could not start. The core requires fastapi, which
+# requires opentelemetry-api with no upper bound, so every new venv took 1.46.0. Named here as one
+# more requirement of the rig's install, it only bounds a package fastapi already brings. Remove it
+# once contract/core-ref names a core that bounds it.
+telemetry_bound='opentelemetry-api<1.46'
 
 rig_env() {
   # A HOME of the rig's own: the operator directory (~/.beeverforge, or a 0.7 ~/.openfactory) is
@@ -76,10 +84,10 @@ case ${1:-serve} in
     # The API's enable action imports the engine SDK even though this rig runs no engine.
     # Install the runtime extra in the isolated rig only; this does not start a worker.
     if [ -n "${BEEVERFORGE_CORE:-}" ]; then
-      "$venv/bin/pip" install -q -c "$BEEVERFORGE_CORE/constraints.txt" -e "${BEEVERFORGE_CORE}[runtime]"
+      "$venv/bin/pip" install -q -c "$BEEVERFORGE_CORE/constraints.txt" -e "${BEEVERFORGE_CORE}[runtime]" "$telemetry_bound"
     else
       "$venv/bin/pip" install -q -c "https://raw.githubusercontent.com/BeeverForge/beeverforge-oss/$core_ref/constraints.txt" \
-        "beeverforge[runtime] @ git+$core_repo@$core_ref"
+        "beeverforge[runtime] @ git+$core_repo@$core_ref" "$telemetry_bound"
       # Two commits of the core can declare one version, and pip then keeps the core the venv
       # already holds, though it installs what the new one depends on. Replace the core alone.
       "$venv/bin/pip" install -q --force-reinstall --no-deps "beeverforge @ git+$core_repo@$core_ref"
