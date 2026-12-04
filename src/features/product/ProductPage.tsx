@@ -1,6 +1,6 @@
 // The product owner's room: talk to the product role in plain words, see what was written down,
 // what waits on you, the documents it reads, the cards being built, and the system it knows.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Tabs from "@radix-ui/react-tabs";
@@ -15,6 +15,7 @@ import { Button, Note, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { Markdown } from "../../ui/Markdown";
 import { toast } from "../../ui/toast";
+import { ProductDocuments } from "./ProductDocuments";
 import s from "./product.module.css";
 
 interface Requirement {
@@ -136,7 +137,7 @@ export function ProductPage() {
             <Agenda project={project} />
           </Tabs.Content>
           <Tabs.Content value="docs" className={s.pane}>
-            <Documents project={project} onAsk={(p) => prefill(`About ${p}: `)} />
+            <ProductDocuments project={project} onAsk={(p) => prefill(`About ${p}: `)} />
           </Tabs.Content>
           <Tabs.Content value="board" className={s.pane}>
             <Cards project={project} />
@@ -517,61 +518,6 @@ function Agenda({ project }: { project: string }) {
             </li>
           ))}
         </ol>
-      )}
-    </>
-  );
-}
-
-function Documents({ project, onAsk }: { project: string; onAsk: (path: string) => void }) {
-  const read = useQuery({ queryKey: ["product-docs", project], queryFn: () => get<{ checked_at?: string | null; documents?: { path?: string; title?: string; type?: string }[]; unreadable?: { path?: string; why?: string; reason?: string }[]; read?: number }>(`/api/v1/product/${seg(project)}/documents`) });
-  const [find, setFind] = useState("");
-  const docs = useMemo(() => (read.data?.documents ?? []).filter((d) => !find || `${d.title} ${d.path}`.toLowerCase().includes(find.toLowerCase())), [read.data, find]);
-  if (read.isPending) return <Skeleton w="100%" h={80} />;
-  if (read.isError) return <Note tone="alarm">The documents could not be read — {(read.error as Error).message}</Note>;
-  const d = read.data!;
-  return (
-    <>
-      <p className={s.about}>The files in the product's context repository that the role reads and answers from, for everyone who talks to it.</p>
-      {!d.checked_at ? (
-        <Note>The documents have not been read yet — the first knowledge refresh reads them. Nothing read yet is not nothing there.</Note>
-      ) : (
-        <>
-          <input className={s.findBox} type="search" placeholder="Search the documents" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Search the documents" />
-          {!docs.length ? (
-            <Note>{find ? "No document matches." : "The context repository holds no document yet."}</Note>
-          ) : (
-            <ul className={s.docs}>
-              {docs.map((doc) => (
-                <li key={doc.path}>
-                  <Icon name="file" size={14} />
-                  <span>
-                    <b>{doc.title || doc.path}</b>
-                    <span className={s.sub}>{doc.path}</span>
-                  </span>
-                  <Button size="sm" tier="quiet" onClick={() => onAsk(doc.path ?? "")}>
-                    Ask
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      )}
-      {!!d.unreadable?.length && (
-        <>
-          <h3 className={s.h3}>Could not be read</h3>
-          <ul className={s.docs}>
-            {d.unreadable.map((u) => (
-              <li key={u.path}>
-                <Icon name="alert" size={14} />
-                <span>
-                  <b>{u.path}</b>
-                  <span className={s.sub}>{u.why ?? u.reason}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
       )}
     </>
   );
