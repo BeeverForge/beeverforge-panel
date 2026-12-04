@@ -1,0 +1,77 @@
+// @vitest-environment jsdom
+// BeeverForge/beeverforge-panel#76. What a click on a proposal came to is drawn at once, and once:
+// the core records the answer as the reply to the click (`in_reply_to` is the click's
+// `message_id`) and sends no frame for it, so the page draws the sentence the row returned, and
+// when the conversation is read again (a reconnect, a resubscribe) the recorded row replaces it.
+// One nothing recorded, a rejection, stays. The hook is the real one; the socket is a stand-in.
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useProductConversation } from "./productSocket";
+
+class Socket {
+  static last: Socket | null = null;
+  static OPEN = 1;
+  readyState = Socket.OPEN;
+  sent: string[] = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((ev: { data: string }) => void) | null = null;
+  onclose: (() => void) | null = null;
+  constructor() {
+    Socket.last = this;
+    queueMicrotask(() => this.onopen?.());
+  }
+  send(frame: string) {
+    this.sent.push(frame);
+  }
+  close() {}
+  /** A frame from the server. */
+  hear(frame: Record<string, unknown>) {
+    this.onmessage?.({ data: JSON.stringify(frame) });
+  }
+}
+
+const turn = (role: string, text: string, id: string, in_reply_to = "") => ({ role, text, id, in_reply_to, actor: role === "agent" ? "Nina" : "you", ts: "2026-12-04T10:00:00Z", mine: role !== "agent" });
+
+beforeEach(() => vi.stubGlobal("WebSocket", Socket));
+afterEach(() => vi.unstubAllGlobals());
+
+async function open() {
+  const hook = renderHook(() => useProductConversation("borea", false, "s1"));
+  await act(async () => {});
+  act(() => Socket.last!.hear({ kind: "history", turns: [turn("person", "I need an export", "m1"), turn("agent", "Shall I record it?", "r1", "m1")], staged: { token: "t1", approve: "Yes", reject: "No" } }));
+  return hook;
+}
+
+describe("what a click came to", () => {
+  it("is drawn at once, as the answer to that click", async () => {
+    const { result } = await open();
+    act(() => result.current.note("Recorded: a proposed requirement", { answers: "click-1" }));
+    expect(result.current.turns.at(-1)).toMatchObject({ who: "agent", text: "Recorded: a proposed requirement", local: true, answers: "click-1" });
+  });
+
+  it("is drawn once after the conversation is read again: the recorded reply replaces it", async () => {
+    const { result } = await open();
+    act(() => result.current.note("Recorded: a proposed requirement", { answers: "click-1" }));
+    act(() =>
+      Socket.last!.hear({
+        kind: "history",
+        turns: [turn("person", "I need an export", "m1"), turn("agent", "Shall I record it?", "r1", "m1"), turn("person", "sim", "click-1"), turn("agent", "Recorded: a proposed requirement", "r2", "click-1")],
+        staged: null,
+      }),
+    );
+    expect(result.current.turns.filter((t) => t.text === "Recorded: a proposed requirement")).toHaveLength(1);
+    expect(result.current.turns.at(-1)?.id).toBe("r2");
+    expect(result.current.turns.some((t) => t.local)).toBe(false);
+  });
+
+  it("stays when nothing recorded it, as a rejection or a refusal", async () => {
+    const { result } = await open();
+    act(() => result.current.note("Not recorded. Nothing was written.", { answers: "click-2" }));
+    act(() => result.current.note("that proposal changed or was already answered", { label: "Refused" }));
+    act(() => Socket.last!.hear({ kind: "history", turns: [turn("person", "I need an export", "m1"), turn("agent", "Shall I record it?", "r1", "m1")], staged: null }));
+    expect(result.current.turns.slice(-2).map((t) => [t.text, t.label])).toEqual([
+      ["Not recorded. Nothing was written.", undefined],
+      ["that proposal changed or was already answered", "Refused"],
+    ]);
+  });
+});

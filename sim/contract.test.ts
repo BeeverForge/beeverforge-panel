@@ -104,6 +104,9 @@ describe("simulator views against the pinned contract", () => {
     const socket = new WebSocket(`ws://127.0.0.1:${address.port}/api/product/stream`);
     const seen = new Set<string>();
     let answered = false;
+    let histories = 0;
+    /** Every frame that arrived after the click was answered. */
+    const afterTheClick: string[] = [];
     try {
       await new Promise<void>((resolve, reject) => {
         const timeout = setTimeout(() => reject(new Error(`Missing product frames; received ${[...seen].join(", ")}`)), 8000);
@@ -115,33 +118,46 @@ describe("simulator views against the pinned contract", () => {
           try {
             const frame = JSON.parse(raw.toString()) as Record<string, unknown>;
             const kind = String(frame.kind);
+            if (answered && kind !== "history" && kind !== "subscribed") afterTheClick.push(kind);
             if (kind === "reply") {
               expect(frame.type).toBe("answer");
-              if (!answered) expect(frame.options).toMatchObject({ token: expect.any(String), approve: expect.any(String), reject: expect.any(String), typed: expect.any(String) });
-              else expect(frame.options).toBeNull();
+              expect(frame.options).toMatchObject({ token: expect.any(String), approve: expect.any(String), reject: expect.any(String), typed: expect.any(String) });
             }
             contract.event(kind, frame);
             seen.add(kind);
             if (kind === "hello") socket.send(JSON.stringify({ kind: "subscribe", project: "example", session: "one" }));
-            if (kind === "history") {
+            if (kind === "history" && ++histories === 1) {
               socket.send(JSON.stringify({ kind: "earlier", before: "0" }));
               socket.send(JSON.stringify({ kind: "say", id: "message-1", text: "I need an export" }));
             }
+            // BeeverForge/beeverforge-panel#76. The core records a clicked yes in the conversation —
+            // "sim" under the click's id, the answer as the reply to it — and sends no frame for it:
+            // the history handed on subscribing again is where it is read.
+            if (kind === "history" && histories === 2) {
+              const turns = frame.turns as { role: string; text: string; id: string; in_reply_to: string }[];
+              expect(turns.slice(-2)).toEqual([
+                expect.objectContaining({ role: "person", text: "sim", id: "click-0001" }),
+                expect.objectContaining({ role: "agent", text: expect.stringMatching(/^Recorded: /), in_reply_to: "click-0001" }),
+              ]);
+              expect(frame.staged).toBeNull();
+              clearTimeout(timeout);
+              resolve();
+            }
             if (kind === "staged" && frame.staged && typeof frame.staged === "object") {
               const token = (frame.staged as { token: string }).token;
-              answered = true;
               void (async () => {
                 for (const yes of [undefined, false, "false", 1]) {
                   await expect(room.act("product_answer", { project: "example", token, answer: "approve", yes })).rejects.toMatchObject({ status: 400 });
                 }
                 await expect(room.act("product_answer", { project: "example", token, answer: "yes", yes: true })).rejects.toMatchObject({ status: 400 });
-                const [, data] = await room.act("product_answer", { project: "example", token, answer: "approve", yes: true, message_id: "message-1" });
+                answered = true;
+                const [said, data] = await room.act("product_answer", { project: "example", token, answer: "approve", yes: true, message_id: "click-0001" });
                 expect(data.outcome).toBe("done");
+                expect(said).toMatch(/^Recorded: /);
+                await new Promise((settled) => setTimeout(settled, 300));
+                expect(afterTheClick, "the core sends no frame for a click's answer").toEqual([]);
+                socket.send(JSON.stringify({ kind: "subscribe", project: "example", session: "one" }));
               })().catch((error: unknown) => { clearTimeout(timeout); reject(error); });
-            }
-            if (kind === "reply" && answered && frame.options === null) {
-              clearTimeout(timeout);
-              resolve();
             }
           } catch (error) {
             clearTimeout(timeout);

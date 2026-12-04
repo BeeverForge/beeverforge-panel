@@ -15,6 +15,12 @@ export interface Turn {
   sending?: boolean;
   refused?: string;
   attachments?: { id?: string; name?: string; type?: string }[];
+  /** Drawn by this page, not read from the conversation: what a click on a proposal came to. */
+  local?: boolean;
+  /** The click it answers (`message_id`): the history's reply to it replaces this one. */
+  answers?: string;
+  /** A word above the text, such as "Refused". */
+  label?: string;
 }
 
 export interface Staged {
@@ -95,7 +101,12 @@ export function useProductConversation(project: string, room: boolean, session: 
             const queued = outbox.current;
             outbox.current = [];
             const waiting = new Set(queued.map((q) => q.id));
-            setTurns((prev) => [...((m.turns as Record<string, unknown>[]) ?? []).map(fromTurn), ...prev.filter((t) => waiting.has(t.id))]);
+            const history = (m.turns as Record<string, unknown>[]) ?? [];
+            // WHAT THE STORE NOW HOLDS IS NOT KEPT TWICE, told by identity and never by the words
+            // (the core's #402): a click's answer stays until the history holds the reply to that
+            // click, and then the history's row is the one drawn. One nothing recorded stays.
+            const answered = new Set(history.filter((t) => (t.role === "agent" || t.role === "assistant") && t.in_reply_to).map((t) => String(t.in_reply_to)));
+            setTurns((prev) => [...history.map(fromTurn), ...prev.filter((t) => waiting.has(t.id) || (t.local && !(t.answers && answered.has(t.answers))))]);
             setStaged((m.staged as Staged | null) ?? null);
             setEarlier(String(m.earlier ?? ""));
             setReady(true);
@@ -170,7 +181,13 @@ export function useProductConversation(project: string, room: boolean, session: 
     if (earlier) ws.current?.send(JSON.stringify({ kind: "earlier", before: earlier }));
   }, [earlier]);
 
-  return { turns, staged, setStaged, presence, earlier, loadEarlier, say, ready, refusal };
+  /** What a click on a proposal came to, drawn at once: the server records it in the
+   *  conversation and sends no frame for it, so without this it appeared only after a reconnect. */
+  const note = useCallback((text: string, how: { answers?: string; label?: string } = {}) => {
+    setTurns((t) => [...t, { id: mint(), who: "agent", speaker: "", text, ts: new Date().toISOString(), mine: false, local: true, ...how }]);
+  }, []);
+
+  return { turns, staged, setStaged, presence, earlier, loadEarlier, say, note, ready, refusal };
 }
 
 export const newSession = mint;

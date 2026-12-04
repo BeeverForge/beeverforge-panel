@@ -222,12 +222,19 @@ function Conversation({ project, agent, room, session, seed }: { project: string
   const thread = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const now = useNow();
-  // The token travels with the click: it names exactly the proposal that was shown.
+  // The token travels with the click: it names exactly the proposal that was shown. THE CLICK HAS
+  // AN ID OF ITS OWN (`message_id`, the core's #402): the answer is recorded as the reply to it, so
+  // the sentence drawn here when the click returns is drawn once, and replaced by the recorded row
+  // when the conversation is read again. The server sends no frame for it, so this is the only way
+  // a person sees what their click came to before a reconnect.
   const answer = useMutation({
-    mutationFn: (v: { yes: boolean; token: string }) => act("product_answer", { project, token: v.token, answer: v.yes ? "approve" : "reject", yes: true }),
+    mutationFn: (v: { yes: boolean; token: string; id: string }) => act("product_answer", { project, token: v.token, answer: v.yes ? "approve" : "reject", yes: true, message_id: v.id }),
     onMutate: () => chat.setStaged(null),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ["product-act"] }),
-    onError: (e) => toast.alarm("Not recorded", (e as Error).message),
+    onSuccess: (out, v) => {
+      chat.note(out.message || "Done.", { answers: v.id });
+      void client.invalidateQueries({ queryKey: ["product-act"] });
+    },
+    onError: (e) => chat.note((e as Error).message || "It did not say why.", { label: "Refused" }),
   });
 
   useEffect(() => {
@@ -317,10 +324,10 @@ function Conversation({ project, agent, room, session, seed }: { project: string
           <div className={s.staged} role="group" aria-label="Waiting for your answer">
             <span>Waiting for your answer</span>
             <div>
-              <Button tier="primary" size="sm" onClick={() => answer.mutate({ yes: true, token: chat.staged!.token })}>
+              <Button tier="primary" size="sm" onClick={() => answer.mutate({ yes: true, token: chat.staged!.token, id: newSession() })}>
                 {chat.staged.approve}
               </Button>
-              <Button size="sm" onClick={() => answer.mutate({ yes: false, token: chat.staged!.token })}>
+              <Button size="sm" onClick={() => answer.mutate({ yes: false, token: chat.staged!.token, id: newSession() })}>
                 {chat.staged.reject}
               </Button>
             </div>
@@ -389,8 +396,13 @@ function Conversation({ project, agent, room, session, seed }: { project: string
 
 function Bubble({ t, agent, now }: { t: Turn; agent: string; now: number }) {
   return (
-    <div className={s.bubble} data-who={t.mine ? "me" : t.who} data-sending={t.sending || undefined}>
-      {!t.mine && <span className={s.speaker}>{t.who === "agent" ? agent : t.speaker || "someone"}</span>}
+    <div className={s.bubble} data-who={t.mine ? "me" : t.who} data-sending={t.sending || undefined} data-refused={t.label === "Refused" || undefined}>
+      {!t.mine && (
+        <span className={s.speaker}>
+          {t.who === "agent" ? agent : t.speaker || "someone"}
+          {t.label ? ` · ${t.label}` : ""}
+        </span>
+      )}
       {t.who === "agent" ? <Markdown>{t.text}</Markdown> : <p>{t.text}</p>}
       {!!t.attachments?.length && (
         <ul className={s.files}>
