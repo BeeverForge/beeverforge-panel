@@ -44,6 +44,21 @@ test("the requirements are the product's own", async ({ page }) => {
   await expect(page.getByText("read from the code", { exact: false })).toBeVisible();
 });
 
+// BeeverForge/beeverforge-panel#73. A card the seed put on harbour-ledger's board, opened in the
+// product room and read by the core's own `product_board`.
+test("a card opens in the product room with its text and the controls the server offers", async ({ page }) => {
+  await page.goto("/p/harbour-ledger/product");
+  await page.getByRole("tab", { name: "Cards" }).click();
+  await page.getByRole("button", { name: /Flag duplicate supplier invoices/ }).click();
+  const card = page.getByRole("article");
+  await expect(card.getByRole("heading", { name: /^#\S+ Flag duplicate supplier invoices$/ })).toBeVisible();
+  await expect(card.getByText("Warn the clerk when an incoming invoice matches one already booked for the same supplier.")).toBeVisible();
+  await expect(card.getByRole("button", { name: /close/i }).first()).toBeVisible();
+  expect(await seriousViolations(page)).toEqual([]);
+  await card.getByRole("button", { name: "All cards" }).click();
+  await expect(page.getByRole("button", { name: /Flag duplicate supplier invoices/ })).toBeVisible();
+});
+
 test("the product room has no serious accessibility violation", async ({ page }) => {
   await page.goto("/p/harbour-ledger/product");
   await page.getByText("Finance can download the week's reconciled lines").waitFor();

@@ -76,6 +76,43 @@ describe("what a click came to", () => {
     expect(result.current.turns.some((t) => t.local)).toBe(false);
   });
 
+  // The review of #127: a click whose answer did not come back (a gateway, a dropped connection)
+  // may still have been recorded; its note gives way to the recorded reply like any other.
+  it("not confirmed, gives way to the recorded reply when the history holds it", async () => {
+    const { result } = await open();
+    act(() => result.current.note("Whether your answer was recorded is not known: the API answered 504.", { answers: "click-3", label: "Not confirmed" }));
+    act(() =>
+      Socket.last!.hear({
+        kind: "history",
+        turns: [turn("person", "I need an export", "m1"), turn("agent", "Shall I record it?", "r1", "m1"), turn("person", "sim", "click-3"), turn("agent", "Recorded: a proposed requirement", "r2", "click-3")],
+        staged: null,
+      }),
+    );
+    expect(result.current.turns.map((t) => t.text)).toEqual(["I need an export", "Shall I record it?", "sim", "Recorded: a proposed requirement"]);
+  });
+
+  it("is not drawn beside the recorded reply a history already brought in", async () => {
+    const { result } = await open();
+    act(() => Socket.last!.hear({ kind: "history", turns: [turn("person", "sim", "click-4"), turn("agent", "Recorded: a proposed requirement", "r2", "click-4")], staged: null }));
+    act(() => result.current.note("Recorded: a proposed requirement", { answers: "click-4" }));
+    expect(result.current.turns.filter((t) => t.text === "Recorded: a proposed requirement")).toHaveLength(1);
+  });
+
+  it("keeps its place in time when the conversation is read again", async () => {
+    const { result } = await open();
+    act(() => result.current.note("Not recorded. Nothing was written.", { answers: "click-5" }));
+    const said = result.current.turns.at(-1)!.ts;
+    const later = new Date(Date.parse(said) + 60_000).toISOString();
+    act(() =>
+      Socket.last!.hear({
+        kind: "history",
+        turns: [turn("person", "I need an export", "m1"), turn("agent", "Shall I record it?", "r1", "m1"), { ...turn("person", "And the totals?", "m2"), ts: later }, { ...turn("agent", "They are on the card.", "r3", "m2"), ts: later }],
+        staged: null,
+      }),
+    );
+    expect(result.current.turns.map((t) => t.text)).toEqual(["I need an export", "Shall I record it?", "Not recorded. Nothing was written.", "And the totals?", "They are on the card."]);
+  });
+
   it("stays when nothing recorded it, as a rejection or a refusal", async () => {
     const { result } = await open();
     act(() => result.current.note("Not recorded. Nothing was written.", { answers: "click-2" }));

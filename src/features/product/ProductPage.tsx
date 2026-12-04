@@ -5,7 +5,7 @@ import { Link, Navigate, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Tabs from "@radix-ui/react-tabs";
 import { act } from "../../api/actions";
-import { get, seg } from "../../api/http";
+import { get, seg, isGatewayFailure, Refusal } from "../../api/http";
 import { q } from "../../api/queries";
 import { landingLine } from "../../app/lines";
 import type { ActResult } from "../../api/types";
@@ -16,6 +16,7 @@ import { Icon } from "../../ui/Icon";
 import { Markdown } from "../../ui/Markdown";
 import { toast } from "../../ui/toast";
 import { bytes, named, useAttachments } from "./attachments";
+import { ProductCard } from "./ProductCard";
 import s from "./product.module.css";
 
 interface Requirement {
@@ -236,7 +237,15 @@ function Conversation({ project, agent, room, session, seed }: { project: string
       chat.note(out.message || "Done.", { answers: v.id });
       void client.invalidateQueries({ queryKey: ["product-act"] });
     },
-    onError: (e) => chat.note((e as Error).message || "It did not say why.", { label: "Refused" }),
+    // A REFUSAL IS THE SERVER'S ANSWER; A GATEWAY OR A DROPPED CONNECTION IS NOT ONE. Only the
+    // first is said as "Refused". For the others the answer may well have been recorded, so the
+    // note says it is not known, and answers the click like any other: if the conversation, read
+    // again, holds the recorded reply, that row replaces it.
+    onError: (e, v) => {
+      const refused = e instanceof Refusal && !isGatewayFailure(e);
+      const said = (e as Error).message || "it did not say why";
+      chat.note(refused ? said : `Whether your answer was recorded is not known: ${said}. The conversation will show it once it is read again.`, { answers: v.id, label: refused ? "Refused" : "Not confirmed" });
+    },
   });
 
   useEffect(() => {
@@ -607,13 +616,15 @@ function Documents({ project, onAsk }: { project: string; onAsk: (path: string) 
 }
 
 function Cards({ project }: { project: string }) {
-  const read = useAct<{ cards?: { ref: string; title: string; column: string; started?: boolean; opened_by_product?: string }[] }>("product_board", project);
+  const read = useAct<{ cards?: { ref: string; title: string; column: string; started?: boolean; opened_by_product?: string }[] | null }>("product_board", project);
   const client = useQueryClient();
+  const [opened, setOpened] = useState<string | null>(null);
   const look = useMutation({
     mutationFn: (name: string) => act(name, { project }),
     onSuccess: (out) => toast.info("The product role", out.message),
     onError: (e) => toast.alarm("Not read", (e as Error).message),
   });
+  if (opened) return <ProductCard key={opened} project={project} cardRef={opened} onBack={() => setOpened(null)} />;
   if (read.isPending) return <Skeleton w="100%" h={80} />;
   const cards = read.data?.data?.cards;
   return (
@@ -629,21 +640,26 @@ function Cards({ project }: { project: string }) {
           The whole board
         </Link>
       </div>
+      {/* THE THREE ANSWERS, AS THREE THINGS: a board not read, a board read and empty, the list. */}
       {!cards ? (
-        <Note tone="alarm">{read.data?.message || "The board could not be read just now."}</Note>
+        <Note tone="alarm">{read.error instanceof Error ? read.error.message : read.data?.message || "The board could not be read just now."}</Note>
+      ) : !cards.length ? (
+        <Note>No open cards.</Note>
       ) : (
         <ol className={s.reqs}>
           {cards.map((c) => (
             <li key={c.ref} className={s.req}>
-              <div className={s.reqHead}>
-                <span className={s.reqNo}>#{c.ref}</span>
-                <b>{c.title}</b>
-              </div>
-              <p className={s.sub}>
-                {c.column}
-                {c.started ? " · being built" : ""}
-                {c.opened_by_product ? " · opened from a conversation" : ""}
-              </p>
+              <button type="button" className={s.cardOpen} onClick={() => setOpened(c.ref)}>
+                {/* The spaces are part of the button's name: without them it is read "#7Export…". */}
+                <span className={s.reqHead}>
+                  <span className={s.reqNo}>#{c.ref}</span> <b>{c.title}</b>
+                </span>{" "}
+                <span className={s.sub}>
+                  {c.column}
+                  {c.started ? " · being built" : ""}
+                  {c.opened_by_product ? " · opened from a conversation" : ""}
+                </span>
+              </button>
             </li>
           ))}
         </ol>
