@@ -6,8 +6,9 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-# The first core the panel pinned.
-earlier=8d9ae51c26284113dc2d5efedca1ce0b143f775c
+# A core before the pinned one that declares the same version (0.3.1.dev0): the first the nightly
+# release numbered so. Name another when the pin moves to a version this one does not declare.
+earlier=e6188a6c59adf208eec1651acb221b9c87566970
 pinned=$(tr -d '[:space:]' < "$here/contract/core-ref")
 
 work=$(mktemp -d)
