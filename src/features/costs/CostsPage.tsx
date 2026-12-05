@@ -5,7 +5,7 @@ import { Fragment, useMemo, useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
-import type { Autonomy, MetricsRun, MetricsTask } from "../../api/types";
+import type { Autonomy, MetricsProduct, MetricsRun, MetricsTask } from "../../api/types";
 import { useProjects } from "../../live/useLiveQueries";
 import { duration, money } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
@@ -68,7 +68,8 @@ export function CostsPage() {
     return { runs: kept, tasks, cost, boardCost, product, count: tickets.size, avgWall: walls.length ? walls.reduce((a, b) => a + b, 0) / walls.length : null, byDay: sumBy("date"), byModel: sumBy("model"), byHarness: sumBy("harness") };
   }, [d, f]);
 
-  const labels = d?.product?.said?.labels ?? {};
+  const labels = { ...PRODUCT_WORDS, ...(d?.product?.said?.labels ?? {}) };
+  const filtered = Object.values(f).some(Boolean);
   const options = (k: "model" | "harness" | "role") => [...new Set((d?.runs ?? []).map((r) => r[k]).filter(Boolean))] as string[];
   const sorted = [...view.tasks].sort((a, b) => {
     const av = a[sort.key] ?? 0;
@@ -161,7 +162,7 @@ export function CostsPage() {
             </section>
           </div>
 
-          <ProductBlock calls={view.product} labels={labels} />
+          <ProductBlock calls={view.product} labels={labels} server={filtered ? undefined : d.product ?? undefined} />
           {d.autonomy && <AutonomyBlock a={d.autonomy} />}
           <KnowledgeAB tasks={view.tasks} />
 
@@ -241,26 +242,41 @@ function Select({ label, value, onChange, options, names }: { label: string; val
   );
 }
 
+/** Readable headings for a server that sent no `product.said.labels`; the server's own, when sent, replace them. */
+const PRODUCT_WORDS: Record<string, string> = {
+  board: "Board",
+  product: "The product role",
+  product_calls: "Calls",
+  product_cost: "Cost",
+  product_tokens: "Tokens",
+  product_avg: "Cost per call",
+  product_kind: "Kind",
+};
+
 /** The product role's calls, apart from the tasks: every heading the server's, in the project's language. */
-function ProductBlock({ calls, labels: L }: { calls: MetricsRun[]; labels: Record<string, string> }) {
+function ProductBlock({ calls, labels: L, server }: { calls: MetricsRun[]; labels: Record<string, string>; server?: MetricsProduct }) {
   if (!calls.length) return null;
   const kinds: Record<string, { n: number; cost: number; tokens: number }> = {};
-  for (const r of calls) {
+  // With no filter set the server's own totals are shown; a filter narrows the runs, so those are summed.
+  const own = server && server.calls != null && server.cost_usd != null && server.tokens != null ? server : null;
+  for (const [k, v] of Object.entries(own?.by_kind ?? {})) kinds[k] = { n: v.calls ?? 0, cost: v.cost_usd ?? 0, tokens: v.tokens ?? 0 };
+  for (const r of own?.by_kind ? [] : calls) {
     const k = (kinds[r.role || r.ticket] ??= { n: 0, cost: 0, tokens: 0 });
     k.n += 1;
     k.cost += r.cost_usd ?? 0;
     k.tokens += (r.input_tokens ?? 0) + (r.output_tokens ?? 0);
   }
-  const cost = Object.values(kinds).reduce((n, k) => n + k.cost, 0);
-  const tokens = Object.values(kinds).reduce((n, k) => n + k.tokens, 0);
+  const n = own ? own.calls! : calls.length;
+  const cost = own ? own.cost_usd! : Object.values(kinds).reduce((a, k) => a + k.cost, 0);
+  const tokens = own ? own.tokens! : Object.values(kinds).reduce((a, k) => a + k.tokens, 0);
   return (
     <section className={s.box} aria-labelledby="product-spend">
       <h2 id="product-spend">{L.product}</h2>
       <dl className={s.facts}>
-        <Figure k={L.product_calls ?? ""} v={String(calls.length)} />
+        <Figure k={L.product_calls ?? ""} v={String(n)} />
         <Figure k={L.product_cost ?? ""} v={money(cost)} />
         <Figure k={L.product_tokens ?? ""} v={tok(tokens)} />
-        <Figure k={L.product_avg ?? ""} v={money(cost / calls.length)} />
+        <Figure k={L.product_avg ?? ""} v={money(cost / n)} />
       </dl>
       <div className={s.tableWrap}>
         <table className={s.table}>

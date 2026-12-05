@@ -465,6 +465,7 @@ export interface MetricsProduct {
   cost_usd?: number;
   tokens?: number;
   avg_cost_per_call?: number;
+  by_kind?: Record<string, { calls?: number; cost_usd?: number; tokens?: number }>;
   said?: { labels?: Record<string, string> };
 }
 

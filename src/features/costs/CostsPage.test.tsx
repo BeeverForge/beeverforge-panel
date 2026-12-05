@@ -110,4 +110,26 @@ describe("the product role's calls", () => {
     expect(figure("spent")).toBe("$0.06");
     expect(screen.getByRole("region", { name: said.labels.product })).toBeTruthy();
   });
+
+  it("gives the section readable headings when the server sends no labels", async () => {
+    seed();
+    server.product = {};
+    await open();
+    const section = screen.getByRole("region", { name: "The product role" });
+    for (const k of ["Calls", "Cost", "Tokens", "Cost per call"]) expect(within(section).getByText(k, { selector: "dt" })).toBeTruthy();
+    expect(within(section).getAllByRole("row")[0]!.textContent).toBe("KindCallsCostTokens");
+  });
+
+  it("shows the server's own product totals when no filter is set, and the filtered sums when one is", async () => {
+    seed();
+    server.product = { said, calls: 9, cost_usd: 0.9, tokens: 5000, by_kind: { product_answer: { calls: 9, cost_usd: 0.9, tokens: 5000 } } };
+    await open();
+    const section = screen.getByRole("region", { name: said.labels.product });
+    expect(within(section).getByText("chamadas", { selector: "dt" }).nextElementSibling?.textContent).toBe("9");
+    expect(within(section).getByText("custo", { selector: "dt" }).nextElementSibling?.textContent).toBe("$0.90");
+    expect(within(section).getByText("custo médio / chamada", { selector: "dt" }).nextElementSibling?.textContent).toBe("$0.10");
+    expect(within(section).getAllByRole("row")[1]!.textContent).toBe("product_answer9$0.905k");
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-05-01" } });
+    expect(within(screen.getByRole("region", { name: said.labels.product })).getByText("chamadas", { selector: "dt" }).nextElementSibling?.textContent).toBe("2");
+  });
 });
