@@ -27,6 +27,7 @@ const server = vi.hoisted(() => ({
   acts: [] as { name: string; params: Record<string, unknown> }[],
 }));
 
+import { usePending } from "../answer/pending";
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
@@ -95,6 +96,7 @@ beforeEach(() => {
   server.land = server.refuse = null;
   server.inbox = [];
   server.acts.length = 0;
+  usePending.setState({ byJob: {} });
   ({ rerender } = render(page()));
 });
 afterEach(cleanup);
@@ -221,15 +223,39 @@ describe("a card's waiting job is answered from its drawer", () => {
     await waitFor(() => expect(server.acts.some((a) => a.name === "merge" && a.params.issue === "7" && a.params.project === "acme")).toBe(true));
   });
 
-  it("shows no answer for a card with no item, another project's item, or an unread inbox", async () => {
+  const settled = () => waitFor(() => expect(client.getQueryState(["inbox"])?.status).not.toBe("pending"));
+
+  it("shows no answer for a card with no item or another project's item, once the inbox has been read", async () => {
     server.inbox = [item("other", "7")];
     await openCard("7");
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Merge" })).toBeNull());
+    await settled();
+    expect(screen.queryByRole("button", { name: "Merge" })).toBeNull();
     await openCard("8");
     expect(screen.queryByRole("button", { name: "Merge" })).toBeNull();
+  });
+
+  it("shows an item with no kind as an impediment, with Retry from the top and Skip", async () => {
+    server.inbox = [{ project: "acme", issue: "7", title: "Card", options: [] }];
+    await openCard("7");
+    expect(await screen.findByRole("button", { name: /Retry from the top/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Skip/ })).toBeTruthy();
+  });
+
+  it("shows no answer, and says so, when the inbox could not be read, though the item would match", async () => {
     server.inbox = null;
-    client.clear();
     await openCard("9");
+    await waitFor(() => expect(client.getQueryState(["inbox"])?.status).toBe("error"));
+    expect(await screen.findByText(/could not be read/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Merge" })).toBeNull();
+  });
+
+  it("offers no answer after a good read is followed by a failed one", async () => {
+    server.inbox = [item("acme", "7")];
+    await openCard("7");
+    await screen.findByRole("button", { name: "Merge" });
+    server.inbox = null;
+    await client.refetchQueries({ queryKey: ["inbox"] });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Merge" })).toBeNull());
+    expect(screen.getByText(/could not be read/)).toBeTruthy();
   });
 });

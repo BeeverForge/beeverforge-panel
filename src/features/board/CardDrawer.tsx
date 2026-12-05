@@ -29,8 +29,10 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
   // The inbox's own item for this card (same project, same reference) is what asks a person; with
   // no item, or an inbox not read, nothing is offered.
   const inbox = useInbox();
-  const need = inbox.data?.find((it) => it.project === project && String(it.issue) === ref);
-  const needKind = kindOf(need, undefined);
+  // Once a read has failed, older cached data is not trusted: nothing is offered.
+  const need = inbox.isError ? undefined : inbox.data?.find((it) => it.project === project && String(it.issue) === ref);
+  const waitingJob = run?.status === "running" ? run : undefined;
+  const needKind = need ? (kindOf(need, waitingJob) ?? "impediment") : null;
   const writes = useBoardWrites(project);
   const now = useNow();
   const [reasonFor, setReasonFor] = useState<null | "close" | "remove">(null);
@@ -70,10 +72,11 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
             {c.started && <EngineLink href={run?.temporal_url} hint={engine.data?.ui_hint} what={`run #${ref}`} label="Engine" iconAfter size={12} className={s.engineChip} offClassName={s.engineOff} />}
           </div>
 
+          {inbox.isError && <p className={s.sub}>What waits on this card could not be read.</p>}
           {need && needKind && (
             <div>
-              <p className={s.sub}>{questionOf(needKind, need, run)}</p>
-              <Answers project={project} issue={ref} kind={needKind} need={need} job={run} />
+              <p className={s.sub}>{questionOf(needKind, need, waitingJob)}</p>
+              <Answers project={project} issue={ref} kind={needKind} need={need} job={waitingJob} />
             </div>
           )}
 
