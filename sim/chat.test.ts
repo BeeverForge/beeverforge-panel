@@ -90,3 +90,14 @@ describe("what a suggestion carries", () => {
     expect(Object.keys(s.labels)).toContain("instruction");
   });
 });
+describe("a preview of a card whose reference is not a number", () => {
+  it("is found by the card's trailing number, as the core's `card_of` does", async () => {
+    const { Previews } = await import("./previews.ts");
+    const job = { project, issue: "PROJ-12", prNumber: 5 } as unknown as Job;
+    factory.jobs.push(job);
+    const previews = new Previews(factory);
+    expect(previews.jobOf(project, "12")).toBe(job);
+    expect(previews.read(project, "12").can_start).toBe(true);
+    expect(previews.jobOf(project, "13")).toBeUndefined();
+  });
+});

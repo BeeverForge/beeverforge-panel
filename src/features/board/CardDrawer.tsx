@@ -13,12 +13,15 @@ import { useEngine } from "../../live/useLiveQueries";
 import { useBoardWrites } from "./useBoard";
 import { CardForm } from "./CardForm";
 import { Preview } from "./Preview";
+import { previewUnit } from "./previewUnit";
 import s from "./board.module.css";
 import f from "../answer/answers.module.css";
 
 export function CardDrawer({ project, cardRef, preview, onClose }: { project: string; cardRef: string; preview: boolean; onClose: () => void }) {
   const ref = cardRef.replace(/^#/, "");
-  const read = useQuery(q.board(project, `#${ref}`));
+  // The read takes the reference as the board gave it; a key such as `PROJ-12` must not gain a `#`
+  // that a tracker's URL would take for a fragment.
+  const read = useQuery(q.board(project, ref));
   const engine = useEngine();
   // The engine lists a card's newest run first; that run's workflow is what the card's link opens.
   const run = (engine.data?.jobs ?? []).find((j) => j.project === project && j.issue === ref);
@@ -90,7 +93,7 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
           {c.open === false && byProduct && <p className={s.sub}>This card was opened by the product role: ask the product role to reopen it.</p>}
           {c.open !== false && c.started && <p className={s.sub}>A job has started this card: say it on the thread below, which the job reads.</p>}
 
-          <Preview project={project} unit={ref} autoOpen={preview} />
+          <Preview project={project} unit={previewUnit(ref)} autoOpen={preview} />
 
           <section>
             <h3 className={s.h3}>Thread</h3>
