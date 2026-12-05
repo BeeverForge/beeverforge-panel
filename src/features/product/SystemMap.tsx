@@ -49,7 +49,7 @@ function Row({
   );
 }
 
-function Section<T>({
+function MapSection<T>({
   title,
   none,
   items,
@@ -95,7 +95,7 @@ export function SystemMap({ project }: { project: string }) {
     (d.links ?? []).filter((l) => l.from === name || l.to === name);
   return (
     <>
-      <Section
+      <MapSection
         title="What could not be derived"
         none="Nothing was left underived."
         items={d.not_derived}
@@ -112,7 +112,7 @@ export function SystemMap({ project }: { project: string }) {
       />
       <h3 className={s.h3}>Scope limit</h3>
       <Note>{d.scope_limit || "No scope limit is declared."}</Note>
-      <Section
+      <MapSection
         title="Sources"
         none="No sources are declared."
         items={d.sources}
@@ -127,7 +127,7 @@ export function SystemMap({ project }: { project: string }) {
           />
         )}
       />
-      <Section
+      <MapSection
         title="Components"
         none="No components are declared."
         items={d.components}
@@ -146,7 +146,7 @@ export function SystemMap({ project }: { project: string }) {
           />
         )}
       />
-      <Section
+      <MapSection
         title="HTTP APIs"
         none="No HTTP APIs are declared."
         items={d.http}
@@ -164,7 +164,7 @@ export function SystemMap({ project }: { project: string }) {
           />
         )}
       />
-      <Section
+      <MapSection
         title="gRPC services"
         none="No gRPC services are declared."
         items={d.grpc}
@@ -180,7 +180,7 @@ export function SystemMap({ project }: { project: string }) {
           />
         )}
       />
-      <Section
+      <MapSection
         title="Events"
         none="No events are declared."
         items={d.events}
@@ -195,7 +195,7 @@ export function SystemMap({ project }: { project: string }) {
           />
         )}
       />
-      <Section
+      <MapSection
         title="Databases"
         none="No databases are declared."
         items={d.databases}
@@ -213,7 +213,7 @@ export function SystemMap({ project }: { project: string }) {
           />
         )}
       />
-      <Section
+      <MapSection
         title="Queues"
         none="No queues are declared."
         items={d.queues}
@@ -229,7 +229,7 @@ export function SystemMap({ project }: { project: string }) {
           />
         )}
       />
-      <Section
+      <MapSection
         title="Infrastructure"
         none="No infrastructure is declared."
         items={d.infrastructure}
@@ -240,7 +240,7 @@ export function SystemMap({ project }: { project: string }) {
           />
         )}
       />
-      <Section
+      <MapSection
         title="Decision records"
         none="No decision records are declared."
         items={d.adrs}
