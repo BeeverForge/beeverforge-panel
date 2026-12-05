@@ -26,7 +26,6 @@ export type Enabled = (boolean | null)
 export type Box = ({
 [k: string]: unknown
 } | null)
-export type PickupPriority = (string[] | null)
 export type Project2 = (string | null)
 export type Messages = (ChannelMessage[] | null)
 export type Kind2 = (string | null)
@@ -254,9 +253,8 @@ chat?: (MessagesRead | null)
 }
 /**
  * One project this deployment runs: the kind of each axis, its board, whether pickup is on,
- * the labels it picks up first (`pickup_priority`, empty for board order) and its box's verdict
- * (`box_prove.health`). `board` is the tracker's board option as the registry holds it, a number
- * or a name.
+ * and its box's verdict (`box_prove.health`). `board` is the tracker's board option as the
+ * registry holds it, a number or a name.
  */
 export interface ProjectRow {
 name?: Name
@@ -267,7 +265,6 @@ ci?: Ci
 board?: Board
 enabled?: Enabled
 box?: Box
-pickup_priority?: PickupPriority
 [k: string]: unknown
 }
 /**

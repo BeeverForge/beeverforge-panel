@@ -444,8 +444,8 @@ export function metrics(f: Factory, project: string | null) {
         turns: 14 + Math.floor(rnd() * 50), wall_s: 420 + Math.floor(rnd() * 2400), cost_usd: cost,
         tokens, input_tokens: Math.round(tokens * 0.86), output_tokens: Math.round(tokens * 0.14),
       });
-      runs.push({ model: models[pick], harness: harnesses[pick], role: "executor", date: day, ticket, cost_usd: Number((cost * 0.8).toFixed(2)) });
-      runs.push({ model: models[pick], harness: harnesses[pick], role: "reviewer", date: day, ticket, cost_usd: Number((cost * 0.2).toFixed(2)) });
+      runs.push({ model: models[pick], harness: harnesses[pick], kind: "board", role: "executor", date: day, ticket, cost_usd: Number((cost * 0.8).toFixed(2)) });
+      runs.push({ model: models[pick], harness: harnesses[pick], kind: "board", role: "reviewer", date: day, ticket, cost_usd: Number((cost * 0.2).toFixed(2)) });
     }
   }
   for (const j of f.jobs.filter((x) => x.project === scope && x.cost > 0)) {
@@ -455,9 +455,29 @@ export function metrics(f: Factory, project: string | null) {
       turns: j.turns, wall_s: j.close_time ? Math.round((new Date(j.close_time).getTime() - new Date(j.start_time).getTime()) / 1000) : null,
       cost_usd: j.cost, tokens: j.tokens, input_tokens: Math.round(j.tokens * 0.86), output_tokens: Math.round(j.tokens * 0.14),
     });
-    runs.push({ model: j.model, harness: j.harness, role: "executor", date: day, ticket: j.issue, cost_usd: Number((j.cost * 0.85).toFixed(2)) });
-    runs.push({ model: j.model, harness: j.harness, role: "reviewer", date: day, ticket: j.issue, cost_usd: Number((j.cost * 0.15).toFixed(2)) });
+    runs.push({ model: j.model, harness: j.harness, kind: "board", role: "executor", date: day, ticket: j.issue, cost_usd: Number((j.cost * 0.85).toFixed(2)) });
+    runs.push({ model: j.model, harness: j.harness, kind: "board", role: "reviewer", date: day, ticket: j.issue, cost_usd: Number((j.cost * 0.15).toFixed(2)) });
   }
+  // The product role's calls (core #605): no card, so they record under a pseudo-ticket, and the
+  // server marks them `product`. A few every few days, of two kinds.
+  const kinds = ["product_answer", "product_draft"];
+  for (let d = 28; d >= 1; d -= 3) {
+    const role = kinds[Math.floor(rnd() * kinds.length)]!;
+    runs.push({
+      kind: "product", role, date: new Date(Date.now() - d * 86_400_000).toISOString().slice(0, 10), ticket: `_${role}_`,
+      model: models[0], harness: harnesses[0], cost_usd: Number((0.02 + rnd() * 0.08).toFixed(4)),
+      input_tokens: 800 + Math.floor(rnd() * 3000), output_tokens: 100 + Math.floor(rnd() * 600),
+    });
+  }
+  const product = runs.filter((r) => r.kind === "product");
+  const byKind: Record<string, { calls: number; cost_usd: number; tokens: number }> = {};
+  for (const r of product) {
+    const k = (byKind[String(r.role)] ??= { calls: 0, cost_usd: 0, tokens: 0 });
+    k.calls += 1;
+    k.cost_usd += Number(r.cost_usd);
+    k.tokens += Number(r.input_tokens) + Number(r.output_tokens);
+  }
+  const productCost = Number(product.reduce((n, r) => n + Number(r.cost_usd), 0).toFixed(4));
   const sum = (key: string) =>
     runs.reduce<Record<string, number>>((acc, r) => {
       const k = String(r[key]);
@@ -465,6 +485,7 @@ export function metrics(f: Factory, project: string | null) {
       return acc;
     }, {});
   const total = runs.reduce((s, r) => s + Number(r.cost_usd), 0);
+  const boardCost = runs.filter((r) => r.kind === "board").reduce((s, r) => s + Number(r.cost_usd), 0);
   const walls = tasks.map((t) => Number(t.wall_s)).filter((x) => x > 0);
   const measured = tasks.filter((t) => t.knowledge).length;
   const clean = Math.round(measured * 0.62);
@@ -477,11 +498,27 @@ export function metrics(f: Factory, project: string | null) {
     by_model: sum("model"),
     by_harness: sum("harness"),
     by_role: sum("role"),
+    product: {
+      calls: product.length,
+      by_kind: Object.fromEntries(Object.entries(byKind).sort().map(([k, v]) => [k, { ...v, cost_usd: Number(v.cost_usd.toFixed(4)) }])),
+      cost_usd: productCost,
+      tokens: Object.values(byKind).reduce((n, k) => n + k.tokens, 0),
+      avg_cost_per_call: product.length ? Number((productCost / product.length).toFixed(4)) : 0,
+      // The headings, in the project's language (`metrics_view.product_labels`).
+      said: {
+        labels: {
+          board: "board", product: "product owner — calls, not tasks", product_calls: "calls", product_kind: "kind",
+          product_cost: "cost", product_tokens: "tokens", product_avg: "average cost / call",
+        },
+      },
+    },
     totals: {
       cost_usd: Number(total.toFixed(2)),
+      board_cost_usd: Number(boardCost.toFixed(2)),
+      product_cost_usd: productCost,
       tokens: tasks.reduce((s, t) => s + Number(t.tokens), 0),
       tasks: tasks.length,
-      avg_cost_per_task: tasks.length ? Number((total / tasks.length).toFixed(2)) : 0,
+      avg_cost_per_task: tasks.length ? Number((boardCost / tasks.length).toFixed(2)) : 0,
       avg_wall_s: walls.length ? Math.round(walls.reduce((a, b) => a + b, 0) / walls.length) : null,
       agent_runs: runs.length,
     },

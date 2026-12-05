@@ -48,6 +48,32 @@ describe("simulator views against the pinned contract", () => {
     expect(() => contract.response("GET", path, 200, view())).not.toThrow();
   });
 
+  // Core #605: every run says whether it is board work or the product role's, and the totals and
+  // the product section are the server's sums of those, as `metrics_view.dashboard` makes them.
+  it("splits the spend into board work and the product role's calls, as the core's dashboard does", () => {
+    const lines = { jobs: [], projects: [{ name: "example" }], speed: 1 } as unknown as Factory;
+    type Run = { kind: string };
+    type Kind = { calls: number };
+    const m = metrics(lines, "example") as unknown as {
+      runs: Run[]; tasks: { ticket: string }[];
+      product: { calls: number; cost_usd: number; avg_cost_per_call: number; by_kind: Record<string, Kind>; said: { labels: Record<string, string> } };
+      totals: { cost_usd: number; board_cost_usd: number; product_cost_usd: number; tasks: number; avg_cost_per_task: number };
+    };
+    const product = m.runs.filter((r) => r.kind === "product");
+    expect(m.runs.every((r) => r.kind === "board" || r.kind === "product")).toBe(true);
+    expect(product.length).toBeGreaterThan(0);
+    expect(m.product.calls).toBe(product.length);
+    expect(m.product.avg_cost_per_call).toBeCloseTo(m.product.cost_usd / product.length, 4);
+    expect(Object.keys(m.product.by_kind).length).toBeGreaterThan(1);
+    expect(Object.values(m.product.by_kind).reduce((n, k) => n + k.calls, 0)).toBe(product.length);
+    expect(m.totals.product_cost_usd).toBe(m.product.cost_usd);
+    expect(m.totals.cost_usd).toBeCloseTo(m.totals.board_cost_usd + m.totals.product_cost_usd, 2);
+    expect(m.totals.avg_cost_per_task).toBeCloseTo(m.totals.board_cost_usd / m.totals.tasks, 2);
+    expect(m.tasks.some((t) => String(t.ticket).startsWith("_product"))).toBe(false);
+    expect(Object.keys(m.product.said.labels)).toEqual(["board", "product", "product_calls", "product_kind", "product_cost", "product_tokens", "product_avg"]);
+    expect(() => contract.response("GET", "/api/v1/metrics", 200, m)).not.toThrow();
+  });
+
   it("rejects a view with a field of the wrong type", () => {
     expect(() => contract.response("GET", "/api/v1/floor", 200, { ...floor(factory), rung: "nine" })).toThrow();
   });
