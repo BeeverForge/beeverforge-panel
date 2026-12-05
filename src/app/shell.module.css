@@ -238,6 +238,16 @@
     color: var(--text-3);
     padding-left: 15px;
   }
+  .who {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-2);
+    font-size: var(--t-13);
+    white-space: nowrap;
+  }
   .split,
   .asking {
     display: flex;
@@ -259,6 +269,10 @@
     /* Signed in, a line's bar is full here: Find gives room to the line's name. */
     .top[data-line] .search {
       width: 130px;
+    }
+    /* The line's name needs the room; the identity is in More, and in Sign out's title. */
+    .top[data-line] .who {
+      display: none;
     }
   }
   @media (max-width: 1100px) {
@@ -330,7 +344,8 @@
     .iconBtn {
       margin: 0;
     }
-    .top[data-more="floor"] .wide {
+    .top[data-more="floor"] .wide,
+    .top[data-more] .who {
       display: none;
     }
     .top[data-more="floor"] .moreBtn {
@@ -370,13 +385,3 @@
     }
   }
 }
-
-  .who {
-    flex: none;
-    max-width: 260px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: var(--text-2);
-    font-size: var(--t-13);
-    white-space: nowrap;
-  }

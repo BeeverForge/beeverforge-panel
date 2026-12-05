@@ -15,6 +15,7 @@ import { retryRead } from "./queryClient";
 import { routeTree } from "./router";
 
 const server = vi.hoisted(() => ({
+  who: "tester",
   scopes: ["floor", "product"] as string[],
   projects: ["acme", "borea", "ceres"] as string[],
   products: ["borea", "ceres"] as string[],
@@ -43,7 +44,7 @@ vi.mock("../api/http", async (original) => {
   return {
     ...http,
     get: async (path: string) => {
-      if (path === "/api/v1/whoami") return { id: "tester", scopes: server.scopes, logout: server.logout || null };
+      if (path === "/api/v1/whoami") return { id: server.who, scopes: server.scopes, logout: server.logout || null };
       if (path === "/api/v1/projects") {
         if (server.gatewayDown) throw new http.Refusal(504, { detail: "the BeeverForge core did not answer in time" });
         if (server.refuseProjects) throw new http.Refusal(403, { detail: "not yours" });
@@ -139,6 +140,7 @@ beforeEach(() => {
     disconnect() {}
   };
   Element.prototype.scrollIntoView = () => {};
+  server.who = "tester";
   server.scopes = ["floor", "product"];
   server.projects = ["acme", "borea", "ceres"];
   server.products = ["borea", "ceres"];
@@ -562,16 +564,30 @@ describe("who is signed in", () => {
 describe("a credential replaced under an open page", () => {
   it("says it moved the person, with Sign out and Stay here", async () => {
     server.logout = "/auth/logout";
-    await open("/p/borea/board");
+    const router = await open("/p/borea/board");
     await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
     expect(screen.queryByText(/session changed/)).toBeNull();
+    server.who = "newcomer";
     server.scopes = ["product"];
     server.refuseProjects = true;
     await act(() => client.invalidateQueries({ queryKey: ["whoami"] }));
     const notice = await screen.findByText(/This browser's session changed/);
+    expect(notice.textContent).toContain("now newcomer · product");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/p/borea/product"));
     const box = notice.closest("[role=alert]") as HTMLElement;
     expect(within(box).getByRole("link", { name: "Sign out" })).toBeTruthy();
     fireEvent.click(within(box).getByRole("button", { name: "Stay here" }));
+    expect(screen.queryByText(/session changed/)).toBeNull();
+  });
+});
+
+describe("a credential replaced that does not move the page", () => {
+  it("shows no notice", async () => {
+    await open("/p/borea/board");
+    await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
+    server.who = "newcomer";
+    await act(() => client.invalidateQueries({ queryKey: ["whoami"] }));
+    await waitFor(() => expect(screen.getByTestId("signed-in-as").textContent).toContain("newcomer"));
     expect(screen.queryByText(/session changed/)).toBeNull();
   });
 });
