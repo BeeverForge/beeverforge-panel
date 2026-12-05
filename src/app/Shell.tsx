@@ -82,9 +82,6 @@ export function Shell() {
   const me = useQuery(q.whoami());
   const logout = (me.data?.logout as string | null | undefined) || undefined;
   const themeLabel = theme === "light" ? "Switch to the dark theme" : "Switch to the light theme";
-  // A line's bar runs out of room sooner than the floor's, which needs "More" only to keep
-  // signing out in words on a phone.
-  const more = line !== undefined ? "line" : logout ? "floor" : undefined;
   const scopes = me.data?.scopes as string[] | null | undefined;
   // A credential for the product area alone has no floor to show: its page is the product room.
   const productOnly = Array.isArray(scopes) && scopes.includes("product") && !scopes.includes("floor");
@@ -93,6 +90,9 @@ export function Shell() {
   const who = me.data ? String(me.data.display ?? me.data.id ?? "") : "";
   const narrowed = Array.isArray(scopes) ? scopes : undefined;
   const identity = who ? (narrowed ? `${who} · ${narrowed.join(", ") || "no area"}` : who) : "";
+  // A line's bar runs out of room sooner than the floor's, which needs "More" only on a phone: to
+  // keep signing out in words, and to say who is signed in where the bar has no room for it.
+  const more = line !== undefined ? "line" : logout || identity ? "floor" : undefined;
 
   // A credential replaced under this page (another tab) that moves the person says so.
   const seen = useRef<string | undefined>(undefined);

@@ -243,13 +243,19 @@ for (const width of [1101, 1280, 1440]) {
   });
 }
 
-test("on the floor with no sign-out address at 320px the identity yields to the live words", async ({ page }) => {
+test("on the floor with no sign-out address at 320px the identity is in More and the live words keep their room", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await asLongWho(page, null);
   await page.goto("/");
   await expect(page.getByTestId("signed-in-as")).toBeHidden();
-  await expect(banner(page).getByRole("button", { name: "More" })).toHaveCount(0);
   await fits(page);
+  // With no sign-out address the floor still has More, because who is signed in has to show somewhere.
+  await banner(page).getByRole("button", { name: "More" }).click();
+  const menu = page.getByRole("dialog", { name: "More" });
+  await expect(menu).toContainText(`Signed in as ${LONG_WHO} · floor, product`);
+  await expect(menu.getByRole("button", { name: /Switch to the (light|dark) theme/ })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Sign out" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   // The live words keep their room: shown, and not cut. ("live" itself is about 19px wide, so the
   // 30px floor of the not-live guard above does not apply to it.)
   const words = banner(page).getByRole("status").locator("span");

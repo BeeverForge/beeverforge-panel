@@ -529,11 +529,20 @@ describe("the narrow bar's More", () => {
     expect(named(await more())).toEqual(["Switch to the light theme", "Sign out"]);
   });
 
-  it("is on the floor only where there is signing out to name", async () => {
+  it("is on the floor only where there is signing out or a person to name", async () => {
+    server.who = "";
     await open("/");
     await opened("floor");
     await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
     expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+    cleanup();
+    // No signing out, but somebody signed in: More says who, where the bar has no room for it.
+    server.who = "tester";
+    await open("/");
+    await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
+    const menu = await more();
+    expect(menu.textContent).toContain("Signed in as tester");
+    expect(named(menu)).toEqual(["Switch to the light theme"]);
     cleanup();
     server.logout = "/auth/logout";
     await open("/");
