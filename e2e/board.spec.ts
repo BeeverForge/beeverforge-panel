@@ -140,3 +140,23 @@ test("a real dialog opened from the drawer, and the palette, give focus back by 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(find).toBeFocused();
 });
+
+test("only the needs_action column is drawn in the alarm tone; Needs Review is not", async ({ page }) => {
+  // The rig's board may hold no card in these columns, so one card is placed in each.
+  await page.route("**/api/v1/board/atlas-docs", async (route) => {
+    const response = await route.fetch();
+    const board = (await response.json()) as { cards: { ref: string; column: string }[] };
+    const base = board.cards[0]!;
+    const cards = [
+      { ...base, ref: "9001", column: "Needs Action" },
+      { ...base, ref: "9002", column: "Needs Review" },
+    ];
+    await route.fulfill({ response, json: { ...board, cards } });
+  });
+  await page.goto("/p/atlas-docs/board");
+  const band = (ref: string) => page.locator(`[data-card="${ref}"]`).evaluate((el) => getComputedStyle(el).borderTopColor);
+  const alarm = await band("9001");
+  const review = await band("9002");
+  expect(review).not.toBe(alarm);
+  await page.unrouteAll({ behavior: "wait" });
+});

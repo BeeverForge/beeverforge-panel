@@ -62,6 +62,12 @@ describe("a project's board", () => {
     expect(screen.queryByText(/which this board does not have/)).toBeNull();
   });
 
+  it("marks the pickup column with words, not only a colour", async () => {
+    const column = await open(BOARD);
+    expect(column.querySelector("header")?.textContent).not.toContain("Pickup");
+    expect(screen.getByRole("region", { name: /^Ready for Work/ }).querySelector("header")?.textContent).toContain("Pickup");
+  });
+
   it("says that pickup reads a column the board does not have", async () => {
     await open({ ...BOARD, pickup_column: "TO-DO" });
     expect(screen.getByText(/Pickup reads the column “TO-DO”, which this board does not have/)).toBeTruthy();
