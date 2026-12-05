@@ -56,6 +56,9 @@ export function ProductPage() {
   const kept = `bf.prod.session.${project}`;
   const [session, setSession] = useState(() => localStorage.getItem(kept) ?? "");
   const [tab, setTab] = useState(() => localStorage.getItem("bf.prod.tab") ?? "reqs");
+  // Below the width where the product sits beside the conversation, one of the two shows at a time.
+  // Both stay mounted, so a half-written message is still there when the person comes back.
+  const [view, setView] = useState<"chat" | "product">("chat");
   const [seed, setSeed] = useState<{ text: string; n: number }>({ text: "", n: 0 });
   const status = useAct<{ requirements?: number }>("product_status", project);
   const sessions = useAct<{ sessions?: { session: string; title: string; last: string; last_ts: string }[]; agent?: string }>("product_sessions", project);
@@ -65,10 +68,28 @@ export function ProductPage() {
   useEffect(() => localStorage.setItem(kept, session), [kept, session]);
   useEffect(() => localStorage.setItem("bf.prod.tab", tab), [tab]);
 
-  const prefill = (text: string) => setSeed((st) => ({ text, n: st.n + 1 }));
+  // "Ask" lands on the conversation, so the filled message box is the one the person sees.
+  const prefill = (text: string) => {
+    setView("chat");
+    setSeed((st) => ({ text, n: st.n + 1 }));
+  };
 
   return (
-    <div className={s.room}>
+    <div className={s.room} data-view={view}>
+      <div className={s.views} role="group" aria-label="Show">
+        <button type="button" className={s.view} aria-label="Conversation" aria-pressed={view === "chat"} onClick={() => setView("chat")}>
+          Conversation
+        </button>
+        <button
+          type="button"
+          className={s.view}
+          aria-label="Product: requirements, pending, documents, cards, system"
+          aria-pressed={view === "product"}
+          onClick={() => setView("product")}
+        >
+          Product
+        </button>
+      </div>
       <aside className={s.rail} aria-label="Conversations">
         <div className={s.railHead}>
           <span className={s.avatar} aria-hidden="true">
@@ -218,7 +239,8 @@ function Conversation({ project, agent, room, session, seed }: { project: string
   useEffect(() => {
     const box = composer.current;
     if (!seed.n || !box) return;
-    box.value = seed.text;
+    // An unsent draft is kept; the start of the sentence goes after it.
+    box.value = box.value.trim() ? `${box.value.replace(/\s+$/, "")}\n${seed.text}` : seed.text;
     box.focus();
   }, [seed]);
   const attachments = useAttachments(project, room, session);
@@ -447,7 +469,7 @@ function Bubble({ t, agent, now }: { t: Turn; agent: string; now: number }) {
 }
 
 function Empty({ agent, room, onPick }: { agent: string; room: boolean; onPick: (t: string) => void }) {
-  const ideas = ["What is being built right now?", "What is waiting on me?", "I need the export to include the counterparty's VAT number.", "What did we ship last week?"];
+  const ideas = ["What is being built right now?", "What is waiting on me?", "What did we ship last week?"];
   return (
     <div className={s.empty}>
       <p>
