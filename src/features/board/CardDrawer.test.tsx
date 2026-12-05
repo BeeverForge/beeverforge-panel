@@ -184,4 +184,15 @@ describe("the thread", () => {
     expect(dana!.querySelector("time")?.textContent).toBe("not a moment");
     expect(dana!.textContent).not.toMatch(/\bbot\b/);
   });
+
+  it("shows a collapsible Raw error section as plain text, never as markup", async () => {
+    server.comments["7"] = [
+      { author: "beeverforge[bot]", body: "Triage\n\n<details><summary>Raw error</summary>\n\n```\nTraceback: boom\n```\n\n</details>", created_at: "2026-12-05T12:21:00Z" },
+    ];
+    await openCard("7");
+    const text = document.body.textContent ?? "";
+    expect(text).not.toMatch(/<\/?(details|summary)/);
+    expect(text).toContain("Raw error");
+    expect(text).toContain("Traceback: boom");
+  });
 });
