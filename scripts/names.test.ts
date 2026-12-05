@@ -194,18 +194,22 @@ describe("a heading (test_the_panel_names_no_vendor.py)", () => {
     expect(by("heading-vendor", "src/x.tsx", source, screens)).toEqual([name]);
   });
 
+  // Both uses are planted in every case, and only the defined component's is a heading: the name
+  // found says which prop was followed.
   it.each([
-    ["it draws in an h2", `function Section({ title, children }) { return <section><h2>{title}</h2>{children}</section>; }`],
-    ["it draws in an h2 through its props", `const Section = memo((props) => <h2>{props.title ?? "…"}</h2>);`],
-    ["it hands on to the panel's dialog", `function Confirm({ title }) { return <Dialog open title={title} onOpenChange={f}>x</Dialog>; }`],
-    ["it renames on the way in", `function Section({ title: heading }) { return <h2>{heading}</h2>; }`],
-  ])("is refused in a component's prop %s", (_what, component) => {
+    ["it draws in an h2", `function Section({ title, children }) { return <section><h2>{title}</h2>{children}</section>; }`, "GitHub status"],
+    ["it draws in an h2 through its props", `const Section = memo((props) => <h2>{props.title ?? "…"}</h2>);`, "GitHub status"],
+    ["it hands on to the panel's dialog", `function Confirm({ title }) { return <Dialog open title={title} onOpenChange={f}>x</Dialog>; }`, "Jira"],
+    ["it renames on the way in", `function Section({ title: heading }) { return <h2>{heading}</h2>; }`, "GitHub status"],
+  ])("is refused in a component's prop %s", (_what, component, name) => {
     const source = `${component}\nconst Section2 = () => <Section title="GitHub status" />;\nconst Confirm2 = () => <Confirm title="Jira" />;`;
-    expect(by("heading-vendor", "src/x.tsx", source, headingProps([{ path: "src/x.tsx", source }], screens))).toHaveLength(1);
+    expect(by("heading-vendor", "src/x.tsx", source, headingProps([{ path: "src/x.tsx", source }], screens))).toEqual([name]);
   });
 
   it("is not a component's prop read through another value", () => {
-    const source = `function Run({ job, tone }) { return <h2 className={tone}>{job.title}</h2>; }\nconst A = () => <Run job={{ title: "x", via: "GitHub" }} tone="Azure" />;`;
+    const source = `function Run({ job, tone, title }) { return <h2 className={tone}>{job.title} {title}</h2>; }\nconst A = () => <Run job={{ title: "x", via: "GitHub" }} tone="Azure" title="Runs" />;`;
+    // The component is seen, and only the prop it draws itself is followed.
+    expect(headingProps([{ path: "src/x.tsx", source }]).get("Run")).toEqual(new Set(["title"]));
     expect(by("heading-vendor", "src/x.tsx", source)).toEqual([]);
   });
 
