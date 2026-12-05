@@ -219,7 +219,9 @@ cursor and captions are drawn into the recording only.
   does not yet, with the issue for each.
 - **Not started by the core.** The image is released
   ([`v0.1.0`](https://github.com/BeeverForge/beeverforge-panel/releases/tag/v0.1.0)), and the core's
-  compose file does not start it yet ([#9](https://github.com/BeeverForge/beeverforge-panel/issues/9)).
+  compose file does not start it yet ([#9](https://github.com/BeeverForge/beeverforge-panel/issues/9)),
+  so a deployment still serves `panel.html` until the switch
+  ([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)).
 - **The image has only met the simulator** and a stand-in for the core, not a real deployment.
 - **The product role's replies are the simulator's**, a few fixed patterns; a real deployment's
   come from its worker. Requirements, documents, the system map and the agenda are the rig's own.
