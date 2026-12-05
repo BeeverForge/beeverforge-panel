@@ -66,9 +66,39 @@ describe("what the conversation holds", () => {
   it("keeps the line breaks of a turn", async () => {
     serve([row("said", "Three things:\n- the build\n- the review\n\nand the merge.", "2026-12-03T10:00:00Z")]);
     const thread = await draw();
-    const words = within(thread).getByText(/Three things/);
-    expect(words.textContent).toBe("Three things:\n- the build\n- the review\n\nand the merge.");
-    expect(getComputedStyle(words).whiteSpace).toBe("pre-wrap");
+    expect(thread.querySelectorAll("ul li")).toHaveLength(2);
+    expect(within(thread).getByText("the review")).toBeTruthy();
+    expect(within(thread).getByText("and the merge.")).toBeTruthy();
+  });
+
+  it("draws Slack-style *bold* as bold, with no asterisks left", async () => {
+    serve([row("said", "⏸️ *beeverforge-panel* — tickets are not being picked up\n*What:* a\n*Why:* b", "2026-12-03T10:00:00Z")]);
+    const thread = await draw();
+    expect(within(thread).getByText("beeverforge-panel").tagName).toBe("STRONG");
+    expect(within(thread).getByText("What:").tagName).toBe("STRONG");
+    expect(thread.textContent).not.toContain("*");
+  });
+
+  it("draws markdown headings and quotes formatted", async () => {
+    serve([row("said", "## In the words of who reported it\n> right under the header", "2026-12-03T10:00:00Z")]);
+    const thread = await draw();
+    expect(within(thread).getByRole("heading", { name: "In the words of who reported it" })).toBeTruthy();
+    expect(thread.querySelector("blockquote")?.textContent).toContain("right under the header");
+    expect(thread.textContent).not.toMatch(/##|>/);
+  });
+
+  it("draws a staged draft's parameter formatted", async () => {
+    serve([], {
+      suggestion: { token: "s9", action: "create_card", params: { body: "## Heading\n> quoted *bold*" }, labels: {}, live: true, reason: "" },
+    });
+    const thread = await draw();
+    expect(within(thread).getByRole("heading", { name: "Heading" })).toBeTruthy();
+    expect(thread.textContent).not.toMatch(/##|>|\*/);
+  });
+
+  it("reads a message with no markup as before", async () => {
+    serve([row("said", "just words, 2 * 3 stays", "2026-12-03T10:00:00Z")]);
+    expect(within(await draw()).getByText("just words, 2 * 3 stays")).toBeTruthy();
   });
 
   it("does not draw the rows that are not turns", async () => {

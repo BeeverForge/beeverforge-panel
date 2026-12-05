@@ -63,8 +63,8 @@ describe("what it will do", () => {
   it("keeps the line breaks of a value", () => {
     draw(adjust);
     const value = screen.getByText(/Keep the header row/);
-    expect(value.textContent).toBe("Keep the header row when the week is empty.\nAdd a test for it.");
-    expect(getComputedStyle(value).whiteSpace).toBe("pre-wrap");
+    expect(value.textContent).toMatch(/^Keep the header row when the week is empty\.\s*Add a test for it\.$/);
+    expect(value.querySelector("br")).not.toBeNull();
   });
 
   it("shows several parameters in the order they were sent, and no description the server did not give", () => {

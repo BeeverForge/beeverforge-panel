@@ -9,14 +9,14 @@ import type { StagedSuggestion } from "../../api/types";
 import { ago, useNow } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
+import { Markdown } from "../../ui/Markdown";
 import { toast } from "../../ui/toast";
 import { Proposal } from "./Proposal";
 import { threadOf } from "./thread";
 import s from "./line.module.css";
 
-/** A turn is drawn as it was written: a line break is a line break, and a long word does not push
- *  the conversation wider than its box. */
-const AS_WRITTEN = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
+/** A long word does not push the conversation wider than its box. */
+const WRAP = { overflowWrap: "anywhere" } as const;
 
 export function TechLead({ project }: { project: string }) {
   const msgs = useMessages(project);
@@ -101,13 +101,21 @@ export function TechLead({ project }: { project: string }) {
           {thread.map((it) =>
             it.kind === "turn" ? (
               <li key={it.key} className={s.msg} data-who={it.who}>
-                <span style={AS_WRITTEN}>{it.text}</span>
+                <div style={WRAP}>
+                  <Markdown breaks slack>
+                    {it.text}
+                  </Markdown>
+                </div>
                 {sug && proposedIn === it && proposal(sug)}
                 <time title={it.ts}>{ago(it.ts, now)}</time>
               </li>
             ) : (
               <li key={it.key} className={s.pending}>
-                <span style={AS_WRITTEN}>{it.question.text}</span>
+                <div style={WRAP}>
+                  <Markdown breaks slack>
+                    {it.question.text}
+                  </Markdown>
+                </div>
                 <div className={s.askRow}>
                   {(it.question.options ?? []).map((o) => (
                     <Button key={o.key} size="sm" busy={answer.isPending && answer.variables?.answer === o.key} onClick={() => answer.mutate({ token: it.question.token ?? "", answer: o.key ?? "" })}>

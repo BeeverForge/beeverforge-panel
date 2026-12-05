@@ -76,7 +76,27 @@ function dropDisclosureTags() {
   return (tree: MdNode) => walk(tree);
 }
 
-export function Markdown({ children, breaks = false }: { children: string; /** Keep each written line break. */ breaks?: boolean }) {
+/** Slack writes bold as `*x*`; Markdown reads that as italic. A `*x*` standing on its own (not part
+ *  of `**x**`, not a spaced `2 * 3`) is made `**x**`. Code spans and fences are left as written. */
+function slackBold(text: string): string {
+  return text
+    .split(/(```[\s\S]*?```|`[^`\n]*`)/)
+    .map((part, i) => (i % 2 ? part : part.replace(/(^|[^*\w\\])\*(?![\s*])([^*\n]*?[^\s*])\*(?![*\w])/g, "$1**$2**")))
+    .join("");
+}
+
+export function Markdown({
+  children,
+  breaks = false,
+  slack = false,
+}: {
+  children: string;
+  /** Keep each written line break. */
+  breaks?: boolean;
+  /** Read Slack's `*bold*` as bold. */
+  slack?: boolean;
+}) {
+  const text = slack ? slackBold(children) : children;
   return (
     <div className={s.md}>
       <ReactMarkdown
@@ -90,7 +110,7 @@ export function Markdown({ children, breaks = false }: { children: string; /** K
           img: ({ src, alt }) => <NamedImage address={typeof src === "string" ? src : ""} alt={alt ?? ""} />,
         }}
       >
-        {children}
+        {text}
       </ReactMarkdown>
     </div>
   );
