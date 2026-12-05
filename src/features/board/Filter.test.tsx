@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+// REQ-0001: choose labels to filter the cards in every column; display only.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { BoardRead } from "../../api/types";
+import { WordsContext } from "../../api/words";
+import { WORDS } from "../../testing/words";
+import { BoardPage } from "./BoardPage";
+
+const server = vi.hoisted(() => ({ board: undefined as unknown, posts: 0 }));
+vi.mock("../../api/http", async (original) => ({
+  ...(await original<typeof import("../../api/http")>()),
+  get: async (path: string) => (path === "/api/v1/projects" ? [{ name: "acme" }] : server.board),
+  post: async () => {
+    server.posts++;
+    return {};
+  },
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+  Navigate: () => null,
+  useNavigate: () => async () => {},
+  useParams: () => ({ project: "acme" }),
+  useSearch: () => ({}),
+}));
+
+const BOARD = {
+  board: true,
+  columns: ["To Do", "Ready for Work", "Done"],
+  column_keys: ["backlog", "todo", "done"],
+  pickup_column: "Ready for Work",
+  backlog_column: "To Do",
+  cards: [
+    { ref: "1", title: "Alpha", column: "To Do", labels: ["bug"] },
+    { ref: "2", title: "Beta", column: "To Do", labels: ["ui"] },
+    { ref: "3", title: "Gamma", column: "Ready for Work", labels: ["bug", "ui"] },
+    { ref: "4", title: "Delta", column: "Ready for Work", labels: [] },
+  ],
+} as unknown as BoardRead;
+
+const open = async () => {
+  server.board = BOARD;
+  server.posts = 0;
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <WordsContext.Provider value={WORDS}>
+        <BoardPage />
+      </WordsContext.Provider>
+    </QueryClientProvider>,
+  );
+  await screen.findByText("Alpha");
+};
+const filter = () => screen.getByRole("group", { name: "Filter by label" });
+const choose = (name: string) => fireEvent.click(within(filter()).getByRole("button", { name }));
+const shown = () => screen.queryAllByText(/^(Alpha|Beta|Gamma|Delta)$/).map((e) => e.textContent);
+
+afterEach(cleanup);
+
+describe("filtering the board by label", () => {
+  it("lists the labels on the cards, and shows every card with none chosen", async () => {
+    await open();
+    const names = within(filter()).getAllByRole("button").map((b) => b.textContent);
+    expect(names).toEqual(["bug", "ui"]);
+    expect(shown()).toEqual(["Alpha", "Beta", "Gamma", "Delta"]);
+  });
+
+  it("shows only cards with the chosen label, keeping empty columns", async () => {
+    await open();
+    choose("bug");
+    expect(shown()).toEqual(["Alpha", "Gamma"]);
+    expect(screen.getByRole("region", { name: "Done, 0 cards" })).toBeTruthy();
+    expect(within(filter()).getByRole("button", { name: "bug" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(filter()).getByRole("button", { name: "ui" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("shows cards carrying ANY of several chosen labels", async () => {
+    await open();
+    choose("bug");
+    choose("ui");
+    expect(shown()).toEqual(["Alpha", "Beta", "Gamma"]);
+  });
+
+  it("choosing a chosen label again unchooses it; one action clears all", async () => {
+    await open();
+    choose("bug");
+    choose("bug");
+    expect(shown()).toHaveLength(4);
+    choose("bug");
+    choose("ui");
+    fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
+    expect(shown()).toHaveLength(4);
+    expect(screen.queryByRole("button", { name: "Clear filter" })).toBeNull();
+    expect(server.posts).toBe(0);
+  });
+});
