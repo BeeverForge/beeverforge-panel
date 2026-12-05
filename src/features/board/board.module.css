@@ -25,6 +25,27 @@
     color: var(--text-3);
   }
 
+  .filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .filterBtn {
+    padding: 2px 10px;
+    border-radius: var(--r-pill);
+    border: 1px solid var(--border, currentColor);
+    background: transparent;
+    color: inherit;
+    font-size: var(--t-12);
+    cursor: pointer;
+  }
+  .filterBtn[aria-pressed="true"] {
+    background: var(--text-1, currentColor);
+    color: var(--bg, canvas);
+    font-weight: 600;
+  }
+
   .columns {
     display: grid;
     grid-auto-flow: column;

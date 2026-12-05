@@ -31,11 +31,17 @@ export function BoardPage() {
   const writes = useBoardWrites(project);
   const words = useWords();
   const [asked, setAsked] = useState(false);
+  const [chosen, setChosen] = useState<string[]>([]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const now = useNow();
 
   const columns = board.data?.columns ?? null;
   const cards = board.data?.cards ?? null;
+  const labels = [...new Set((cards ?? []).flatMap((c) => c.labels ?? []))].sort();
+  const toggleLabel = (l: string) => setChosen((cur) => (cur.includes(l) ? cur.filter((x) => x !== l) : [...cur, l]));
+  // A chosen label no card carries any more (the board was read again) filters nothing.
+  const active = chosen.filter((l) => labels.includes(l));
+  const shownCards = cards && active.length ? cards.filter((c) => c.labels?.some((l) => active.includes(l))) : cards;
   const open = (ref: string) => void navigate({ search: { card: ref } });
   const closeDrawer = () => void navigate({ search: {} });
 
@@ -107,10 +113,24 @@ export function BoardPage() {
               Pickup reads the column “{board.data.pickup_column}”, which this board does not have, so no card here will be picked up.
             </Note>
           )}
+          {labels.length > 0 && (
+            <div className={s.filter} role="group" aria-label="Filter by label">
+              {labels.map((l) => (
+                <button key={l} type="button" className={s.filterBtn} aria-pressed={active.includes(l)} onClick={() => toggleLabel(l)}>
+                  {l}
+                </button>
+              ))}
+              {active.length > 0 && (
+                <Button tier="quiet" onClick={() => setChosen([])}>
+                  Clear
+                </Button>
+              )}
+            </div>
+          )}
           <DndContext sensors={sensors} onDragEnd={onDragEnd} accessibility={{ screenReaderInstructions: { draggable: "Enter opens the card. The left and right arrow keys move it to the next column." } }}>
             <div className={s.columns}>
               {columns.map((col) => (
-                <Column key={col} name={col} role={roleOf(words, board.data, col)} cards={cards.filter((c) => c.column === col)} now={now} onOpen={open} onMove={moveBy} />
+                <Column key={col} name={col} role={roleOf(words, board.data, col)} cards={(shownCards ?? []).filter((c) => c.column === col)} now={now} onOpen={open} onMove={moveBy} />
               ))}
             </div>
           </DndContext>
