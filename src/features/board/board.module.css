@@ -54,7 +54,7 @@
     --tone: var(--run);
   }
   .column[data-stage="needs_review"] {
-    --tone: var(--link);
+    --tone: var(--idle);
   }
   .column[data-stage="needs_action"] {
     --tone: var(--alarm);
