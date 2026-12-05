@@ -75,7 +75,7 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
             </Button>
           </>
         )}
-        {p.expires_at && p.live && <span className={s.sub}>up until {new Date(p.expires_at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · started {ago(p.started_at ? new Date(p.started_at * 1000).toISOString() : undefined, now)}</span>}
+        {p.live && (p.expires_at ?? 0) > 0 && <span className={s.sub}>up until {new Date((p.expires_at ?? 0) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · started {ago(p.started_at ? new Date(p.started_at * 1000).toISOString() : undefined, now)}</span>}
       </div>
     </section>
   );
