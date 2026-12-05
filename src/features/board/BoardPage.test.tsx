@@ -10,10 +10,10 @@ import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { BoardPage } from "./BoardPage";
 
-const server = vi.hoisted(() => ({ board: undefined as unknown }));
+const server = vi.hoisted(() => ({ board: undefined as unknown, scopes: undefined as string[] | undefined }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
-  get: async (path: string) => (path === "/api/v1/projects" ? [{ name: "acme" }] : server.board),
+  get: async (path: string) => (path === "/api/v1/projects" ? [{ name: "acme" }] : path === "/api/v1/whoami" ? { id: "t", scopes: server.scopes } : server.board),
 }));
 vi.mock("../../api/actions", async (original) => ({
   ...(await original<typeof import("../../api/actions")>()),
@@ -53,7 +53,10 @@ const open = async (board: BoardRead) => {
   return screen.findByRole("region", { name: "To Do, 0 cards" });
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  server.scopes = undefined;
+});
 
 describe("a project's board", () => {
   it("says what each column is for in the server's words", async () => {
@@ -141,5 +144,33 @@ describe("focus after a move", () => {
     fireEvent.keyDown(card("8"), { key: "ArrowRight" });
     await screen.findByRole("region", { name: "Ready for Work, 2 cards" });
     await waitFor(() => expect(document.activeElement).toBe(card("8")));
+  });
+});
+
+describe("a board read by a credential for the product area alone", () => {
+  const CARDS: BoardRead = { ...BOARD, cards: [{ ref: "7", title: "Seven", column: "Ready for Work", labels: [] }] };
+
+  it("carries no write control: no New card, no drag handle, no keyboard move", async () => {
+    server.scopes = ["product"];
+    await open(CARDS);
+    const card = await screen.findByRole("button", { name: /Seven/ });
+    expect(screen.queryByRole("button", { name: "New card" })).toBeNull();
+    expect(card.getAttribute("aria-roledescription")).toBeNull();
+    expect(card.getAttribute("tabindex")).not.toBe("-1");
+    fireEvent.keyDown(card, { key: "ArrowLeft" });
+    await inAct(() => new Promise((r) => setTimeout(r, 20)));
+    expect(screen.getByRole("region", { name: /^Ready for Work, 1 cards/ })).toBeTruthy();
+  });
+
+  it("keeps the read controls", async () => {
+    server.scopes = ["product"];
+    await open(CARDS);
+    expect(await screen.findByRole("button", { name: "Read again" })).toBeTruthy();
+  });
+
+  it("still offers New card to a credential that may write", async () => {
+    server.scopes = ["floor", "product"];
+    await open(CARDS);
+    expect(await screen.findByRole("button", { name: "New card" })).toBeTruthy();
   });
 });

@@ -19,7 +19,7 @@ import { previewUnit } from "./previewUnit";
 import s from "./board.module.css";
 import f from "../answer/answers.module.css";
 
-export function CardDrawer({ project, cardRef, preview, onClose }: { project: string; cardRef: string; preview: boolean; onClose: () => void }) {
+export function CardDrawer({ project, cardRef, preview, onClose, readOnly = false }: { project: string; cardRef: string; preview: boolean; onClose: () => void; readOnly?: boolean }) {
   const ref = cardRef.replace(/^#/, "");
   // The read takes the reference as the board gave it; a key such as `PROJ-12` must not gain a `#`
   // that a tracker's URL would take for a fragment.
@@ -49,7 +49,7 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
   // The server refuses Edit and Reopen on a card the product role opened.
   const byProduct = Boolean(c?.opened_by_product);
 
-  if (editing && c) return <CardForm key={ref} project={project} editing={{ ref, title: c.title ?? "", body: c.body ?? "" }} onClose={() => setEditing(false)} />;
+  if (editing && c && !readOnly) return <CardForm key={ref} project={project} editing={{ ref, title: c.title ?? "", body: c.body ?? "" }} onClose={() => setEditing(false)} />;
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={c?.title ? `#${ref} — ${c.title}` : `#${ref}`}>
@@ -79,7 +79,7 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
           </div>
 
           {inbox.isError && <p className={s.sub}>What waits on this card could not be read.</p>}
-          {need && needKind && (
+          {!readOnly && need && needKind && (
             <div>
               <p className={s.sub}>{questionOf(needKind, need, waitingJob)}</p>
               <Answers project={project} issue={ref} kind={needKind} need={need} job={waitingJob} />
@@ -88,34 +88,36 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
 
           {c.body ? <Markdown>{c.body}</Markdown> : <p className={s.sub}>This card has no description.</p>}
 
-          <div className={s.controls}>
-            {c.open !== false && !c.started && !byProduct && (
-              <Button size="sm" icon="edit" onClick={() => setEditing(true)}>
-                Edit
-              </Button>
-            )}
-            {c.open !== false ? (
-              <>
-                <Button size="sm" tier="quiet" onClick={() => setReasonFor("close")}>
-                  {words.close ?? "Close card"}
+          {!readOnly && (
+            <div className={s.controls}>
+              {c.open !== false && !c.started && !byProduct && (
+                <Button size="sm" icon="edit" onClick={() => setEditing(true)}>
+                  Edit
                 </Button>
-                {!c.started && (
-                  <Button size="sm" tier="quiet" onClick={() => setReasonFor("remove")}>
-                    {words.remove ?? "Remove from the board"}
+              )}
+              {c.open !== false ? (
+                <>
+                  <Button size="sm" tier="quiet" onClick={() => setReasonFor("close")}>
+                    {words.close ?? "Close card"}
                   </Button>
-                )}
-              </>
-            ) : byProduct ? null : (
-              <Button size="sm" busy={writes.reopen.isPending} onClick={() => writes.reopen.mutate({ issue: ref })}>
-                Reopen
-              </Button>
-            )}
-          </div>
+                  {!c.started && (
+                    <Button size="sm" tier="quiet" onClick={() => setReasonFor("remove")}>
+                      {words.remove ?? "Remove from the board"}
+                    </Button>
+                  )}
+                </>
+              ) : byProduct ? null : (
+                <Button size="sm" busy={writes.reopen.isPending} onClick={() => writes.reopen.mutate({ issue: ref })}>
+                  Reopen
+                </Button>
+              )}
+            </div>
+          )}
           {words.note && <p className={s.sub}>{words.note}</p>}
           {c.open === false && byProduct && <p className={s.sub}>This card was opened by the product role: ask the product role to reopen it.</p>}
           {c.open !== false && c.started && <p className={s.sub}>A job has started this card: say it on the thread below, which the job reads.</p>}
 
-          <Preview project={project} unit={previewUnit(ref)} autoOpen={preview} />
+          {!readOnly && <Preview project={project} unit={previewUnit(ref)} autoOpen={preview} />}
 
           <section>
             <h3 className={s.h3}>Thread</h3>
@@ -132,7 +134,7 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
             )}
             {/* A comment box over a thread nobody could read invites a second telling of what may
                 already have been said: it is offered only where the thread was read. */}
-            {Array.isArray(c.comments) && (
+            {!readOnly && Array.isArray(c.comments) && (
               <form
                 className={s.commentBox}
                 onSubmit={(e) => {
