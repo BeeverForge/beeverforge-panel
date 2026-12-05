@@ -22,6 +22,7 @@
     "gen:types": "openapi-typescript contract/openapi.json -o src/api/generated/openapi.ts && tsx scripts/gen-events.ts",
     "build": "tsc -b && vite build",
     "budget": "node scripts/bundle-budget.mjs",
+    "names": "node scripts/names.ts",
     "preview": "vite preview",
     "image": "docker build -f docker/Dockerfile -t beeverforge-panel .",
     "typecheck": "tsc -b",
