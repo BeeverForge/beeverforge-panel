@@ -17,7 +17,12 @@ vi.mock("../../api/http", async (original) => ({
 }));
 vi.mock("../../api/actions", async (original) => ({
   ...(await original<typeof import("../../api/actions")>()),
-  act: async () => ({ message: "moved", data: {} }),
+  act: async (_name: string, params: { issue?: string; column?: string }) => {
+    // The server accepts the move: its board now has the card in the new column.
+    const board = server.board as BoardRead;
+    server.board = { ...board, cards: (board.cards ?? []).map((c) => (c.ref === params.issue ? { ...c, column: params.column } : c)) };
+    return { message: "moved", data: {} };
+  },
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
@@ -109,18 +114,22 @@ describe("focus after a move", () => {
       </QueryClientProvider>,
     );
     await screen.findByRole("region", { name: "To Do, 2 cards" });
-    card("7").focus();
-    fireEvent.keyDown(card("7"), { key: "ArrowRight" });
+    const before = card("7");
+    fireEvent.keyDown(before, { key: "ArrowRight" });
+    await screen.findByRole("region", { name: "Ready for Work, 1 cards" });
     await waitFor(() => expect(document.activeElement).toBe(card("7")));
+    expect(card("7")).not.toBe(before);
 
+    // A later poll of the board the server already holds leaves focus where the person put it.
     card("8").focus();
     await inAct(async () => {
-      server.board = { ...BOARD, cards: [{ ...CARDS[0], column: "Ready for Work" }, CARDS[1]] };
       await client.invalidateQueries({ queryKey: ["board", "acme"] });
     });
     expect(document.activeElement).toBe(card("8"));
 
+    card("8").blur();
     fireEvent.keyDown(card("8"), { key: "ArrowRight" });
+    await screen.findByRole("region", { name: "Ready for Work, 2 cards" });
     await waitFor(() => expect(document.activeElement).toBe(card("8")));
   });
 });
