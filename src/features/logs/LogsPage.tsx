@@ -10,7 +10,7 @@ import { useJobLog } from "../../live/jobLog";
 import { toneOf } from "../../live/pipeline";
 import { ago, money, useNow } from "../../live/clock";
 import { Dot, Note, Skeleton } from "../../ui/Button";
-import { LogFeed } from "./LogFeed";
+import { LogFeed, findIn } from "./LogFeed";
 import s from "./logs.module.css";
 
 const CAP = 400;
@@ -87,7 +87,7 @@ export function LogsPage() {
             </ol>
           )}
         </aside>
-        <section className={s.detail}>{issue ? <RunLog project={project} issue={issue} /> : <Note>Choose a run on the left to read its log.</Note>}</section>
+        <section className={s.detail}>{issue ? <RunLog key={`${project}#${issue}`} project={project} issue={issue} /> : <Note>Choose a run on the left to read its log.</Note>}</section>
       </div>
     </div>
   );
@@ -101,7 +101,11 @@ function RunLog({ project, issue }: { project: string; issue: string }) {
   const [find, setFind] = useState("");
   const [all, setAll] = useState(false);
   const events = live ? stream.events : (read.data ?? []);
-  const shown = all ? events : events.slice(-CAP);
+  const dropped = live ? stream.dropped : 0;
+  const found = findIn(events, find);
+  const searching = Boolean(find.trim());
+  const shown = all ? found : found.slice(-CAP);
+  const total = events.length + dropped;
   return (
     <>
       <div className={s.detailHead}>
@@ -115,6 +119,8 @@ function RunLog({ project, issue }: { project: string; issue: string }) {
             <Link to="/p/$project" params={{ project }}>
               its line
             </Link>
+            {" · "}
+            {searching ? `${found.length} of ${total} lines match` : `${total} lines`}
           </p>
         </div>
         <input type="search" placeholder="Find in this log" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Find in this log" className={s.find} />
@@ -123,15 +129,18 @@ function RunLog({ project, issue }: { project: string; issue: string }) {
         <Note tone="alarm">This run's log could not be read — {(read.error as Error).message}. That is not a run that wrote nothing.</Note>
       ) : (
         <>
-          {events.length > CAP && !all && (
+          {found.length > CAP && !all && (
             <p className={s.sub}>
-              Showing the last {CAP} of {events.length} lines.{" "}
+              Showing the last {CAP} of {found.length} {searching ? "matching " : ""}lines.{" "}
               <button type="button" className={s.more} onClick={() => setAll(true)}>
                 Show all
               </button>
             </p>
           )}
-          <LogFeed events={shown} follow={live} find={find} height="calc(100dvh - 250px)" label={`Log of ${project} #${issue}`} empty={!live && read.isPending ? "Reading the journal…" : "No journal for this run on this machine."} />
+          {dropped > 0 && (all || !searching) && (
+            <p className={s.sub}>The first {dropped} lines of this running log were dropped to keep it small; the log on disk has them.</p>
+          )}
+          <LogFeed events={shown} follow={live} find={find} height="calc(100dvh - 250px)" label={`Log of ${project} #${issue}`} empty={searching && events.length ? "No line matches." : !live && read.isPending ? "Reading the journal…" : "No journal for this run on this machine."} />
         </>
       )}
     </>

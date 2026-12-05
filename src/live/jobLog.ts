@@ -10,11 +10,12 @@ export type LogLink = "connecting" | "live" | "reconnecting" | "ended";
 
 interface Feed {
   events: JournalEvent[];
+  dropped: number;
   link: LogLink;
   source: EventSource | null;
   users: number;
   listeners: Set<() => void>;
-  snapshot: { events: JournalEvent[]; link: LogLink };
+  snapshot: { events: JournalEvent[]; link: LogLink; dropped: number };
   closeTimer?: number;
 }
 
@@ -25,14 +26,14 @@ function feedFor(project: string, issue: string): Feed {
   const key = `${project}#${issue}`;
   let feed = feeds.get(key);
   if (!feed) {
-    feed = { events: [], link: "connecting", source: null, users: 0, listeners: new Set(), snapshot: { events: [], link: "connecting" } };
+    feed = { events: [], dropped: 0, link: "connecting", source: null, users: 0, listeners: new Set(), snapshot: { events: [], link: "connecting", dropped: 0 } };
     feeds.set(key, feed);
   }
   return feed;
 }
 
 function publish(feed: Feed) {
-  feed.snapshot = { events: feed.events, link: feed.link };
+  feed.snapshot = { events: feed.events, link: feed.link, dropped: feed.dropped };
   for (const fn of feed.listeners) fn();
 }
 
@@ -46,7 +47,9 @@ function open(project: string, issue: string, feed: Feed, ended: string) {
   es.onmessage = (ev) => {
     try {
       const e = JSON.parse(ev.data) as JournalEvent;
-      const next = feed.events.length >= CAP ? feed.events.slice(-CAP + 1) : feed.events.slice();
+      const full = feed.events.length >= CAP;
+      if (full) feed.dropped += 1;
+      const next = full ? feed.events.slice(-CAP + 1) : feed.events.slice();
       next.push(e);
       feed.events = next;
       feed.link = "live";
@@ -68,13 +71,14 @@ function open(project: string, issue: string, feed: Feed, ended: string) {
     window.setTimeout(() => {
       if (feed.users > 0 && feed.source === es) {
         feed.events = [];
+        feed.dropped = 0;
         open(project, issue, feed, ended);
       }
     }, 10_000);
   });
 }
 
-const EMPTY = { events: [] as JournalEvent[], link: "connecting" as LogLink };
+const EMPTY = { events: [] as JournalEvent[], link: "connecting" as LogLink, dropped: 0 };
 
 /** The live log of one run; `enabled: false` reads nothing and opens nothing. */
 export function useJobLog(project: string, issue: string, enabled = true) {
@@ -97,6 +101,7 @@ export function useJobLog(project: string, issue: string, enabled = true) {
           f.source?.close();
           f.source = null;
           f.events = [];
+          f.dropped = 0;
           f.link = "connecting";
           feeds.delete(`${project}#${issue}`);
         }

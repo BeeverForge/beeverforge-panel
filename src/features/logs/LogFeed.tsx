@@ -20,10 +20,26 @@ const LABEL: Record<NonNullable<JournalEvent["kind"]>, string> = {
 
 const time = (ts?: string) => (ts ? new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) : "");
 
-export function Line({ e, find }: { e: JournalEvent; find?: string }) {
+function labelOf(e: JournalEvent): string {
   // A newer core may write a kind this build has no name for: it is shown as written.
   const named = e.kind ? (LABEL[e.kind] ?? e.kind) : "";
-  const label = e.kind === "agent_action" && e.data?.role ? String(e.data.role).replace(/^./, (c) => c.toUpperCase()) : named;
+  return e.kind === "agent_action" && e.data?.role ? String(e.data.role).replace(/^./, (c) => c.toUpperCase()) : named;
+}
+
+/** What a line shows as text: its kind as displayed, and its message as displayed (a state without underscores). */
+export function shownText(e: JournalEvent): string {
+  const msg = e.message ?? "";
+  return `${labelOf(e)} ${e.kind === "state" ? msg.replaceAll("_", " ") : msg}`;
+}
+
+/** The lines a search finds: the term, typed as displayed, in the kind or the message. */
+export function findIn(events: JournalEvent[], find?: string): JournalEvent[] {
+  const term = (find ?? "").trim().toLowerCase();
+  return term ? events.filter((e) => shownText(e).toLowerCase().includes(term)) : events;
+}
+
+export function Line({ e, find }: { e: JournalEvent; find?: string }) {
+  const label = labelOf(e);
   const msg = e.message ?? "";
   const body =
     e.kind === "state" ? (
@@ -56,14 +72,15 @@ export function Line({ e, find }: { e: JournalEvent; find?: string }) {
 }
 
 function highlight(text: string, find?: string) {
-  if (!find) return text;
-  const i = text.toLowerCase().indexOf(find.toLowerCase());
+  const term = find?.trim();
+  if (!term) return text;
+  const i = text.toLowerCase().indexOf(term.toLowerCase());
   if (i < 0) return text;
   return (
     <>
       {text.slice(0, i)}
-      <mark>{text.slice(i, i + find.length)}</mark>
-      {text.slice(i + find.length)}
+      <mark>{text.slice(i, i + term.length)}</mark>
+      {text.slice(i + term.length)}
     </>
   );
 }
@@ -81,7 +98,7 @@ interface Props {
 export function LogFeed({ events, follow = false, find, height = 360, empty, label }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [pinned, setPinned] = useState(true);
-  const shown = find ? events.filter((e) => (e.message ?? "").toLowerCase().includes(find.toLowerCase())) : events;
+  const shown = findIn(events, find);
   // TanStack Virtual returns functions the React Compiler cannot memoise; this component opts out.
   // eslint-disable-next-line react-hooks/incompatible-library
   const v = useVirtualizer({
@@ -103,7 +120,7 @@ export function LogFeed({ events, follow = false, find, height = 360, empty, lab
     return () => el.removeEventListener("scroll", onScroll);
   }, []);
 
-  if (!shown.length) return <div className={s.empty}>{empty ?? (find ? "No line matches." : "No lines yet.")}</div>;
+  if (!shown.length) return <div className={s.empty}>{find?.trim() && events.length ? "No line matches." : (empty ?? "No lines yet.")}</div>;
 
   return (
     <div className={s.wrap}>

@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+// BeeverForge/beeverforge-panel#84. Searching a run's log covers the whole log, by kind and by state
+// as displayed; says "no line matches" on no hit; the header counts; a switch of run resets the
+// search and "Show all"; a cut log says "last N of M".
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { JournalEvent } from "../../api/types";
+import { WordsContext } from "../../api/words";
+import { WORDS } from "../../testing/words";
+import { LogsPage } from "./LogsPage";
+
+const server = vi.hoisted(() => ({ logs: {} as Record<string, unknown[]>, params: { project: "acme", issue: "7" } }));
+vi.mock("../../api/http", async (original) => ({
+  ...(await original<typeof import("../../api/http")>()),
+  get: async (path: string) => {
+    const m = /\/api\/jobs\/acme\/(\d+)\/events/.exec(path);
+    if (m) return server.logs[m[1]!] ?? [];
+    if (path === "/api/v1/temporal/jobs") return { connected: true, jobs: [] };
+    return [];
+  },
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+  useParams: () => server.params,
+}));
+vi.mock("@tanstack/react-virtual", () => ({
+  useVirtualizer: ({ count }: { count: number }) => ({
+    getTotalSize: () => count * 24,
+    getVirtualItems: () => Array.from({ length: count }, (_, index) => ({ key: index, index, start: index * 24 })),
+    measureElement: () => {},
+    scrollToIndex: () => {},
+  }),
+}));
+
+const lines = (n: number): JournalEvent[] => Array.from({ length: n }, (_, i) => ({ kind: "note", message: `line ${i}` }));
+function page() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const ui = (
+    <QueryClientProvider client={client}>
+      <WordsContext.Provider value={WORDS}>
+        <LogsPage />
+      </WordsContext.Provider>
+    </QueryClientProvider>
+  );
+  const r = render(ui);
+  return { rerender: () => r.rerender(ui) };
+}
+afterEach(() => {
+  cleanup();
+  server.params = { project: "acme", issue: "7" };
+});
+
+describe("searching a run's log", () => {
+  it("finds a term only before the last 400 lines, and counts the lines", async () => {
+    server.logs["7"] = [{ kind: "note", message: "needle" }, ...lines(500)];
+    page();
+    await screen.findAllByText(/501 lines/);
+    fireEvent.change(screen.getByLabelText("Find in this log"), { target: { value: "needle" } });
+    expect(await screen.findByText(/1 of 501 lines match/)).toBeTruthy();
+  });
+
+  it("matches a kind and a state as displayed", async () => {
+    server.logs["7"] = [{ kind: "state", message: "in_review" }, { kind: "warning", message: "x" }, { kind: "note", message: "y" }];
+    page();
+    await screen.findByText(/3 lines/);
+    const box = screen.getByLabelText("Find in this log");
+    fireEvent.change(box, { target: { value: "in review" } });
+    expect(await screen.findByText(/1 of 3 lines match/)).toBeTruthy();
+    fireEvent.change(box, { target: { value: "warning" } });
+    expect(await screen.findByText(/1 of 3 lines match/)).toBeTruthy();
+  });
+
+  it("says no line matches, not that there is no journal", async () => {
+    server.logs["7"] = lines(3);
+    page();
+    await screen.findByText(/3 lines/);
+    fireEvent.change(screen.getByLabelText("Find in this log"), { target: { value: "zzz" } });
+    expect(await screen.findByText("No line matches.")).toBeTruthy();
+    expect(screen.queryByText(/No journal/)).toBeNull();
+  });
+
+  it("says how a cut log is cut, and Show all shows all; a switch of run resets both", async () => {
+    server.logs["7"] = lines(500);
+    server.logs["8"] = lines(5);
+    const { rerender } = page();
+    await screen.findByText(/Showing the last 400 of 500 lines/);
+    fireEvent.change(screen.getByLabelText("Find in this log"), { target: { value: "line" } });
+    fireEvent.click(await screen.findByText("Show all"));
+    expect(screen.queryByText(/Showing the last 400/)).toBeNull();
+    server.params = { project: "acme", issue: "8" };
+    rerender();
+    await screen.findByText(/5 lines/);
+    expect((screen.getByLabelText("Find in this log") as HTMLInputElement).value).toBe("");
+  });
+});
