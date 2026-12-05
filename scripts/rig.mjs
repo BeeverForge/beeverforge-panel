@@ -25,4 +25,7 @@ const [bin, args] =
     : ["bash", [script, command]];
 
 const child = spawn(bin, args, { stdio: "inherit" });
+// Stopping this script stops the rig: without this the API it serves outlived it, still holding its
+// port, and the next run's rig could not start.
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
 child.on("exit", (code) => process.exit(code ?? 1));

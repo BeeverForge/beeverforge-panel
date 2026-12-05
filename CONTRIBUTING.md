@@ -42,6 +42,11 @@ the core also needs access to its Python dependencies. Playwright may need addit
 dependencies on Linux. The rig uses synthetic data and its own registry and home directory; see
 the [test bed](README.md#the-test-bed) for what it does.
 
+On Linux, `bash scripts/box-e2e.bash` does all of the above in one command, as CI's `e2e` job does,
+with a rig in a temporary directory, and stops everything it started when it ends. Arguments go to
+`playwright test`, so `bash scripts/box-e2e.bash e2e/nav.spec.ts` runs one spec. It is how the
+factory's box runs the browser suite.
+
 CI runs the platform and browser checks on Linux and Windows. On Linux it also runs ShellCheck
 for the rig and the image's settings script, and checks that `rig:install` moves a venv holding an
 earlier core. Run `npm run lint:sh` when ShellCheck is available, and
