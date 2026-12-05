@@ -71,7 +71,8 @@ try {
     : start("production panel", ["node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1", "--strictPort"]);
   // Through the panel to its core: the page alone would answer before the core could be reached.
   await ready(image ? "panel image" : "production panel", `${env.PANEL_URL}/api/v1/projects`, panel);
-  await run("Playwright", ["node_modules/@playwright/test/cli.js", "test"]);
+  // Any argument this script was given goes to `playwright test`: specs, a reporter, a filter.
+  await run("Playwright", ["node_modules/@playwright/test/cli.js", "test", ...process.argv.slice(2)]);
 } catch (error) {
   console.error(error);
   process.exitCode = 1;
