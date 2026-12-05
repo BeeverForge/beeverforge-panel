@@ -652,7 +652,38 @@
     color: var(--alarm);
   }
 
+  .views {
+    display: none;
+  }
+  .view {
+    flex: 1;
+    min-height: 44px;
+    padding: 6px 12px;
+    background: transparent;
+    border: 1px solid var(--rule);
+    border-radius: var(--r-3);
+    color: var(--text-2, var(--text));
+    font: inherit;
+    cursor: pointer;
+  }
+  .view[aria-pressed="true"] {
+    background: var(--text);
+    color: var(--ground);
+  }
+
   @media (max-width: 1180px) {
+    .views {
+      display: flex;
+      gap: 6px;
+      grid-column: 1 / -1;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--rule);
+    }
+    .room[data-view="chat"] .side,
+    .room[data-view="product"] .rail,
+    .room[data-view="product"] .chat {
+      display: none;
+    }
     .room {
       grid-template-columns: 220px minmax(0, 1fr);
     }

@@ -64,3 +64,18 @@ test("the product room has no serious accessibility violation", async ({ page })
   await page.getByText("Finance can download the week's reconciled lines").waitFor();
   expect(await seriousViolations(page)).toEqual([]);
 });
+
+// #33. Below the width where the product sits beside the conversation, a named control switches
+// between the two, and a half-written message survives the switch.
+for (const width of [375, 930]) test(`at ${width}px the conversation and the product are two named views and the draft is kept`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 800 });
+  await page.goto("/p/harbour-ledger/product");
+  const box = page.getByLabel(/^Message /);
+  await box.fill("A draft I have not sent");
+  await page.getByRole("button", { name: /^Product:/ }).click();
+  await expect(box).toBeHidden();
+  for (const name of ["Requirements", "Pending", "Documents", "Cards", "System"]) await expect(page.getByRole("tab", { name })).toBeVisible();
+  await page.getByRole("button", { name: "Conversation" }).click();
+  await expect(box).toHaveValue("A draft I have not sent");
+  await expect(page.getByText("counterparty's VAT number")).toHaveCount(0);
+});
