@@ -1,7 +1,7 @@
 // A project's board, as its tracker holds it: the server names the columns and where each card is.
 // A person moves cards into the queue or back to the backlog; the columns after that are the
 // factory's, and the server says so if a card is dropped there.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
@@ -58,11 +58,13 @@ export function BoardPage() {
   const open = (ref: string) => void navigate({ search: { card: ref } });
   const closeDrawer = () => void navigate({ search: {} });
 
+  const moved = useRef("");
   const onDragEnd = (e: DragEndEvent) => {
     const ref = String(e.active.id);
     const to = e.over?.id ? String(e.over.id) : null;
     const card = cards?.find((c) => c.ref === ref);
     if (!to || !card || card.column === to) return;
+    moved.current = ref;
     writes.move.mutate({ issue: ref, column: to });
   };
 
@@ -70,14 +72,18 @@ export function BoardPage() {
     if (!columns) return;
     const i = columns.indexOf(card.column ?? "");
     const next = columns[i + step];
+    if (next) moved.current = card.ref ?? "";
     if (next) writes.move.mutate({ issue: card.ref ?? "", column: next });
   };
 
-  // Keep the dropped card's focus after the board repaints.
+  // Give the moved card focus once, when the board repaints with it; a later poll leaves focus be.
   useEffect(() => {
-    if (!writes.move.variables) return;
-    document.querySelector<HTMLElement>(`[data-card="${writes.move.variables.issue}"]`)?.focus();
-  }, [board.data, writes.move.variables]);
+    if (!moved.current) return;
+    const el = document.querySelector<HTMLElement>(`[data-card="${moved.current}"]`);
+    if (!el) return;
+    el.focus();
+    moved.current = "";
+  }, [board.data]);
 
   return (
     <div className={s.page}>

@@ -2,7 +2,7 @@
 // The board's own words about a project's columns: what each is for, from the server, and a queue
 // the board does not have, said out loud.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act as inAct, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BoardRead } from "../../api/types";
@@ -14,6 +14,10 @@ const server = vi.hoisted(() => ({ board: undefined as unknown }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => (path === "/api/v1/projects" ? [{ name: "acme" }] : server.board),
+}));
+vi.mock("../../api/actions", async (original) => ({
+  ...(await original<typeof import("../../api/actions")>()),
+  act: async () => ({ message: "moved", data: {} }),
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
@@ -86,5 +90,37 @@ describe("a board read with no columns", () => {
   it("still says a board it could not read could not be read", async () => {
     const said = await draw({ project: "acme", board: true, columns: null, cards: null });
     expect(said.textContent).toMatch(/^The board could not be read — this is not evidence that it is empty/);
+  });
+});
+
+// After a move focus returns to the card once; a later poll does not pull it back, a second move does.
+describe("focus after a move", () => {
+  const CARDS = [{ ref: "7", title: "Seven", column: "To Do" }, { ref: "8", title: "Eight", column: "To Do" }];
+  const card = (ref: string) => document.querySelector<HTMLElement>(`[data-card="${ref}"]`)!;
+
+  it("returns to the moved card once, and again for a second move", async () => {
+    server.board = { ...BOARD, cards: CARDS };
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <WordsContext.Provider value={WORDS}>
+          <BoardPage />
+        </WordsContext.Provider>
+      </QueryClientProvider>,
+    );
+    await screen.findByRole("region", { name: "To Do, 2 cards" });
+    card("7").focus();
+    fireEvent.keyDown(card("7"), { key: "ArrowRight" });
+    await waitFor(() => expect(document.activeElement).toBe(card("7")));
+
+    card("8").focus();
+    await inAct(async () => {
+      server.board = { ...BOARD, cards: [{ ...CARDS[0], column: "Ready for Work" }, CARDS[1]] };
+      await client.invalidateQueries({ queryKey: ["board", "acme"] });
+    });
+    expect(document.activeElement).toBe(card("8"));
+
+    fireEvent.keyDown(card("8"), { key: "ArrowRight" });
+    await waitFor(() => expect(document.activeElement).toBe(card("8")));
   });
 });
