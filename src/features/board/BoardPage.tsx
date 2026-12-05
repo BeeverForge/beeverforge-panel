@@ -11,6 +11,7 @@ import { useWords } from "../../api/words";
 import { ago, useNow } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { useBoardWrites } from "./useBoard";
+import { RereadNote } from "./RereadNote";
 import { rememberedLabels, rememberLabels } from "./boardFilter";
 import { queueOf, roleOf, type ColumnRole } from "./columns";
 import { CardDrawer } from "./CardDrawer";
@@ -96,6 +97,7 @@ export function BoardPage() {
         </div>
       </header>
 
+      <RereadNote read={board} what="board" />
       {board.isPending ? (
         <div className={s.columns} aria-hidden="true">
           {[0, 1, 2, 3, 4].map((i) => (
