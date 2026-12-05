@@ -75,3 +75,21 @@ describe("line breaks", () => {
     expect(page.querySelector("code")?.textContent).toBe("line one\nline two\n");
   });
 });
+
+describe("a collapsible section written as HTML", () => {
+  const text = "Triage\n\n<details><summary>Raw error</summary>\n\nTraceback: boom\n\n</details>";
+  it("shows no markup characters, and the raw error stays readable", () => {
+    const page = shown(text);
+    expect(page.textContent).not.toMatch(/<\/?(details|summary)>/);
+    expect(page.textContent).toContain("Raw error");
+    expect(page.textContent).toContain("Traceback: boom");
+  });
+  it("is handled when written on one line, too", () => {
+    const page = shown("<details><summary>Raw error</summary>boom</details>");
+    expect(page.textContent).not.toContain("<");
+    expect(page.textContent).toContain("boom");
+  });
+  it("leaves other raw HTML shown as text", () => {
+    expect(shown("<b>x</b>").textContent).toContain("<b>");
+  });
+});

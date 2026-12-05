@@ -49,11 +49,34 @@ function keepLineBreaks() {
   return (tree: MdNode) => walk(tree);
 }
 
+/** A collapsible section is written as HTML, which is never rendered: its tags are dropped and what
+ *  they held is read as plain text, the summary on its own line. Any other HTML stays text. */
+function dropDisclosureTags() {
+  const tag = /<\/?(?:details|summary)(?:\s[^<>]*)?>/gi;
+  const walk = (node: MdNode) => {
+    if (!node.children) return;
+    node.children = node.children.flatMap((child): MdNode[] => {
+      if (child.type !== "html") {
+        walk(child);
+        return [child];
+      }
+      const rest = (child.value ?? "")
+        .replace(/<\/summary\s*>/gi, "\n")
+        .replace(tag, "")
+        .trim();
+      if (!rest) return [];
+      const text: MdNode = { type: "text", value: rest };
+      return node.type === "root" ? [{ type: "paragraph", children: [text] }] : [text];
+    });
+  };
+  return (tree: MdNode) => walk(tree);
+}
+
 export function Markdown({ children, breaks = false }: { children: string; /** Keep each written line break. */ breaks?: boolean }) {
   return (
     <div className={s.md}>
       <ReactMarkdown
-        remarkPlugins={breaks ? [remarkGfm, keepLineBreaks] : [remarkGfm]}
+        remarkPlugins={breaks ? [remarkGfm, dropDisclosureTags, keepLineBreaks] : [remarkGfm, dropDisclosureTags]}
         components={{
           a: ({ href, children: c }) => (
             <a href={href} target="_blank" rel="noreferrer noopener">
