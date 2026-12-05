@@ -1,3 +1,4 @@
+/// <reference types="node" />
 // @vitest-environment jsdom
 // The board's own words about a project's columns: what each is for, from the server, and a queue
 // the board does not have, said out loud.
