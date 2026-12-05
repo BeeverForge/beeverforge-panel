@@ -110,3 +110,65 @@ test("only the needs_action column is drawn in the alarm tone; Needs Review is n
   expect(review).not.toBe(alarm);
   await page.unrouteAll({ behavior: "wait" });
 });
+
+// BeeverForge/beeverforge-panel#32. The queue is reachable from a card's details, at phone width,
+// without a drag or an arrow key. card_move is answered here, so no pickup can start real work.
+test.describe("queueing a card from its details", () => {
+  test.use({ viewport: { width: 375, height: 800 } });
+
+  async function openFirstBacklogCard(page: import("@playwright/test").Page) {
+    await page.goto("/p/atlas-docs/board");
+    const card = page.getByRole("region", { name: /^Backlog/ }).locator("[data-card]").first();
+    const ref = (await card.getAttribute("data-card"))!;
+    await card.click();
+    return { ref, drawer: page.getByRole("dialog", { name: new RegExp(`^#${ref}\\b`) }) };
+  }
+
+  test("cancelling the question moves nothing", async ({ page }) => {
+    const sent: unknown[] = [];
+    await page.route("**/api/act/card_move", async (route) => {
+      sent.push(route.request().postDataJSON());
+      await route.fulfill({ json: { ok: true, message: "moved", code: "", data: {} } });
+    });
+    const { drawer } = await openFirstBacklogCard(page);
+    await drawer.getByRole("button", { name: /^Add to TO-DO/ }).click();
+    const ask = page.getByRole("dialog", { name: /to TO-DO\?/ });
+    await expect(ask).toContainText(/may start/);
+    await ask.getByRole("button", { name: "Cancel" }).click();
+    await expect(ask).toBeHidden();
+    expect(sent).toEqual([]);
+    await expect(drawer.getByRole("status").filter({ hasText: "In Backlog" })).toBeVisible();
+    await page.unrouteAll({ behavior: "wait" });
+  });
+
+  test("confirming moves the card and the drawer says which column it is in", async ({ page }) => {
+    const sent: unknown[] = [];
+    let moved = "";
+    await page.route("**/api/act/card_move", async (route) => {
+      sent.push((route.request().postDataJSON() as { params: unknown }).params);
+      moved = (route.request().postDataJSON() as { params: { issue: string } }).params.issue;
+      await route.fulfill({ json: { ok: true, message: "moved", code: "", data: {} } });
+    });
+    await page.route("**/api/v1/board/atlas-docs", async (route) => {
+      const response = await route.fetch();
+      const board = (await response.json()) as { cards: { ref: string; column: string }[] };
+      await route.fulfill({ response, json: { ...board, cards: board.cards.map((c) => (c.ref === moved ? { ...c, column: "TO-DO" } : c)) } });
+    });
+    const { ref, drawer } = await openFirstBacklogCard(page);
+    await drawer.getByRole("button", { name: /^Add to TO-DO/ }).click();
+    await page.getByRole("dialog", { name: /to TO-DO\?/ }).getByRole("button", { name: /^Add to TO-DO/ }).click();
+    await expect(drawer.getByRole("status").filter({ hasText: "In TO-DO" })).toBeFocused();
+    expect(sent).toEqual([expect.objectContaining({ issue: ref, column: "TO-DO" })]);
+    await page.unrouteAll({ behavior: "wait" });
+  });
+
+  test("a refusal is shown as one and the card stays in Backlog", async ({ page }) => {
+    await page.route("**/api/act/card_move", (route) => route.fulfill({ status: 403, json: { detail: "this credential may only read the board" } }));
+    const { drawer } = await openFirstBacklogCard(page);
+    await drawer.getByRole("button", { name: /^Add to TO-DO/ }).click();
+    await page.getByRole("dialog", { name: /to TO-DO\?/ }).getByRole("button", { name: /^Add to TO-DO/ }).click();
+    await expect(drawer.getByRole("alert")).toContainText(/stays in Backlog/);
+    await expect(drawer.getByRole("status").filter({ hasText: "In Backlog" })).toBeVisible();
+    await page.unrouteAll({ behavior: "wait" });
+  });
+});
