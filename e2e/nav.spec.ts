@@ -133,7 +133,8 @@ for (const width of [320, 700, 768, 1024, 1101, 1440]) {
     });
     for (const [path, folded] of [
       ["/", width <= 700],
-      ["/p/tidepool-mobile", width <= 1100],
+      // A line's bar folds signing out into More up to 1279px, so the line's name keeps its room.
+      ["/p/tidepool-mobile", width <= 1279],
     ] as const) {
       await page.goto(path);
       if (folded) await banner(page).getByRole("button", { name: "More" }).click();
@@ -242,14 +243,17 @@ for (const width of [1101, 1280, 1440]) {
   });
 }
 
-test("on the floor with no sign-out address the identity stays and the bar fits 320px", async ({ page }) => {
+test("on the floor with no sign-out address at 320px the identity yields to the live words", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await asLongWho(page, null);
   await page.goto("/");
-  const who = page.getByTestId("signed-in-as");
-  await expect(who).toBeVisible();
+  await expect(page.getByTestId("signed-in-as")).toBeHidden();
   await expect(banner(page).getByRole("button", { name: "More" })).toHaveCount(0);
   await fits(page);
-  await expect.poll(async () => (await banner(page).getByRole("status").locator("span").boundingBox())?.width ?? 0).toBeGreaterThan(30);
+  // The live words keep their room: shown, and not cut. ("live" itself is about 19px wide, so the
+  // 30px floor of the not-live guard above does not apply to it.)
+  const words = banner(page).getByRole("status").locator("span");
+  await expect(words.first()).toBeVisible();
+  expect(await words.first().evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   await page.unrouteAll({ behavior: "wait" });
 });

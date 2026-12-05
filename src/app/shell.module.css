@@ -270,11 +270,11 @@
     .top[data-line] .search {
       width: 130px;
     }
-    /* The line's name needs the room; the identity is in More, and in Sign out's title. */
-    .top[data-line] .who {
+    /* The line's name needs the room. A line's bar keeps the identity, the theme and signing out
+       under "More", by name, so More takes no room the line's name needs. */
+    .top[data-more="line"] .wide {
       display: none;
     }
-    /* Where the bar hides the identity, More shows it. */
     .top[data-more="line"] .moreBtn {
       display: grid;
     }
@@ -293,8 +293,7 @@
     .top[data-line] .search {
       width: auto;
     }
-    /* A line's bar keeps the theme, signing out and the floor under "More", by name. */
-    .top[data-more="line"] .wide,
+    /* A line's bar keeps the floor under "More", by name, as well. */
     .floorWord {
       display: none;
     }
@@ -345,20 +344,14 @@
     .iconBtn {
       margin: 0;
     }
+    /* A 320px bar has no room for the identity: More holds it where there is a More, and the
+       live words keep the room they need where there is none. */
     .top[data-more="floor"] .wide,
-    .top[data-more] .who {
+    .who {
       display: none;
     }
     .top[data-more="floor"] .moreBtn {
       display: grid;
-    }
-    /* With no More to hold it, the floor's bar keeps the identity, and it is what shrinks. */
-    .top:not([data-more]) .who {
-      flex: 0 1 auto;
-      max-width: 96px;
-    }
-    .top:not([data-more]) .live {
-      flex: none;
     }
     .live {
       padding: 0 8px;
