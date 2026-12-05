@@ -92,4 +92,26 @@ describe("a collapsible section written as HTML", () => {
   it("leaves other raw HTML shown as text", () => {
     expect(shown("<b>x</b>").textContent).toContain("<b>");
   });
+  it("with line breaks kept shows no markup and the raw error stays readable", () => {
+    const page = render(<Markdown breaks>{text}</Markdown>).container;
+    expect(page.textContent).not.toMatch(/<\/?(details|summary)>/);
+    expect(page.textContent).toContain("Raw error");
+    expect(page.textContent).toContain("Traceback: boom");
+  });
+  it("inline in a paragraph keeps the summary apart from what follows", () => {
+    const page = render(<Markdown breaks>{"a <details><summary>Raw error</summary>boom</details> b"}</Markdown>).container;
+    expect(page.textContent).not.toContain("<");
+    expect(page.textContent).toMatch(/Raw error\s+boom/);
+    const plain = shown("- a <details><summary>Raw error</summary>boom</details>");
+    expect(plain.textContent).not.toContain("<");
+    expect(plain.textContent).toMatch(/Raw error\s+boom/);
+  });
+  it("leaves a multi-line HTML block that is not a details section as it was, line breaks kept or not", () => {
+    const block = "<!-- marker -->\n<div>\nline one\nline two\n</div>";
+    const plain = shown(block).innerHTML;
+    const kept = render(<Markdown breaks>{block}</Markdown>).container;
+    expect(kept.innerHTML).toBe(plain);
+    expect(kept.querySelectorAll("br")).toHaveLength(0);
+    expect(kept.textContent).toContain("line one\nline two");
+  });
 });

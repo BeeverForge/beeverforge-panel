@@ -60,13 +60,17 @@ function dropDisclosureTags() {
         walk(child);
         return [child];
       }
-      const rest = (child.value ?? "")
-        .replace(/<\/summary\s*>/gi, "\n")
-        .replace(tag, "")
-        .trim();
-      if (!rest) return [];
-      const text: MdNode = { type: "text", value: rest };
-      return node.type === "root" ? [{ type: "paragraph", children: [text] }] : [text];
+      const value = child.value ?? "";
+      // Only a details or summary tag is rewritten; any other HTML is returned as it was.
+      if (!/^\s*<\/?(?:details|summary)(?:[\s>/])/i.test(value)) return [child];
+      const rest = value.replace(/<\/summary\s*>/gi, "\n").replace(tag, "");
+      if (node.type === "root") {
+        const text = rest.trim();
+        return text ? [{ type: "paragraph", children: [{ type: "text", value: text }] }] : [];
+      }
+      // Inline, the summary stays apart from what follows it.
+      if (!rest.trim()) return rest.includes("\n") ? [{ type: "text", value: "\n" }] : [];
+      return [{ type: "text", value: rest }];
     });
   };
   return (tree: MdNode) => walk(tree);
