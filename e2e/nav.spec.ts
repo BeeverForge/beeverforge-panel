@@ -247,10 +247,17 @@ test("on the floor with no sign-out address at 320px the identity is in More and
   await page.setViewportSize({ width: 320, height: 800 });
   await asLongWho(page, null);
   await page.goto("/");
+  // Measure the bar the person reads once the page is live: while the streams still connect, or
+  // if they fail, the state says so in longer words, and a single read could catch either (#165).
+  const state = banner(page).getByRole("status");
+  await expect(state).toHaveAttribute("data-tone", "ok");
+  await expect(state).not.toHaveAttribute("data-opening");
+  // With no sign-out address the floor still has More, because who is signed in has to show somewhere.
+  const more = banner(page).getByRole("button", { name: "More" });
+  await expect(more).toBeVisible();
   await expect(page.getByTestId("signed-in-as")).toBeHidden();
   await fits(page);
-  // With no sign-out address the floor still has More, because who is signed in has to show somewhere.
-  await banner(page).getByRole("button", { name: "More" }).click();
+  await more.click();
   const menu = page.getByRole("dialog", { name: "More" });
   await expect(menu).toContainText(`Signed in as ${LONG_WHO} · floor, product`);
   await expect(menu.getByRole("button", { name: /Switch to the (light|dark) theme/ })).toBeVisible();
@@ -258,8 +265,8 @@ test("on the floor with no sign-out address at 320px the identity is in More and
   await page.keyboard.press("Escape");
   // The live words keep their room: shown, and not cut. ("live" itself is about 19px wide, so the
   // 30px floor of the not-live guard above does not apply to it.)
-  const words = banner(page).getByRole("status").locator("span");
+  const words = state.locator("span");
   await expect(words.first()).toBeVisible();
-  expect(await words.first().evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await expect.poll(() => words.first().evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   await page.unrouteAll({ behavior: "wait" });
 });
