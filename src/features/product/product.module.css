@@ -652,6 +652,10 @@
     color: var(--alarm);
   }
 
+  .room {
+    /* the view switch: 44px button, 8px padding above and below, 1px rule */
+    --views-h: 61px;
+  }
   .views {
     display: none;
   }
@@ -696,7 +700,7 @@
       height: auto;
     }
     .chat {
-      height: calc(100dvh - var(--topbar) - 16px);
+      height: calc(100dvh - var(--topbar) - 16px - var(--views-h));
     }
   }
   @media (max-width: 760px) {
@@ -733,7 +737,7 @@
       display: none;
     }
     .chat {
-      height: calc(100dvh - var(--topbar) - 60px);
+      height: calc(100dvh - var(--topbar) - 60px - var(--views-h));
     }
     .chatHead,
     .thread {

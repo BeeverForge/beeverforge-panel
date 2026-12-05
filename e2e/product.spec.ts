@@ -72,10 +72,61 @@ for (const width of [375, 930]) test(`at ${width}px the conversation and the pro
   await page.goto("/p/harbour-ledger/product");
   const box = page.getByLabel(/^Message /);
   await box.fill("A draft I have not sent");
-  await page.getByRole("button", { name: /^Product:/ }).click();
+  await page.getByRole("button", { name: "Product: requirements, pending, documents, cards, system", exact: true }).click();
   await expect(box).toBeHidden();
   for (const name of ["Requirements", "Pending", "Documents", "Cards", "System"]) await expect(page.getByRole("tab", { name })).toBeVisible();
-  await page.getByRole("button", { name: "Conversation" }).click();
+  await page.getByRole("button", { name: "Conversation", exact: true }).click();
   await expect(box).toHaveValue("A draft I have not sent");
   await expect(page.getByText("counterparty's VAT number")).toHaveCount(0);
+});
+
+const PRODUCT = "Product: requirements, pending, documents, cards, system";
+for (const width of [375, 930]) {
+  test(`at ${width}px the message box is on screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/p/harbour-ledger/product");
+    await expect(page.getByLabel(/^Message /)).toBeInViewport();
+  });
+
+  test(`at ${width}px Ask from the product opens the conversation and keeps an unsent draft`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/p/harbour-ledger/product");
+    const box = page.getByLabel(/^Message /);
+    await box.fill("A draft I have not sent");
+    await page.getByRole("button", { name: PRODUCT, exact: true }).click();
+    await expect(box).toBeHidden();
+    await page.getByRole("button", { name: /^Ask/ }).first().click();
+    await expect(box).toBeVisible();
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue(/^A draft I have not sent\nAbout /);
+    await expect(box).toBeInViewport();
+  });
+
+  test(`at ${width}px the switch and the tabs work from the keyboard`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/p/harbour-ledger/product");
+    const product = page.getByRole("button", { name: PRODUCT, exact: true });
+    await product.focus();
+    await page.keyboard.press("Enter");
+    await expect(product).toHaveAttribute("aria-pressed", "true");
+    const reqs = page.getByRole("tab", { name: "Requirements" });
+    await reqs.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByRole("tab", { name: "Pending" })).toBeFocused();
+    await expect(page.getByRole("tab", { name: "Pending" })).toHaveAttribute("aria-selected", "true");
+    const chat = page.getByRole("button", { name: "Conversation", exact: true });
+    await chat.focus();
+    await page.keyboard.press("Space");
+    await expect(chat).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByLabel(/^Message /)).toBeVisible();
+  });
+}
+
+test("at 1440px there is no view switch and both sides show", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/p/harbour-ledger/product");
+  await expect(page.getByRole("button", { name: "Conversation", exact: true })).toBeHidden();
+  await expect(page.getByRole("button", { name: PRODUCT, exact: true })).toBeHidden();
+  await expect(page.getByLabel(/^Message /)).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Requirements" })).toBeVisible();
 });

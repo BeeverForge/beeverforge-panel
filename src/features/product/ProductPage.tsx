@@ -68,16 +68,26 @@ export function ProductPage() {
   useEffect(() => localStorage.setItem(kept, session), [kept, session]);
   useEffect(() => localStorage.setItem("bf.prod.tab", tab), [tab]);
 
-  const prefill = (text: string) => setSeed((st) => ({ text, n: st.n + 1 }));
+  // "Ask" lands on the conversation, so the filled message box is the one the person sees.
+  const prefill = (text: string) => {
+    setView("chat");
+    setSeed((st) => ({ text, n: st.n + 1 }));
+  };
 
   return (
     <div className={s.room} data-view={view}>
       <div className={s.views} role="group" aria-label="Show">
-        <button type="button" className={s.view} aria-pressed={view === "chat"} onClick={() => setView("chat")}>
+        <button type="button" className={s.view} aria-label="Conversation" aria-pressed={view === "chat"} onClick={() => setView("chat")}>
           Conversation
         </button>
-        <button type="button" className={s.view} aria-pressed={view === "product"} onClick={() => setView("product")}>
-          Product: requirements, pending, documents, cards, system
+        <button
+          type="button"
+          className={s.view}
+          aria-label="Product: requirements, pending, documents, cards, system"
+          aria-pressed={view === "product"}
+          onClick={() => setView("product")}
+        >
+          Product
         </button>
       </div>
       <aside className={s.rail} aria-label="Conversations">
@@ -229,7 +239,8 @@ function Conversation({ project, agent, room, session, seed }: { project: string
   useEffect(() => {
     const box = composer.current;
     if (!seed.n || !box) return;
-    box.value = seed.text;
+    // An unsent draft is kept; the start of the sentence goes after it.
+    box.value = box.value.trim() ? `${box.value.replace(/\s+$/, "")}\n${seed.text}` : seed.text;
     box.focus();
   }, [seed]);
   const attachments = useAttachments(project, room, session);
