@@ -9,7 +9,7 @@ import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { BoardPage } from "./BoardPage";
 
-const server = vi.hoisted(() => ({ board: undefined as unknown, posts: 0 }));
+const server = vi.hoisted(() => ({ board: undefined as unknown, posts: 0, project: "acme" }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => (path === "/api/v1/projects" ? [{ name: "acme" }] : server.board),
@@ -22,7 +22,7 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
   Navigate: () => null,
   useNavigate: () => async () => {},
-  useParams: () => ({ project: "acme" }),
+  useParams: () => ({ project: server.project }),
   useSearch: () => ({}),
 }));
 
@@ -56,7 +56,11 @@ const filter = () => screen.getByRole("group", { name: "Filter by label" });
 const choose = (name: string) => fireEvent.click(within(filter()).getByRole("button", { name }));
 const shown = () => screen.queryAllByText(/^(Alpha|Beta|Gamma|Delta)$/).map((e) => e.textContent);
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  server.project = "acme";
+});
 
 describe("filtering the board by label", () => {
   it("lists the labels on the cards, and shows every card with none chosen", async () => {
@@ -129,5 +133,58 @@ describe("column header counts", () => {
     choose("bug");
     expect(count("Ready for Work")).toBe("0/1");
     expect(count("To Do")).toBe("1/2");
+  });
+});
+
+describe("remembering the chosen labels", () => {
+  it("applies the same labels when the person leaves the Board and returns", async () => {
+    await open();
+    choose("bug");
+    cleanup();
+    await open();
+    expect(shown()).toEqual(["Alpha", "Gamma"]);
+    expect(within(filter()).getByRole("button", { name: "bug" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("keeps the filter per project", async () => {
+    await open();
+    choose("bug");
+    cleanup();
+    server.project = "other";
+    await open();
+    expect(shown()).toHaveLength(4);
+    cleanup();
+    server.project = "acme";
+    await open();
+    expect(shown()).toEqual(["Alpha", "Gamma"]);
+  });
+
+  it("drops a remembered label no card carries, silently, and forgets it", async () => {
+    await open();
+    choose("bug");
+    cleanup();
+    server.board = { ...BOARD, cards: BOARD.cards!.filter((c) => c.ref === "2") };
+    render(<QueryClientProvider client={new QueryClient()}><WordsContext.Provider value={WORDS}><BoardPage /></WordsContext.Provider></QueryClientProvider>);
+    await screen.findByText("Beta");
+    expect(within(filter()).getByRole("button", { name: "ui" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.queryByRole("button", { name: "Clear filter" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("clearing the filter removes what is remembered, so the next visit is the full Board", async () => {
+    await open();
+    choose("bug");
+    fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
+    expect(localStorage.length).toBe(0);
+    cleanup();
+    await open();
+    expect(shown()).toHaveLength(4);
+  });
+
+  it("ignores a malformed memory", async () => {
+    localStorage.setItem("bf.board.labels.acme", "{not json");
+    await open();
+    expect(shown()).toHaveLength(4);
   });
 });
