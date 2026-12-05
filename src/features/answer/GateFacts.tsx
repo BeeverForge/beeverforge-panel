@@ -20,14 +20,44 @@ interface Props {
   ground?: Ground;
 }
 
+/** The pull request's address as the server sent it: a usable one to open, one that cannot be
+ *  read (said, never linked), or nothing sent. Only http(s) is ever linked. */
+function prOf(need?: InboxItem, job?: EngineJob): { href: string } | { unreadable: true } | null {
+  const sent = need?.pr_url || job?.action?.pr_url;
+  if (!sent) return null;
+  try {
+    // An address on the forge, or a path on this origin (the pull request's own page).
+    const rooted = sent.startsWith("/") && !sent.startsWith("//") && !sent.includes("\\");
+    const url = new URL(sent, window.location.origin);
+    return (rooted || /^https?:\/\//i.test(sent)) && (url.protocol === "https:" || url.protocol === "http:") ? { href: url.href } : { unreadable: true };
+  } catch {
+    return { unreadable: true };
+  }
+}
+
 export function GateFacts({ project, issue, need, job, atMerge, ground = "page" }: Props) {
   const review = need?.review;
   const accepted = acceptedOf(need, job);
   const preview = usePreviewAtGate(project, issue, atMerge);
   const points = review?.points ?? [];
-  if (!review?.word && !accepted && !preview) return null;
+  const pr = atMerge ? prOf(need, job) : null;
+  if (!review?.word && !accepted && !preview && !pr) return null;
   return (
     <div className={s.facts} data-ground={ground}>
+      {pr && (
+        <p className={s.line} data-pr={"href" in pr ? "link" : "unreadable"}>
+          {"href" in pr ? (
+            <a href={pr.href} target="_blank" rel="noopener noreferrer" className={s.pr}>
+              Open the pull request<span className={s.sr}> and its review (opens in a new tab)</span>
+            </a>
+          ) : (
+            <>
+              <Icon name="alert" size={12} />
+              <span>The pull request's link could not be read, so it cannot be opened from here.</span>
+            </>
+          )}
+        </p>
+      )}
       {review?.word && (
         <div className={s.review} data-level={review.level}>
           <p>
