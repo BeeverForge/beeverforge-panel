@@ -9,10 +9,11 @@ import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Markdown } from "../../ui/Markdown";
 import { EngineLink } from "../../ui/EngineLink";
-import { useEngine } from "../../live/useLiveQueries";
+import { useEngine, useInbox } from "../../live/useLiveQueries";
 import { useBoardWrites } from "./useBoard";
 import { RereadNote } from "./RereadNote";
 import { CardForm } from "./CardForm";
+import { Answers, kindOf, questionOf } from "../answer/Answers";
 import { Preview } from "./Preview";
 import { previewUnit } from "./previewUnit";
 import s from "./board.module.css";
@@ -30,6 +31,13 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
   const engine = useEngine();
   // The engine lists a card's newest run first; that run's workflow is what the card's link opens.
   const run = (engine.data?.jobs ?? []).find((j) => j.project === project && j.issue === ref);
+  // The inbox's own item for this card (same project, same reference) is what asks a person; with
+  // no item, or an inbox not read, nothing is offered.
+  const inbox = useInbox();
+  // Once a read has failed, older cached data is not trusted: nothing is offered.
+  const need = inbox.isError ? undefined : inbox.data?.find((it) => it.project === project && String(it.issue) === ref);
+  const waitingJob = run?.status === "running" ? run : undefined;
+  const needKind = need ? (kindOf(need, waitingJob) ?? "impediment") : null;
   const writes = useBoardWrites(project);
   const now = useNow();
   const [reasonFor, setReasonFor] = useState<null | "close" | "remove">(null);
@@ -69,6 +77,14 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
             )}
             {c.started && <EngineLink href={run?.temporal_url} hint={engine.data?.ui_hint} what={`run #${ref}`} label="Engine" iconAfter size={12} className={s.engineChip} offClassName={s.engineOff} />}
           </div>
+
+          {inbox.isError && <p className={s.sub}>What waits on this card could not be read.</p>}
+          {need && needKind && (
+            <div>
+              <p className={s.sub}>{questionOf(needKind, need, waitingJob)}</p>
+              <Answers project={project} issue={ref} kind={needKind} need={need} job={waitingJob} />
+            </div>
+          )}
 
           {c.body ? <Markdown>{c.body}</Markdown> : <p className={s.sub}>This card has no description.</p>}
 
