@@ -90,3 +90,24 @@ test("a card's thread says who wrote each comment and when, and that a comment c
   await expect(drawer.getByText(/^A posted comment cannot be edited or deleted from here/)).toBeVisible();
   expect(await seriousViolations(page)).toEqual([]);
 });
+
+// BeeverForge/beeverforge-panel#105. Closing a dialog or drawer puts a keyboard user back where they were.
+test("a drawer and a dialog by keyboard give focus back to what opened them", async ({ page }) => {
+  await page.goto("/p/atlas-docs/board");
+  const newCard = page.getByRole("button", { name: "New card" });
+  await newCard.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "New card" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(newCard).toBeFocused();
+
+  const card = page.locator("[data-card]").first();
+  const ref = (await card.getAttribute("data-card"))!;
+  await card.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(`[data-card="${ref}"]`)).toBeFocused();
+});
