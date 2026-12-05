@@ -11,11 +11,14 @@ two sockets. The core is headless; this panel replaces the page it still serves 
 (`beeverforge/api/panel.html`), as the core's ADR-0059 records
 ([BeeverForge/beeverforge-oss#590](https://github.com/BeeverForge/beeverforge-oss/pull/590)).
 
-**Not shipped yet.** A deployment still serves the core's `panel.html`. The panel will reach a
-deployment as an [image of its own](#the-image) that the core's compose file starts, serving the
-built files and passing everything else to the core on the same origin. The image builds from this
-repository and a [release](docs/RELEASING.md) publishes it. None has been cut yet, and the compose
-file does not start it. The work is tracked in
+**Released, not yet started by the core.** The panel reaches a deployment as an
+[image of its own](#the-image), serving the built files and passing everything else to the core on
+the same origin. A [release](docs/RELEASING.md) publishes it: the first is
+[`v0.1.0`](https://github.com/BeeverForge/beeverforge-panel/releases/tag/v0.1.0),
+`ghcr.io/beeverforge/beeverforge-panel:v0.1.0`. The core's compose file does not start it yet
+([#9](https://github.com/BeeverForge/beeverforge-panel/issues/9)), so a deployment still serves the
+core's `panel.html` until the switch
+([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)). The work is tracked in
 [epic #2](https://github.com/BeeverForge/beeverforge-panel/issues/2), and each issue's priority
 label says how soon ([CONTRIBUTING.md](CONTRIBUTING.md#issues-and-their-priority)).
 
@@ -214,8 +217,11 @@ cursor and captions are drawn into the recording only.
 
 - **Not at parity.** [docs/PARITY.md](docs/PARITY.md) lists what the default panel does and this one
   does not yet, with the issue for each.
-- **Not shipped.** No [release](docs/RELEASING.md) of the image has been cut, and the core's compose
-  file does not start it.
+- **Not started by the core.** The image is released
+  ([`v0.1.0`](https://github.com/BeeverForge/beeverforge-panel/releases/tag/v0.1.0)), and the core's
+  compose file does not start it yet ([#9](https://github.com/BeeverForge/beeverforge-panel/issues/9)),
+  so a deployment still serves `panel.html` until the switch
+  ([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)).
 - **The image has only met the simulator** and a stand-in for the core, not a real deployment.
 - **The product role's replies are the simulator's**, a few fixed patterns; a real deployment's
   come from its worker. Requirements, documents, the system map and the agenda are the rig's own.
