@@ -81,6 +81,36 @@ for (const width of [320, 375, 414]) {
   });
 }
 
+// BeeverForge/beeverforge-panel#31. At an intermediate width a live card's title is read whole beside
+// its station, not broken into fragments, and no width makes the page scroll sideways.
+for (const width of [930, 1100, 375]) {
+  test(`a live card's title reads whole beside its station at ${width}px`, async ({ page }) => {
+    const project = "atlas-docs";
+    const speed = await simSpeed();
+    try {
+      await simSpeed(1);
+      await simStage(project, "merge_human");
+      const live = (await simLive()).find((j) => j.project === project);
+      expect(live, "the staged line must be running").toBeDefined();
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/");
+      const card = page.getByRole("region", { name: "Production lines" }).locator(`[aria-label^="#${live!.issue} "]`).first();
+      await expect(card).toBeVisible();
+      const title = card.locator("p").first();
+      const box = (await title.boundingBox())!;
+      // A legible measure: wide enough for words, not one or two characters a line.
+      expect(box.width).toBeGreaterThanOrEqual(150);
+      // The title is not cut off: its text fits the box it is drawn in.
+      expect(await title.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+      await expect(card).toHaveAttribute("aria-label", /(held|at) \S/);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(0);
+    } finally {
+      await simSpeed(speed);
+    }
+  });
+}
+
 // BeeverForge/beeverforge-panel#29. The merge gate offers a way to inspect the pull request beside
 // Merge, by keyboard, and says what it cannot open rather than linking something broken.
 test.describe("the pull request from the merge gate", () => {

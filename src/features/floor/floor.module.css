@@ -513,9 +513,17 @@
   }
 
   /* ── the narrow cabinet: one strip per line ──────────────────────────────────────────── */
-  @media (max-width: 900px) {
+  /* Folds where the stations would leave a card too narrow to read its title beside its station. */
+  @media (max-width: 1180px) {
     .head {
       display: none;
+    }
+    /* Folded, a card has the line's width: its whole title is shown, with no hover needed. */
+    .cardTitle,
+    .card[data-held] .cardTitle {
+      display: block;
+      -webkit-line-clamp: unset;
+      overflow-wrap: anywhere;
     }
     .row,
     .row[data-idle] {
