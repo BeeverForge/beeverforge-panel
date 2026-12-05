@@ -94,4 +94,20 @@ describe("filtering the board by label", () => {
     expect(screen.queryByRole("button", { name: "Clear filter" })).toBeNull();
     expect(server.posts).toBe(0);
   });
+
+  it("draws a column whose cards the filter hid, and says so rather than that it is empty", async () => {
+    server.board = { ...BOARD, cards: [...BOARD.cards!, { ref: "5", title: "Eps", column: "Ready for Work", labels: ["ui"] }].filter((c) => c.ref !== "3" && c.ref !== "4") };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <WordsContext.Provider value={WORDS}>
+          <BoardPage />
+        </WordsContext.Provider>
+      </QueryClientProvider>,
+    );
+    await screen.findByText("Alpha");
+    choose("bug");
+    const col = screen.getByRole("region", { name: /^Ready for Work, 1 cards, none shown/ });
+    expect(within(col).getByText("No card in this column carries the chosen labels")).toBeTruthy();
+    expect(within(col).queryByText(/nothing to take/)).toBeNull();
+  });
 });
