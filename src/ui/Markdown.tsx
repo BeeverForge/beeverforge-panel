@@ -78,7 +78,7 @@ function dropDisclosureTags() {
 
 /** Slack writes bold as `*x*`; Markdown reads that as italic. A `*x*` standing on its own (not part
  *  of `**x**`, not a spaced `2 * 3`) is made `**x**`. Code spans and fences are left as written. */
-function slackBold(text: string): string {
+function singleStarBold(text: string): string {
   return text
     .split(/(```[\s\S]*?```|`[^`\n]*`)/)
     .map((part, i) => (i % 2 ? part : part.replace(/(^|[^*\w\\])\*(?![\s*])([^*\n]*?[^\s*])\*(?![*\w])/g, "$1**$2**")))
@@ -88,15 +88,15 @@ function slackBold(text: string): string {
 export function Markdown({
   children,
   breaks = false,
-  slack = false,
+  starBold = false,
 }: {
   children: string;
   /** Keep each written line break. */
   breaks?: boolean;
   /** Read Slack's `*bold*` as bold. */
-  slack?: boolean;
+  starBold?: boolean;
 }) {
-  const text = slack ? slackBold(children) : children;
+  const text = starBold ? singleStarBold(children) : children;
   return (
     <div className={s.md}>
       <ReactMarkdown

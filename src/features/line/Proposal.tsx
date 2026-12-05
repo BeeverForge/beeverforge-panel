@@ -44,7 +44,7 @@ export function Proposal({ suggestion: sg, busy, onApprove }: { suggestion: Stag
                 <dt>{key}</dt>
                 <dd>
                   <div style={WRAP}>
-                    <Markdown breaks slack>
+                    <Markdown breaks starBold>
                       {String(value)}
                     </Markdown>
                   </div>
