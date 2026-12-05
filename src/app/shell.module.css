@@ -241,7 +241,7 @@
   .who {
     flex: 0 1 auto;
     min-width: 0;
-    max-width: 260px;
+    max-width: 180px;
     overflow: hidden;
     text-overflow: ellipsis;
     color: var(--text-2);
@@ -274,6 +274,10 @@
     .top[data-line] .who {
       display: none;
     }
+    /* Where the bar hides the identity, More shows it. */
+    .top[data-more="line"] .moreBtn {
+      display: grid;
+    }
   }
   @media (max-width: 1100px) {
     /* Out of sight, still the button's name. */
@@ -293,9 +297,6 @@
     .top[data-more="line"] .wide,
     .floorWord {
       display: none;
-    }
-    .top[data-more="line"] .moreBtn {
-      display: grid;
     }
   }
   @media (max-width: 899px) {
@@ -350,6 +351,14 @@
     }
     .top[data-more="floor"] .moreBtn {
       display: grid;
+    }
+    /* With no More to hold it, the floor's bar keeps the identity, and it is what shrinks. */
+    .top:not([data-more]) .who {
+      flex: 0 1 auto;
+      max-width: 96px;
+    }
+    .top:not([data-more]) .live {
+      flex: none;
     }
     .live {
       padding: 0 8px;

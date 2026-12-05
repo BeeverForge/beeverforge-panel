@@ -7,6 +7,12 @@
     flex: 1 1 0;
     min-width: 0;
   }
+  /* Wide enough to show the identity, the line's name has the room it needs first: the identity is cut before it. */
+  @media (min-width: 1280px) {
+    .bar {
+      flex: 1 0 auto;
+    }
+  }
   .crumb {
     flex: none;
     color: var(--text-4);

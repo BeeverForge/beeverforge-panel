@@ -114,8 +114,10 @@ for (const width of [320, 375, 768, 899, 900, 1024, 1100, 1101, 1440]) {
       await expect(menu.getByRole("link", { name: "The floor" })).toBeVisible();
       await expect(menu.getByRole("button", { name: /Switch to the (light|dark) theme/ })).toBeVisible();
     } else {
-      await expect(more).toBeHidden();
-      // With no More, the way back to the floor is named in the bar itself.
+      // More shows wherever the bar hides the identity; above that the bar holds it all.
+      if (width <= 1279) await expect(more).toBeVisible();
+      else await expect(more).toBeHidden();
+      // The way back to the floor is named in the bar itself.
       await expect(banner(page).getByRole("link", { name: /the floor$/ }).getByText("Floor", { exact: true })).toBeVisible();
     }
   });
@@ -206,3 +208,48 @@ for (const theme of ["dark", "light"] as const) {
     await page.unrouteAll({ behavior: "wait" });
   });
 }
+
+const LONG_WHO = "a-person-with-a-remarkably-long-sign-in-name@example.org";
+const asLongWho = (page: Page, logout: string | null) =>
+  page.route("**/api/v1/whoami", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...((await response.json()) as object), id: LONG_WHO, display: LONG_WHO, scopes: ["floor", "product"], logout } });
+  });
+
+test("on a line at 1200px the identity is reachable from More", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await asLongWho(page, "/auth/logout");
+  await page.goto("/p/tidepool-mobile");
+  await expect(picker(page, "tidepool-mobile")).toBeVisible();
+  await expect(page.getByTestId("signed-in-as")).toBeHidden();
+  await banner(page).getByRole("button", { name: "More" }).click();
+  const menu = page.getByRole("dialog", { name: "More" });
+  await expect(menu).toContainText(`Signed in as ${LONG_WHO} · floor, product`);
+  await page.keyboard.press("Escape");
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+for (const width of [1101, 1280, 1440]) {
+  test(`a long identity is cut before the line's name is, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await asLongWho(page, "/auth/logout");
+    await page.goto("/p/tidepool-mobile");
+    await expect(picker(page, "tidepool-mobile")).toBeVisible();
+    await page.waitForLoadState("networkidle").catch(() => {});
+    expect(await picker(page, "tidepool-mobile").locator("span").evaluate((name) => name.scrollWidth - name.clientWidth)).toBeLessThanOrEqual(0);
+    await fits(page);
+    await page.unrouteAll({ behavior: "wait" });
+  });
+}
+
+test("on the floor with no sign-out address the identity stays and the bar fits 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await asLongWho(page, null);
+  await page.goto("/");
+  const who = page.getByTestId("signed-in-as");
+  await expect(who).toBeVisible();
+  await expect(banner(page).getByRole("button", { name: "More" })).toHaveCount(0);
+  await fits(page);
+  await expect.poll(async () => (await banner(page).getByRole("status").locator("span").boundingBox())?.width ?? 0).toBeGreaterThan(30);
+  await page.unrouteAll({ behavior: "wait" });
+});

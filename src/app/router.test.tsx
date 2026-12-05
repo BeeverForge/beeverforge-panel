@@ -3,7 +3,7 @@
 // that names no line lands on the line visited last, and the top bar offers a line's pages and the
 // other lines. The router, the shell and the line's layout are the real ones; each page is a
 // stand-in that says which page opened for which line.
-import { QueryClient, QueryClientProvider, type DefaultOptions } from "@tanstack/react-query";
+import { QueryClient, focusManager, QueryClientProvider, type DefaultOptions } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryHistory, createRouter, RouterProvider, useParams } from "@tanstack/react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -577,6 +577,34 @@ describe("a credential replaced under an open page", () => {
     const box = notice.closest("[role=alert]") as HTMLElement;
     expect(within(box).getByRole("link", { name: "Sign out" })).toBeTruthy();
     fireEvent.click(within(box).getByRole("button", { name: "Stay here" }));
+    expect(screen.queryByText(/session changed/)).toBeNull();
+  });
+});
+
+describe("a credential read again when the window regains focus", () => {
+  const refocus = async () => {
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["whoami"], refetchType: "none" });
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+  };
+
+  it("says it moved the person when the identity differs", async () => {
+    await open("/p/borea/board");
+    await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
+    server.who = "newcomer";
+    server.scopes = ["product"];
+    server.refuseProjects = true;
+    await refocus();
+    expect(await screen.findByText(/This browser's session changed/)).toBeTruthy();
+  });
+
+  it("says nothing when the identity is the same", async () => {
+    await open("/p/borea/board");
+    await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
+    await refocus();
+    await waitFor(() => expect(client.getQueryState(["whoami"])?.isInvalidated).toBe(false));
     expect(screen.queryByText(/session changed/)).toBeNull();
   });
 });
