@@ -76,9 +76,64 @@ function dropDisclosureTags() {
   return (tree: MdNode) => walk(tree);
 }
 
-export function Markdown({ children, breaks = false }: { children: string; /** Keep each written line break. */ breaks?: boolean }) {
+/** Slack writes bold as `*x*`; Markdown reads that as italic. A `*x*` standing on its own (not part
+ *  of `**x**`, not a spaced `2 * 3`) is made `**x**`. Code spans, fenced (``` or ~~~) and indented blocks are left as written. */
+function singleStarBold(text: string): string {
+  const bold = (s: string) =>
+    s
+      .split(/(`[^`\n]*`)/)
+      .map((part, i) => (i % 2 ? part : part.replace(/(^|[^*\w\\])\*(?![\s*])([^*\n]*?[^\s*])\*(?![*\w])/g, "$1**$2**")))
+      .join("");
+  const out: string[] = [];
+  let fence: string | null = null; // the marker that opened the fence in force
+  let blankBefore = true; // an indented line is code only at the start or after a blank line
+  let prose: string[] = [];
+  const flush = () => {
+    if (prose.length) out.push(bold(prose.join("\n")));
+    prose = [];
+  };
+  for (const line of text.split("\n")) {
+    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence) {
+      out.push(line);
+      if (mark && mark[0] === fence[0] && mark.length >= fence.length && !line.slice(line.indexOf(mark) + mark.length).trim()) fence = null;
+    } else if (mark) {
+      flush();
+      out.push(line);
+      fence = mark;
+    } else if (blankBefore && /^(?: {4}|\t)\S/.test(line)) {
+      flush();
+      out.push(line);
+      blankBefore = false;
+      continue;
+    } else if (out.length && !prose.length && /^(?: {4}|\t)/.test(line) && !blankBefore) {
+      out.push(line);
+    } else {
+      prose.push(line);
+    }
+    blankBefore = !line.trim();
+  }
+  flush();
+  return out.join("\n");
+}
+
+export function Markdown({
+  children,
+  breaks = false,
+  starBold = false,
+  compact = false,
+}: {
+  children: string;
+  /** Keep each written line break. */
+  breaks?: boolean;
+  /** Read Slack's `*bold*` as bold. */
+  starBold?: boolean;
+  /** Inherit the surrounding size, spacing and colour instead of setting its own. */
+  compact?: boolean;
+}) {
+  const text = starBold ? singleStarBold(children) : children;
   return (
-    <div className={s.md}>
+    <div className={compact ? `${s.md} ${s.compact}` : s.md}>
       <ReactMarkdown
         remarkPlugins={breaks ? [remarkGfm, dropDisclosureTags, keepLineBreaks] : [remarkGfm, dropDisclosureTags]}
         components={{
@@ -90,7 +145,7 @@ export function Markdown({ children, breaks = false }: { children: string; /** K
           img: ({ src, alt }) => <NamedImage address={typeof src === "string" ? src : ""} alt={alt ?? ""} />,
         }}
       >
-        {children}
+        {text}
       </ReactMarkdown>
     </div>
   );

@@ -5,10 +5,11 @@
 // are the server's to say; this paints them (#68).
 import type { StagedSuggestion } from "../../api/types";
 import { Button } from "../../ui/Button";
+import { Markdown } from "../../ui/Markdown";
 import s from "./line.module.css";
 
-/** A parameter's value as it was written: a line break is a line break, a long word wraps. */
-const AS_WRITTEN = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
+/** A long word in a parameter wraps. */
+const WRAP = { overflowWrap: "anywhere" } as const;
 
 /** Why a proposal is shown and not offered (`messages.staged`). A button that silently stops
  *  working teaches the same wrong lesson as one that vanishes on a refresh, so each reason is a
@@ -42,7 +43,11 @@ export function Proposal({ suggestion: sg, busy, onApprove }: { suggestion: Stag
               <div key={key}>
                 <dt>{key}</dt>
                 <dd>
-                  <span style={AS_WRITTEN}>{String(value)}</span>
+                  <div style={WRAP}>
+                    <Markdown breaks starBold compact>
+                      {String(value)}
+                    </Markdown>
+                  </div>
                   {what ? <small>{what}</small> : null}
                 </dd>
               </div>

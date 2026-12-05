@@ -115,3 +115,27 @@ describe("a collapsible section written as HTML", () => {
     expect(kept.textContent).toContain("line one\nline two");
   });
 });
+
+describe("Slack's *bold*", () => {
+  const bolded = (text: string) => render(<Markdown starBold>{text}</Markdown>).container;
+
+  it("is bold in prose", () => {
+    const page = bolded("say *this* now");
+    expect([...page.querySelectorAll("strong")].map((b) => b.textContent)).toEqual(["this"]);
+  });
+
+  it.each([
+    ["a ``` fence", "```\n*raw*\n```"],
+    ["a ~~~ fence", "~~~\n*raw*\n~~~"],
+    ["an indented block", "text\n\n    *raw*\n"],
+  ])("is left as written inside %s", (_name, text) => {
+    const page = bolded(text);
+    expect(page.querySelectorAll("strong")).toHaveLength(0);
+    expect(page.querySelector("pre")?.textContent).toContain("*raw*");
+  });
+
+  it("is bold again after a fence closes", () => {
+    const page = bolded("~~~\n*raw*\n~~~\n\n*real*");
+    expect([...page.querySelectorAll("strong")].map((b) => b.textContent)).toEqual(["real"]);
+  });
+});
