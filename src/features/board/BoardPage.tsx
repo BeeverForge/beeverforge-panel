@@ -197,6 +197,7 @@ function Card({ card, now, onOpen, onMove }: { card: BoardCard; now: number; onO
         type="button"
         className={s.cardBtn}
         data-card={card.ref}
+        data-focus-key={`card:${card.ref}`}
         onClick={() => onOpen(card.ref ?? "")}
         onKeyDown={(e) => {
           if (e.key === "ArrowLeft" || e.key === "ArrowRight") {

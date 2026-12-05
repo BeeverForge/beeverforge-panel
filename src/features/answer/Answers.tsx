@@ -157,7 +157,7 @@ export function Answers({ project, issue, kind, need, job, onPlate }: Props) {
           );
         if (key === "adjust")
           return (
-            <Button key={key} size="sm" title={o.consequence} onClick={() => setDialog("adjust")}>
+            <Button key={key} size="sm" title={o.consequence} data-focus-key={`answer:${project}#${issue}:adjust`} onClick={() => setDialog("adjust")}>
               {label}…
             </Button>
           );
@@ -171,7 +171,7 @@ export function Answers({ project, issue, kind, need, job, onPlate }: Props) {
     }
     case "approval":
       body = (
-        <Button size="sm" tier="primary" onClick={() => setDialog("approve")}>
+        <Button size="sm" tier="primary" data-focus-key={`answer:${project}#${issue}:approve`} onClick={() => setDialog("approve")}>
           Review and release…
         </Button>
       );
@@ -188,7 +188,7 @@ export function Answers({ project, issue, kind, need, job, onPlate }: Props) {
       break;
     case "wedged":
       body = (
-        <Button size="sm" tier="primary" onClick={() => setDialog("stop")}>
+        <Button size="sm" tier="primary" data-focus-key={`answer:${project}#${issue}:stop`} onClick={() => setDialog("stop")}>
           Stop…
         </Button>
       );
