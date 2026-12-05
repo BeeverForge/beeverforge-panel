@@ -1,6 +1,6 @@
 // One card, opened beside its board: what it asks for, its thread, its preview, and what a person
 // may still do to it. The words on the controls are the server's (`catalog.card_view`).
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
@@ -12,6 +12,7 @@ import { EngineLink } from "../../ui/EngineLink";
 import { useEngine, useInbox } from "../../live/useLiveQueries";
 import { useBoardWrites } from "./useBoard";
 import { RereadNote } from "./RereadNote";
+import { queueOf } from "./columns";
 import { CardForm } from "./CardForm";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
 import { Preview } from "./Preview";
@@ -44,10 +45,36 @@ export function CardDrawer({ project, cardRef, preview, onClose, readOnly = fals
   const [reason, setReason] = useState("");
   const [comment, setComment] = useState("");
   const [editing, setEditing] = useState(false);
+  const [queueing, setQueueing] = useState(false);
+  const [refusal, setRefusal] = useState("");
+  const placed = useRef<HTMLSpanElement>(null);
+  // Set when a move this drawer asked for has landed; focus follows once the card is drawn in its new column.
+  const [focusPlaced, setFocusPlaced] = useState(false);
   const c = read.data?.card;
   const words = c?.words ?? {};
   // The server refuses Edit and Reopen on a card the product role opened.
   const byProduct = Boolean(c?.opened_by_product);
+
+  // Where the board holds this card, and the queue it could go to: only an open card nobody has
+  // started, still in the backlog, is offered the move. The server has the last word on a move.
+  const column = board.data?.cards?.find((x) => x.ref === ref)?.column ?? "";
+  const queue = queueOf(board.data);
+  const queueable = Boolean(!readOnly && queue && column && column === board.data?.backlog_column && c?.open !== false && !c?.started);
+  const queueIt = () => {
+    if (!queue) return;
+    setRefusal("");
+    writes.move.mutate(
+      { issue: ref, column: queue },
+      {
+        onSuccess: () => (setQueueing(false), setFocusPlaced(true)),
+        onError: (e) => (setQueueing(false), setRefusal(`#${ref} stays in ${column} — ${e instanceof Error && e.message ? e.message : "it did not say why"}`)),
+      },
+    );
+  };
+
+  useEffect(() => {
+    if (focusPlaced && queue && column === queue) placed.current?.focus();
+  }, [focusPlaced, column, queue]);
 
   if (editing && c && !readOnly) return <CardForm key={ref} project={project} editing={{ ref, title: c.title ?? "", body: c.body ?? "" }} onClose={() => setEditing(false)} />;
 
@@ -69,6 +96,11 @@ export function CardDrawer({ project, cardRef, preview, onClose, readOnly = fals
             <span className={s.stateChip} data-state={c.state}>
               {c.state === "open" ? "open" : c.state ?? "?"}
             </span>
+            {column && (
+              <span ref={placed} tabIndex={-1} role="status" className={s.sub}>
+                In {column}
+              </span>
+            )}
             {c.opened_by_product && <span className={s.sub}>opened by the product role from {c.opened_by_product}</span>}
             {c.started && (
               <Link to="/p/$project" params={{ project }} className={s.heldBy}>
@@ -95,6 +127,11 @@ export function CardDrawer({ project, cardRef, preview, onClose, readOnly = fals
                   Edit
                 </Button>
               )}
+              {queueable && queue && (
+                <Button size="sm" tier="primary" icon="plus" onClick={() => (setRefusal(""), setQueueing(true))}>
+                  Add to {queue}
+                </Button>
+              )}
               {c.open !== false ? (
                 <>
                   <Button size="sm" tier="quiet" onClick={() => setReasonFor("close")}>
@@ -112,6 +149,11 @@ export function CardDrawer({ project, cardRef, preview, onClose, readOnly = fals
                 </Button>
               )}
             </div>
+          )}
+          {refusal && (
+            <Note tone="alarm" icon="alert" role="alert">
+              {refusal}
+            </Note>
           )}
           {words.note && <p className={s.sub}>{words.note}</p>}
           {c.open === false && byProduct && <p className={s.sub}>This card was opened by the product role: ask the product role to reopen it.</p>}
@@ -161,6 +203,19 @@ export function CardDrawer({ project, cardRef, preview, onClose, readOnly = fals
             )}
           </section>
         </div>
+      )}
+
+      {queueing && queue && (
+        <Dialog open onOpenChange={(o) => !o && setQueueing(false)} title={`Add #${ref} to ${queue}?`} description={`${queue} is where pickup looks: the factory may start #${ref} as soon as it is the next card, and a run spends money.`}>
+          <DialogActions>
+            <Button tier="quiet" onClick={() => setQueueing(false)}>
+              {words.cancel ?? "Cancel"}
+            </Button>
+            <Button tier="primary" busy={writes.move.isPending} onClick={queueIt}>
+              Add to {queue}
+            </Button>
+          </DialogActions>
+        </Dialog>
       )}
 
       {reasonFor && (

@@ -64,9 +64,9 @@ export function Skeleton({ w = "100%", h = 12, r, style }: { w?: number | string
 }
 
 /** A sentence that stands where content would be: unread (`tone="alarm"`) is never drawn as empty. */
-export function Note({ children, tone, icon }: { children: ReactNode; tone?: "alarm"; icon?: IconName }) {
+export function Note({ children, tone, icon, role }: { children: ReactNode; tone?: "alarm"; icon?: IconName; role?: "alert" }) {
   return (
-    <div className={s.note} data-tone={tone} role={tone === "alarm" ? "status" : undefined}>
+    <div className={s.note} data-tone={tone} role={role ?? (tone === "alarm" ? "status" : undefined)}>
       {icon && <Icon name={icon} size={15} />}
       <div>{children}</div>
     </div>

@@ -450,9 +450,23 @@ export interface MetricsRun {
   model?: string;
   harness?: string;
   role?: string;
+  /** `board` or `product`: which the server decided once (`metrics_view.run_kind`, core #605). */
+  kind?: string;
   date: string;
   ticket: string;
   cost_usd?: number;
+  input_tokens?: number;
+  output_tokens?: number;
+}
+
+/** The product role's calls, apart from the board's; `said.labels` are its headings, in the project's language. */
+export interface MetricsProduct {
+  calls?: number;
+  cost_usd?: number;
+  tokens?: number;
+  avg_cost_per_call?: number;
+  by_kind?: Record<string, { calls?: number; cost_usd?: number; tokens?: number }>;
+  said?: { labels?: Record<string, string> };
 }
 
 export interface Autonomy {
@@ -480,7 +494,8 @@ export interface MetricsRead {
   project?: N<string>;
   runs?: N<MetricsRun[]>;
   tasks?: N<MetricsTask[]>;
-  totals?: N<{ cost_usd?: N<number>; tokens?: N<number>; tasks?: N<number>; avg_cost_per_task?: N<number>; avg_wall_s?: N<number>; agent_runs?: N<number> }>;
+  product?: N<MetricsProduct>;
+  totals?: N<{ cost_usd?: N<number>; board_cost_usd?: N<number>; product_cost_usd?: N<number>; tokens?: N<number>; tasks?: N<number>; avg_cost_per_task?: N<number>; avg_wall_s?: N<number>; agent_runs?: N<number> }>;
   autonomy?: N<Autonomy>;
 }
 
