@@ -241,7 +241,7 @@ describe("a card's waiting job is answered from its drawer", () => {
     expect(screen.getByRole("button", { name: /Skip/ })).toBeTruthy();
   });
 
-  it("shows no answer, and says so, when the inbox could not be read, though the item would match", async () => {
+  it("shows no answer for a card that has no item in the inbox", async () => {
     server.inbox = null;
     await openCard("9");
     await waitFor(() => expect(client.getQueryState(["inbox"])?.status).toBe("error"));
