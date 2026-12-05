@@ -105,7 +105,9 @@ function RunLog({ project, issue }: { project: string; issue: string }) {
   const found = findIn(events, find);
   const searching = Boolean(find.trim());
   const shown = all ? found : found.slice(-CAP);
-  const total = events.length + dropped;
+  const loaded = live ? stream.link !== "connecting" || events.length > 0 : read.isSuccess;
+  const held = dropped > 0 ? `of the last ${events.length} lines` : `of ${events.length} lines`;
+  const count = searching ? `${found.length} ${held} match` : dropped > 0 ? `the last ${events.length} lines` : `${events.length} lines`;
   return (
     <>
       <div className={s.detailHead}>
@@ -119,8 +121,13 @@ function RunLog({ project, issue }: { project: string; issue: string }) {
             <Link to="/p/$project" params={{ project }}>
               its line
             </Link>
-            {" · "}
-            {searching ? `${found.length} of ${total} lines match` : `${total} lines`}
+            {loaded && (
+              <>
+                {" · "}
+                {count}
+                {dropped > 0 && `; ${dropped} earlier lines were dropped`}
+              </>
+            )}
           </p>
         </div>
         <input type="search" placeholder="Find in this log" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Find in this log" className={s.find} />
@@ -137,7 +144,7 @@ function RunLog({ project, issue }: { project: string; issue: string }) {
               </button>
             </p>
           )}
-          {dropped > 0 && (all || !searching) && (
+          {dropped > 0 && (
             <p className={s.sub}>The first {dropped} lines of this running log were dropped to keep it small; the log on disk has them.</p>
           )}
           <LogFeed events={shown} follow={live} find={find} height="calc(100dvh - 250px)" label={`Log of ${project} #${issue}`} empty={searching && events.length ? "No line matches." : !live && read.isPending ? "Reading the journal…" : "No journal for this run on this machine."} />

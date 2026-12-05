@@ -3,7 +3,7 @@
 // as displayed; says "no line matches" on no hit; the header counts; a switch of run resets the
 // search and "Show all"; a cut log says "last N of M".
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { JournalEvent } from "../../api/types";
@@ -11,13 +11,14 @@ import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { LogsPage } from "./LogsPage";
 
-const server = vi.hoisted(() => ({ logs: {} as Record<string, unknown[]>, params: { project: "acme", issue: "7" } }));
+const server = vi.hoisted(() => ({ logs: {} as Record<string, unknown[]>, params: { project: "acme", issue: "7" }, running: false, fail: false }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
     const m = /\/api\/jobs\/acme\/(\d+)\/events/.exec(path);
+    if (m && server.fail) throw new Error("boom");
     if (m) return server.logs[m[1]!] ?? [];
-    if (path === "/api/v1/temporal/jobs") return { connected: true, jobs: [] };
+    if (path === "/api/v1/temporal/jobs") return { connected: true, jobs: server.running ? [{ project: "acme", issue: "7", status: "running" }] : [] };
     return [];
   },
 }));
@@ -50,6 +51,9 @@ function page() {
 afterEach(() => {
   cleanup();
   server.params = { project: "acme", issue: "7" };
+  server.running = false;
+  server.fail = false;
+  vi.unstubAllGlobals();
 });
 
 describe("searching a run's log", () => {
@@ -93,5 +97,46 @@ describe("searching a run's log", () => {
     rerender();
     await screen.findByText(/5 lines/);
     expect((screen.getByLabelText("Find in this log") as HTMLInputElement).value).toBe("");
+  });
+});
+
+describe("a log with no count yet", () => {
+  it("shows no count while it loads, and none when the read failed", async () => {
+    server.logs["7"] = lines(3);
+    page();
+    expect(screen.queryByText(/ lines/)).toBeNull();
+    await screen.findByText(/3 lines/);
+    cleanup();
+    server.fail = true;
+    page();
+    await screen.findByText(/could not be read/);
+    expect(screen.queryByText(/\b0 lines/)).toBeNull();
+  });
+});
+
+describe("a running log that dropped lines", () => {
+  it("says so while searching, and words the header as matches among the lines held", async () => {
+    class Source {
+      static last: Source;
+      onopen?: () => void;
+      onmessage?: (ev: { data: string }) => void;
+      onerror?: () => void;
+      readyState = 1;
+      constructor() {
+        Source.last = this;
+      }
+      addEventListener() {}
+      close() {}
+    }
+    vi.stubGlobal("EventSource", Object.assign(Source, { CLOSED: 2 }));
+    server.running = true;
+    page();
+    await vi.waitFor(() => expect(Source.last).toBeTruthy());
+    act(() => {
+      for (let i = 0; i < 3005; i++) Source.last.onmessage!({ data: JSON.stringify({ kind: "note", message: i === 4000 ? "x" : `line ${i}` }) });
+    });
+    fireEvent.change(screen.getByLabelText("Find in this log"), { target: { value: "line 3004" } });
+    expect(await screen.findByText(/1 of the last 3000 lines match; 5 earlier lines were dropped/)).toBeTruthy();
+    expect(screen.getByText(/The first 5 lines of this running log were dropped/)).toBeTruthy();
   });
 });
