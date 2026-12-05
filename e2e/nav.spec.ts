@@ -114,8 +114,10 @@ for (const width of [320, 375, 768, 899, 900, 1024, 1100, 1101, 1440]) {
       await expect(menu.getByRole("link", { name: "The floor" })).toBeVisible();
       await expect(menu.getByRole("button", { name: /Switch to the (light|dark) theme/ })).toBeVisible();
     } else {
-      await expect(more).toBeHidden();
-      // With no More, the way back to the floor is named in the bar itself.
+      // More shows wherever the bar hides the identity; above that the bar holds it all.
+      if (width <= 1279) await expect(more).toBeVisible();
+      else await expect(more).toBeHidden();
+      // The way back to the floor is named in the bar itself.
       await expect(banner(page).getByRole("link", { name: /the floor$/ }).getByText("Floor", { exact: true })).toBeVisible();
     }
   });
@@ -131,7 +133,8 @@ for (const width of [320, 700, 768, 1024, 1101, 1440]) {
     });
     for (const [path, folded] of [
       ["/", width <= 700],
-      ["/p/tidepool-mobile", width <= 1100],
+      // A line's bar folds signing out into More up to 1279px, so the line's name keeps its room.
+      ["/p/tidepool-mobile", width <= 1279],
     ] as const) {
       await page.goto(path);
       if (folded) await banner(page).getByRole("button", { name: "More" }).click();
@@ -206,3 +209,57 @@ for (const theme of ["dark", "light"] as const) {
     await page.unrouteAll({ behavior: "wait" });
   });
 }
+
+const LONG_WHO = "a-person-with-a-remarkably-long-sign-in-name@example.org";
+const asLongWho = (page: Page, logout: string | null) =>
+  page.route("**/api/v1/whoami", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...((await response.json()) as object), id: LONG_WHO, display: LONG_WHO, scopes: ["floor", "product"], logout } });
+  });
+
+test("on a line at 1200px the identity is reachable from More", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await asLongWho(page, "/auth/logout");
+  await page.goto("/p/tidepool-mobile");
+  await expect(picker(page, "tidepool-mobile")).toBeVisible();
+  await expect(page.getByTestId("signed-in-as")).toBeHidden();
+  await banner(page).getByRole("button", { name: "More" }).click();
+  const menu = page.getByRole("dialog", { name: "More" });
+  await expect(menu).toContainText(`Signed in as ${LONG_WHO} · floor, product`);
+  await page.keyboard.press("Escape");
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+for (const width of [1101, 1280, 1440]) {
+  test(`a long identity is cut before the line's name is, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await asLongWho(page, "/auth/logout");
+    await page.goto("/p/tidepool-mobile");
+    await expect(picker(page, "tidepool-mobile")).toBeVisible();
+    await page.waitForLoadState("networkidle").catch(() => {});
+    expect(await picker(page, "tidepool-mobile").locator("span").evaluate((name) => name.scrollWidth - name.clientWidth)).toBeLessThanOrEqual(0);
+    await fits(page);
+    await page.unrouteAll({ behavior: "wait" });
+  });
+}
+
+test("on the floor with no sign-out address at 320px the identity is in More and the live words keep their room", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await asLongWho(page, null);
+  await page.goto("/");
+  await expect(page.getByTestId("signed-in-as")).toBeHidden();
+  await fits(page);
+  // With no sign-out address the floor still has More, because who is signed in has to show somewhere.
+  await banner(page).getByRole("button", { name: "More" }).click();
+  const menu = page.getByRole("dialog", { name: "More" });
+  await expect(menu).toContainText(`Signed in as ${LONG_WHO} · floor, product`);
+  await expect(menu.getByRole("button", { name: /Switch to the (light|dark) theme/ })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Sign out" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  // The live words keep their room: shown, and not cut. ("live" itself is about 19px wide, so the
+  // 30px floor of the not-live guard above does not apply to it.)
+  const words = banner(page).getByRole("status").locator("span");
+  await expect(words.first()).toBeVisible();
+  expect(await words.first().evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await page.unrouteAll({ behavior: "wait" });
+});

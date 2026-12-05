@@ -238,6 +238,16 @@
     color: var(--text-3);
     padding-left: 15px;
   }
+  .who {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-2);
+    font-size: var(--t-13);
+    white-space: nowrap;
+  }
   .split,
   .asking {
     display: flex;
@@ -260,6 +270,14 @@
     .top[data-line] .search {
       width: 130px;
     }
+    /* The line's name needs the room. A line's bar keeps the identity, the theme and signing out
+       under "More", by name, so More takes no room the line's name needs. */
+    .top[data-more="line"] .wide {
+      display: none;
+    }
+    .top[data-more="line"] .moreBtn {
+      display: grid;
+    }
   }
   @media (max-width: 1100px) {
     /* Out of sight, still the button's name. */
@@ -275,13 +293,9 @@
     .top[data-line] .search {
       width: auto;
     }
-    /* A line's bar keeps the theme, signing out and the floor under "More", by name. */
-    .top[data-more="line"] .wide,
+    /* A line's bar keeps the floor under "More", by name, as well. */
     .floorWord {
       display: none;
-    }
-    .top[data-more="line"] .moreBtn {
-      display: grid;
     }
   }
   @media (max-width: 899px) {
@@ -330,7 +344,10 @@
     .iconBtn {
       margin: 0;
     }
-    .top[data-more="floor"] .wide {
+    /* A 320px bar has no room for the identity: More holds it where there is a More, and the
+       live words keep the room they need where there is none. */
+    .top[data-more="floor"] .wide,
+    .who {
       display: none;
     }
     .top[data-more="floor"] .moreBtn {

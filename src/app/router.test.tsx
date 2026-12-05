@@ -3,7 +3,7 @@
 // that names no line lands on the line visited last, and the top bar offers a line's pages and the
 // other lines. The router, the shell and the line's layout are the real ones; each page is a
 // stand-in that says which page opened for which line.
-import { QueryClient, QueryClientProvider, type DefaultOptions } from "@tanstack/react-query";
+import { QueryClient, focusManager, QueryClientProvider, type DefaultOptions } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryHistory, createRouter, RouterProvider, useParams } from "@tanstack/react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +15,7 @@ import { retryRead } from "./queryClient";
 import { routeTree } from "./router";
 
 const server = vi.hoisted(() => ({
+  who: "tester",
   scopes: ["floor", "product"] as string[],
   projects: ["acme", "borea", "ceres"] as string[],
   products: ["borea", "ceres"] as string[],
@@ -43,7 +44,7 @@ vi.mock("../api/http", async (original) => {
   return {
     ...http,
     get: async (path: string) => {
-      if (path === "/api/v1/whoami") return { id: "tester", scopes: server.scopes, logout: server.logout || null };
+      if (path === "/api/v1/whoami") return { id: server.who, scopes: server.scopes, logout: server.logout || null };
       if (path === "/api/v1/projects") {
         if (server.gatewayDown) throw new http.Refusal(504, { detail: "the BeeverForge core did not answer in time" });
         if (server.refuseProjects) throw new http.Refusal(403, { detail: "not yours" });
@@ -139,6 +140,7 @@ beforeEach(() => {
     disconnect() {}
   };
   Element.prototype.scrollIntoView = () => {};
+  server.who = "tester";
   server.scopes = ["floor", "product"];
   server.projects = ["acme", "borea", "ceres"];
   server.products = ["borea", "ceres"];
@@ -527,16 +529,103 @@ describe("the narrow bar's More", () => {
     expect(named(await more())).toEqual(["Switch to the light theme", "Sign out"]);
   });
 
-  it("is on the floor only where there is signing out to name", async () => {
+  it("is on the floor only where there is signing out or a person to name", async () => {
+    server.who = "";
     await open("/");
     await opened("floor");
     await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
     expect(screen.queryByRole("button", { name: "More" })).toBeNull();
     cleanup();
+    // No signing out, but somebody signed in: More says who, where the bar has no room for it.
+    server.who = "tester";
+    await open("/");
+    await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
+    const menu = await more();
+    expect(menu.textContent).toContain("Signed in as tester");
+    expect(named(menu)).toEqual(["Switch to the light theme"]);
+    cleanup();
     server.logout = "/auth/logout";
     await open("/");
     await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
     expect(named(await more())).toEqual(["Switch to the light theme", "Sign out"]);
+  });
+});
+
+describe("who is signed in", () => {
+  it("is named in the bar with a narrowed credential's scopes", async () => {
+    server.scopes = ["product"];
+    server.refuseProjects = true;
+    await open("/p/ceres/product");
+    await opened("product ceres");
+    expect((await screen.findByTestId("signed-in-as")).textContent).toBe("tester · product");
+  });
+
+  it("is named in the narrow menu", async () => {
+    server.logout = "/auth/logout";
+    await open("/p/borea");
+    await opened("line borea");
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    const menu = await screen.findByRole("dialog", { name: "More" });
+    expect(menu.textContent).toContain("Signed in as tester · floor, product");
+  });
+});
+
+describe("a credential replaced under an open page", () => {
+  it("says it moved the person, with Sign out and Stay here", async () => {
+    server.logout = "/auth/logout";
+    const router = await open("/p/borea/board");
+    await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
+    expect(screen.queryByText(/session changed/)).toBeNull();
+    server.who = "newcomer";
+    server.scopes = ["product"];
+    server.refuseProjects = true;
+    await act(() => client.invalidateQueries({ queryKey: ["whoami"] }));
+    const notice = await screen.findByText(/This browser's session changed/);
+    expect(notice.textContent).toContain("now newcomer · product");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/p/borea/product"));
+    const box = notice.closest("[role=alert]") as HTMLElement;
+    expect(within(box).getByRole("link", { name: "Sign out" })).toBeTruthy();
+    fireEvent.click(within(box).getByRole("button", { name: "Stay here" }));
+    expect(screen.queryByText(/session changed/)).toBeNull();
+  });
+});
+
+describe("a credential read again when the window regains focus", () => {
+  const refocus = async () => {
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["whoami"], refetchType: "none" });
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+  };
+
+  it("says it moved the person when the identity differs", async () => {
+    await open("/p/borea/board");
+    await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
+    server.who = "newcomer";
+    server.scopes = ["product"];
+    server.refuseProjects = true;
+    await refocus();
+    expect(await screen.findByText(/This browser's session changed/)).toBeTruthy();
+  });
+
+  it("says nothing when the identity is the same", async () => {
+    await open("/p/borea/board");
+    await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
+    await refocus();
+    await waitFor(() => expect(client.getQueryState(["whoami"])?.isInvalidated).toBe(false));
+    expect(screen.queryByText(/session changed/)).toBeNull();
+  });
+});
+
+describe("a credential replaced that does not move the page", () => {
+  it("shows no notice", async () => {
+    await open("/p/borea/board");
+    await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
+    server.who = "newcomer";
+    await act(() => client.invalidateQueries({ queryKey: ["whoami"] }));
+    await waitFor(() => expect(screen.getByTestId("signed-in-as").textContent).toContain("newcomer"));
+    expect(screen.queryByText(/session changed/)).toBeNull();
   });
 });
 

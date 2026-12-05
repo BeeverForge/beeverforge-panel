@@ -5,7 +5,7 @@ import { Link, Navigate, Outlet, useMatch, useRouterState } from "@tanstack/reac
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../api/queries";
 import { useWords } from "../api/words";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLive, STALE_AFTER_MS } from "../live/status";
 import { useFloorHeard } from "../live/heard";
 import { useEngine, useFloor } from "../live/useLiveQueries";
@@ -82,14 +82,29 @@ export function Shell() {
   const me = useQuery(q.whoami());
   const logout = (me.data?.logout as string | null | undefined) || undefined;
   const themeLabel = theme === "light" ? "Switch to the dark theme" : "Switch to the light theme";
-  // A line's bar runs out of room sooner than the floor's, which needs "More" only to keep
-  // signing out in words on a phone.
-  const more = line !== undefined ? "line" : logout ? "floor" : undefined;
   const scopes = me.data?.scopes as string[] | null | undefined;
   // A credential for the product area alone has no floor to show: its page is the product room.
   const productOnly = Array.isArray(scopes) && scopes.includes("product") && !scopes.includes("floor");
   // The line page states its own line's verdict in its header; the bar is the whole floor's.
   const onFloor = path === "/" && !productOnly;
+  const who = me.data ? String(me.data.display ?? me.data.id ?? "") : "";
+  const narrowed = Array.isArray(scopes) ? scopes : undefined;
+  const identity = who ? (narrowed ? `${who} · ${narrowed.join(", ") || "no area"}` : who) : "";
+  // A line's bar runs out of room sooner than the floor's, which needs "More" only on a phone: to
+  // keep signing out in words, and to say who is signed in where the bar has no room for it.
+  const more = line !== undefined ? "line" : logout || identity ? "floor" : undefined;
+
+  // A credential replaced under this page (another tab) that moves the person says so.
+  const seen = useRef<string | undefined>(undefined);
+  const [moved, setMoved] = useState<string | undefined>();
+  const moves = productOnly && !isProductAddress(path);
+  useEffect(() => {
+    if (!me.data) return;
+    const now = JSON.stringify([me.data.id, scopes ?? null]);
+    const before = seen.current;
+    seen.current = now;
+    if (before !== undefined && before !== now && moves) setMoved(identity);
+  }, [me.data, scopes, moves, identity]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -116,8 +131,13 @@ export function Shell() {
         </Link>
         {line === undefined ? <span className={s.spacer} /> : <LineBar line={line} path={path} productOnly={productOnly} />}
         <LiveState />
+        {identity && (
+          <span className={`${s.who} ${s.wide}`} data-testid="signed-in-as">
+            {identity}
+          </span>
+        )}
         {logout && (
-          <a className={`${s.nav} ${s.wide}`} href={logout} title={`Signed in as ${me.data?.display ?? me.data?.id}`}>
+          <a className={`${s.nav} ${s.wide}`} href={logout} title={`Signed in as ${who}`}>
             <Icon name="user" size={15} />
             <span>Sign out</span>
           </a>
@@ -130,10 +150,20 @@ export function Shell() {
           <span className={s.searchText}>{line === undefined ? "Find a card or project" : "Find"}</span>
           <kbd>{navigator.platform.includes("Mac") ? "⌘K" : "Ctrl K"}</kbd>
         </button>
-        {more && <MoreMenu themeLabel={themeLabel} onTheme={toggleTheme} logout={logout} floor={more === "line" && !productOnly} className={s.moreBtn} />}
+        {more && <MoreMenu themeLabel={themeLabel} onTheme={toggleTheme} logout={logout} identity={identity} floor={more === "line" && !productOnly} className={s.moreBtn} />}
       </header>
       {onFloor && <FloorBar project="" />}
       <BuildSplit />
+      {moved !== undefined && (
+        <div className={s.split} role="alert">
+          <Icon name="alert" size={15} />
+          <span>This browser's session changed{moved ? ` — now ${moved}` : ""}, so this page moved to the product room.</span>
+          {logout && <a href={logout}>Sign out</a>}
+          <button type="button" onClick={() => setMoved(undefined)}>
+            Stay here
+          </button>
+        </div>
+      )}
       <AskingAgain />
       <main id="main" className={s.main}>
         {productOnly && !isProductAddress(path) ? <Navigate to="/product" replace /> : <Outlet />}
