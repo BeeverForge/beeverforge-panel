@@ -11,6 +11,7 @@ import { Markdown } from "../../ui/Markdown";
 import { EngineLink } from "../../ui/EngineLink";
 import { useEngine } from "../../live/useLiveQueries";
 import { useBoardWrites } from "./useBoard";
+import { RereadNote } from "./RereadNote";
 import { CardForm } from "./CardForm";
 import { Preview } from "./Preview";
 import { previewUnit } from "./previewUnit";
@@ -40,6 +41,7 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={c?.title ? `#${ref} — ${c.title}` : `#${ref}`}>
+      <RereadNote read={read} what="card" />
       {read.isPending ? (
         <div className={s.drawerBody}>
           <Skeleton w="40%" h={14} />
