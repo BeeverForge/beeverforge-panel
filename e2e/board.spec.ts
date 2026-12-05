@@ -163,7 +163,7 @@ test.describe("queueing a card from its details", () => {
   });
 
   test("a refusal is shown as one and the card stays in Backlog", async ({ page }) => {
-    await page.route("**/api/act/card_move", (route) => route.fulfill({ status: 403, json: { detail: "this credential may only read the board" } }));
+    await page.route("**/api/act/card_move", (route) => route.fulfill({ status: 403, json: { detail: "the server refuses this move" } }));
     const { drawer } = await openFirstBacklogCard(page);
     await drawer.getByRole("button", { name: /^Add to TO-DO/ }).click();
     await page.getByRole("dialog", { name: /to TO-DO\?/ }).getByRole("button", { name: /^Add to TO-DO/ }).click();

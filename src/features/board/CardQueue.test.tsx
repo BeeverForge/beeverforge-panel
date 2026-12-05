@@ -10,7 +10,7 @@ import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { BoardPage } from "./BoardPage";
 
-const server = vi.hoisted(() => ({ card: {} as Record<string, unknown>, column: "Backlog", moves: [] as unknown[], refuse: "" }));
+const server = vi.hoisted(() => ({ card: {} as Record<string, unknown>, column: "Backlog", moves: [] as unknown[], refuse: "", scopes: undefined as string[] | undefined }));
 
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
@@ -28,6 +28,7 @@ vi.mock("../../api/http", async (original) => ({
       if (url.search.includes("card")) return { ...base, card: { ref: "7", readable: true, title: "Card 7", body: "", state: "open", open: true, comments: [], words: {}, ...server.card } };
       return base;
     }
+    if (url.pathname === "/api/v1/whoami") return { id: "me", scopes: server.scopes };
     if (url.pathname === "/api/v1/temporal/jobs") return { connected: true, jobs: [] };
     if (url.pathname.startsWith("/api/v1/preview/")) return { unit: "x", live: false, can_start: false };
     return [];
@@ -61,13 +62,25 @@ async function open(card: Record<string, unknown> = {}) {
   );
   await screen.findByRole("heading", { name: /^#7 — Card 7$/ });
 }
-beforeEach(() => Object.assign(server, { column: "Backlog", moves: [], refuse: "" }));
+beforeEach(() => Object.assign(server, { column: "Backlog", moves: [], refuse: "", scopes: undefined }));
 afterEach(cleanup);
 
 const queueButton = () => screen.queryByRole("button", { name: /^Add to TO-DO/ });
 
 describe("queueing a card from its drawer", () => {
   it("offers a named action on an open Backlog card", async () => {
+    await open();
+    await waitFor(() => expect(queueButton()).not.toBeNull());
+  });
+
+  it("is absent for a read-only credential and present for a floor credential", async () => {
+    server.scopes = ["product"];
+    await open();
+    await screen.findByText(/In Backlog/);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy());
+    expect(queueButton()).toBeNull();
+    cleanup();
+    server.scopes = ["floor", "product"];
     await open();
     await waitFor(() => expect(queueButton()).not.toBeNull());
   });

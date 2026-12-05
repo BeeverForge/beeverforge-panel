@@ -1,6 +1,6 @@
 // One card, opened beside its board: what it asks for, its thread, its preview, and what a person
 // may still do to it. The words on the controls are the server's (`catalog.card_view`).
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
@@ -48,6 +48,12 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
   const [queueing, setQueueing] = useState(false);
   const [refusal, setRefusal] = useState("");
   const placed = useRef<HTMLSpanElement>(null);
+  // Set when a move this drawer asked for has landed; focus follows once the card is drawn in its new column.
+  const [focusPlaced, setFocusPlaced] = useState(false);
+  // Read-only credentials get no write controls; the rule is the shell's own for a product-only credential.
+  const me = useQuery(q.whoami());
+  const scopes = me.data?.scopes as string[] | null | undefined;
+  const readOnly = Array.isArray(scopes) && scopes.includes("product") && !scopes.includes("floor");
   const c = read.data?.card;
   const words = c?.words ?? {};
   // The server refuses Edit and Reopen on a card the product role opened.
@@ -57,18 +63,22 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
   // started, still in the backlog, is offered the move. The server has the last word on a move.
   const column = board.data?.cards?.find((x) => x.ref === ref)?.column ?? "";
   const queue = queueOf(board.data);
-  const queueable = Boolean(queue && column && column === board.data?.backlog_column && c?.open !== false && !c?.started);
+  const queueable = Boolean(!readOnly && queue && column && column === board.data?.backlog_column && c?.open !== false && !c?.started);
   const queueIt = () => {
     if (!queue) return;
     setRefusal("");
     writes.move.mutate(
       { issue: ref, column: queue },
       {
-        onSuccess: () => (setQueueing(false), setTimeout(() => placed.current?.focus())),
+        onSuccess: () => (setQueueing(false), setFocusPlaced(true)),
         onError: (e) => (setQueueing(false), setRefusal(`#${ref} stays in ${column} — ${e instanceof Error && e.message ? e.message : "it did not say why"}`)),
       },
     );
   };
+
+  useEffect(() => {
+    if (focusPlaced && queue && column === queue) placed.current?.focus();
+  }, [focusPlaced, column, queue]);
 
   if (editing && c) return <CardForm key={ref} project={project} editing={{ ref, title: c.title ?? "", body: c.body ?? "" }} onClose={() => setEditing(false)} />;
 
