@@ -5,7 +5,7 @@ import { Fragment, useMemo, useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
-import type { Autonomy, MetricsTask } from "../../api/types";
+import type { Autonomy, MetricsProduct, MetricsRun, MetricsTask } from "../../api/types";
 import { useProjects } from "../../live/useLiveQueries";
 import { duration, money } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
@@ -43,14 +43,21 @@ export function CostsPage() {
     const runs = (d?.runs ?? []).filter(
       (r) => (!f.model || r.model === f.model) && (!f.harness || r.harness === f.harness) && (!f.role || r.role === f.role) && (!f.from || r.date >= f.from) && (!f.to || r.date <= f.to),
     );
-    let tickets = new Set(runs.map((r) => r.ticket));
+    // The server marks each run `board` or `product`. Only board runs make tasks; the product
+    // role's calls are counted apart, and the map filter (a task's arm) never reaches them.
+    let board = runs.filter((r) => r.kind !== "product");
+    const product = runs.filter((r) => r.kind === "product");
+    let tickets = new Set(board.map((r) => r.ticket));
     let tasks = (d?.tasks ?? []).filter((t) => tickets.has(t.ticket));
     if (f.know) {
       tasks = tasks.filter((t) => (arm(t.knowledge) === "injected") === (f.know === "with"));
       tickets = new Set(tasks.map((t) => t.ticket));
+      board = board.filter((r) => tickets.has(r.ticket));
     }
-    const kept = runs.filter((r) => tickets.has(r.ticket));
-    const cost = kept.reduce((sum, r) => sum + (r.cost_usd ?? 0), 0);
+    const kept = [...board, ...product];
+    const sum = (rs: MetricsRun[]) => rs.reduce((n, r) => n + (r.cost_usd ?? 0), 0);
+    const boardCost = sum(board);
+    const cost = boardCost + sum(product);
     const walls = tasks.map((t) => t.wall_s ?? 0).filter((x) => x > 0);
     const sumBy = (k: "date" | "model" | "harness") =>
       kept.reduce<Record<string, number>>((acc, r) => {
@@ -58,9 +65,11 @@ export function CostsPage() {
         acc[key] = (acc[key] ?? 0) + (r.cost_usd ?? 0);
         return acc;
       }, {});
-    return { runs: kept, tasks, cost, count: tickets.size, avgWall: walls.length ? walls.reduce((a, b) => a + b, 0) / walls.length : null, byDay: sumBy("date"), byModel: sumBy("model"), byHarness: sumBy("harness") };
+    return { runs: kept, tasks, cost, boardCost, product, count: tickets.size, avgWall: walls.length ? walls.reduce((a, b) => a + b, 0) / walls.length : null, byDay: sumBy("date"), byModel: sumBy("model"), byHarness: sumBy("harness") };
   }, [d, f]);
 
+  const labels = { ...PRODUCT_WORDS, ...(d?.product?.said?.labels ?? {}) };
+  const filtered = Object.values(f).some(Boolean);
   const options = (k: "model" | "harness" | "role") => [...new Set((d?.runs ?? []).map((r) => r[k]).filter(Boolean))] as string[];
   const sorted = [...view.tasks].sort((a, b) => {
     const av = a[sort.key] ?? 0;
@@ -131,9 +140,14 @@ export function CostsPage() {
           <dl className={s.figures}>
             <Figure k="spent" v={money(view.cost)} />
             <Figure k="tasks" v={String(view.count)} />
-            <Figure k="per task" v={money(view.count ? view.cost / view.count : 0)} />
+            <Figure k="per task" v={money(view.count ? view.boardCost / view.count : 0)} />
             <Figure k="time per task" v={duration(view.avgWall ? view.avgWall * 1000 : null)} />
           </dl>
+          {!!view.product.length && (
+            <p className={s.said}>
+              {labels.board} {money(view.boardCost)} · {labels.product} {money(view.cost - view.boardCost)}
+            </p>
+          )}
 
           <div className={s.charts}>
             <section className={s.box}>
@@ -148,6 +162,7 @@ export function CostsPage() {
             </section>
           </div>
 
+          <ProductBlock calls={view.product} labels={labels} server={filtered ? undefined : d.product ?? undefined} />
           {d.autonomy && <AutonomyBlock a={d.autonomy} />}
           <KnowledgeAB tasks={view.tasks} />
 
@@ -224,6 +239,70 @@ function Select({ label, value, onChange, options, names }: { label: string; val
         ))}
       </select>
     </label>
+  );
+}
+
+/** Readable headings for a server that sent no `product.said.labels`; the server's own, when sent, replace them. */
+const PRODUCT_WORDS: Record<string, string> = {
+  board: "Board",
+  product: "The product role",
+  product_calls: "Calls",
+  product_cost: "Cost",
+  product_tokens: "Tokens",
+  product_avg: "Cost per call",
+  product_kind: "Kind",
+};
+
+/** The product role's calls, apart from the tasks: every heading the server's, in the project's language. */
+function ProductBlock({ calls, labels: L, server }: { calls: MetricsRun[]; labels: Record<string, string>; server?: MetricsProduct }) {
+  if (!calls.length) return null;
+  const kinds: Record<string, { n: number; cost: number; tokens: number }> = {};
+  // With no filter set the server's own totals are shown; a filter narrows the runs, so those are summed.
+  const own = server && server.calls != null && server.cost_usd != null && server.tokens != null ? server : null;
+  for (const [k, v] of Object.entries(own?.by_kind ?? {})) kinds[k] = { n: v.calls ?? 0, cost: v.cost_usd ?? 0, tokens: v.tokens ?? 0 };
+  for (const r of own?.by_kind ? [] : calls) {
+    const k = (kinds[r.role || r.ticket] ??= { n: 0, cost: 0, tokens: 0 });
+    k.n += 1;
+    k.cost += r.cost_usd ?? 0;
+    k.tokens += (r.input_tokens ?? 0) + (r.output_tokens ?? 0);
+  }
+  const n = own ? own.calls! : calls.length;
+  const cost = own ? own.cost_usd! : Object.values(kinds).reduce((a, k) => a + k.cost, 0);
+  const tokens = own ? own.tokens! : Object.values(kinds).reduce((a, k) => a + k.tokens, 0);
+  return (
+    <section className={s.box} aria-labelledby="product-spend">
+      <h2 id="product-spend">{L.product}</h2>
+      <dl className={s.facts}>
+        <Figure k={L.product_calls ?? ""} v={String(n)} />
+        <Figure k={L.product_cost ?? ""} v={money(cost)} />
+        <Figure k={L.product_tokens ?? ""} v={tok(tokens)} />
+        <Figure k={L.product_avg ?? ""} v={money(cost / n)} />
+      </dl>
+      <div className={s.tableWrap}>
+        <table className={s.table}>
+          <thead>
+            <tr>
+              <th>{L.product_kind}</th>
+              <th className={s.num}>{L.product_calls}</th>
+              <th className={s.num}>{L.product_cost}</th>
+              <th className={s.num}>{L.product_tokens}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Object.keys(kinds)
+              .sort()
+              .map((k) => (
+                <tr key={k}>
+                  <td>{k}</td>
+                  <td className={s.num}>{kinds[k]!.n}</td>
+                  <td className={s.num}>{money(kinds[k]!.cost)}</td>
+                  <td className={s.num}>{tok(kinds[k]!.tokens)}</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 
