@@ -120,11 +120,15 @@ describe("focus after a move", () => {
     await waitFor(() => expect(document.activeElement).toBe(card("7")));
     expect(card("7")).not.toBe(before);
 
-    // A later poll of the board the server already holds leaves focus where the person put it.
+    // A later poll that brings new data (card 8 renamed, card 7 still where it was moved) leaves
+    // focus where the person put it.
     card("8").focus();
+    const now = server.board as BoardRead;
+    server.board = { ...now, cards: (now.cards ?? []).map((c) => (c.ref === "8" ? { ...c, title: "Eight renamed" } : c)) };
     await inAct(async () => {
       await client.invalidateQueries({ queryKey: ["board", "acme"] });
     });
+    await waitFor(() => expect(card("8").textContent).toContain("Eight renamed"));
     expect(document.activeElement).toBe(card("8"));
 
     card("8").blur();
