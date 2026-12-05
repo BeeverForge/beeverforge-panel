@@ -22,7 +22,11 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
   const ref = cardRef.replace(/^#/, "");
   // The read takes the reference as the board gave it; a key such as `PROJ-12` must not gain a `#`
   // that a tracker's URL would take for a fragment.
-  const read = useQuery(q.board(project, ref));
+  // The board's own read (shared with the page behind) says whether, and how often, to poll; the
+  // drawer follows it so a new comment shows without reopening. Unset or zero: read once.
+  const board = useQuery(q.board(project));
+  const secs = board.data?.poll_seconds;
+  const read = useQuery({ ...q.board(project, ref), refetchInterval: secs && secs > 0 ? secs * 1000 : false });
   const engine = useEngine();
   // The engine lists a card's newest run first; that run's workflow is what the card's link opens.
   const run = (engine.data?.jobs ?? []).find((j) => j.project === project && j.issue === ref);
