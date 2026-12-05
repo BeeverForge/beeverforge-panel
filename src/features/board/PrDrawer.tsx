@@ -12,6 +12,7 @@ import { Dialog } from "../../ui/Dialog";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Markdown } from "../../ui/Markdown";
 import { useBoardWrites } from "./useBoard";
+import { RereadNote } from "./RereadNote";
 import s from "./board.module.css";
 
 export function PrDrawer({ project, pr, onClose }: { project: string; pr: string; onClose: () => void }) {
@@ -21,6 +22,7 @@ export function PrDrawer({ project, pr, onClose }: { project: string; pr: string
   const p = read.data?.pr;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={`Pull request ${p?.ref ?? `#${pr}`}`} width={720}>
+      <RereadNote read={read} what="pull request" />
       {read.isPending ? (
         <Skeleton w="100%" h={200} />
       ) : !p ? (
