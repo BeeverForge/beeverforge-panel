@@ -156,7 +156,7 @@ function Column({ name, role, cards, total, now, onOpen, onMove }: { name: strin
       <header className={s.colHead} title={role.hint || undefined}>
         <span className={s.colDot} />
         <h2>{name}</h2>
-        <span className={s.colCount}>{cards.length}</span>
+        <span className={s.colCount}>{cards.length}/{total}</span>
       </header>
       {active && !role.person && <p className={s.factoryHint}>{role.key ? "The factory moves cards here" : "Mapped to no stage — a card cannot be moved here"}</p>}
       <ol className={s.cards}>

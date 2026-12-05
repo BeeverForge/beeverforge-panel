@@ -111,3 +111,23 @@ describe("filtering the board by label", () => {
     expect(within(col).queryByText(/nothing to take/)).toBeNull();
   });
 });
+
+describe("column header counts", () => {
+  const count = (col: string) => within(screen.getByRole("heading", { name: col }).parentElement!).getByText(/^\d+\/\d+$/).textContent;
+  it("shows displayed over total, equal when nothing is chosen, 0/total when none match, and follows the choice", async () => {
+    await open();
+    expect([count("To Do"), count("Ready for Work"), count("Done")]).toEqual(["2/2", "2/2", "0/0"]);
+    choose("bug");
+    expect([count("To Do"), count("Ready for Work"), count("Done")]).toEqual(["1/2", "1/2", "0/0"]);
+    fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
+    expect(count("To Do")).toBe("2/2");
+  });
+  it("shows 0/total when the filter hides every card of a column", async () => {
+    server.board = { ...BOARD, cards: BOARD.cards!.filter((c) => c.ref !== "3") };
+    render(<QueryClientProvider client={new QueryClient()}><WordsContext.Provider value={WORDS}><BoardPage /></WordsContext.Provider></QueryClientProvider>);
+    await screen.findByText("Alpha");
+    choose("bug");
+    expect(count("Ready for Work")).toBe("0/1");
+    expect(count("To Do")).toBe("1/2");
+  });
+});
