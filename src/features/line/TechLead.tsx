@@ -102,7 +102,7 @@ export function TechLead({ project }: { project: string }) {
             it.kind === "turn" ? (
               <li key={it.key} className={s.msg} data-who={it.who}>
                 <div style={WRAP}>
-                  <Markdown breaks starBold>
+                  <Markdown breaks starBold compact>
                     {it.text}
                   </Markdown>
                 </div>
@@ -112,7 +112,7 @@ export function TechLead({ project }: { project: string }) {
             ) : (
               <li key={it.key} className={s.pending}>
                 <div style={WRAP}>
-                  <Markdown breaks starBold>
+                  <Markdown breaks starBold compact>
                     {it.question.text ?? ""}
                   </Markdown>
                 </div>

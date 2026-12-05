@@ -72,7 +72,7 @@ describe("what it will do", () => {
     const terms = screen.getAllByRole("term").map((t) => t.textContent);
     expect(terms).toEqual(["instruction", "extra"]);
     expect(screen.getByText("WHAT TO CHANGE")).toBeTruthy();
-    expect(screen.getByText("another thing").parentElement!.querySelectorAll("small")).toHaveLength(0);
+    expect(screen.getByText("another thing").closest("dd")!.querySelectorAll("small")).toHaveLength(0);
   });
 
   it("does not draw the description of a parameter the proposal does not carry", () => {

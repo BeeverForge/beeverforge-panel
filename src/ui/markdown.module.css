@@ -5,6 +5,12 @@
     color: var(--text);
     overflow-wrap: anywhere;
   }
+  /* Inside a message or a parameter: the surrounding text's size, spacing and colour. */
+  .compact {
+    font-size: inherit;
+    line-height: inherit;
+    color: inherit;
+  }
   .md > * + * {
     margin-top: 0.7em;
   }
