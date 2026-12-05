@@ -62,6 +62,19 @@ describe("an open card drawer and poll_seconds", () => {
     expect(screen.getByText("Thread")).toBeTruthy();
   });
 
+  it("keeps the same drawer body, and its scroll position, when a poll lands", async () => {
+    server.comments = Array.from({ length: 40 }, (_, i) => ({ author: "ana", body: `note ${i}` }));
+    open();
+    await screen.findByText("note 39");
+    const body = screen.getByText("Thread").closest("div") as HTMLElement;
+    Object.defineProperty(body, "scrollTop", { value: 300, writable: true });
+    server.comments = [...server.comments, { author: "ana", body: "late news" }];
+    await screen.findByText("late news", {}, { timeout: 4000 });
+    expect(screen.getByText("Thread").closest("div")).toBe(body);
+    expect(body.isConnected).toBe(true);
+    expect(body.scrollTop).toBe(300);
+  });
+
   it("reads the card once when poll_seconds is unset", async () => {
     server.poll = null;
     open();
