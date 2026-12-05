@@ -31,11 +31,19 @@ export function BoardPage() {
   const writes = useBoardWrites(project);
   const words = useWords();
   const [asked, setAsked] = useState(false);
+  // Display only: which labels the person chose. Nothing here is written to a card.
+  const [chosen, setChosen] = useState<string[]>([]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const now = useNow();
 
   const columns = board.data?.columns ?? null;
   const cards = board.data?.cards ?? null;
+  const present = [...new Set((cards ?? []).flatMap((c) => c.labels ?? []))].sort();
+  const toggle = (l: string) => setChosen((cur) => (cur.includes(l) ? cur.filter((x) => x !== l) : [...cur, l]));
+  const active = chosen.filter((l) => present.includes(l));
+  const visible = (c: BoardCard) => active.length === 0 || (c.labels ?? []).some((l) => active.includes(l));
+  // A chosen label the board no longer carries is dropped, so it cannot return unasked.
+  if (cards !== null && active.length !== chosen.length) setChosen(active);
   const open = (ref: string) => void navigate({ search: { card: ref } });
   const closeDrawer = () => void navigate({ search: {} });
 
@@ -107,10 +115,24 @@ export function BoardPage() {
               Pickup reads the column “{board.data.pickup_column}”, which this board does not have, so no card here will be picked up.
             </Note>
           )}
+          {present.length > 0 && (
+            <div className={s.filter} role="group" aria-label="Filter by label">
+              {present.map((l) => (
+                <button key={l} type="button" className={s.filterChip} aria-pressed={active.includes(l)} onClick={() => toggle(l)}>
+                  {l}
+                </button>
+              ))}
+              {active.length > 0 && (
+                <Button tier="quiet" size="sm" onClick={() => setChosen([])}>
+                  Clear filter
+                </Button>
+              )}
+            </div>
+          )}
           <DndContext sensors={sensors} onDragEnd={onDragEnd} accessibility={{ screenReaderInstructions: { draggable: "Enter opens the card. The left and right arrow keys move it to the next column." } }}>
             <div className={s.columns}>
               {columns.map((col) => (
-                <Column key={col} name={col} role={roleOf(words, board.data, col)} cards={cards.filter((c) => c.column === col)} now={now} onOpen={open} onMove={moveBy} />
+                <Column key={col} name={col} role={roleOf(words, board.data, col)} cards={cards.filter((c) => c.column === col && visible(c))} total={cards.filter((c) => c.column === col).length} now={now} onOpen={open} onMove={moveBy} />
               ))}
             </div>
           </DndContext>
@@ -126,10 +148,11 @@ export function BoardPage() {
   );
 }
 
-function Column({ name, role, cards, now, onOpen, onMove }: { name: string; role: ColumnRole; cards: BoardCard[]; now: number; onOpen: (ref: string) => void; onMove: (c: BoardCard, step: -1 | 1) => void }) {
+function Column({ name, role, cards, total, now, onOpen, onMove }: { name: string; role: ColumnRole; cards: BoardCard[]; total: number; now: number; onOpen: (ref: string) => void; onMove: (c: BoardCard, step: -1 | 1) => void }) {
   const { setNodeRef, isOver, active } = useDroppable({ id: name });
+  const hidden = cards.length === 0 && total > 0;
   return (
-    <section ref={setNodeRef} className={s.column} data-stage={role.key || undefined} data-over={isOver || undefined} data-dragging={active ? (role.person ? "open" : "factory") : undefined} aria-label={`${name}, ${cards.length} cards`}>
+    <section ref={setNodeRef} className={s.column} data-stage={role.key || undefined} data-over={isOver || undefined} data-dragging={active ? (role.person ? "open" : "factory") : undefined} aria-label={hidden ? `${name}, ${total} cards, none shown by the label filter` : `${name}, ${cards.length} cards`}>
       <header className={s.colHead} title={role.hint || undefined}>
         <span className={s.colDot} />
         <h2>{name}</h2>
@@ -138,7 +161,7 @@ function Column({ name, role, cards, now, onOpen, onMove }: { name: string; role
       {active && !role.person && <p className={s.factoryHint}>{role.key ? "The factory moves cards here" : "Mapped to no stage — a card cannot be moved here"}</p>}
       <ol className={s.cards}>
         {cards.length === 0 ? (
-          <li className={s.colEmpty}>{role.queue ? "Empty — the next pickup has nothing to take" : "Read fine — nothing here"}</li>
+          <li className={s.colEmpty}>{hidden ? "No card in this column carries the chosen labels" : role.queue ? "Empty — the next pickup has nothing to take" : "Read fine — nothing here"}</li>
         ) : (
           cards.map((c) => <Card key={c.ref} card={c} now={now} onOpen={onOpen} onMove={onMove} />)
         )}
