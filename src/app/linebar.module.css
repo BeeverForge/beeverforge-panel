@@ -249,3 +249,10 @@
     }
   }
 }
+
+  .menuWho {
+    padding: 6px 10px;
+    color: var(--text-2);
+    font-size: var(--t-13);
+    overflow-wrap: anywhere;
+  }

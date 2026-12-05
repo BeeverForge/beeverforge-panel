@@ -370,3 +370,13 @@
     }
   }
 }
+
+  .who {
+    flex: none;
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-2);
+    font-size: var(--t-13);
+    white-space: nowrap;
+  }

@@ -540,6 +540,42 @@ describe("the narrow bar's More", () => {
   });
 });
 
+describe("who is signed in", () => {
+  it("is named in the bar with a narrowed credential's scopes", async () => {
+    server.scopes = ["product"];
+    server.refuseProjects = true;
+    await open("/p/ceres/product");
+    await opened("product ceres");
+    expect((await screen.findByTestId("signed-in-as")).textContent).toBe("tester · product");
+  });
+
+  it("is named in the narrow menu", async () => {
+    server.logout = "/auth/logout";
+    await open("/p/borea");
+    await opened("line borea");
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    const menu = await screen.findByRole("dialog", { name: "More" });
+    expect(menu.textContent).toContain("Signed in as tester · floor, product");
+  });
+});
+
+describe("a credential replaced under an open page", () => {
+  it("says it moved the person, with Sign out and Stay here", async () => {
+    server.logout = "/auth/logout";
+    await open("/p/borea/board");
+    await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
+    expect(screen.queryByText(/session changed/)).toBeNull();
+    server.scopes = ["product"];
+    server.refuseProjects = true;
+    await act(() => client.invalidateQueries({ queryKey: ["whoami"] }));
+    const notice = await screen.findByText(/This browser's session changed/);
+    const box = notice.closest("[role=alert]") as HTMLElement;
+    expect(within(box).getByRole("link", { name: "Sign out" })).toBeTruthy();
+    fireEvent.click(within(box).getByRole("button", { name: "Stay here" }));
+    expect(screen.queryByText(/session changed/)).toBeNull();
+  });
+});
+
 describe("a line with nowhere else to go", () => {
   const picker = () => screen.queryByRole("button", { name: /choose another line/ });
 

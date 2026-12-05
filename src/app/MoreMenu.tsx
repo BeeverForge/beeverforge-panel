@@ -9,12 +9,14 @@ interface Props {
   themeLabel: string;
   onTheme: () => void;
   logout: string | undefined;
+  /** Who is signed in and a narrowed credential's scopes; empty when not known. */
+  identity?: string;
   floor: boolean;
   /** When the bar shows it. */
   className?: string;
 }
 
-export function MoreMenu({ themeLabel, onTheme, logout, floor, className }: Props) {
+export function MoreMenu({ themeLabel, onTheme, logout, identity, floor, className }: Props) {
   return (
     <Drop
       label="More"
@@ -27,6 +29,7 @@ export function MoreMenu({ themeLabel, onTheme, logout, floor, className }: Prop
     >
       {(close) => (
         <div className={s.menu}>
+          {identity && <div className={s.menuWho}>Signed in as {identity}</div>}
           {floor && (
             <Link to="/" className={s.menuItem} onClick={close}>
               <Icon name="line" size={15} />
