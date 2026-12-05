@@ -9,9 +9,10 @@ import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Markdown } from "../../ui/Markdown";
 import { EngineLink } from "../../ui/EngineLink";
-import { useEngine } from "../../live/useLiveQueries";
+import { useEngine, useInbox } from "../../live/useLiveQueries";
 import { useBoardWrites } from "./useBoard";
 import { CardForm } from "./CardForm";
+import { Answers, kindOf, questionOf } from "../answer/Answers";
 import { Preview } from "./Preview";
 import { previewUnit } from "./previewUnit";
 import s from "./board.module.css";
@@ -25,6 +26,11 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
   const engine = useEngine();
   // The engine lists a card's newest run first; that run's workflow is what the card's link opens.
   const run = (engine.data?.jobs ?? []).find((j) => j.project === project && j.issue === ref);
+  // The inbox's own item for this card (same project, same reference) is what asks a person; with
+  // no item, or an inbox not read, nothing is offered.
+  const inbox = useInbox();
+  const need = inbox.data?.find((it) => it.project === project && String(it.issue) === ref);
+  const needKind = kindOf(need, undefined);
   const writes = useBoardWrites(project);
   const now = useNow();
   const [reasonFor, setReasonFor] = useState<null | "close" | "remove">(null);
@@ -63,6 +69,13 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
             )}
             {c.started && <EngineLink href={run?.temporal_url} hint={engine.data?.ui_hint} what={`run #${ref}`} label="Engine" iconAfter size={12} className={s.engineChip} offClassName={s.engineOff} />}
           </div>
+
+          {need && needKind && (
+            <div>
+              <p className={s.sub}>{questionOf(needKind, need, run)}</p>
+              <Answers project={project} issue={ref} kind={needKind} need={need} job={run} />
+            </div>
+          )}
 
           {c.body ? <Markdown>{c.body}</Markdown> : <p className={s.sub}>This card has no description.</p>}
 

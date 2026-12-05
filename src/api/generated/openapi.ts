@@ -2540,7 +2540,19 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** BoardCard */
+        /**
+         * BoardCard
+         * @description One card of a board read.
+         *
+         *     `requester` is who asked for the card, as the platform names people, and `requester_forge` the
+         *     same person as the tracker names them. Both are read from the card's text: its front matter,
+         *     else the labelled line an older card carries. `null` means the text names nobody, never an
+         *     empty string. `requester_read` is `false` when there was no text to read them from, so who asked
+         *     cannot be told, which is not the same as nobody.
+         *
+         *     THESE ARE THE CARD'S OWN TEXT: anybody who can write the card can change them. A rule about who
+         *     may do what holds them no higher than the card's body.
+         */
         BoardCard: {
             /** Ref */
             ref?: string | null;
@@ -2552,6 +2564,12 @@ export interface components {
             labels?: string[] | null;
             /** Updated At */
             updated_at?: string | null;
+            /** Requester */
+            requester?: string | null;
+            /** Requester Forge */
+            requester_forge?: string | null;
+            /** Requester Read */
+            requester_read?: boolean | null;
         } & {
             [key: string]: unknown;
         };
