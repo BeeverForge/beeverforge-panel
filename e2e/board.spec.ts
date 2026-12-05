@@ -91,6 +91,56 @@ test("a card's thread says who wrote each comment and when, and that a comment c
   expect(await seriousViolations(page)).toEqual([]);
 });
 
+// BeeverForge/beeverforge-panel#105. Closing a dialog or drawer puts a keyboard user back where they were.
+test("a drawer and a dialog by keyboard give focus back to what opened them", async ({ page }) => {
+  await page.goto("/p/atlas-docs/board");
+  const newCard = page.getByRole("button", { name: "New card" });
+  await newCard.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "New card" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(newCard).toBeFocused();
+
+  const card = page.locator("[data-card]").first();
+  const ref = (await card.getAttribute("data-card"))!;
+  await card.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(`[data-card="${ref}"]`)).toBeFocused();
+});
+
+test("a real dialog opened from the drawer, and the palette, give focus back by keyboard", async ({ page }) => {
+  await page.goto("/p/atlas-docs/board");
+  await page.locator("[data-card]").first().focus();
+  await page.keyboard.press("Enter");
+  const drawer = page.getByRole("dialog");
+  await expect(drawer).toBeVisible();
+
+  const closeCard = drawer.getByRole("button", { name: /^Close card/ });
+  await closeCard.focus();
+  await page.keyboard.press("Enter");
+  // The drawer behind is hidden from the role tree while the dialog is open: count the nodes.
+  await expect(page.locator('[role="dialog"]')).toHaveCount(2);
+  // Radix lets the new dialog take Escape a render after it mounts: wait for it to hold focus.
+  await expect(page.locator('[role="dialog"]').nth(1).locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.locator('[role="dialog"]')).toHaveCount(1);
+  await expect(closeCard).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  const find = page.getByRole("button", { name: /^Find/ });
+  await find.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Find" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(find).toBeFocused();
+});
+
 test("only the needs_action column is drawn in the alarm tone; Needs Review is not", async ({ page }) => {
   // The rig's board may hold no card in these columns, so one card is placed in each.
   await page.route("**/api/v1/board/atlas-docs", async (route) => {

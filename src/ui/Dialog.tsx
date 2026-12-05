@@ -1,7 +1,8 @@
 // A dialog where focus must be protected (a release, a destructive stop, a text to write), and a
 // drawer for reading beside the floor. Both escape their container and return focus on close.
 import * as D from "@radix-ui/react-dialog";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+import { rememberOpener, restoreFocus, type Opener } from "./returnFocus";
 import s from "./dialog.module.css";
 import { Icon } from "./Icon";
 
@@ -16,6 +17,9 @@ interface Props {
 }
 
 export function Dialog({ open, onOpenChange, title, description, children, variant = "dialog", width }: Props) {
+  // There is no Radix trigger, so Radix would cancel the browser's own restore and focus nothing.
+  // Remember what held focus as the dialog took it, and hand it back on close.
+  const opener = useRef<Opener | null>(null);
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
@@ -23,6 +27,16 @@ export function Dialog({ open, onOpenChange, title, description, children, varia
         <D.Content
           className={variant === "drawer" ? s.drawer : s.dialog}
           style={width ? { width: `min(${width}px, calc(100vw - 24px))` } : undefined}
+          onOpenAutoFocus={() => {
+            opener.current = rememberOpener();
+          }}
+          onCloseAutoFocus={(e) => {
+            const back = opener.current;
+            opener.current = null;
+            // Radix would focus a trigger that is not there, and focus would land on <body>.
+            e.preventDefault();
+            restoreFocus(back);
+          }}
         >
           <header className={s.head}>
             <D.Title className={s.title}>{title}</D.Title>

@@ -3,7 +3,8 @@ import { Command } from "cmdk";
 import * as D from "@radix-ui/react-dialog";
 import { useQueries } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { rememberOpener, restoreFocus, type Opener } from "../ui/returnFocus";
 import { q } from "../api/queries";
 import { scanOffered, useJobsRead } from "../live/jobsRead";
 import { useProjects } from "../live/useLiveQueries";
@@ -22,6 +23,7 @@ export function CommandPalette({ open, onOpenChange, productOnly }: { open: bool
   const scan = useScan();
   const jobsRead = useJobsRead();
   const [term, setTerm] = useState("");
+  const opener = useRef<Opener | null>(null);
 
   const change = (next: boolean) => {
     if (!next) setTerm("");
@@ -37,7 +39,19 @@ export function CommandPalette({ open, onOpenChange, productOnly }: { open: bool
     <D.Root open={open} onOpenChange={change}>
       <D.Portal>
         <D.Overlay className={s.scrim} />
-        <D.Content className={s.box} aria-label="Find">
+        <D.Content
+          className={s.box}
+          aria-label="Find"
+          onOpenAutoFocus={() => {
+            opener.current = rememberOpener();
+          }}
+          onCloseAutoFocus={(e) => {
+            const back = opener.current;
+            opener.current = null;
+            e.preventDefault();
+            restoreFocus(back);
+          }}
+        >
           <D.Title className="sr-only">Find a card, a line, a page or an action</D.Title>
           <D.Description className="sr-only">Type to filter; Enter opens the highlighted result.</D.Description>
           <Command label="Find" loop>
