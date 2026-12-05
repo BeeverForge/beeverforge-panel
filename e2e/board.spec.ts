@@ -188,6 +188,8 @@ test.describe("queueing a card from its details", () => {
     await expect(ask).toBeHidden();
     expect(sent).toEqual([]);
     await expect(drawer.getByRole("status").filter({ hasText: "In Backlog" })).toBeVisible();
+    // Nothing moved, so focus goes back to the button that asked (#179).
+    await expect(drawer.getByRole("button", { name: /^Add to TO-DO/ })).toBeFocused();
     await page.unrouteAll({ behavior: "wait" });
   });
 
@@ -219,6 +221,7 @@ test.describe("queueing a card from its details", () => {
     await page.getByRole("dialog", { name: /to TO-DO\?/ }).getByRole("button", { name: /^Add to TO-DO/ }).click();
     await expect(drawer.getByRole("alert")).toContainText(/stays in Backlog/);
     await expect(drawer.getByRole("status").filter({ hasText: "In Backlog" })).toBeVisible();
+    await expect(drawer.getByRole("button", { name: /^Add to TO-DO/ })).toBeFocused();
     await page.unrouteAll({ behavior: "wait" });
   });
 });
