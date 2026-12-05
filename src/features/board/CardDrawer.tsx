@@ -33,6 +33,8 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
   const [editing, setEditing] = useState(false);
   const c = read.data?.card;
   const words = c?.words ?? {};
+  // The server refuses Edit and Reopen on a card the product role opened.
+  const byProduct = Boolean(c?.opened_by_product);
 
   if (editing && c) return <CardForm key={ref} project={project} editing={{ ref, title: c.title ?? "", body: c.body ?? "" }} onClose={() => setEditing(false)} />;
 
@@ -65,7 +67,7 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
           {c.body ? <Markdown>{c.body}</Markdown> : <p className={s.sub}>This card has no description.</p>}
 
           <div className={s.controls}>
-            {c.open !== false && !c.started && (
+            {c.open !== false && !c.started && !byProduct && (
               <Button size="sm" icon="edit" onClick={() => setEditing(true)}>
                 Edit
               </Button>
@@ -75,19 +77,21 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
                 <Button size="sm" tier="quiet" onClick={() => setReasonFor("close")}>
                   {words.close ?? "Close card"}
                 </Button>
-                {c.removes && (
+                {!c.started && (
                   <Button size="sm" tier="quiet" onClick={() => setReasonFor("remove")}>
                     {words.remove ?? "Remove from the board"}
                   </Button>
                 )}
               </>
-            ) : (
+            ) : byProduct ? null : (
               <Button size="sm" busy={writes.reopen.isPending} onClick={() => writes.reopen.mutate({ issue: ref })}>
                 Reopen
               </Button>
             )}
           </div>
           {words.note && <p className={s.sub}>{words.note}</p>}
+          {c.open === false && byProduct && <p className={s.sub}>This card was opened by the product role: ask the product role to reopen it.</p>}
+          {c.open !== false && c.started && <p className={s.sub}>A job has started this card: say it on the thread below, which the job reads.</p>}
 
           <Preview project={project} unit={previewUnit(ref)} autoOpen={preview} />
 

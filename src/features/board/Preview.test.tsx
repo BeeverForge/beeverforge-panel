@@ -67,3 +67,25 @@ it.each([["PROJ-12", "12"], ["owner/repo#3", "3"]])("posts the verbs of %s to un
   expect(post.mock.calls.map((c) => c[0])).toEqual(["start", "stop", "rebuild"].map((x) => `/api/preview/p/${unit}/${x}`));
   post.mockRestore();
 });
+
+it("shows no stray 0 when a live preview has no expiry time", async () => {
+  fixture.data = {
+    state: "live", live: true, starting: "", headline: "The change is running",
+    started_at: 0, expires_at: 0,
+    services: [{ name: "web", url: "https://preview.example/", from_change: true }],
+  };
+  const { container } = render(<QueryClientProvider client={client}><Preview project="p" unit="1" /></QueryClientProvider>);
+  expect(await screen.findByRole("link", { name: "Try it" })).toBeTruthy();
+  expect(container.textContent).not.toMatch(/0$/);
+  expect(screen.queryByText(/up until/)).toBeNull();
+});
+
+it("shows no up-until line when a preview is not live", async () => {
+  fixture.data = {
+    state: "ended", live: false, starting: "", headline: "The preview ended",
+    expires_at: fixture.now / 1000 + 3600, can_start: true,
+  };
+  render(<QueryClientProvider client={client}><Preview project="p" unit="1" /></QueryClientProvider>);
+  expect(await screen.findByText("The preview ended")).toBeTruthy();
+  expect(screen.queryByText(/up until/)).toBeNull();
+});

@@ -49,11 +49,38 @@ function keepLineBreaks() {
   return (tree: MdNode) => walk(tree);
 }
 
+/** A collapsible section is written as HTML, which is never rendered: its tags are dropped and what
+ *  they held is read as plain text, the summary on its own line. Any other HTML stays text. */
+function dropDisclosureTags() {
+  const tag = /<\/?(?:details|summary)(?:\s[^<>]*)?>/gi;
+  const walk = (node: MdNode) => {
+    if (!node.children) return;
+    node.children = node.children.flatMap((child): MdNode[] => {
+      if (child.type !== "html") {
+        walk(child);
+        return [child];
+      }
+      const value = child.value ?? "";
+      // Only a details or summary tag is rewritten; any other HTML is returned as it was.
+      if (!/^\s*<\/?(?:details|summary)(?:[\s>/])/i.test(value)) return [child];
+      const rest = value.replace(/<\/summary\s*>/gi, "\n").replace(tag, "");
+      if (node.type === "root") {
+        const text = rest.trim();
+        return text ? [{ type: "paragraph", children: [{ type: "text", value: text }] }] : [];
+      }
+      // Inline, the summary stays apart from what follows it.
+      if (!rest.trim()) return rest.includes("\n") ? [{ type: "text", value: "\n" }] : [];
+      return [{ type: "text", value: rest }];
+    });
+  };
+  return (tree: MdNode) => walk(tree);
+}
+
 export function Markdown({ children, breaks = false }: { children: string; /** Keep each written line break. */ breaks?: boolean }) {
   return (
     <div className={s.md}>
       <ReactMarkdown
-        remarkPlugins={breaks ? [remarkGfm, keepLineBreaks] : [remarkGfm]}
+        remarkPlugins={breaks ? [remarkGfm, dropDisclosureTags, keepLineBreaks] : [remarkGfm, dropDisclosureTags]}
         components={{
           a: ({ href, children: c }) => (
             <a href={href} target="_blank" rel="noreferrer noopener">
