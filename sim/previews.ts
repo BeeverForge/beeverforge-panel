@@ -19,9 +19,23 @@ export class Previews {
     return `${project}#${unit.replace(/^#/, "")}`;
   }
 
+  /** The job whose card has this preview unit. The core offers a job's preview under
+   *  `card_of(ticket.id)` (beeverforge-oss `beeverforge/preview/__init__.py:90-94`, `preview/demand.py:181`):
+   *  the trailing number of the ticket id, so `PROJ-12` and `owner/repo#3` are units 12 and 3. */
+  jobOf(project: string, unit: string) {
+    const u = unit.replace(/^#/, "");
+    const exact = this.factory.latest(project, u);
+    if (exact) return exact;
+    for (let i = this.factory.jobs.length - 1; i >= 0; i--) {
+      const j = this.factory.jobs[i]!;
+      if (j.project === project && /^\d+$/.test(u) && /(\d+)$/.exec(j.issue)?.[1] === u) return j;
+    }
+    return undefined;
+  }
+
   read(project: string, unit: string) {
     const p = this.held.get(this.key(project, unit));
-    const job = this.factory.latest(project, unit.replace(/^#/, ""));
+    const job = this.jobOf(project, unit);
     const hasChange = Boolean(job?.prNumber);
     const base = {
       unit,

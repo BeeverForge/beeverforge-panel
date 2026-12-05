@@ -89,7 +89,7 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
           </div>
           {words.note && <p className={s.sub}>{words.note}</p>}
 
-          <Preview project={project} unit={previewUnit(ref)}autoOpen={preview} />
+          <Preview project={project} unit={previewUnit(ref)} autoOpen={preview} />
 
           <section>
             <h3 className={s.h3}>Thread</h3>

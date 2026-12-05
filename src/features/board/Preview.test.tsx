@@ -56,3 +56,14 @@ it("shows a live preview's Unix-second timestamps as current times", async () =>
   expect(screen.getByText(/started 2 minutes ago/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Take it down" })).toBeTruthy();
 });
+
+it.each([["PROJ-12", "12"], ["owner/repo#3", "3"]])("posts the verbs of %s to unit %s", async (ref, unit) => {
+  const { previewUnit } = await import("./previewUnit");
+  const { vi: v } = await import("vitest");
+  const http = await import("../../api/http");
+  const post = v.spyOn(http, "post").mockResolvedValue({ state: "starting", message: "" } as never);
+  const { previewVerb } = await import("../../api/actions");
+  for (const verb of ["start", "stop", "rebuild"] as const) await previewVerb("p", previewUnit(ref), verb);
+  expect(post.mock.calls.map((c) => c[0])).toEqual(["start", "stop", "rebuild"].map((x) => `/api/preview/p/${unit}/${x}`));
+  post.mockRestore();
+});
