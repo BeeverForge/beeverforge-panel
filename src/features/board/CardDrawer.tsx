@@ -143,11 +143,9 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
             )}
           </div>
           {refusal && (
-            <div role="alert">
-              <Note tone="alarm" icon="alert">
-                {refusal}
-              </Note>
-            </div>
+            <Note tone="alarm" icon="alert" role="alert">
+              {refusal}
+            </Note>
           )}
           {words.note && <p className={s.sub}>{words.note}</p>}
           {c.open === false && byProduct && <p className={s.sub}>This card was opened by the product role: ask the product role to reopen it.</p>}
