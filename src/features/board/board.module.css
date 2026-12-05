@@ -53,7 +53,9 @@
   .column[data-stage="in_review"] {
     --tone: var(--run);
   }
-  .column[data-stage="needs_review"],
+  .column[data-stage="needs_review"] {
+    --tone: var(--link);
+  }
   .column[data-stage="needs_action"] {
     --tone: var(--alarm);
   }
@@ -81,6 +83,13 @@
     height: 7px;
     border-radius: 50%;
     background: var(--tone);
+  }
+  .colPickup {
+    padding: 0 6px;
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--r-pill);
+    font-size: var(--t-11);
+    color: var(--text-2);
   }
   .colCount {
     margin-left: auto;

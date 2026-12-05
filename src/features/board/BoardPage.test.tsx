@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act as inAct, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import type { BoardRead } from "../../api/types";
 import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
@@ -60,6 +61,20 @@ describe("a project's board", () => {
     const column = await open(BOARD);
     expect(column.querySelector("header")?.getAttribute("title")).toBe(WORDS.stages.get("backlog"));
     expect(screen.queryByText(/which this board does not have/)).toBeNull();
+  });
+
+  it("marks the pickup column with words, not only a colour", async () => {
+    const column = await open(BOARD);
+    expect(column.querySelector("header")?.textContent).not.toContain("Pickup");
+    expect(screen.getByRole("region", { name: /^Ready for Work/ }).querySelector("header")?.textContent).toContain("Pickup");
+  });
+
+  it("gives only needs_action the alarm tone", () => {
+    const css = readFileSync("src/features/board/board.module.css", "utf8");
+    const alarmed = [...css.matchAll(/((?:\.column\[data-stage="\w+"\],?\s*)+)\{[^}]*--tone:\s*var\(--alarm\)/g)].map((m) => m[1]);
+    expect(alarmed.join("")).toContain("needs_action");
+    expect(alarmed.join("")).not.toContain("needs_review");
+    expect(css).toMatch(/\.column\[data-stage="needs_review"\]\s*\{[^}]*--tone:\s*var\((?!--alarm)/);
   });
 
   it("says that pickup reads a column the board does not have", async () => {
