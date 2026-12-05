@@ -129,3 +129,36 @@ describe("the preview at a gate", () => {
     expect(server.asked).toEqual([]);
   });
 });
+// BeeverForge/beeverforge-panel#29. A person deciding can inspect the pull request beside Merge.
+describe("the pull request", () => {
+  it("is a link to what the server sent, beside the verdict", () => {
+    draw({ need: { pr_url: "https://forge.example/acme/pull/7", review: { level: "ok", word: "Review approved it" } } });
+    const link = screen.getByRole("link", { name: /Open the pull request/ });
+    expect(link.getAttribute("href")).toBe("https://forge.example/acme/pull/7");
+    expect(screen.getByText("Review approved it")).toBeTruthy();
+  });
+
+  it("is read from the job's own wait when the ask carries none", () => {
+    draw({ job: { action: { kind: "merge_wait", pr_url: "https://forge.example/acme/pull/8" } } });
+    expect(screen.getByRole("link", { name: /Open the pull request/ }).getAttribute("href")).toBe("https://forge.example/acme/pull/8");
+  });
+
+  it.each(["javascript:alert(1)", "not a url", "//evil.example/x", "relative/pull/1"])("is not linked when the reference %s cannot be read, and says so", (pr_url) => {
+    draw({ need: { pr_url } });
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByText(/could not be read, so it cannot be opened from here/)).toBeTruthy();
+  });
+
+  it("is linked on this origin when the server sent a path of its own", () => {
+    draw({ need: { pr_url: "/p/acme/pr/7" } });
+    expect(screen.getByRole("link", { name: /Open the pull request/ }).getAttribute("href")).toBe(`${window.location.origin}/p/acme/pr/7`);
+  });
+
+  it("is not invented when the server sent none, or where Merge is not on offer", () => {
+    draw({ need: { review: { level: "ok", word: "Review approved it" } } });
+    expect(screen.queryByRole("link")).toBeNull();
+    cleanup();
+    draw({ need: { pr_url: "https://forge.example/acme/pull/7" }, atMerge: false });
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+});

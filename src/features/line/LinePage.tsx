@@ -151,11 +151,6 @@ export function LinePage() {
                 {kind && (
                   <div className={s.ask}>
                     <GateFacts project={project} issue={job.issue ?? ""} need={need} job={job} atMerge={kind === "merge"} />
-                    {kind === "merge" && job.action?.pr_url && (
-                      <a className={s.prLink} href={job.action.pr_url}>
-                        Open the pull request
-                      </a>
-                    )}
                     <Answers project={project} issue={job.issue ?? ""} kind={kind} need={need} job={job} />
                   </div>
                 )}

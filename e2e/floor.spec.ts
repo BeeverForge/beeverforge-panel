@@ -80,3 +80,48 @@ for (const width of [320, 375, 414]) {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 }
+
+// BeeverForge/beeverforge-panel#29. The merge gate offers a way to inspect the pull request beside
+// Merge, by keyboard, and says what it cannot open rather than linking something broken.
+test.describe("the pull request from the merge gate", () => {
+  const project = "atlas-docs";
+  test.beforeEach(async () => {
+    const speed = await simSpeed();
+    await simSpeed(20);
+    try {
+      await simStage(project, "merge_human");
+      await expect.poll(async () => (await simLive()).find((job) => job.project === project)?.state, { timeout: 30_000 }).toBe("awaiting_your_merge");
+    } finally {
+      await simSpeed(speed);
+    }
+  });
+
+  const column = (page: import("@playwright/test").Page) => page.getByRole("complementary", { name: "Needs you" });
+
+  test("opens from the ask without merging", async ({ page, context }) => {
+    await page.goto("/");
+    const ask = column(page).getByRole("listitem").filter({ hasText: project });
+    const link = ask.getByRole("link", { name: /Open the pull request/ });
+    await expect(link).toBeVisible();
+    await expect(ask.getByRole("button", { name: "Merge" })).toBeVisible();
+    const href = await link.getAttribute("href");
+    expect(href).toMatch(/^https?:\/\//);
+    await link.focus();
+    await expect(link).toBeFocused();
+    const opened = context.waitForEvent("page");
+    await page.keyboard.press("Enter");
+    await (await opened).close();
+    await expect(ask.getByRole("button", { name: "Merge" })).toBeVisible();
+  });
+
+  test("says what it cannot open when the reference cannot be read", async ({ page }) => {
+    await page.route("**/api/v1/inbox", async (route) => {
+      const items = (await (await route.fetch()).json()) as { project?: string; pr_url?: string }[];
+      await route.fulfill({ json: items.map((it) => (it.project === project ? { ...it, pr_url: "javascript:alert(1)" } : it)) });
+    });
+    await page.goto("/");
+    const ask = column(page).getByRole("listitem").filter({ hasText: project });
+    await expect(ask.getByText(/could not be read, so it cannot be opened from here/)).toBeVisible();
+    await expect(ask.getByRole("link", { name: /Open the pull request/ })).toHaveCount(0);
+  });
+});
