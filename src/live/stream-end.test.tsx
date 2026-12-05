@@ -56,4 +56,26 @@ describe("a stream the server ends", () => {
     expect(source.closed).toBe(true);
     expect(result.current.link).toBe("ended");
   });
+
+  it("counts the lines it dropped past its cap, and resets the count on end and on unmount", () => {
+    const within = ({ children }: { children: ReactNode }) => <WordsContext.Provider value={{ ...WORDS, streamEnded: "gone-for-now" }}>{children}</WordsContext.Provider>;
+    const { result, unmount } = renderHook(() => useJobLog("acme", "9"), { wrapper: within });
+    const source = Source.opened[0]! as Source & { onmessage?: (ev: { data: string }) => void };
+    act(() => {
+      for (let i = 0; i < 3005; i++) source.onmessage!({ data: JSON.stringify({ kind: "note", message: `l${i}` }) });
+    });
+    expect(result.current.events).toHaveLength(3000);
+    expect(result.current.dropped).toBe(5);
+    act(() => source.heard.get("gone-for-now")!({ data: "{}" }));
+    act(() => void vi.advanceTimersByTime(10_000));
+    const second = Source.opened[1]! as Source & { onmessage?: (ev: { data: string }) => void };
+    act(() => {
+      for (let i = 0; i < 3002; i++) second.onmessage!({ data: JSON.stringify({ kind: "note", message: `l${i}` }) });
+    });
+    expect(result.current.dropped).toBe(2);
+    unmount();
+    act(() => void vi.advanceTimersByTime(5000));
+    const again = renderHook(() => useJobLog("acme", "9"), { wrapper: within });
+    expect(again.result.current.dropped).toBe(0);
+  });
 });

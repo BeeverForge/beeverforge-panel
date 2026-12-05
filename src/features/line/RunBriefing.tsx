@@ -165,7 +165,14 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
             {events.isError ? (
               <Note tone="alarm">This run's log could not be read — {(events.error as Error).message}</Note>
             ) : (
-              <LogFeed events={(events.data ?? []).slice(-400)} height={320} label={`Log of ${project} #${issue}`} empty={events.isPending ? "Reading the log…" : "No journal for this run on this machine."} />
+              <>
+                {(events.data?.length ?? 0) > 400 && (
+                  <Note>
+                    Showing the last 400 of {events.data?.length} lines. The full log is linked above.
+                  </Note>
+                )}
+                <LogFeed events={(events.data ?? []).slice(-400)} height={320} label={`Log of ${project} #${issue}`} empty={events.isPending ? "Reading the log…" : "No journal for this run on this machine."} />
+              </>
             )}
           </section>
         </div>

@@ -15,11 +15,12 @@ import { WORDS } from "../../testing/words";
 import { Line } from "../logs/LogFeed";
 import { RunBriefing } from "./RunBriefing";
 
-const server = vi.hoisted(() => ({ detail: {} as unknown }));
+const server = vi.hoisted(() => ({ detail: {} as unknown, events: [] as unknown[] }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
     if (path === "/api/v1/jobs/acme/7/detail") return server.detail;
+    if (path === "/api/jobs/acme/7/events") return server.events;
     if (path === "/api/v1/temporal/jobs") return { connected: true, jobs: [] };
     return [];
   },
@@ -145,5 +146,14 @@ describe("the CI checks", () => {
     const rows = within(screen.getByRole("heading", { name: "CI checks (github)" }).closest("section")!).getAllByRole("listitem");
     expect(rows.map((li) => li.textContent?.trim())).toEqual(["odd neutral", "blank no state given"]);
     expect(rows.map(toneOf)).toEqual(["idle", "idle"]);
+  });
+});
+
+describe("the log's cut", () => {
+  it("says it shows the last 400 of M lines", async () => {
+    server.events = Array.from({ length: 450 }, (_, i) => ({ kind: "note", message: `line ${i}` }));
+    await brief(DETAIL);
+    expect(await screen.findByText(/Showing the last 400 of 450 lines/)).toBeTruthy();
+    server.events = [];
   });
 });
