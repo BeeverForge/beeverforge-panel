@@ -11,6 +11,7 @@ import { useWords } from "../../api/words";
 import { ago, useNow } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { useBoardWrites } from "./useBoard";
+import { rememberedLabels, rememberLabels } from "./boardFilter";
 import { queueOf, roleOf, type ColumnRole } from "./columns";
 import { CardDrawer } from "./CardDrawer";
 import { CardForm } from "./CardForm";
@@ -32,7 +33,16 @@ export function BoardPage() {
   const words = useWords();
   const [asked, setAsked] = useState(false);
   // Display only: which labels the person chose. Nothing here is written to a card.
-  const [chosen, setChosen] = useState<string[]>([]);
+  // Kept per project in this browser, so it is still applied on return; the state names its project
+  // so a move to another project's Board reads that project's memory, not this one's.
+  const [held, setHeld] = useState(() => ({ project, labels: rememberedLabels(project) }));
+  const chosen = held.project === project ? held.labels : rememberedLabels(project);
+  const setChosen = (next: string[] | ((cur: string[]) => string[])) =>
+    setHeld((h) => {
+      const cur = h.project === project ? h.labels : rememberedLabels(project);
+      return { project, labels: typeof next === "function" ? next(cur) : next };
+    });
+  useEffect(() => rememberLabels(project, chosen), [project, chosen]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const now = useNow();
 
