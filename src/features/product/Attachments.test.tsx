@@ -135,8 +135,11 @@ describe("a file on its way", () => {
     send();
     expect(server.said).toEqual([]);
     expect(screen.getByText("Wait for the files to finish sending.")).toBeTruthy();
+    expect(screen.getByText("Wait for the files to finish sending.").getAttribute("role")).toBe("status");
     server.waiting.forEach((go) => go());
     await waitFor(() => expect(chips()[0]!.getAttribute("data-status")).toBe("ready"));
+    expect(screen.queryByText("Wait for the files to finish sending.")).toBeNull();
+    expect(screen.getByText(/^Enter sends/).getAttribute("role")).toBe("status");
     expect(chips()[0]!.textContent).toContain("10 B");
     send();
     expect(server.said).toEqual([{ text: "see this", attachments: [{ id: KEPT, name: "shot.png", type: "text/plain", size: 10, url: "blob:picture" }] }]);

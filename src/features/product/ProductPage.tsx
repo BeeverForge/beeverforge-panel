@@ -407,8 +407,8 @@ function Conversation({ project, agent, room, session, seed }: { project: string
               e.target.value = "";
             }}
           />
-          <span className={s.hint} role={hint ? "status" : undefined}>
-            {hint || "Enter sends · Shift+Enter for a new line · drop files here"}
+          <span className={s.hint} role="status">
+            {hint && attachments.files.some((f) => f.status === "sending") ? hint : "Enter sends · Shift+Enter for a new line · drop files here"}
           </span>
           <button type="submit" className={s.send} aria-label="Send">
             <Icon name="send" size={15} />
