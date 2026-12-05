@@ -5,7 +5,7 @@ import { Link, Navigate, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Tabs from "@radix-ui/react-tabs";
 import { act } from "../../api/actions";
-import { get, seg, isGatewayFailure, Refusal } from "../../api/http";
+import { isGatewayFailure, Refusal } from "../../api/http";
 import { q } from "../../api/queries";
 import { landingLine } from "../../app/lines";
 import type { ActResult } from "../../api/types";
@@ -17,6 +17,7 @@ import { Markdown } from "../../ui/Markdown";
 import { toast } from "../../ui/toast";
 import { bytes, named, useAttachments } from "./attachments";
 import { ProductCard } from "./ProductCard";
+import { SystemMap } from "./SystemMap";
 import { ProductDocuments } from "./ProductDocuments";
 import s from "./product.module.css";
 
@@ -145,7 +146,7 @@ export function ProductPage() {
             <Cards project={project} />
           </Tabs.Content>
           <Tabs.Content value="system" className={s.pane}>
-            <System project={project} />
+            <SystemMap project={project} />
           </Tabs.Content>
         </Tabs.Root>
       </aside>
@@ -613,48 +614,6 @@ function Cards({ project }: { project: string }) {
       <button type="button" className={s.refresh} onClick={() => void client.invalidateQueries({ queryKey: ["product-act", "product_board", project] })}>
         Read the cards again
       </button>
-    </>
-  );
-}
-
-function System({ project }: { project: string }) {
-  const read = useQuery({ queryKey: ["product-system", project], queryFn: () => get<{ state?: string; why?: string; components?: { name?: string; kind?: string; cite?: { path?: string } }[] | null; not_derived?: { what?: string; why?: string }[] | null }>(`/api/v1/product/${seg(project)}/system`) });
-  if (read.isPending) return <Skeleton w="100%" h={80} />;
-  if (read.isError) return <Note tone="alarm">The system map could not be read — {(read.error as Error).message}</Note>;
-  const d = read.data!;
-  if (d.state !== "published") return <Note>{d.why || "No system map is published yet."}</Note>;
-  return (
-    <>
-      {!!d.not_derived?.length && (
-        <>
-          <h3 className={s.h3}>What could not be derived</h3>
-          <ul className={s.docs}>
-            {d.not_derived.map((n, i) => (
-              <li key={i}>
-                <Icon name="alert" size={14} />
-                <span>
-                  <b>{n.what}</b>
-                  <span className={s.sub}>{n.why}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <h3 className={s.h3}>Components</h3>
-      <ul className={s.docs}>
-        {(d.components ?? []).map((c) => (
-          <li key={c.name}>
-            <Icon name="board" size={14} />
-            <span>
-              <b>{c.name}</b>
-              <span className={s.sub}>
-                {c.kind} · {c.cite?.path}
-              </span>
-            </span>
-          </li>
-        ))}
-      </ul>
     </>
   );
 }
