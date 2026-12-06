@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductPage } from "./ProductPage";
 
-const room = vi.hoisted(() => ({ project: "", opened: [] as string[] }));
+const room = vi.hoisted(() => ({ project: "", opened: [] as string[], presence: { state: "idle", ahead: 0 } as { state: string; ahead: number } }));
 vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => ({}) }));
 vi.mock("../../api/actions", () => ({
   act: async (name: string) => ({ ok: true, message: "", data: name === "product_requirements" ? { requirements: [{ number: 7, title: "Export", status: "draft" }] } : {} }),
@@ -16,7 +16,7 @@ vi.mock("../../live/productSocket", () => ({
   newSession: () => "new",
   useProductConversation: (project: string, shared: boolean, session: string) => {
     room.opened.push(`${project} ${shared ? "room" : session || "first"}`);
-    return { turns: [], presence: { state: "idle" }, ready: true, earlier: false, refusal: "", staged: null, setStaged: () => {}, say: () => true, loadEarlier: () => {} };
+    return { turns: [], presence: room.presence, ready: true, earlier: false, refusal: "", staged: null, setStaged: () => {}, say: () => true, loadEarlier: () => {} };
   },
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -37,6 +37,7 @@ const open = (project: string) => {
 
 beforeEach(() => {
   localStorage.clear();
+  room.presence = { state: "idle", ahead: 0 };
   localStorage.setItem("bf.prod.room", "0");
   Element.prototype.scrollTo = () => {};
 });
@@ -97,5 +98,19 @@ describe("Ask on a requirement", () => {
     expect(box().value).toBe("");
     fireEvent.click(screen.getByText("Your first conversation"));
     expect(box().value).toBe("About requirement 7 (Export): ");
+  });
+});
+
+describe("the typing bubble", () => {
+  const bubble = () => screen.queryByLabelText("Nina is answering") ?? document.querySelector("[aria-label$='is answering']");
+  it("is not drawn while the person is queued behind someone", () => {
+    room.presence = { state: "thinking", ahead: 2 };
+    open("queued");
+    expect(bubble()).toBeNull();
+  });
+  it("is drawn once the role is answering this person", () => {
+    room.presence = { state: "answering", ahead: 0 };
+    open("answered");
+    expect(bubble()).not.toBeNull();
   });
 });

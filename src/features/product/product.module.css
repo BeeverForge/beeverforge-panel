@@ -154,6 +154,9 @@
   .presence[data-state="offline"] {
     color: var(--alarm);
   }
+  .presence[data-state="queued"] {
+    font-weight: 600;
+  }
   .thread {
     flex: 1;
     overflow: auto;
