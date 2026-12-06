@@ -77,11 +77,8 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
   };
 
   useEffect(() => {
-    // Not while the question is still closing: its own return of focus would take it back.
-    if (!focusPlaced || queueing || !queue || column !== queue) return;
-    const t = setTimeout(() => placed.current?.focus(), 0);
-    return () => clearTimeout(t);
-  }, [focusPlaced, queueing, column, queue]);
+    if (focusPlaced && queue && column === queue) placed.current?.focus();
+  }, [focusPlaced, column, queue]);
 
   if (editing && c) return <CardForm key={ref} project={project} editing={{ ref, title: c.title ?? "", body: c.body ?? "" }} onClose={() => setEditing(false)} />;
 

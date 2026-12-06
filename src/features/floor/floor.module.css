@@ -7,8 +7,9 @@
     overflow: hidden;
     perspective: 1200px;
     /* The fold below follows this box's own width, not the window's: the Needs-you column takes
-       340px of a wide window, and the stations are laid out in what is left. */
-    container-type: inline-size;
+       340px of a wide window, and the stations are laid out in what is left. Named, because a card
+       is a container too, and an unnamed query from inside a card would ask the card. */
+    container: cabinet / inline-size;
   }
   .head,
   .row {
@@ -524,7 +525,7 @@
   /* ── the narrow cabinet: one strip per line ──────────────────────────────────────────── */
   /* Folds where a station's slot (this box less the 172px line column, over the 8 stations) would
      fall under about 140px, too narrow to read a title beside its station. */
-  @container (max-width: 1300px) {
+  @container cabinet (max-width: 1300px) {
     .head {
       display: none;
     }

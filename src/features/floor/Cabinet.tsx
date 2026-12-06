@@ -335,7 +335,7 @@ function Plate({ line, kind, atLabel, events, reduce }: { line: Line; kind: stri
       animate={{ rotateX: 0, opacity: 1 }}
       transition={{ type: "spring", stiffness: 300, damping: 30 }}
       className={s.plate}
-      aria-label={`#${job.issue} needs you first: ${label} — ${job.title ?? ""}`}
+      aria-label={`#${job.issue} needs you first: ${label}${job.title ? ` — ${job.title}` : ""}`}
     >
       <div className={s.plateTop}>
         <span>
@@ -369,7 +369,7 @@ function Strip({ line, kind, atLabel, events, reduce }: { line: Line; kind: stri
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22 }}
       className={s.strip}
-      aria-label={`#${job.issue} needs you: ${label}, held at ${atLabel} — ${job.title ?? ""}`}
+      aria-label={`#${job.issue} needs you: ${label}, held at ${atLabel}${job.title ? ` — ${job.title}` : ""}`}
     >
       <div className={s.stripBody}>
         <p className={s.stripTitle}>
