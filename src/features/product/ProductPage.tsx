@@ -51,6 +51,9 @@ export function ProductIndex() {
   return <Note>No project here has a product role yet — the product room opens once one does.</Note>;
 }
 
+/** What was typed in each conversation and not sent, kept while the person is in another one. */
+const drafts = new Map<string, string>();
+
 export function ProductPage() {
   const { project } = useParams({ from: "/p/$project/product" });
   const [room, setRoom] = useState(() => localStorage.getItem("bf.prod.room") !== "0");
@@ -62,6 +65,8 @@ export function ProductPage() {
   // Both stay mounted, so a half-written message is still there when the person comes back.
   const [view, setView] = useState<"chat" | "product">("chat");
   const [seed, setSeed] = useState<{ text: string; n: number }>({ text: "", n: 0 });
+  // The newest "Ask" start already put in a box, per page: a conversation opened again does not take it twice.
+  const seeded = useRef(0);
   const status = useAct<{ requirements?: number }>("product_status", project);
   const sessions = useAct<{ sessions?: { session: string; title: string; last: string; last_ts: string }[]; agent?: string }>("product_sessions", project);
   const agent = sessions.data?.data?.agent || "the product role";
@@ -130,7 +135,7 @@ export function ProductPage() {
         <p className={s.railNote}>{room ? "The project room: everybody on the project reads and writes here, and the role answers what names it." : "Only you can read this conversation."}</p>
       </aside>
 
-      <Conversation key={`${project}:${room ? "#room" : session}`} project={project} agent={agent} room={room} session={session} seed={seed} />
+      <Conversation key={`${project}:${room ? "#room" : session}`} draftKey={`${project}:${room ? "#room" : session}`} project={project} agent={agent} room={room} session={session} seed={seed} seededRef={seeded} />
 
       <aside className={s.side} aria-label="The product">
         {status.data?.message && (
@@ -233,18 +238,27 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
   );
 }
 
-function Conversation({ project, agent, room, session, seed }: { project: string; agent: string; room: boolean; session: string; seed: { text: string; n: number } }) {
+function Conversation({ draftKey, project, agent, room, session, seed, seededRef }: { draftKey: string; project: string; agent: string; room: boolean; session: string; seed: { text: string; n: number }; seededRef: { current: number } }) {
   const chat = useProductConversation(project, room, session);
   const composer = useRef<HTMLTextAreaElement>(null);
   const client = useQueryClient();
   // "Ask" on a requirement or a document starts the sentence here; the person finishes it.
+  // The words left here when the person went to another conversation are put back.
   useEffect(() => {
     const box = composer.current;
-    if (!seed.n || !box) return;
+    if (!box) return;
+    box.value = drafts.get(draftKey) ?? "";
+    if (box.value) box.style.height = `${Math.min(220, box.scrollHeight)}px`;
+  }, [draftKey]);
+  useEffect(() => {
+    const box = composer.current;
+    if (!seed.n || !box || seed.n === seededRef.current) return;
+    seededRef.current = seed.n;
     // An unsent draft is kept; the start of the sentence goes after it.
     box.value = box.value.trim() ? `${box.value.replace(/\s+$/, "")}\n${seed.text}` : seed.text;
+    drafts.set(draftKey, box.value);
     box.focus();
-  }, [seed]);
+  }, [seed, seededRef, draftKey]);
   const attachments = useAttachments(project, room, session);
   const [dropping, setDropping] = useState(false);
   const [hint, setHint] = useState("");
@@ -296,6 +310,7 @@ function Conversation({ project, agent, room, session, seed }: { project: string
         box.value = "";
         box.style.height = "";
       }
+      drafts.delete(draftKey);
       attachments.clear();
       setHint("");
       void client.invalidateQueries({ queryKey: ["product-act", "product_sessions", project] });
@@ -346,7 +361,7 @@ function Conversation({ project, agent, room, session, seed }: { project: string
             <Skeleton w="45%" h={40} style={{ alignSelf: "flex-end" }} />
           </div>
         ) : !chat.turns.length ? (
-          <Empty agent={agent} room={room} onPick={(t) => { if (composer.current) { composer.current.value = t; composer.current.focus(); } }} />
+          <Empty agent={agent} room={room} onPick={(t) => { if (composer.current) { composer.current.value = t; drafts.set(draftKey, t); composer.current.focus(); } }} />
         ) : (
           chat.turns.map((t) => <Bubble key={t.id} t={t} agent={agent} now={now} />)
         )}
@@ -402,6 +417,8 @@ function Conversation({ project, agent, room, session, seed }: { project: string
           placeholder={room ? `Message the room — ${agent} answers what names it` : `Ask ${agent} anything about the product`}
           onInput={(e) => {
             const el = e.currentTarget;
+            if (el.value) drafts.set(draftKey, el.value);
+            else drafts.delete(draftKey);
             el.style.height = "";
             el.style.height = `${Math.min(220, el.scrollHeight)}px`;
           }}
