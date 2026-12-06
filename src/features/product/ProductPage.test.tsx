@@ -2,9 +2,10 @@
 // BeeverForge/beeverforge-panel#49. A person moves between products from the top bar, so the
 // conversation left open is each product's own.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useLive } from "../../live/status";
 import { ProductPage } from "./ProductPage";
 
 const room = vi.hoisted(() => ({ project: "", opened: [] as string[], presence: { state: "idle", ahead: 0 } as { state: string; ahead: number } }));
@@ -98,6 +99,55 @@ describe("Ask on a requirement", () => {
     expect(box().value).toBe("");
     fireEvent.click(screen.getByText("Your first conversation"));
     expect(box().value).toBe("About requirement 7 (Export): ");
+  });
+});
+
+// The head of the conversation says what the session is when the server ended it, in the server's
+// own words, and not the role's presence or "reconnecting" for good.
+describe("the head of the conversation when the session ended", () => {
+  const head = () => screen.getByRole("heading", { name: "Your conversation" }).parentElement!;
+  afterEach(() => useLive.getState().set({ product: "connecting", productEnded: null }));
+
+  it("says signed out when the server said the session was", () => {
+    room.presence = { state: "connecting", ahead: 0 };
+    useLive.getState().set({ product: "ended", productEnded: { why: "signed_out", detail: "" } });
+    open("signed-out");
+    expect(within(head()).getByRole("status").textContent).toBe("signed out");
+  });
+
+  it("says the server's other reason as that, never as signed out", () => {
+    room.presence = { state: "connecting", ahead: 0 };
+    useLive.getState().set({ product: "ended", productEnded: { why: "not_allowed", detail: "" } });
+    open("not-allowed");
+    expect(within(head()).getByRole("status").textContent).toBe("not allowed");
+  });
+
+  it("says offline once the page has run out of attempts, not that it is reconnecting", () => {
+    room.presence = { state: "connecting", ahead: 0 };
+    useLive.getState().set({ product: "offline" });
+    open("offline");
+    expect(within(head()).getByRole("status").textContent).toBe("offline");
+  });
+
+  it("says the role's own presence while the session stands", () => {
+    room.presence = { state: "connecting", ahead: 0 };
+    useLive.getState().set({ product: "reconnecting" });
+    open("reconnecting");
+    expect(within(head()).getByRole("status").textContent).toBe("connecting…");
+    cleanup();
+    room.presence = { state: "idle", ahead: 0 };
+    useLive.getState().set({ product: "live" });
+    open("live");
+    expect(within(head()).getByRole("status").textContent).toBe("");
+  });
+
+  it("stops saying it once the page is live again", () => {
+    room.presence = { state: "idle", ahead: 0 };
+    useLive.getState().set({ product: "ended", productEnded: { why: "signed_out", detail: "" } });
+    open("again");
+    expect(within(head()).getByRole("status").textContent).toBe("signed out");
+    act(() => useLive.getState().set({ product: "live", productEnded: null }));
+    expect(within(head()).getByRole("status").textContent).toBe("");
   });
 });
 

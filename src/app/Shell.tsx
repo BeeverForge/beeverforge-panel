@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { q } from "../api/queries";
 import { useWords } from "../api/words";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { endedWord } from "../live/gate";
 import { useLive, STALE_AFTER_MS } from "../live/status";
 import { useFloorHeard } from "../live/heard";
 import { useEngine, useFloor } from "../live/useLiveQueries";
@@ -47,8 +48,12 @@ const OPENING_MS = 2000;
 function LiveState() {
   const engine = useLive((st) => st.engine);
   const floor = useLive((st) => st.floor);
+  const engineEnded = useLive((st) => st.engineEnded);
+  const floorEnded = useLive((st) => st.floorEnded);
+  // What the server said of the ending, not a guess: "signed out" only when it was.
+  const endedAs = engineEnded ?? (floor === "ended" ? floorEnded : null);
   const word =
-    engine === "live" ? "live" : engine === "ended" ? "signed out" : engine === "offline" ? "offline — reading every 20s" : engine === "connecting" ? "connecting" : "reconnecting";
+    engine === "live" ? "live" : engine === "ended" ? endedWord(endedAs) : engine === "offline" ? "offline — reading every 20s" : engine === "connecting" ? "connecting" : "reconnecting";
   const tone = engine === "live" ? "ok" : engine === "connecting" ? "idle" : "alarm";
   // Counted from when the page stopped being live, not from each new attempt: a retry must not
   // hide the words again.
