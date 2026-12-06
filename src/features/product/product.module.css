@@ -149,7 +149,7 @@
   .presence {
     margin-left: auto;
     font-size: var(--t-12);
-    color: var(--run);
+    color: var(--text-2);
   }
   .presence[data-state="offline"] {
     color: var(--alarm);
@@ -250,7 +250,7 @@
   @keyframes hop {
     30% {
       transform: translateY(-4px);
-      background: var(--run);
+      background: var(--text-2);
     }
   }
   .staged {
@@ -260,8 +260,8 @@
     gap: 12px;
     flex-wrap: wrap;
     padding: 12px 14px;
-    border: 1px solid var(--run);
-    background: var(--run-wash);
+    border: 1px solid var(--rule-strong);
+    background: color-mix(in srgb, var(--text) 6%, var(--raised));
     border-radius: var(--r-3);
   }
   .staged span {
@@ -491,7 +491,7 @@
     color: var(--ok);
   }
   .reqState[data-status="observed"] {
-    color: var(--run);
+    color: var(--clock);
   }
   .reqActs {
     display: flex;
@@ -500,7 +500,7 @@
   }
   .warn {
     font-size: var(--t-12);
-    color: var(--run);
+    color: var(--alarm);
   }
   .sub {
     font-size: var(--t-12);

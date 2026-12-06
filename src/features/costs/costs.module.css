@@ -132,11 +132,11 @@
     font-family: var(--font);
   }
   .area {
-    fill: var(--run-wash);
+    fill: color-mix(in srgb, var(--text-2) 14%, transparent);
   }
   .line {
     fill: none;
-    stroke: var(--run);
+    stroke: var(--text-2);
     stroke-width: 2;
     stroke-linejoin: round;
   }
@@ -145,7 +145,7 @@
     stroke-dasharray: 3 3;
   }
   .point {
-    fill: var(--run);
+    fill: var(--text-2);
     stroke: var(--cabinet);
     stroke-width: 2;
   }
@@ -181,7 +181,7 @@
     display: block;
     height: 100%;
     border-radius: inherit;
-    background: var(--run);
+    background: var(--text-2);
   }
   .barFill[data-tone="ok"] {
     background: var(--ok);
@@ -270,8 +270,8 @@
     color: var(--ok);
   }
   .arm[data-arm="unavailable"] {
-    border-color: color-mix(in srgb, var(--run) 55%, transparent);
-    color: var(--run);
+    border-color: color-mix(in srgb, var(--alarm) 55%, transparent);
+    color: var(--alarm);
   }
   .none {
     color: var(--text-3);
