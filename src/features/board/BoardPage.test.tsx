@@ -41,7 +41,9 @@ const BOARD: BoardRead = {
   cards: [],
 };
 
-const open = async (board: BoardRead, wait = true) => {
+async function open(board: BoardRead, wait?: true): Promise<HTMLElement>;
+async function open(board: BoardRead, wait: false): Promise<undefined>;
+async function open(board: BoardRead, wait = true): Promise<HTMLElement | undefined> {
   server.board = board;
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -51,7 +53,7 @@ const open = async (board: BoardRead, wait = true) => {
     </QueryClientProvider>,
   );
   return wait ? screen.findByRole("region", { name: "To Do, 0 cards" }) : undefined;
-};
+}
 
 afterEach(() => {
   cleanup();
