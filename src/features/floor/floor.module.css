@@ -6,6 +6,10 @@
     border-radius: var(--r-3);
     overflow: hidden;
     perspective: 1200px;
+    /* The fold below follows this box's own width, not the window's: the Needs-you column takes
+       340px of a wide window, and the stations are laid out in what is left. Named, because a card
+       is a container too, and an unnamed query from inside a card would ask the card. */
+    container: cabinet / inline-size;
   }
   .head,
   .row {
@@ -422,6 +426,12 @@
     flex-direction: column;
     gap: 3px;
   }
+  /* Shown only where the held card's own slot is folded away: see the narrow cabinet below. */
+  .stripTitle {
+    display: none;
+    font-size: var(--t-13);
+    font-weight: 600;
+  }
   .stripText {
     flex: 1;
     min-width: 0;
@@ -513,9 +523,17 @@
   }
 
   /* ── the narrow cabinet: one strip per line ──────────────────────────────────────────── */
-  @media (max-width: 900px) {
+  /* Folds where a station's slot (this box less the 172px line column, over the 8 stations) would
+     fall under about 140px, too narrow to read a title beside its station. */
+  @container cabinet (max-width: 1300px) {
     .head {
       display: none;
+    }
+    /* Folded, a card has the line's width: its whole title is shown, with no hover needed. */
+    .cardTitle {
+      display: block;
+      -webkit-line-clamp: unset;
+      overflow-wrap: anywhere;
     }
     .row,
     .row[data-idle] {
@@ -577,9 +595,22 @@
       padding: 8px 10px;
       gap: 6px 10px;
     }
+    /* A held line's own card is folded away, so the ask carries the title, whole. */
+    .stripTitle {
+      display: block;
+      flex-basis: 100%;
+      overflow-wrap: anywhere;
+    }
     .stripText {
       flex-basis: calc(100% - 110px);
       white-space: normal;
+    }
+    .plateTop {
+      flex-wrap: wrap;
+    }
+    .plateTop > span:first-child {
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
     .strip > div:last-child {
       flex-wrap: wrap;
