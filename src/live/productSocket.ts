@@ -118,6 +118,7 @@ export function useProductConversation(project: string, room: boolean, session: 
         }
         switch (m.kind) {
           case "subscribed":
+            setPresence((p) => (p.state === "connecting" ? { state: "idle", ahead: 0 } : p));
             break;
           case "history": {
             const queued = outbox.current;
@@ -173,7 +174,10 @@ export function useProductConversation(project: string, room: boolean, session: 
             break;
           case "refused":
             if (m.id) setTurns((t) => t.map((x) => (x.id === m.id ? { ...x, sending: false, refused: String(m.why ?? "refused") } : x)));
-            else setRefusal(String(m.why ?? "The conversation was refused."));
+            else {
+              setRefusal(String(m.why ?? "The conversation was refused."));
+              setPresence((p) => (p.state === "connecting" ? { state: "idle", ahead: 0 } : p));
+            }
             break;
           case "resync":
             subscribe();

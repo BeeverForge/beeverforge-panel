@@ -180,3 +180,41 @@ describe("earlier messages", () => {
     expect(result.current.turns.map((t) => t.id)).toEqual(["m0", "m1", "r1"]);
   });
 });
+
+describe("presence", () => {
+  const start = async () => {
+    const hook = renderHook(() => useProductConversation("borea", false, "s1"));
+    await act(async () => {});
+    return hook;
+  };
+  it("is connecting at first and idle once the history is read", async () => {
+    const { result } = await start();
+    expect(result.current.presence.state).toBe("connecting");
+    act(() => Socket.last!.hear({ kind: "history", turns: [], staged: null }));
+    expect(result.current.presence.state).toBe("idle");
+  });
+  it("is idle once the subscription is confirmed", async () => {
+    const { result } = await start();
+    act(() => Socket.last!.hear({ kind: "subscribed" }));
+    expect(result.current.presence.state).toBe("idle");
+  });
+  it("is not left connecting by a refused subscription", async () => {
+    const { result } = await start();
+    act(() => Socket.last!.hear({ kind: "refused", why: "No such product" }));
+    expect(result.current.refusal).toBe("No such product");
+    expect(result.current.presence.state).toBe("idle");
+  });
+  it("is connecting, not offline, when the socket closes", async () => {
+    const { result } = await open();
+    act(() => Socket.last!.hear({ kind: "presence", state: "answering", ahead: 0 }));
+    vi.useFakeTimers();
+    act(() => Socket.last!.onclose?.());
+    vi.useRealTimers();
+    expect(result.current.presence).toMatchObject({ state: "connecting", ahead: 0 });
+  });
+  it("is offline when the server says the role is", async () => {
+    const { result } = await open();
+    act(() => Socket.last!.hear({ kind: "presence", state: "offline", ahead: 0 }));
+    expect(result.current.presence.state).toBe("offline");
+  });
+});

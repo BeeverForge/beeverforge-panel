@@ -406,7 +406,7 @@ function Conversation({ draftKey, project, agent, room, session, seed, seededRef
         ) : (
           chat.turns.map((t) => <Bubble key={t.id} t={t} agent={agent} now={now} />)
         )}
-        {(chat.presence.state === "thinking" || chat.presence.state === "answering") && (
+        {(chat.presence.state === "thinking" || chat.presence.state === "answering") && !(chat.presence.ahead > 0) && (
           <div className={s.typing} aria-label={`${agent} is answering`}>
             <i />
             <i />

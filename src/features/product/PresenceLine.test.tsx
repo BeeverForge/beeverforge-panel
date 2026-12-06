@@ -38,7 +38,7 @@ describe("presence", () => {
     expect(el.textContent).toBe("In the queue: 3 ahead of you");
     expect(el.getAttribute("data-state")).toBe("queued");
   });
-  it("says one ahead in the singular", () => {
+  it("counts one person ahead as a queue, not as thinking", () => {
     expect(draw({ state: "thinking", ahead: 1 }).textContent).toBe("In the queue: 1 ahead of you");
   });
   it("says nothing when idle", () => {
