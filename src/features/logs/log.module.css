@@ -32,9 +32,9 @@
     overflow-wrap: anywhere;
   }
   .msg mark {
-    background: var(--run-wash);
+    background: color-mix(in srgb, var(--text) 16%, transparent);
     color: var(--text);
-    outline: 1px solid var(--run);
+    outline: 1px solid var(--text-3);
     border-radius: 2px;
   }
   .line[data-kind="state"] .msg b {
@@ -42,7 +42,7 @@
     font-weight: 600;
   }
   .line[data-kind="state"] .kind {
-    color: var(--run);
+    color: var(--text-2);
   }
   .line[data-kind="validation"] .kind {
     color: var(--ok);
@@ -52,7 +52,7 @@
     color: var(--link);
   }
   .line[data-kind="warning"] .kind {
-    color: var(--run);
+    color: var(--alarm);
   }
   .line[data-kind="error"] .kind,
   .line[data-kind="error"] .msg {
@@ -68,7 +68,7 @@
   }
   .findings b {
     text-transform: lowercase;
-    color: var(--run);
+    color: var(--text-2);
   }
   /* The two severities the core's page draws in red: critical is never milder than high. */
   .findings li[data-sev="critical"] b,

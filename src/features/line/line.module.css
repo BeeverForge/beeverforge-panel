@@ -466,7 +466,7 @@
   }
   .msg[data-who="you"] {
     align-self: flex-end;
-    background: color-mix(in srgb, var(--run) 16%, var(--raised));
+    background: color-mix(in srgb, var(--text) 10%, var(--raised));
     max-width: 88%;
   }
   .msg time {
@@ -612,7 +612,7 @@
     font-size: var(--t-13);
   }
   .findings b {
-    color: var(--run);
+    color: var(--text-2);
   }
   /* The two severities the core's page draws in red: critical is never milder than high. */
   .findings li[data-sev="critical"] b,
