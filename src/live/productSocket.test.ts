@@ -6,6 +6,7 @@
 // One nothing recorded, a rejection, stays. The hook is the real one; the socket is a stand-in.
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HEALTHY_AFTER_MS, MAX_ATTEMPTS } from "./gate";
 import { useProductConversation } from "./productSocket";
 import { useLive } from "./status";
 
@@ -266,6 +267,83 @@ describe("after the server says bye", () => {
     }
     expect(opened.length).toBeLessThanOrEqual(10);
     expect(useLive.getState()).toMatchObject({ product: "ended", productEnded: { why: "signed_out" } });
+    vi.useRealTimers();
+  });
+
+  // A frame is not health. Every reopen is answered with the history, so a server that sends it and
+  // then ends the socket used to start the count over each time and was reopened without limit.
+  it("is bounded when the server sends the history before it says bye", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const opened: Socket[] = [];
+    class Counting extends Socket {
+      constructor() {
+        super();
+        opened.push(this);
+      }
+    }
+    vi.stubGlobal("WebSocket", Counting);
+    renderHook(() => useProductConversation("borea", false, "s13"));
+    for (let i = 0; i < 40; i++) {
+      await act(async () => {
+        const sock = opened.at(-1)!;
+        sock.onopen?.();
+        sock.hear({ kind: "history", turns: [], staged: null });
+        sock.hear({ kind: "bye", data: { reason: "ended", ended: { why: "signed_out", status: 401, detail: "x" } } });
+        sock.onclose?.();
+        await vi.advanceTimersByTimeAsync(15_000);
+      });
+    }
+    expect(opened.length).toBeLessThanOrEqual(10);
+    expect(useLive.getState()).toMatchObject({ product: "ended", productEnded: { why: "signed_out" } });
+    vi.useRealTimers();
+  });
+
+  it("starts the attempts over once a connection has stayed up", async () => {
+    vi.useFakeTimers();
+    const opened: Socket[] = [];
+    class Counting extends Socket {
+      constructor() {
+        super();
+        opened.push(this);
+      }
+    }
+    vi.stubGlobal("WebSocket", Counting);
+    renderHook(() => useProductConversation("borea", false, "s14"));
+    for (let i = 0; i < 15; i++) {
+      await act(async () => {
+        const sock = opened.at(-1)!;
+        sock.onopen?.();
+        await vi.advanceTimersByTimeAsync(HEALTHY_AFTER_MS + 1000);
+        sock.onclose?.();
+        await vi.advanceTimersByTimeAsync(40_000);
+      });
+    }
+    // More reopenings than the bound allows in a row, and never given up on.
+    expect(opened.length).toBeGreaterThan(MAX_ATTEMPTS + 2);
+    expect(useLive.getState().product).not.toBe("offline");
+    vi.useRealTimers();
+  });
+
+  // After a reopen that sends no `presence` frame the head of the conversation must not stay on
+  // what the closed socket left: the subscription's own frames clear it.
+  it.each([["history", { kind: "history", turns: [], staged: null }], ["subscribed", { kind: "subscribed" }]])("is idle again once a reopened socket sends %s alone", async (_name, frame) => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const { result } = renderHook(() => useProductConversation("borea", false, `s15-${_name}`));
+    await act(async () => {});
+    act(() => Socket.last!.hear({ kind: "history", turns: [], staged: null }));
+    act(() => Socket.last!.hear({ kind: "presence", state: "answering", ahead: 0 }));
+    const first = Socket.last!;
+    act(() => first.hear({ kind: "bye", data: { reason: "ended", ended: { why: "signed_out", status: 401, detail: "x" } } }));
+    act(() => first.onclose!());
+    expect(useLive.getState().product).toBe("ended");
+    expect(result.current.presence.state).toBe("connecting");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
+    expect(Socket.last).not.toBe(first);
+    act(() => Socket.last!.hear(frame));
+    expect(useLive.getState().product).toBe("live");
+    expect(result.current.presence).toMatchObject({ state: "idle", ahead: 0 });
     vi.useRealTimers();
   });
 });

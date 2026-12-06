@@ -27,7 +27,9 @@ export function startFloorSocket(client: QueryClient): FloorSocket {
   let stopped = false;
   // Set by a `bye` that carries `ended`: the gate said no, so the way back is to ask it.
   let ended: Ended | null = null;
-  // A connection that stays up this long is healthy; one that is ended at once is not.
+  // The attempts start over only once a connection has stayed up for HEALTHY_AFTER_MS, never on a
+  // frame: a server that sends an `update` and then ends the socket would otherwise never run out
+  // of attempts.
   let healthy: number | undefined;
 
   const url = () => {
@@ -57,7 +59,6 @@ export function startFloorSocket(client: QueryClient): FloorSocket {
         return;
       }
       if (frame.kind === "update") {
-        tries = 0;
         const f = frame as UpdateFrame;
         // `null` is a section the server could not read: the last list stands, never an empty one.
         if (Array.isArray(f.projects)) client.setQueryData(keys.projects, f.projects);

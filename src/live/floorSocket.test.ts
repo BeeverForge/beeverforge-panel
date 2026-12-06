@@ -3,6 +3,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startFloorSocket } from "./floorSocket";
+import { HEALTHY_AFTER_MS, MAX_ATTEMPTS } from "./gate";
 import { useLive } from "./status";
 
 class Socket {
@@ -84,6 +85,39 @@ describe("the floor socket after the server ends it", () => {
     }
     expect(Socket.all.length).toBeLessThanOrEqual(10);
     expect(useLive.getState()).toMatchObject({ floor: "ended", floorEnded: { why: "signed_out" } });
+    floor.close();
+  });
+
+  // A frame is not health. A server that sends the list and then ends the socket used to start the
+  // count over with each `update`, and was reopened without limit.
+  it("is still bounded when the server sends an update before it says bye", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const floor = startFloorSocket(new QueryClient());
+    for (let i = 0; i < 40; i++) {
+      const sock = Socket.all.at(-1)!;
+      sock.onopen!();
+      sock.onmessage!({ data: JSON.stringify({ kind: "update", projects: [] }) });
+      sock.onmessage!({ data: JSON.stringify({ kind: "bye", ended: { why: "signed_out", status: 401, detail: "x" } }) });
+      sock.onclose!();
+      await vi.advanceTimersByTimeAsync(60_000 / 4);
+    }
+    expect(Socket.all.length).toBeLessThanOrEqual(10);
+    expect(useLive.getState()).toMatchObject({ floor: "ended", floorEnded: { why: "signed_out" } });
+    floor.close();
+  });
+
+  it("starts the attempts over once a connection has stayed up", async () => {
+    const floor = startFloorSocket(new QueryClient());
+    for (let i = 0; i < 15; i++) {
+      const sock = Socket.all.at(-1)!;
+      sock.onopen!();
+      await vi.advanceTimersByTimeAsync(HEALTHY_AFTER_MS + 1000);
+      sock.onclose!();
+      await vi.advanceTimersByTimeAsync(40_000);
+    }
+    // More reopenings than the bound allows in a row, and never given up on.
+    expect(Socket.all.length).toBeGreaterThan(MAX_ATTEMPTS + 2);
+    expect(useLive.getState().floor).not.toBe("offline");
     floor.close();
   });
 });

@@ -46,12 +46,13 @@ function open(project: string, issue: string, feed: Feed, ended: string) {
   es.onopen = () => {
     feed.link = "live";
     publish(feed);
-    // Open is not health: a server that accepts and ends at once must still run out of attempts.
+    // Neither opening nor a line is health. A fresh source replays the journal from its first line,
+    // so a server that ends it right after the replay would start the count over every time and
+    // reopen without limit; only a connection that stays up this long starts the attempts over.
     window.clearTimeout(feed.healthy);
     feed.healthy = window.setTimeout(() => (feed.tries = 0), HEALTHY_AFTER_MS);
   };
   es.onmessage = (ev) => {
-    feed.tries = 0;
     try {
       const e = JSON.parse(ev.data) as JournalEvent;
       const full = feed.events.length >= CAP;

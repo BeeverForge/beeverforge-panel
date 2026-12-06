@@ -96,6 +96,9 @@ export function useProductConversation(project: string, room: boolean, session: 
     let timer: number | undefined;
     let stopped = false;
     let ended: Ended | null = null;
+    // The attempts start over only once a connection has stayed up for HEALTHY_AFTER_MS, never on a
+    // frame: every reopen is answered with `history`, so a server that ends the socket right after
+    // it would otherwise never run out of attempts.
     let healthy: number | undefined;
     subscribed.current = false;
     const subscribe = () => {
@@ -128,7 +131,6 @@ export function useProductConversation(project: string, room: boolean, session: 
             setPresence((p) => (p.state === "connecting" ? { state: "idle", ahead: 0 } : p));
             break;
           case "history": {
-            tries = 0;
             const queued = outbox.current;
             outbox.current = [];
             const history = (m.turns as Record<string, unknown>[]) ?? [];
