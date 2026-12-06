@@ -272,29 +272,71 @@ describe("a save whose answer was lost", () => {
 });
 
 describe("an edit that was only partly applied", () => {
-  it("says so and replaces the form with the card as the server now has it", async () => {
+  const partly = async (code = "unavailable", changed: string | null = "title") => {
     const { Refusal } = await import("../../api/http");
-    server.lose = new Refusal(409, { ok: false, code: "partial", message: "The title was saved; the body was not." });
+    server.lose = new Refusal(503, { ok: false, code, message: "only title of #7 changed - the rest of the edit did not: the forge was down.", data: { ...(changed === null ? {} : { changed }), reason: "unavailable" } });
+  };
+  const reread = (answer: () => Response | Promise<Response>) => vi.stubGlobal("fetch", async () => answer());
+  const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "content-type": "application/json" } });
+  const submit = async () => {
+    const { within: inside } = await import("@testing-library/react");
+    fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Typed title" } });
+    fireEvent.click(await screen.findByRole("button", { name: /save/i }));
+    const form = screen.getByLabelText("Title").closest("form") as HTMLElement;
+    return inside(form);
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("says so once, in the form, and replaces the form with the card as the server now has it", async () => {
+    await partly();
     const now = "## Objective\nNow on the server";
     server.reads.set(now, { objective: "Now on the server", context: "", criteria: [], in_scope: [], out_of_scope: [] });
     const fetched: string[] = [];
     vi.stubGlobal("fetch", async (url: string) => {
       fetched.push(String(url));
-      return new Response(JSON.stringify({ card: { ref: "7", title: "Saved title", body: now } }), { status: 200, headers: { "content-type": "application/json" } });
+      return json({ card: { ref: "7", title: "Saved title", body: now } });
     });
-    try {
-      edit("## Objective\nOld", "Old title");
-      const title = await screen.findByLabelText("Title");
-      fireEvent.change(title, { target: { value: "Typed title" } });
-      fireEvent.click(await screen.findByRole("button", { name: /save/i }));
-      const notice = await screen.findByRole("alert");
-      expect(notice.textContent).toMatch(/partly applied/i);
-      expect(notice.textContent).toContain("The title was saved; the body was not.");
-      await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Saved title"));
-      expect(fetched.some((u) => u.includes("card=7"))).toBe(true);
-      await waitFor(() => expect((screen.getByLabelText(/Objective/) as HTMLTextAreaElement).value).toBe("Now on the server"));
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    edit("## Objective\nOld", "Old title");
+    const form = await submit();
+    const notice = await form.findByRole("alert");
+    expect(notice.textContent).toMatch(/partly applied/i);
+    expect(notice.textContent).toContain("only title of #7 changed");
+    await waitFor(() => expect(form.getByRole("alert").textContent).toMatch(/what you typed was replaced/));
+    await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Saved title"));
+    expect(fetched.some((u) => u.includes("card=7"))).toBe(true);
+    await waitFor(() => expect((screen.getByLabelText(/Objective/) as HTMLTextAreaElement).value).toBe("Now on the server"));
+  });
+
+  it("is not partial when unavailable names nothing that changed", async () => {
+    await partly("unavailable", null);
+    edit("## Objective\nOld", "Old title");
+    const form = await submit();
+    await waitFor(() => expect(sent("card_edit")).toHaveLength(1));
+    expect(form.queryByText(/partly applied/i)).toBeNull();
+  });
+
+  it.each([
+    ["no card", {}],
+    ["a card that is not readable", { card: { ref: "7", readable: false, title: "", body: "" } }],
+    ["a body that is not text", { card: { ref: "7", title: "T", body: null } }],
+  ])("keeps what was typed when the re-read answers %s", async (_n, answer) => {
+    await partly();
+    reread(() => json(answer));
+    edit("## Objective\nOld", "Old title");
+    const form = await submit();
+    await waitFor(() => expect(form.getByRole("alert").textContent).toMatch(/could not be read again/));
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Typed title");
+    expect(asText().value).toBe("## Objective\nOld");
+  });
+
+  it("keeps what was typed when the re-read fails", async () => {
+    await partly();
+    reread(() => {
+      throw new Error("offline");
+    });
+    edit("## Objective\nOld", "Old title");
+    const form = await submit();
+    await waitFor(() => expect(form.getByRole("alert").textContent).toMatch(/could not be read again \(/));
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Typed title");
   });
 });

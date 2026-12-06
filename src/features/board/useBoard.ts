@@ -50,19 +50,26 @@ export function useBoardWrites(project: string) {
 
 /** A write whose answer never came back (no connection, a timeout, a gateway answering for the API):
  *  the server may have done it, so it is neither done nor refused. */
-export const isUnconfirmed = (e: unknown) => e instanceof Unreachable || isGatewayFailure(e) || (e instanceof Error && e.name === "AbortError");
+export const isUnconfirmed = (e: unknown) => !isPartial(e) && (e instanceof Unreachable || isGatewayFailure(e) || (e instanceof Error && e.name === "AbortError"));
 
-/** A write the server applied in part: it answers `code: "partial"` with the sentence saying which
- *  part. Neither done nor refused, so what is on screen is no longer what the card is. */
-export const isPartial = (e: unknown) => e instanceof Refusal && (e.body as { code?: unknown } | null)?.code === "partial";
+/** A write the server applied in part. The core has no code "partial": `_card_edit`
+ *  (beeverforge/actions/catalog.py) reports an edit that landed in part as a refusal with code
+ *  "unavailable" whose `data.changed` lists, comma-separated, what did land. "unavailable" with no
+ *  `changed` is a write that did nothing, so it is not done. */
+export const isPartial = (e: unknown) => {
+  if (!(e instanceof Refusal)) return false;
+  const body = e.body as { code?: unknown; data?: { changed?: unknown } | null } | null;
+  return body?.code === "unavailable" && typeof body.data?.changed === "string" && body.data.changed.trim() !== "";
+};
 
 function useMutationFor(name: string, done: string, project: string, refresh: () => void, saves = false) {
   return useMutation({
     mutationFn: (params: Record<string, unknown>) => act(name, { project, ...params }),
     onSuccess: (out) => toast.ok(done, out.message),
     onError: (e) =>
+      // A partial edit is told once, in the form's own alert, not here.
       saves && isPartial(e)
-        ? toast.alarm(`${done.replace(/ed$/, "")} — partly applied`, said(e))
+        ? undefined
         : saves && isUnconfirmed(e)
         ? toast.alarm(`${done.replace(/ed$/, "")} — unconfirmed`, "The answer was lost, so the card may have been saved. Check the board before saving again.")
         : toast.alarm(`${done.replace(/ed$/, "")} — not done`, said(e)),

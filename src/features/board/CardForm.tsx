@@ -100,7 +100,11 @@ export function CardForm({ project, board, editing, onClose }: { project: string
     setPartial(sentence);
     try {
       const card = (await client.fetchQuery({ ...q.board(project, ref), staleTime: 0 })).card;
-      const next = { ref, title: card?.title ?? "", body: card?.body ?? "" };
+      if (!card || card.readable === false || typeof card.body !== "string") {
+        setPartial(`${sentence} The card could not be read again, so the form still shows what you typed, which may not be the card as it is now.`);
+        return;
+      }
+      const next = { ref, title: typeof card.title === "string" ? card.title : title, body: card.body };
       setTitle(next.title);
       setText(next.body);
       setRaw(false);
@@ -109,9 +113,9 @@ export function CardForm({ project, board, editing, onClose }: { project: string
       setNote("");
       setReading(true);
       setOpened(next);
-      setPartial(`${sentence} The form now shows the card as it is.`);
+      setPartial(`${sentence} The form now shows the card as it is; what you typed was replaced.`);
     } catch (e) {
-      setPartial(`${sentence} The card could not be read again (${said(e)}), so the form may not show it as it is now.`);
+      setPartial(`${sentence} The card could not be read again (${said(e)}), so the form still shows what you typed, which may not be the card as it is now.`);
     }
   };
 
