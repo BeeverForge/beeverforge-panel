@@ -19,7 +19,7 @@ export function LineBar({ line, path, productOnly }: { line: string; path: strin
   // A product credential is refused the floor, so its lines carry no word.
   const floor = useFloor("", !productOnly);
   const offered = LINE_PAGES.filter((p) =>
-    p.page === "product" ? productOnly || page === "product" || mayHaveProduct(line, products.names) : !productOnly,
+    p.page === "product" ? productOnly || page === "product" || mayHaveProduct(line, products.names) : !productOnly || p.page === "board",
   );
   const current = page ? linePage(page) : undefined;
   const projects = useProjects();

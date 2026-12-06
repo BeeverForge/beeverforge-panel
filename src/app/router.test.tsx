@@ -351,15 +351,22 @@ describe("a credential for the product area alone", () => {
     expect(router.state.location.pathname).toBe("/p/ceres/product");
   });
 
-  it.each(["/p/ceres/board", "/p/ceres/logs", "/", "/costs"])("is taken to the product room from %s", async (address) => {
+  it("opens the board of its line, and is not taken to the product room", async () => {
+    const router = await open("/p/ceres/board");
+    await opened("board ceres");
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(router.state.location.pathname).toBe("/p/ceres/board");
+  });
+
+  it.each(["/p/ceres/logs", "/p/ceres/costs", "/p/ceres", "/", "/costs"])("is taken to the product room from %s", async (address) => {
     const router = await open(address);
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/p\/(borea|ceres)\/product$/));
   });
 
-  it("is offered the product room and no other page", async () => {
+  it("is offered the board and the product room, and no other page", async () => {
     await open("/p/ceres/product");
     await opened("product ceres");
-    await waitFor(() => expect(pages().map((a) => a.textContent)).toEqual(["Product"]));
+    await waitFor(() => expect(pages().map((a) => a.textContent)).toEqual(["Board", "Product"]));
   });
 
   it("chooses among the products, and stays in the product room", async () => {
@@ -573,7 +580,7 @@ describe("who is signed in", () => {
 describe("a credential replaced under an open page", () => {
   it("says it moved the person, with Sign out and Stay here", async () => {
     server.logout = "/auth/logout";
-    const router = await open("/p/borea/board");
+    const router = await open("/p/borea/logs");
     await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
     expect(screen.queryByText(/session changed/)).toBeNull();
     server.who = "newcomer";
@@ -600,7 +607,7 @@ describe("a credential read again when the window regains focus", () => {
   };
 
   it("says it moved the person when the identity differs", async () => {
-    await open("/p/borea/board");
+    await open("/p/borea/logs");
     await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
     server.who = "newcomer";
     server.scopes = ["product"];
@@ -610,7 +617,7 @@ describe("a credential read again when the window regains focus", () => {
   });
 
   it("says nothing when the identity is the same", async () => {
-    await open("/p/borea/board");
+    await open("/p/borea/logs");
     await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
     await refocus();
     await waitFor(() => expect(client.getQueryState(["whoami"])?.isInvalidated).toBe(false));

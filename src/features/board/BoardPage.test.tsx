@@ -10,10 +10,10 @@ import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { BoardPage } from "./BoardPage";
 
-const server = vi.hoisted(() => ({ board: undefined as unknown }));
+const server = vi.hoisted(() => ({ board: undefined as unknown, scopes: undefined as string[] | undefined, search: {} as Record<string, string>, whoamis: 0 }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
-  get: async (path: string) => (path === "/api/v1/projects" ? [{ name: "acme" }] : server.board),
+  get: async (path: string) => (path === "/api/v1/projects" ? [{ name: "acme" }] : path === "/api/v1/whoami" ? (server.whoamis++, { id: "t", scopes: server.scopes }) : server.board),
 }));
 vi.mock("../../api/actions", async (original) => ({
   ...(await original<typeof import("../../api/actions")>()),
@@ -29,7 +29,7 @@ vi.mock("@tanstack/react-router", () => ({
   Navigate: () => null,
   useNavigate: () => async () => {},
   useParams: () => ({ project: "acme" }),
-  useSearch: () => ({}),
+  useSearch: () => server.search,
 }));
 
 const BOARD: BoardRead = {
@@ -41,7 +41,9 @@ const BOARD: BoardRead = {
   cards: [],
 };
 
-const open = async (board: BoardRead) => {
+async function open(board: BoardRead, wait?: true): Promise<HTMLElement>;
+async function open(board: BoardRead, wait: false): Promise<undefined>;
+async function open(board: BoardRead, wait = true): Promise<HTMLElement | undefined> {
   server.board = board;
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -50,10 +52,15 @@ const open = async (board: BoardRead) => {
       </WordsContext.Provider>
     </QueryClientProvider>,
   );
-  return screen.findByRole("region", { name: "To Do, 0 cards" });
-};
+  return wait ? screen.findByRole("region", { name: "To Do, 0 cards" }) : undefined;
+}
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  server.scopes = undefined;
+  server.search = {};
+  server.whoamis = 0;
+});
 
 describe("a project's board", () => {
   it("says what each column is for in the server's words", async () => {
@@ -141,5 +148,55 @@ describe("focus after a move", () => {
     fireEvent.keyDown(card("8"), { key: "ArrowRight" });
     await screen.findByRole("region", { name: "Ready for Work, 2 cards" });
     await waitFor(() => expect(document.activeElement).toBe(card("8")));
+  });
+});
+
+describe("a board read by a credential for the product area alone", () => {
+  const CARDS: BoardRead = { ...BOARD, cards: [{ ref: "7", title: "Seven", column: "Ready for Work", labels: [] }] };
+
+  it("carries no write control: no New card, no drag handle, no keyboard move", async () => {
+    server.scopes = ["product"];
+    await open(CARDS);
+    const card = await screen.findByRole("button", { name: /Seven/ });
+    // Read-only is also what a pending whoami reads as: wait until it has been answered.
+    await waitFor(() => expect(server.whoamis).toBeGreaterThan(0));
+    await inAct(() => new Promise((r) => setTimeout(r, 20)));
+    expect(screen.queryByRole("button", { name: "New card" })).toBeNull();
+    expect(card.getAttribute("aria-roledescription")).toBeNull();
+    expect(card.getAttribute("tabindex")).not.toBe("-1");
+    fireEvent.keyDown(card, { key: "ArrowLeft" });
+    await inAct(() => new Promise((r) => setTimeout(r, 20)));
+    expect(screen.getByRole("region", { name: /^Ready for Work, 1 cards/ })).toBeTruthy();
+  });
+
+  const PR = { ref: "#12", state: "open", readable: true, body: "b", diff: "", events: [], refused: "", can_merge_here: true };
+
+  it("draws the pull request drawer with no Merge button", async () => {
+    server.scopes = ["product"];
+    server.search = { pr: "12" };
+    await open({ ...BOARD, pr: PR } as BoardRead, false);
+    await screen.findByRole("heading", { name: "Description" });
+    await waitFor(() => expect(server.whoamis).toBeGreaterThan(0));
+    await inAct(() => new Promise((r) => setTimeout(r, 20)));
+    expect(screen.queryByRole("button", { name: "Merge" })).toBeNull();
+  });
+
+  it("keeps the read controls", async () => {
+    server.scopes = ["product"];
+    await open(CARDS);
+    expect(await screen.findByRole("button", { name: "Read again" })).toBeTruthy();
+  });
+
+  it("still offers Merge to a credential that may write", async () => {
+    server.scopes = ["floor", "product"];
+    server.search = { pr: "12" };
+    await open({ ...BOARD, pr: PR } as BoardRead, false);
+    expect(await screen.findByRole("button", { name: "Merge" })).toBeTruthy();
+  });
+
+  it("still offers New card to a credential that may write", async () => {
+    server.scopes = ["floor", "product"];
+    await open(CARDS);
+    expect(await screen.findByRole("button", { name: "New card" })).toBeTruthy();
   });
 });

@@ -24,6 +24,7 @@ const server = vi.hoisted(() => ({
   refuse: null as null | ((why: Error) => void),
   /** The inbox's items; `null` is an inbox that could not be read. */
   inbox: [] as unknown[] | null,
+  scopes: undefined as string[] | undefined,
   acts: [] as { name: string; params: Record<string, unknown> }[],
 }));
 
@@ -37,6 +38,7 @@ vi.mock("../../api/http", async (original) => ({
       if (!card) return { board: true, columns: ["To Do"], column_keys: ["backlog"], backlog_column: "To Do", cards: [] };
       return { board: true, card: { ref: `#${card}`, readable: true, title: `Card ${card}`, body: "", state: "open", open: true, comments: card in server.comments ? server.comments[card] : [], words: {} } };
     }
+    if (url.pathname === "/api/v1/whoami") return { id: "t", scopes: server.scopes };
     if (url.pathname === "/api/v1/inbox") {
       if (!server.inbox) throw new Error("the inbox could not be read");
       return server.inbox;
@@ -95,6 +97,7 @@ beforeEach(() => {
   server.posts.length = 0;
   server.land = server.refuse = null;
   server.inbox = [];
+  server.scopes = undefined;
   server.acts.length = 0;
   usePending.setState({ byJob: {} });
   ({ rerender } = render(page()));
@@ -257,5 +260,18 @@ describe("a card's waiting job is answered from its drawer", () => {
     await client.refetchQueries({ queryKey: ["inbox"] });
     await waitFor(() => expect(screen.queryByRole("button", { name: "Merge" })).toBeNull());
     expect(screen.getByText(/could not be read/)).toBeTruthy();
+  });
+});
+
+describe("a card opened by a credential for the product area alone", () => {
+  it("is read, with no Edit, Close, Remove, Reopen or comment box", async () => {
+    server.scopes = ["product"];
+    cleanup();
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    ({ rerender } = render(page()));
+    await openCard("7");
+    await waitFor(() => expect(screen.getByText("Thread")).toBeTruthy());
+    for (const name of ["Edit", "Close card", "Remove from the board", "Reopen", "Post comment"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(box()).toBeNull();
   });
 });

@@ -25,8 +25,9 @@ export function landingLine(names: string[]): string | undefined {
   return names.includes(last) ? last : names[0];
 }
 
-/** Whether an address is the product room's, the one area a product-only credential may open. */
-export const isProductAddress = (path: string) => /^\/(p\/[^/]+\/)?product(\/|$)/.test(path);
+/** Whether an address is one a product-only credential may open: the product room, and its line's
+ *  board, which it reads and does not write. */
+export const isProductAddress = (path: string) => /^\/(p\/[^/]+\/)?product(\/|$)/.test(path) || /^\/p\/[^/]+\/board\/?$/.test(path);
 
 /** A line's pages, in the order the top bar offers them. */
 export const LINE_PAGES = [

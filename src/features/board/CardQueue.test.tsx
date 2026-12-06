@@ -77,7 +77,9 @@ describe("queueing a card from its drawer", () => {
     server.scopes = ["product"];
     await open();
     await screen.findByText(/In Backlog/);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy());
+    await screen.findByText("Thread");
+    // A read-only board (#11) draws no write control in the drawer, the queue's included.
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
     expect(queueButton()).toBeNull();
     cleanup();
     server.scopes = ["floor", "product"];

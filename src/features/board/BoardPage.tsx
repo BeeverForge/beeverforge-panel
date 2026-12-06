@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { q } from "../../api/queries";
 import type { BoardCard } from "../../api/types";
+import { useReadOnly } from "../../api/useReadOnly";
 import { useWords } from "../../api/words";
 import { ago, useNow } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
@@ -31,6 +32,7 @@ export function BoardPage() {
     },
   });
   const writes = useBoardWrites(project);
+  const readOnly = useReadOnly();
   const words = useWords();
   const [asked, setAsked] = useState(false);
   // Display only: which labels the person chose. Nothing here is written to a card.
@@ -60,6 +62,7 @@ export function BoardPage() {
 
   const moved = useRef("");
   const onDragEnd = (e: DragEndEvent) => {
+    if (readOnly) return;
     const ref = String(e.active.id);
     const to = e.over?.id ? String(e.over.id) : null;
     const card = cards?.find((c) => c.ref === ref);
@@ -69,7 +72,7 @@ export function BoardPage() {
   };
 
   const moveBy = (card: BoardCard, step: -1 | 1) => {
-    if (!columns) return;
+    if (!columns || readOnly) return;
     const i = columns.indexOf(card.column ?? "");
     const next = columns[i + step];
     if (next) moved.current = card.ref ?? "";
@@ -97,9 +100,11 @@ export function BoardPage() {
           <Button icon="refresh" tier="quiet" onClick={() => (setAsked(true), void board.refetch().finally(() => setAsked(false)))} busy={asked}>
             Read again
           </Button>
-          <Button icon="plus" tier="primary" onClick={() => void navigate({ search: { create: true } })}>
-            New card
-          </Button>
+          {!readOnly && (
+            <Button icon="plus" tier="primary" onClick={() => void navigate({ search: { create: true } })}>
+              New card
+            </Button>
+          )}
         </div>
       </header>
 
@@ -147,10 +152,10 @@ export function BoardPage() {
               )}
             </div>
           )}
-          <DndContext sensors={sensors} onDragEnd={onDragEnd} accessibility={{ screenReaderInstructions: { draggable: "Enter opens the card. The left and right arrow keys move it to the next column." } }}>
+          <DndContext sensors={readOnly ? [] : sensors} onDragEnd={onDragEnd} accessibility={{ screenReaderInstructions: { draggable: "Enter opens the card. The left and right arrow keys move it to the next column." } }}>
             <div className={s.columns}>
               {columns.map((col) => (
-                <Column key={col} name={col} role={roleOf(words, board.data, col)} cards={cards.filter((c) => c.column === col && visible(c))} total={cards.filter((c) => c.column === col).length} now={now} onOpen={open} onMove={moveBy} />
+                <Column key={col} name={col} role={roleOf(words, board.data, col)} cards={cards.filter((c) => c.column === col && visible(c))} total={cards.filter((c) => c.column === col).length} now={now} onOpen={open} onMove={moveBy} readOnly={readOnly} />
               ))}
             </div>
           </DndContext>
@@ -159,14 +164,14 @@ export function BoardPage() {
 
       {/* ONE DRAWER PER CARD: a draft, a reason or an edit belongs to the card it was begun on, so
           opening another card (from the find box, or Back) starts a drawer of its own. */}
-      {search.card && <CardDrawer key={`${project}\u0000${search.card}`} project={project} cardRef={search.card} preview={Boolean(search.preview)} onClose={closeDrawer} />}
-      {search.pr && <PrDrawer project={project} pr={search.pr} onClose={closeDrawer} />}
-      {search.create && <CardForm project={project} board={board.data} onClose={closeDrawer} />}
+      {search.card && <CardDrawer key={`${project}\u0000${search.card}`} project={project} cardRef={search.card} preview={Boolean(search.preview)} onClose={closeDrawer} readOnly={readOnly} />}
+      {search.pr && <PrDrawer project={project} pr={search.pr} onClose={closeDrawer} readOnly={readOnly} />}
+      {search.create && !readOnly && <CardForm project={project} board={board.data} onClose={closeDrawer} />}
     </div>
   );
 }
 
-function Column({ name, role, cards, total, now, onOpen, onMove }: { name: string; role: ColumnRole; cards: BoardCard[]; total: number; now: number; onOpen: (ref: string) => void; onMove: (c: BoardCard, step: -1 | 1) => void }) {
+function Column({ name, role, cards, total, now, onOpen, onMove, readOnly }: { name: string; role: ColumnRole; cards: BoardCard[]; total: number; now: number; onOpen: (ref: string) => void; onMove: (c: BoardCard, step: -1 | 1) => void; readOnly: boolean }) {
   const { setNodeRef, isOver, active } = useDroppable({ id: name });
   const hidden = cards.length === 0 && total > 0;
   return (
@@ -177,20 +182,20 @@ function Column({ name, role, cards, total, now, onOpen, onMove }: { name: strin
         {role.queue && <span className={s.colPickup}>Pickup</span>}
         <span className={s.colCount}>{cards.length}/{total}</span>
       </header>
-      {active && !role.person && <p className={s.factoryHint}>{role.key ? "The factory moves cards here" : "Mapped to no stage — a card cannot be moved here"}</p>}
+      {!readOnly && active && !role.person && <p className={s.factoryHint}>{role.key ? "The factory moves cards here" : "Mapped to no stage — a card cannot be moved here"}</p>}
       <ol className={s.cards}>
         {cards.length === 0 ? (
           <li className={s.colEmpty}>{hidden ? "No card in this column carries the chosen labels" : role.queue ? "Empty — the next pickup has nothing to take" : "Read fine — nothing here"}</li>
         ) : (
-          cards.map((c) => <Card key={c.ref} card={c} now={now} onOpen={onOpen} onMove={onMove} />)
+          cards.map((c) => <Card key={c.ref} card={c} now={now} onOpen={onOpen} onMove={onMove} readOnly={readOnly} />)
         )}
       </ol>
     </section>
   );
 }
 
-function Card({ card, now, onOpen, onMove }: { card: BoardCard; now: number; onOpen: (ref: string) => void; onMove: (c: BoardCard, step: -1 | 1) => void }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: card.ref ?? "" });
+function Card({ card, now, onOpen, onMove, readOnly }: { card: BoardCard; now: number; onOpen: (ref: string) => void; onMove: (c: BoardCard, step: -1 | 1) => void; readOnly: boolean }) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: card.ref ?? "", disabled: readOnly });
   const style = transform ? { transform: `translate(${transform.x}px, ${transform.y}px)` } : undefined;
   return (
     <li ref={setNodeRef} style={style} className={s.card} data-dragging={isDragging || undefined}>
@@ -201,13 +206,13 @@ function Card({ card, now, onOpen, onMove }: { card: BoardCard; now: number; onO
         data-focus-key={`card:${card.ref}`}
         onClick={() => onOpen(card.ref ?? "")}
         onKeyDown={(e) => {
-          if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          if (!readOnly && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
             e.preventDefault();
             onMove(card, e.key === "ArrowLeft" ? -1 : 1);
           }
         }}
-        {...attributes}
-        {...listeners}
+        {...(readOnly ? {} : attributes)}
+        {...(readOnly ? {} : listeners)}
       >
         <span className={s.cardTop}>
           <span className={s.ref}>#{card.ref}</span>
@@ -225,4 +230,3 @@ function Card({ card, now, onOpen, onMove }: { card: BoardCard; now: number; onO
     </li>
   );
 }
-
