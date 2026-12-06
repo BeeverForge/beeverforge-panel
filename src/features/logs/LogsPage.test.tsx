@@ -11,7 +11,7 @@ import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { LogsPage } from "./LogsPage";
 
-const server = vi.hoisted(() => ({ logs: {} as Record<string, unknown[]>, params: { project: "acme", issue: "7" }, running: false, fail: false }));
+const server = vi.hoisted(() => ({ logs: {} as Record<string, unknown[]>, params: { project: "acme", issue: "7" }, running: false, fail: false, journal: [] as unknown[] }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
@@ -19,6 +19,7 @@ vi.mock("../../api/http", async (original) => ({
     if (m && server.fail) throw new Error("boom");
     if (m) return server.logs[m[1]!] ?? [];
     if (path === "/api/v1/temporal/jobs") return { connected: true, jobs: server.running ? [{ project: "acme", issue: "7", status: "running" }] : [] };
+    if (path === "/api/v1/jobs") return server.journal;
     return [];
   },
 }));
@@ -53,6 +54,7 @@ afterEach(() => {
   server.params = { project: "acme", issue: "7" };
   server.running = false;
   server.fail = false;
+  server.journal = [];
   vi.unstubAllGlobals();
 });
 
@@ -138,5 +140,21 @@ describe("a running log that dropped lines", () => {
     fireEvent.change(screen.getByLabelText("Find in this log"), { target: { value: "line 3004" } });
     expect(await screen.findByText(/1 of the last 3000 lines match; 5 earlier lines were dropped/)).toBeTruthy();
     expect(screen.getByText(/The first 5 lines of this running log were dropped/)).toBeTruthy();
+  });
+});
+
+describe("the runs list (#207)", () => {
+  const rows = [
+    { project: "acme", issue: "7", state: "needs_refinement", updated: "2026-03-04T10:15:00Z", events: 3, cost_usd: 1 },
+    { project: "acme", issue: "8", state: "merged", updated: "2026-03-05T10:15:00Z", events: 3, cost_usd: 1 },
+  ];
+  it("counts the runs that match the filter, shows the exact time, and matches the state as displayed", async () => {
+    server.params = { project: "acme", issue: "" };
+    server.journal = rows;
+    page();
+    expect(await screen.findByText("2 runs")).toBeTruthy();
+    expect(screen.getAllByText(/2026/).length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find a run" }), { target: { value: "needs refinement" } });
+    expect(screen.getByText("1 run")).toBeTruthy();
   });
 });

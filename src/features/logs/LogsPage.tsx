@@ -8,7 +8,7 @@ import { useEngine } from "../../live/useLiveQueries";
 import { useWords } from "../../api/words";
 import { useJobLog } from "../../live/jobLog";
 import { toneOf } from "../../live/pipeline";
-import { ago, money, useNow } from "../../live/clock";
+import { ago, exactly, money, useNow } from "../../live/clock";
 import { Dot, Note, Skeleton } from "../../ui/Button";
 import { LogFeed, findIn } from "./LogFeed";
 import s from "./logs.module.css";
@@ -28,7 +28,7 @@ export function LogsPage() {
   const rows = (journal.data ?? []).filter((j) => !project || j.project === project);
   const states = [...new Set(rows.map((r) => r.state ?? ""))].filter(Boolean).sort();
   const term = find.trim().toLowerCase();
-  const shown = rows.filter((r) => (!state || r.state === state) && (!term || `${r.project} #${r.issue} ${r.state}`.toLowerCase().includes(term)));
+  const shown = rows.filter((r) => (!state || r.state === state) && (!term || `${r.project} #${r.issue} ${(r.state ?? "").replaceAll("_", " ")}`.toLowerCase().includes(term)));
 
   return (
     <div className={s.page}>
@@ -53,6 +53,11 @@ export function LogsPage() {
               ))}
             </select>
           </div>
+          {!journal.isPending && !journal.isError && (
+            <p className={s.sub} aria-live="polite">
+              {shown.length} {shown.length === 1 ? "run" : "runs"}
+            </p>
+          )}
           {journal.isPending ? (
             <div className={s.rows}>
               {[0, 1, 2, 3].map((i) => (
@@ -74,7 +79,10 @@ export function LogsPage() {
                         <b>
                           {r.project} #{r.issue}
                         </b>
-                        <span>{ago(r.updated, now)}</span>
+                        <span title={r.updated ? exactly(r.updated) : undefined}>
+                          {ago(r.updated, now)}
+                          {r.updated ? ` · ${exactly(r.updated)}` : ""}
+                        </span>
                       </span>
                       <span className={s.rowSub}>
                         <Dot tone={toneOf(words, r.state, "run")} />

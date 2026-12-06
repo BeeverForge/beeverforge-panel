@@ -368,3 +368,31 @@ describe("how long a run has been working", () => {
     expect(await runningFor()).toMatch(/^3m /);
   });
 });
+describe("a line's runs list (#207)", () => {
+  const done = { project: "acme", issue: "5", workflow_id: "wf-acme-5-abc", status: "completed", state: "needs_refinement", title: "Old card", close_time: "2026-03-04T10:15:00Z" };
+
+  it("shows each run's exact time and workflow id, and finds a run by its workflow id", async () => {
+    server.jobs = [done, { ...done, issue: "6", workflow_id: "wf-other-6", title: "Other card" }];
+    open();
+    expect(await screen.findByText("wf-acme-5-abc")).toBeTruthy();
+    expect(screen.getAllByText(/2026/).length).toBeGreaterThan(0);
+    const box = screen.getByRole("searchbox", { name: "Find a run" });
+    await act(async () => {
+      box.focus();
+    });
+    const { fireEvent } = await import("@testing-library/react");
+    fireEvent.change(box, { target: { value: "wf-acme-5" } });
+    expect(screen.queryByText("wf-other-6")).toBeNull();
+    expect(screen.getByText("wf-acme-5-abc")).toBeTruthy();
+  });
+
+  it("finds a run by its state as displayed", async () => {
+    server.jobs = [done, { ...done, issue: "6", workflow_id: "wf-other-6", state: "merged" }];
+    open();
+    await screen.findByText("wf-acme-5-abc");
+    const { fireEvent } = await import("@testing-library/react");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find a run" }), { target: { value: "needs refinement" } });
+    expect(screen.queryByText("wf-other-6")).toBeNull();
+    expect(screen.getByText("wf-acme-5-abc")).toBeTruthy();
+  });
+});
