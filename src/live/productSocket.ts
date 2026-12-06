@@ -121,13 +121,16 @@ export function useProductConversation(project: string, room: boolean, session: 
           case "history": {
             const queued = outbox.current;
             outbox.current = [];
-            const waiting = new Set(queued.map((q) => q.id));
             const history = (m.turns as Record<string, unknown>[]) ?? [];
+            const stored = new Set(history.map((t) => String(t.id ?? "")));
+            // A LINE SENT AND NOT YET STORED stays drawn (the history cannot hold it), and is drawn once:
+            // the history's own row replaces it by identity when the server does hold it.
+            const waiting = new Set(queued.map((q) => q.id));
             // WHAT THE STORE NOW HOLDS IS NOT KEPT TWICE, told by identity and never by the words
             // (the core's #402): a click's answer stays until the history holds the reply to that
             // click, and then the history's row is the one drawn. One nothing recorded stays.
             const answered = new Set(history.filter((t) => (t.role === "agent" || t.role === "assistant") && t.in_reply_to).map((t) => String(t.in_reply_to)));
-            setTurns((prev) => inTime(history.map(fromTurn), prev.filter((t) => waiting.has(t.id) || (t.local && !(t.answers && answered.has(t.answers))))));
+            setTurns((prev) => inTime(history.map(fromTurn), prev.filter((t) => (waiting.has(t.id) || (t.mine && t.sending)) && !stored.has(t.id) || (t.local && !(t.answers && answered.has(t.answers))))));
             setStaged((m.staged as Staged | null) ?? null);
             setEarlier(String(m.earlier ?? ""));
             setReady(true);

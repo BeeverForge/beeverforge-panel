@@ -54,6 +54,39 @@ describe("a message sent with files", () => {
   });
 });
 
+// A line sent but not yet stored by the server stays drawn when the conversation is read again
+// (a reconnect), and is drawn once when the history later holds it.
+describe("a line the server has not stored yet", () => {
+  it("stays visible after a reconnect's history that does not hold it", async () => {
+    const { result } = await open();
+    act(() => void result.current.say("Are you there?"));
+    const sent = JSON.parse(Socket.last!.sent.at(-1)!).id;
+    act(() => Socket.last!.hear({ kind: "history", turns: [turn("person", "I need an export", "m1"), turn("agent", "Shall I record it?", "r1", "m1")], staged: null }));
+    expect(result.current.turns.at(-1)).toMatchObject({ id: sent, text: "Are you there?", sending: true });
+  });
+
+  it("is not drawn twice once the history holds it", async () => {
+    const { result } = await open();
+    act(() => void result.current.say("Are you there?"));
+    const sent = JSON.parse(Socket.last!.sent.at(-1)!).id;
+    act(() => Socket.last!.hear({ kind: "history", turns: [turn("person", "I need an export", "m1")], staged: null }));
+    act(() => Socket.last!.hear({ kind: "history", turns: [turn("person", "I need an export", "m1"), turn("person", "Are you there?", sent)], staged: null }));
+    expect(result.current.turns.filter((t) => t.text === "Are you there?")).toHaveLength(1);
+    expect(result.current.turns.at(-1)?.sending).toBeFalsy();
+  });
+
+  it("is not drawn twice when the server confirms it after the reconnect", async () => {
+    const { result } = await open();
+    act(() => void result.current.say("Are you there?"));
+    const sent = JSON.parse(Socket.last!.sent.at(-1)!).id;
+    act(() => Socket.last!.hear({ kind: "history", turns: [turn("person", "I need an export", "m1")], staged: null }));
+    act(() => Socket.last!.hear({ kind: "said", id: sent, text: "Are you there?", mine: true }));
+    act(() => Socket.last!.hear({ kind: "ack", id: sent, ok: true }));
+    expect(result.current.turns.filter((t) => t.text === "Are you there?")).toHaveLength(1);
+    expect(result.current.turns.at(-1)?.sending).toBe(false);
+  });
+});
+
 describe("what a click came to", () => {
   it("is drawn at once, as the answer to that click", async () => {
     const { result } = await open();

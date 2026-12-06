@@ -2,7 +2,7 @@
 // BeeverForge/beeverforge-panel#49. A person moves between products from the top bar, so the
 // conversation left open is each product's own.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductPage } from "./ProductPage";
@@ -55,5 +55,18 @@ describe("the conversation a product was left on", () => {
     open("ceres");
     expect(localStorage.getItem("bf.prod.session.ceres")).toBe("");
     expect(localStorage.getItem("bf.prod.session.borea")).toBe("s1");
+  });
+});
+
+describe("a draft typed in a conversation", () => {
+  it("is there again after switching to another conversation and back", () => {
+    open("borea");
+    const box = () => screen.getByLabelText("Message the product role") as HTMLTextAreaElement;
+    fireEvent.change(box(), { target: { value: "half a thought" } });
+    fireEvent.input(box());
+    fireEvent.click(screen.getByText("# Project room"));
+    expect(box().value).toBe("");
+    fireEvent.click(screen.getByText("Your first conversation"));
+    expect(box().value).toBe("half a thought");
   });
 });
