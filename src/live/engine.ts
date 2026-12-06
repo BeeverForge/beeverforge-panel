@@ -3,11 +3,21 @@
 // sentence, what needs you, the boards — are asked again at once instead of on a timer.
 import type { QueryClient } from "@tanstack/react-query";
 import { keys } from "../api/queries";
-import type { EngineRead } from "../api/types";
+import type { EngineJob, EngineRead } from "../api/types";
 import type { EndedData } from "../api/generated/events";
 import { changedJobs, mergeEngineFrame } from "./engineFrame";
 import { useLive } from "./status";
 import { usePending } from "../features/answer/pending";
+
+/**
+ * An open stream that delivers no message for this long is asked again, not trusted blindly. A silent
+ * stream is normal when nothing changes: the core's `temporal_stream` (beeverforge/api/app.py at
+ * a855d23) sends a data frame only when the payload changes (L3534-3536) and otherwise the SSE
+ * comment ": hb" every 2 s (L3543), which EventSource never hands to JavaScript. So running out of
+ * the limit is a re-read of the engine, and the stream is reopened only if that read shows a job
+ * state different from the last frame the stream delivered.
+ */
+export const ENGINE_SILENCE_LIMIT_MS = 60_000;
 
 /** `ended` is the server's name for the event it sends before it ends a stream. */
 export function startEngineStream(client: QueryClient, ended: string): () => void {
@@ -17,6 +27,31 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
   let nudgeTimer: number | undefined;
   const touched = new Set<string>();
   let stopped = false;
+  let silence: number | undefined;
+  let halted = false;
+  let lastJobs: EngineJob[] | null | undefined;
+
+  // Any message from the stream starts the limit again; when it runs out the engine is read again.
+  const heardNow = () => {
+    window.clearTimeout(silence);
+    halted = false;
+    silence = window.setTimeout(() => {
+      if (stopped || halted) return;
+      const watched = source;
+      void (async () => {
+        await client.invalidateQueries({ queryKey: keys.engine });
+        if (stopped || halted || source !== watched) return;
+        const next = client.getQueryData<EngineRead>(keys.engine)?.jobs;
+        if (Array.isArray(next) && Array.isArray(lastJobs) && (next.length !== lastJobs.length || changedJobs(lastJobs, next).size > 0)) {
+          // The stream missed a change.
+          useLive.getState().set({ engine: "reconnecting" });
+          open();
+        } else {
+          heardNow();
+        }
+      })();
+    }, ENGINE_SILENCE_LIMIT_MS);
+  };
 
   // Many frames can land in one burst; the derived reads are asked once per burst.
   const nudge = () => {
@@ -43,8 +78,13 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
     const es = new EventSource("/api/temporal/stream");
     source = es;
     live.set({ engine: useLive.getState().engineAt ? "reconnecting" : "connecting" });
-    es.onopen = () => useLive.getState().set({ engine: "live" });
+    heardNow();
+    es.onopen = () => {
+      heardNow();
+      useLive.getState().set({ engine: "live" });
+    };
     es.onmessage = (ev) => {
+      heardNow();
       let frame: EngineRead;
       try {
         frame = JSON.parse(ev.data) as EngineRead;
@@ -59,12 +99,15 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
         usePending.getState().clear(k);
       }
       client.setQueryData(keys.engine, merged);
+      lastJobs = merged.jobs;
       useLive.getState().set({ engine: "live", engineAt: Date.now() });
       nudge();
     };
     es.onerror = () => {
       // EventSource reconnects by itself while CONNECTING; CLOSED means it gave up.
       if (es.readyState === EventSource.CLOSED) {
+        window.clearTimeout(silence);
+        halted = true;
         useLive.getState().set({ engine: "offline" });
         window.clearTimeout(retry);
         retry = window.setTimeout(open, 5000);
@@ -75,6 +118,8 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
     // The server ended the stream (signed out, not allowed, unavailable): say why, and come back
     // only once a plain read says the floor answers again.
     es.addEventListener(ended, (ev) => {
+      window.clearTimeout(silence);
+      halted = true;
       es.close();
       let why = "";
       try {
@@ -100,6 +145,7 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
   return () => {
     stopped = true;
     window.clearTimeout(retry);
+    window.clearTimeout(silence);
     window.clearTimeout(nudgeTimer);
     source?.close();
   };
