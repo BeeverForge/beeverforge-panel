@@ -36,7 +36,7 @@ export interface Staged {
 }
 
 export interface Presence {
-  state: "idle" | "thinking" | "answering" | "offline";
+  state: "idle" | "thinking" | "answering" | "offline" | "connecting";
   ahead: number;
   stage?: string | null;
 }
@@ -82,7 +82,7 @@ function inTime(history: Turn[], kept: Turn[]) {
 export function useProductConversation(project: string, room: boolean, session: string) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [staged, setStaged] = useState<Staged | null>(null);
-  const [presence, setPresence] = useState<Presence>({ state: "idle", ahead: 0 });
+  const [presence, setPresence] = useState<Presence>({ state: "connecting", ahead: 0 });
   const [earlier, setEarlier] = useState("");
   const [ready, setReady] = useState(false);
   const [refusal, setRefusal] = useState("");
@@ -125,6 +125,7 @@ export function useProductConversation(project: string, room: boolean, session: 
         }
         switch (m.kind) {
           case "subscribed":
+            setPresence((p) => (p.state === "connecting" ? { state: "idle", ahead: 0 } : p));
             break;
           case "history": {
             tries = 0;
@@ -143,6 +144,7 @@ export function useProductConversation(project: string, room: boolean, session: 
             setStaged((m.staged as Staged | null) ?? null);
             setEarlier(String(m.earlier ?? ""));
             setReady(true);
+            setPresence((p) => (p.state === "connecting" ? { state: "idle", ahead: 0 } : p));
             subscribed.current = true;
             for (const q of queued) sock.send(q.frame);
             break;
@@ -184,7 +186,10 @@ export function useProductConversation(project: string, room: boolean, session: 
             break;
           case "refused":
             if (m.id) setTurns((t) => t.map((x) => (x.id === m.id ? { ...x, sending: false, refused: String(m.why ?? "refused") } : x)));
-            else setRefusal(String(m.why ?? "The conversation was refused."));
+            else {
+              setRefusal(String(m.why ?? "The conversation was refused."));
+              setPresence((p) => (p.state === "connecting" ? { state: "idle", ahead: 0 } : p));
+            }
             break;
           case "resync":
             subscribe();
@@ -199,7 +204,9 @@ export function useProductConversation(project: string, room: boolean, session: 
         window.clearTimeout(healthy);
         subscribed.current = false;
         if (stopped) return;
-        setPresence((p) => ({ ...p, state: "offline" }));
+        // The page is reconnecting, not the role unreachable: "offline" is only what the server's
+        // `presence` frame says of the role, and the next `subscribed` or `history` clears this.
+        setPresence({ state: "connecting", ahead: 0 });
         if (tries >= MAX_ATTEMPTS) {
           // Out of attempts: an ending the server named stays what it was, never "offline".
           useLive.getState().set(ended ? { product: "ended", productEnded: ended } : { product: "offline" });

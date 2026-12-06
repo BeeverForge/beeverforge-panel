@@ -23,6 +23,7 @@ import { bytes, named, useAttachments } from "./attachments";
 import { ProductCard } from "./ProductCard";
 import { SystemMap } from "./SystemMap";
 import { ProductDocuments } from "./ProductDocuments";
+import { PresenceLine } from "./PresenceLine";
 import s from "./product.module.css";
 
 interface Requirement {
@@ -354,7 +355,6 @@ function Conversation({ draftKey, project, agent, room, session, seed, seededRef
 
   const link = useLive((st) => st.product);
   const productEnded = useLive((st) => st.productEnded);
-  const thinking = chat.presence.state === "thinking" || chat.presence.state === "answering";
 
   return (
     <main
@@ -379,9 +379,16 @@ function Conversation({ draftKey, project, agent, room, session, seed, seededRef
       <header className={s.chatHead}>
         <h1>{room ? "Project room" : "Your conversation"}</h1>
         <span className={s.scope}>{room ? "Shared" : "Private"}</span>
-        <span className={s.presence} data-state={chat.presence.state} role="status">
-          {chat.presence.state === "offline" ? (link === "ended" ? endedWord(productEnded) : link === "offline" ? "offline" : "reconnecting…") : thinking ? `${agent} is ${chat.presence.stage ?? "thinking"}` : ""}
-        </span>
+        {/* The page's own session first: a conversation the server ended, or one out of reconnect
+            attempts, is said as that. Anything else is the role's presence (PresenceLine), which
+            also says "connecting…" while the socket reopens. */}
+        {link === "ended" || link === "offline" ? (
+          <span className={s.presence} data-state="offline" role="status">
+            {link === "ended" ? endedWord(productEnded) : "offline"}
+          </span>
+        ) : (
+          <PresenceLine presence={chat.presence} agent={agent} />
+        )}
       </header>
       <div
         className={s.thread}
@@ -413,7 +420,7 @@ function Conversation({ draftKey, project, agent, room, session, seed, seededRef
         ) : (
           chat.turns.map((t) => <Bubble key={t.id} t={t} agent={agent} now={now} />)
         )}
-        {thinking && (
+        {(chat.presence.state === "thinking" || chat.presence.state === "answering") && !(chat.presence.ahead > 0) && (
           <div className={s.typing} aria-label={`${agent} is answering`}>
             <i />
             <i />
