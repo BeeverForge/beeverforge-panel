@@ -2,7 +2,7 @@
 // drawn at once and put back if the server refuses it.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { act } from "../../api/actions";
-import { isGatewayFailure, Unreachable } from "../../api/http";
+import { isGatewayFailure, Refusal, Unreachable } from "../../api/http";
 import { keys } from "../../api/queries";
 import type { ActResult, BoardRead } from "../../api/types";
 import { toast } from "../../ui/toast";
@@ -101,9 +101,20 @@ export function useBoardWrites(project: string) {
 /** A write whose answer never came back (no connection, a timeout, a gateway answering for the API):
  *  the server may have done it, so it is neither done nor refused. */
 export const isUnconfirmed = (e: unknown) =>
-  e instanceof Unreachable ||
-  isGatewayFailure(e) ||
-  (e instanceof Error && e.name === "AbortError");
+  !isPartial(e) &&
+  (e instanceof Unreachable ||
+    isGatewayFailure(e) ||
+    (e instanceof Error && e.name === "AbortError"));
+
+/** A write the server applied in part. The core has no code "partial": `_card_edit`
+ *  (beeverforge/actions/catalog.py) reports an edit that landed in part as a refusal with code
+ *  "unavailable" whose `data.changed` lists, comma-separated, what did land. "unavailable" with no
+ *  `changed` is a write that did nothing, so it is not done. */
+export const isPartial = (e: unknown) => {
+  if (!(e instanceof Refusal)) return false;
+  const body = e.body as { code?: unknown; data?: { changed?: unknown } | null } | null;
+  return body?.code === "unavailable" && typeof body.data?.changed === "string" && body.data.changed.trim() !== "";
+};
 
 function useMutationFor(
   name: string,
@@ -119,12 +130,15 @@ function useMutationFor(
     onSuccess: (out) =>
       announce ? announce(out) : toast.ok(done, out.message),
     onError: (e) =>
-      saves && isUnconfirmed(e)
-        ? toast.alarm(
-            `${done.replace(/ed$/, "")} — unconfirmed`,
-            "The answer was lost, so the card may have been saved. Check the board before saving again.",
-          )
-        : toast.alarm(`${done.replace(/ed$/, "")} — not done`, said(e)),
+      // A partial edit is told once, in the form's own alert, not here.
+      saves && isPartial(e)
+        ? undefined
+        : saves && isUnconfirmed(e)
+          ? toast.alarm(
+              `${done.replace(/ed$/, "")} — unconfirmed`,
+              "The answer was lost, so the card may have been saved. Check the board before saving again.",
+            )
+          : toast.alarm(`${done.replace(/ed$/, "")} — not done`, said(e)),
     // READ AGAIN WHATEVER IT CAME TO: a refused write can leave words on what it was about (a
     // refused merge leaves the forge's own on the pull request), and the page shows them only once
     // it reads them.

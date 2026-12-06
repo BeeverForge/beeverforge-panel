@@ -3,12 +3,15 @@
 // only when they hold the whole of it, as the server's parser reads it; otherwise it is edited as
 // written, and nothing a person wrote is dropped by changing how it is shown (#70).
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { q } from "../../api/queries";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Button, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import {
   checkCard,
   createdRef,
+  isPartial,
   isUnconfirmed,
   readCard,
   useBoardWrites,
@@ -51,7 +54,10 @@ export function CardForm({
   const writes = useBoardWrites(project);
   // The card as it was when the form opened: a later read of the board is not this form's to take
   // up, since it would overwrite what has been typed.
-  const [opened] = useState(editing);
+  const [opened, setOpened] = useState(editing);
+  const client = useQueryClient();
+  // Set when an edit was only partly applied: the server's sentence, shown until the next save.
+  const [partial, setPartial] = useState("");
   const [title, setTitle] = useState(opened?.title ?? "");
   // An edit is read by the server's parser before it is shown in fields; until then it is only
   // being read, and nothing can be saved over a card that is not yet understood.
@@ -141,13 +147,42 @@ export function CardForm({
     return () => window.clearTimeout(id);
   }, [project, title, body, draftKey, empty]);
 
+  // An edit applied in part leaves the form showing what was typed, not what the card is: read the
+  // card again and take the server's state as the form's own.
+  const reload = async (ref: string, sentence: string) => {
+    setPartial(sentence);
+    try {
+      const card = (await client.fetchQuery({ ...q.board(project, ref), staleTime: 0 })).card;
+      if (!card || card.readable === false || typeof card.body !== "string") {
+        setPartial(`${sentence} The card could not be read again, so the form still shows what you typed, which may not be the card as it is now.`);
+        return;
+      }
+      const next = { ref, title: typeof card.title === "string" ? card.title : title, body: card.body };
+      setTitle(next.title);
+      setText(next.body);
+      setRaw(false);
+      setHeld(null);
+      setDraft(EMPTY);
+      setNote("");
+      setReading(true);
+      setOpened(next);
+      setPartial(`${sentence} The form now shows the card as it is; what you typed was replaced.`);
+    } catch (e) {
+      setPartial(`${sentence} The card could not be read again (${said(e)}), so the form still shows what you typed, which may not be the card as it is now.`);
+    }
+  };
+
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || reading) return;
+    setPartial("");
     if (editing)
       writes.edit.mutate(
         { issue: editing.ref, title: title.trim(), body },
-        { onSuccess: onClose },
+        {
+          onSuccess: onClose,
+          onError: (err) => isPartial(err) && void reload(editing.ref, said(err)),
+        },
       );
     else
       writes.create.mutate(
@@ -433,6 +468,14 @@ export function CardForm({
               </label>
             )}
           </fieldset>
+        )}
+
+        {partial && (
+          <div role="alert" className={s.gate} data-state="refused">
+            <p>
+              <Icon name="alert" size={14} /> The edit was partly applied. {partial}
+            </p>
+          </div>
         )}
 
         {lost && (
