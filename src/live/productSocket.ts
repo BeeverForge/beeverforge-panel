@@ -14,6 +14,8 @@ export interface Turn {
   /** Shown before the server confirmed it. */
   sending?: boolean;
   refused?: string;
+  /** What the server said when it took the message in (`ack`). */
+  receipt?: string;
   /** `url` is a picture drawn from memory, for a file this page sent. */
   attachments?: { id?: string; name?: string; type?: string; size?: number; url?: string }[];
   /** Drawn by this page, not read from the conversation: what a click on a proposal came to. */
@@ -168,7 +170,7 @@ export function useProductConversation(project: string, room: boolean, session: 
             setPresence({ state: (m.state as Presence["state"]) ?? "idle", ahead: Number(m.ahead ?? 0), stage: (m.stage as string) ?? null });
             break;
           case "ack":
-            setTurns((t) => t.map((x) => (x.id === m.id ? { ...x, sending: false, refused: m.ok === false ? String(m.text ?? "refused") : undefined } : x)));
+            setTurns((t) => t.map((x) => (x.id === m.id ? { ...x, sending: false, refused: m.ok === false ? String(m.text ?? "refused") : undefined, receipt: m.ok !== false && m.text ? String(m.text) : undefined } : x)));
             break;
           case "refused":
             if (m.id) setTurns((t) => t.map((x) => (x.id === m.id ? { ...x, sending: false, refused: String(m.why ?? "refused") } : x)));
