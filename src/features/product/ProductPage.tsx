@@ -11,6 +11,7 @@ import { landingLine } from "../../app/lines";
 import type { ActResult } from "../../api/types";
 import { newSession, useProductConversation, type Turn } from "../../live/productSocket";
 import { ago, useNow } from "../../live/clock";
+import { JobsStale } from "../../live/JobsStale";
 import { holdsLine, useJobsRead } from "../../live/jobsRead";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
@@ -587,9 +588,12 @@ function Agenda({ project }: { project: string }) {
 
 /** "Being built" is said of a card a job holds on the floor, not of one that merely has the `started`
  *  signal; a card in In progress with no job says so, and over a floor nobody could read neither is said. */
+const sameRef = (a: string, b: string) => String(a).replace(/^#/, "") === String(b).replace(/^#/, "");
+
 function building(c: { ref: string; column: string }, floor: ReturnType<typeof useJobsRead>, project: string) {
-  if (floor.state !== "current" && floor.state !== "kept") return "";
-  if (floor.jobs.some((j) => j.issue === c.ref && holdsLine(j, project))) return " · being built";
+  // Only a list the engine answered just now is said as fact: a kept one may have changed (it is marked stale).
+  if (floor.state !== "current" || floor.refused) return "";
+  if (floor.jobs.some((j) => sameRef(j.issue, c.ref) && holdsLine(j, project))) return " · being built";
   return c.column.trim().toLowerCase() === "in progress" ? " · no work running" : "";
 }
 
@@ -625,6 +629,9 @@ function Cards({ project }: { project: string }) {
       ) : !cards.length ? (
         <Note>No open cards.</Note>
       ) : (
+        <>
+          {floor.state === "kept" && !floor.refused ? <JobsStale read={floor} /> : null}
+          {floor.state === "never" || floor.refused ? <Note tone="alarm">Whether a card is being built could not be read: {floor.why || "this session may not read the floor"}</Note> : null}
         <ol className={s.reqs}>
           {cards.map((c) => (
             <li key={c.ref} className={s.req}>
@@ -642,6 +649,7 @@ function Cards({ project }: { project: string }) {
             </li>
           ))}
         </ol>
+        </>
       )}
       <button type="button" className={s.refresh} onClick={() => void client.invalidateQueries({ queryKey: ["product-act", "product_board", project] })}>
         Read the cards again

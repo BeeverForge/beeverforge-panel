@@ -80,6 +80,42 @@ describe("a card in In progress", () => {
     expect(text).not.toContain("no work running");
   });
 
+  it("says by name that it could not read, once, when the floor was never read", async () => {
+    floor.read = { ...read("never", []), why: "the engine is unreachable" };
+    open();
+    await card("9");
+    expect(screen.getAllByText(/Whether a card is being built could not be read: the engine is unreachable/)).toHaveLength(1);
+  });
+
+  it("says by name that it could not read when the session is refused", async () => {
+    floor.read = { ...read("never", []), why: "not for a product-only session", refused: true };
+    open();
+    await card("10");
+    expect(screen.getAllByText(/Whether a card is being built could not be read: not for a product-only session/)).toHaveLength(1);
+    expect(await card("10")).not.toContain("being built");
+  });
+
+  it("states neither as fact over a kept list, and marks it stale", async () => {
+    floor.read = { ...read("kept", [{ project: "borea", issue: "10", status: "running" }]), why: "timed out", at: Date.now() - 60000 };
+    open();
+    const text = await card("10");
+    expect(text).not.toContain("being built");
+    expect(await card("9")).not.toContain("no work running");
+    expect(screen.getByText(/could not be read just now/)).toBeTruthy();
+  });
+
+  it("matches a job's #9 to the board's 9", async () => {
+    floor.read = read("current", [{ project: "borea", issue: "#9", status: "running" }]);
+    open();
+    expect(await card("9")).toContain("being built");
+  });
+
+  it("keeps being built for a job holding the line through a need", async () => {
+    floor.read = read("current", [{ project: "borea", issue: "10", status: "waiting", need: "merge" } as never]);
+    open();
+    expect(await card("10")).toContain("being built");
+  });
+
   it("is not built by a job of another product", async () => {
     floor.read = read("current", [{ project: "ceres", issue: "9", status: "running" }]);
     open();
