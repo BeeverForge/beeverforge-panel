@@ -526,7 +526,7 @@ function Bubble({ t, agent, now }: { t: Turn; agent: string; now: number }) {
           ))}
         </ul>
       )}
-      <span className={s.when}>{t.refused ? `Not delivered — ${t.refused}` : t.sending ? "sending…" : ago(t.ts, now)}</span>
+      <span className={s.when}>{t.refused ? `Not delivered — ${t.refused}` : t.sending ? "sending…" : t.receipt ? `${ago(t.ts, now)} · ${t.receipt}` : ago(t.ts, now)}</span>
     </div>
   );
 }

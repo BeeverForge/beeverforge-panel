@@ -167,3 +167,34 @@ test("loading earlier messages keeps the message being read where it was", async
   const lines = await lines$.allTextContents();
   expect(new Set(lines).size).toBe(lines.length);
 });
+
+// A message is drawn as its author wrote it: a line break in it is a line break on screen, on
+// either side of the conversation.
+test("a message of two lines is drawn on two lines, mine and another person's", async ({ page }) => {
+  // The simulator says every message is the viewer's own, so another person's is added to the
+  // stream the page hears, after the history, the way the core would send it.
+  await page.routeWebSocket(/\/api\/product\/stream/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((data) => {
+      ws.send(data);
+      if (typeof data === "string" && JSON.parse(data).kind === "history") ws.send(JSON.stringify({ kind: "said", id: "other-1", text: "from ana\nsecond line", speaker: "ana", mine: false }));
+    });
+    ws.onMessage((data) => server.send(data));
+  });
+  await page.goto("/p/harbour-ledger/product");
+  const box = page.getByLabel(/^Message /);
+  await box.fill("first line");
+  await box.press("Shift+Enter");
+  await box.pressSequentially("second line");
+  await box.press("Enter");
+  const drawn = async (who: string, text: RegExp) => {
+    const p = page.getByRole("main").locator(`[data-who="${who}"] p`).filter({ hasText: text }).first();
+    await expect(p).toBeVisible();
+    return p.evaluate((el) => ({ whiteSpace: getComputedStyle(el).whiteSpace, height: el.getBoundingClientRect().height, fontSize: parseFloat(getComputedStyle(el).fontSize) }));
+  };
+  for (const seen of [await drawn("me", /first line/), await drawn("person", /from ana/)]) {
+    expect(seen.whiteSpace).toBe("pre-wrap");
+    // Two lines of text and the bubble's 10px padding above and below: more than one line could be.
+    expect(seen.height).toBeGreaterThan(2 * seen.fontSize + 20);
+  }
+});
