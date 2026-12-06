@@ -17,6 +17,8 @@ const server = vi.hoisted(() => ({
   reads: new Map<string, unknown>(),
   /** A body the server cannot be asked about: `card_check` fails. */
   down: false,
+  /** A write whose answer never came back. */
+  lose: null as Error | null,
 }));
 
 vi.mock("../../api/actions", () => ({
@@ -26,6 +28,7 @@ vi.mock("../../api/actions", () => ({
       if (server.down) throw new Error("the board could not be reached");
       return { ok: true, message: "", data: { refusal: "", fields: server.reads.get(params.body as string) ?? null } };
     }
+    if (server.lose) throw server.lose;
     return { ok: true, message: "done", data: {} };
   },
 }));
@@ -203,5 +206,23 @@ describe("a new card", () => {
     expect(first.rows).toBe(2);
     await create();
     expect(created()).toBe("## Acceptance criteria\n- the file is created\n  and never executed");
+  });
+});
+
+describe("a save whose answer was lost", () => {
+  it("says it is unconfirmed, keeps the draft and lists cards with the same title", async () => {
+    const { Unreachable } = await import("../../api/http");
+    server.lose = new Unreachable(new Error("network"));
+    const board = { cards: [{ ref: "3", title: "Export the report", column: "Backlog" }, { ref: "4", title: "Other", column: "Backlog" }] };
+    render(<CardForm project="acme" board={board} onClose={() => {}} />, { wrapper: within });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Export the report" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create card" }));
+    const notice = await screen.findByRole("alert");
+    expect(notice.textContent).toMatch(/unconfirmed/i);
+    expect(notice.textContent).not.toMatch(/not done/i);
+    expect(notice.textContent).toContain("#3");
+    expect(notice.textContent).not.toContain("#4");
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Export the report");
+    server.lose = null;
   });
 });
