@@ -2,7 +2,7 @@
 // drawn at once and put back if the server refuses it.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { act } from "../../api/actions";
-import { isGatewayFailure, Unreachable } from "../../api/http";
+import { isGatewayFailure, Refusal, Unreachable } from "../../api/http";
 import { keys } from "../../api/queries";
 import type { BoardRead } from "../../api/types";
 import { toast } from "../../ui/toast";
@@ -52,12 +52,18 @@ export function useBoardWrites(project: string) {
  *  the server may have done it, so it is neither done nor refused. */
 export const isUnconfirmed = (e: unknown) => e instanceof Unreachable || isGatewayFailure(e) || (e instanceof Error && e.name === "AbortError");
 
+/** A write the server applied in part: it answers `code: "partial"` with the sentence saying which
+ *  part. Neither done nor refused, so what is on screen is no longer what the card is. */
+export const isPartial = (e: unknown) => e instanceof Refusal && (e.body as { code?: unknown } | null)?.code === "partial";
+
 function useMutationFor(name: string, done: string, project: string, refresh: () => void, saves = false) {
   return useMutation({
     mutationFn: (params: Record<string, unknown>) => act(name, { project, ...params }),
     onSuccess: (out) => toast.ok(done, out.message),
     onError: (e) =>
-      saves && isUnconfirmed(e)
+      saves && isPartial(e)
+        ? toast.alarm(`${done.replace(/ed$/, "")} — partly applied`, said(e))
+        : saves && isUnconfirmed(e)
         ? toast.alarm(`${done.replace(/ed$/, "")} — unconfirmed`, "The answer was lost, so the card may have been saved. Check the board before saving again.")
         : toast.alarm(`${done.replace(/ed$/, "")} — not done`, said(e)),
     // READ AGAIN WHATEVER IT CAME TO: a refused write can leave words on what it was about (a

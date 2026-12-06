@@ -3,10 +3,12 @@
 // only when they hold the whole of it, as the server's parser reads it; otherwise it is edited as
 // written, and nothing a person wrote is dropped by changing how it is shown (#70).
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { q } from "../../api/queries";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Button, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
-import { checkCard, isUnconfirmed, readCard, useBoardWrites } from "./useBoard";
+import { checkCard, isPartial, isUnconfirmed, readCard, useBoardWrites } from "./useBoard";
 import { compose, draftFrom, EMPTY, holds, SCENARIO, sameDraft, type Draft } from "./cardBody";
 import { queueOf } from "./columns";
 import type { BoardRead } from "../../api/types";
@@ -24,7 +26,10 @@ export function CardForm({ project, board, editing, onClose }: { project: string
   const writes = useBoardWrites(project);
   // The card as it was when the form opened: a later read of the board is not this form's to take
   // up, since it would overwrite what has been typed.
-  const [opened] = useState(editing);
+  const [opened, setOpened] = useState(editing);
+  const client = useQueryClient();
+  // Set when an edit was only partly applied: the server's sentence, shown until the next save.
+  const [partial, setPartial] = useState("");
   const [title, setTitle] = useState(opened?.title ?? "");
   // An edit is read by the server's parser before it is shown in fields; until then it is only
   // being read, and nothing can be saved over a card that is not yet understood.
@@ -89,10 +94,32 @@ export function CardForm({ project, board, editing, onClose }: { project: string
     return () => window.clearTimeout(id);
   }, [project, title, body, draftKey, empty]);
 
+  // An edit applied in part leaves the form showing what was typed, not what the card is: read the
+  // card again and take the server's state as the form's own.
+  const reload = async (ref: string, sentence: string) => {
+    setPartial(sentence);
+    try {
+      const card = (await client.fetchQuery({ ...q.board(project, ref), staleTime: 0 })).card;
+      const next = { ref, title: card?.title ?? "", body: card?.body ?? "" };
+      setTitle(next.title);
+      setText(next.body);
+      setRaw(false);
+      setHeld(null);
+      setDraft(EMPTY);
+      setNote("");
+      setReading(true);
+      setOpened(next);
+      setPartial(`${sentence} The form now shows the card as it is.`);
+    } catch (e) {
+      setPartial(`${sentence} The card could not be read again (${said(e)}), so the form may not show it as it is now.`);
+    }
+  };
+
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || reading) return;
-    if (editing) writes.edit.mutate({ issue: editing.ref, title: title.trim(), body }, { onSuccess: onClose });
+    setPartial("");
+    if (editing) writes.edit.mutate({ issue: editing.ref, title: title.trim(), body }, { onSuccess: onClose, onError: (err) => isPartial(err) && void reload(editing.ref, said(err)) });
     else writes.create.mutate({ title: title.trim(), body, column: queued ? queue : (backlog ?? "") }, { onSuccess: onClose });
   };
 
@@ -246,6 +273,14 @@ export function CardForm({ project, board, editing, onClose }: { project: string
               </label>
             )}
           </fieldset>
+        )}
+
+        {partial && (
+          <div role="alert" className={s.gate} data-state="refused">
+            <p>
+              <Icon name="alert" size={14} /> The edit was partly applied. {partial}
+            </p>
+          </div>
         )}
 
         {lost && (

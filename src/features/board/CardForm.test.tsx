@@ -270,3 +270,31 @@ describe("a save whose answer was lost", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+describe("an edit that was only partly applied", () => {
+  it("says so and replaces the form with the card as the server now has it", async () => {
+    const { Refusal } = await import("../../api/http");
+    server.lose = new Refusal(409, { ok: false, code: "partial", message: "The title was saved; the body was not." });
+    const now = "## Objective\nNow on the server";
+    server.reads.set(now, { objective: "Now on the server", context: "", criteria: [], in_scope: [], out_of_scope: [] });
+    const fetched: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      fetched.push(String(url));
+      return new Response(JSON.stringify({ card: { ref: "7", title: "Saved title", body: now } }), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    try {
+      edit("## Objective\nOld", "Old title");
+      const title = await screen.findByLabelText("Title");
+      fireEvent.change(title, { target: { value: "Typed title" } });
+      fireEvent.click(await screen.findByRole("button", { name: /save/i }));
+      const notice = await screen.findByRole("alert");
+      expect(notice.textContent).toMatch(/partly applied/i);
+      expect(notice.textContent).toContain("The title was saved; the body was not.");
+      await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Saved title"));
+      expect(fetched.some((u) => u.includes("card=7"))).toBe(true);
+      await waitFor(() => expect((screen.getByLabelText(/Objective/) as HTMLTextAreaElement).value).toBe("Now on the server"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
