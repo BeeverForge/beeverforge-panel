@@ -1,0 +1,693 @@
+// @vitest-environment node
+// The nightly release's decisions (BeeverForge/beeverforge-panel#217). Each is asked here with
+// GitHub and git replaced by a script of answers; the workflow is read, parsed, and held to the
+// names the script uses.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { parse } from "yaml";
+import {
+  BY_HAND,
+  COMMANDS,
+  CRONS,
+  ENVIRONMENT,
+  EXPECTED,
+  MANAGERS,
+  MOVED,
+  Moved,
+  PLAN_JOB,
+  PLAN_STEP,
+  REVIEW,
+  SCOPE,
+  Stop,
+  WORKFLOW_FILE,
+  again,
+  bodyOf,
+  checks,
+  ciGreen,
+  commandWith,
+  declare,
+  due,
+  go,
+  lastFinal,
+  main,
+  merge,
+  mergedCommits,
+  merges,
+  missed,
+  nextDevelopment,
+  nightOf,
+  open,
+  plan,
+  published,
+  verdict,
+  waitGreen,
+  wentPast,
+  type CheckRun,
+  type Commit,
+  type CommitStatus,
+  type Run,
+} from "./nightly-release.ts";
+
+const REPO = "acme/panel";
+
+/** A `run` that answers each command by the first rule its words start with or match, and keeps
+ *  every command it was asked. A command no rule answers fails the test. */
+function scripted(rules: [string | RegExp, string | Error | ((command: string[]) => string)][]) {
+  const calls: string[][] = [];
+  const run: Run = (command) => {
+    calls.push(command);
+    const line = command.join(" ");
+    for (const [match, answer] of rules) {
+      if (typeof match === "string" ? line.startsWith(match) : match.test(line)) {
+        if (answer instanceof Error) throw answer;
+        return typeof answer === "function" ? answer(command) : answer;
+      }
+    }
+    throw new Error(`no answer for: ${line}`);
+  };
+  return { run, calls, lines: () => calls.map((command) => command.join(" ")) };
+}
+
+const at = (iso: string) => new Date(iso);
+const json = (value: unknown) => JSON.stringify(value);
+
+const folders: string[] = [];
+afterEach(() => {
+  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+});
+function folder(): string {
+  const made = mkdtempSync(join(tmpdir(), "panel-nightly-"));
+  folders.push(made);
+  return made;
+}
+
+/** A package and its lockfile, written as npm writes them. */
+function packageAt(root: string, version: string) {
+  const pkg = { name: "beeverforge-panel", private: true, version, scripts: { test: "vitest run" }, dependencies: { react: "^19.0.0" } };
+  const lock = { name: "beeverforge-panel", version, lockfileVersion: 3, requires: true, packages: { "": { name: "beeverforge-panel", version, dependencies: { react: "^19.0.0" } }, "node_modules/react": { version: "19.0.0" } } };
+  writeFileSync(join(root, "package.json"), `${JSON.stringify(pkg, null, 2)}\n`);
+  writeFileSync(join(root, "package-lock.json"), `${JSON.stringify(lock, null, 2)}\n`);
+}
+
+// ── the night ────────────────────────────────────────────────────────────────────────────────────
+
+describe("the night", () => {
+  it.each([
+    ["summer, after 02:00", "2026-07-10T01:30:00Z", "2026-07-10T01:00:00Z"],
+    ["summer, before 02:00", "2026-07-10T00:30:00Z", "2026-07-09T01:00:00Z"],
+    ["winter, after 02:00", "2026-01-10T02:30:00Z", "2026-01-10T02:00:00Z"],
+    ["winter, before 02:00", "2026-01-10T01:59:59Z", "2026-01-09T02:00:00Z"],
+    ["the morning the clocks go forward, at 02:00", "2026-03-29T01:00:00Z", "2026-03-29T01:00:00Z"],
+    ["the morning the clocks go forward, before", "2026-03-29T00:59:00Z", "2026-03-28T02:00:00Z"],
+    ["the morning the clocks go back, in the hour that repeats", "2026-10-25T01:30:00Z", "2026-10-24T01:00:00Z"],
+    ["the morning the clocks go back, at 02:00", "2026-10-25T02:00:00Z", "2026-10-25T02:00:00Z"],
+    ["new year's night", "2027-01-01T01:00:00Z", "2026-12-31T02:00:00Z"],
+  ])("starts at 02:00 in Lisbon: %s", (_, now, night) => {
+    expect(nightOf(at(now)).toISOString()).toBe(at(night).toISOString());
+  });
+
+  it("is taken by the first run of the cron line after 02:00 in Lisbon, in winter and in summer", () => {
+    const [cron] = CRONS;
+    const hours = /^17 (\d+)-(\d+) \* \* \*$/.exec(cron!)!;
+    for (const day of ["2026-01-15", "2026-07-15", "2026-03-29", "2026-10-25"]) {
+      const runs = Array.from({ length: +hours[2]! - +hours[1]! + 1 }, (_, i) => at(`${day}T${String(+hours[1]! + i).padStart(2, "0")}:17:00Z`));
+      const first = runs.find((run) => due(cron!, run, []) && nightOf(run).toISOString().startsWith(day));
+      expect(first, day).toBeDefined();
+      // within the night's first hour and a quarter, and the cron line asks again eight times
+      expect(first!.getTime() - nightOf(first!).getTime()).toBeLessThanOrEqual(77 * 60_000);
+    }
+  });
+
+  it("lets through the first run of a night and stops every later one", () => {
+    const [cron] = CRONS;
+    expect(due(cron!, at("2026-07-10T01:17:00Z"), [])).toBe(true);
+    expect(due(cron!, at("2026-07-10T02:17:00Z"), [at("2026-07-10T01:17:00Z")])).toBe(false);
+    // the night before's run does not take tonight
+    expect(due(cron!, at("2026-07-10T01:17:00Z"), [at("2026-07-09T01:17:00Z")])).toBe(true);
+  });
+
+  it("refuses a cron line it does not know, which says the two changed apart", () => {
+    expect(() => due("0 2 * * *", at("2026-07-10T01:17:00Z"), [])).toThrow(Stop);
+    expect(() => due("0 2 * * *", at("2026-07-10T01:17:00Z"), [])).toThrow(/CRONS/);
+  });
+
+  it("names the night before when no run went past `due` in it", () => {
+    expect(missed(at("2026-07-10T01:17:00Z"), [])).toBe("2026-07-09");
+    expect(missed(at("2026-07-10T01:17:00Z"), [at("2026-07-09T03:17:00Z")])).toBeNull();
+    expect(verdict(CRONS[0]!, at("2026-07-10T01:17:00Z"), [])).toBe("due=true\nmissed=2026-07-09\n");
+    expect(verdict(CRONS[0]!, at("2026-07-10T02:17:00Z"), [at("2026-07-10T01:17:00Z")])).toBe("due=false\nmissed=\n");
+  });
+
+  it("counts a run that went past `due` in any attempt, and not one that stopped there or this one", () => {
+    const step = (status: string, conclusion: string | null) => ({ jobs: [{ name: PLAN_JOB, steps: [{ name: PLAN_STEP, status, conclusion }] }] });
+    const { run, lines } = scripted([
+      [`gh api repos/${REPO}/actions/workflows/${WORKFLOW_FILE}/runs`, json({ workflow_runs: [1, 2, 3, 4].map((id) => ({ id, created_at: `2026-07-10T0${id}:17:00Z` })) })],
+      [`gh api repos/${REPO}/actions/runs/1/jobs`, json(step("completed", "success"))],
+      [`gh api repos/${REPO}/actions/runs/2/jobs`, json(step("completed", "skipped"))],
+      [`gh api repos/${REPO}/actions/runs/3/jobs`, json(step("in_progress", null))],
+    ]);
+    const found = wentPast(at("2026-07-09T01:00:00Z"), 4, { repo: REPO, run });
+    expect(found.map((date) => date.toISOString())).toEqual(["2026-07-10T01:17:00.000Z", "2026-07-10T03:17:00.000Z"]);
+    expect(lines()[0]).toContain("created=%3E%3D2026-07-09T01:00:00Z");
+    expect(lines().some((line) => line.includes("/runs/4/"))).toBe(false);
+  });
+});
+
+// ── the go ───────────────────────────────────────────────────────────────────────────────────────
+
+describe("the go", () => {
+  const environment = (reviewers: { type: string; reviewer: Record<string, string> }[]) =>
+    json({ protection_rules: [{ type: "branch_policy" }, ...(reviewers.length ? [{ type: "required_reviewers", reviewers }] : [])] });
+  const team = { type: "Team", reviewer: { slug: MANAGERS } };
+
+  it("is the night's own for the first attempt of a scheduled run, which asks nothing", () => {
+    const { run, calls } = scripted([]);
+    expect(go("schedule", 1, "somebody", { repo: REPO, run })).toEqual({ go: ENVIRONMENT, started: "by itself" });
+    expect(calls).toEqual([]);
+  });
+
+  it("is an admin's start, by hand or a night started again", () => {
+    const { run } = scripted([[`gh api repos/${REPO}/collaborators/ana/permission`, json({ permission: "admin" })]]);
+    expect(go("workflow_dispatch", 1, "ana", { repo: REPO, run }).go).toBe(ENVIRONMENT);
+    expect(go("schedule", 2, "ana", { repo: REPO, run }).go).toBe(ENVIRONMENT);
+  });
+
+  it("waits for the release managers when anybody else starts it", () => {
+    const { run } = scripted([
+      ["gh api repos/acme/panel/collaborators/bo/permission", json({ permission: "write" })],
+      [`gh api repos/${REPO}/environments/${BY_HAND}`, environment([team])],
+    ]);
+    expect(go("workflow_dispatch", 1, "bo", { repo: REPO, run })).toEqual({ go: BY_HAND, started: expect.stringContaining("a release manager lets it through") });
+  });
+
+  it("is not an admin's when the role cannot be read", () => {
+    const { run } = scripted([
+      ["gh api repos/acme/panel/collaborators/bo/permission", new Stop("404")],
+      [`gh api repos/${REPO}/environments/${BY_HAND}`, environment([team])],
+    ]);
+    expect(go("workflow_dispatch", 1, "bo", { repo: REPO, run }).go).toBe(BY_HAND);
+  });
+
+  it.each([
+    ["could not be read", new Stop("404 Not Found")],
+    ["asks nobody", environment([])],
+    ["asks Team release-managers, User bo", environment([team, { type: "User", reviewer: { login: "bo" } }])],
+    ["asks Team everyone", environment([{ type: "Team", reviewer: { slug: "everyone" } }])],
+  ])("stops when that environment %s, before any job names it", (said, answer) => {
+    const { run } = scripted([
+      ["gh api repos/acme/panel/collaborators/bo/permission", json({ permission: "write" })],
+      [`gh api repos/${REPO}/environments/${BY_HAND}`, answer],
+    ]);
+    expect(() => go("workflow_dispatch", 1, "bo", { repo: REPO, run })).toThrow(Stop);
+    expect(() => go("workflow_dispatch", 1, "bo", { repo: REPO, run })).toThrow(said);
+  });
+});
+
+// ── the plan ─────────────────────────────────────────────────────────────────────────────────────
+
+describe("the plan", () => {
+  const someone: Commit = { sha: "a1", author: "Ana", subject: "The floor shows the queue (#300)" };
+
+  it("finds the highest final tag, and no candidate", () => {
+    expect(lastFinal(["v0.9.0", "v0.10.0", "v0.10.1-rc.1", "v0.2.11", "nightly", " v0.10.0\n"])).toEqual([0, 10, 0]);
+    expect(lastFinal(["v1.0.0-rc.1"])).toBeNull();
+  });
+
+  it("releases the next patch of the last final tag when anything merged since", () => {
+    expect(plan("0.1.0", ["v0.1.0"], [someone])).toEqual({ release: true, reason: "1 merge since v0.1.0", version: "0.1.1", previous: "v0.1.0", tag: "v0.1.1" });
+    expect(plan("0.1.2-dev.0", ["v0.1.0", "v0.1.1"], [someone])).toMatchObject({ version: "0.1.2", previous: "v0.1.1" });
+    // whatever `main` carries: a development version of a minor is still the next patch
+    expect(plan("0.2.0-dev.0", ["v0.1.1"], [someone])).toMatchObject({ version: "0.1.2" });
+  });
+
+  it("releases nothing when nothing merged but the release's own pull requests", () => {
+    const found = plan("0.1.2-dev.0", ["v0.1.1"], []);
+    expect(found).toMatchObject({ release: false, version: "", tag: "" });
+    expect(found.reason).toContain("nothing merged since v0.1.1");
+  });
+
+  it("waits while a candidate is being tried", () => {
+    expect(plan("0.2.0-rc.1", ["v0.1.1"], [someone])).toMatchObject({ release: false, reason: expect.stringContaining("candidate") });
+    expect(plan("0.2.0-rc.2-dev.0", ["v0.1.1", "v0.2.0-rc.1"], [someone]).release).toBe(false);
+  });
+
+  it("stops on a release left half made: a final version declared, and no tag for it", () => {
+    expect(() => plan("0.1.1", ["v0.1.0"], [someone])).toThrow(/declares 0\.1\.1, a final version, and there is no tag v0\.1\.1/);
+  });
+
+  it("stops when there is no final release to follow", () => {
+    expect(() => plan("0.1.0-rc.1", ["v0.1.0-rc.1"], [someone])).toThrow(Stop);
+  });
+
+  it("leaves out the release's own pull requests, and only those", () => {
+    const own = { sha: "b2", author: "beeverforge-release[bot]", subject: "The package declares 0.1.2-dev.0 (#301)" };
+    const byAPerson = { sha: "c3", author: "Ana", subject: "The package declares 0.3.0 (#302)" };
+    const anotherBot = { sha: "d4", author: "dependabot[bot]", subject: "Bump vite from 7.0.0 to 7.0.1 (#303)" };
+    expect(merges([someone, own, byAPerson, anotherBot])).toEqual([someone, byAPerson, anotherBot]);
+  });
+
+  it("reads `main`'s first parents since the last release, oldest first", () => {
+    const { run, calls } = scripted([["git log", "a1\tAna\tThe floor (#1)\nb2\tBo\tA subject\twith a tab (#2)\n"]]);
+    expect(mergedCommits("v0.1.0", "HEAD", { run })).toEqual([
+      { sha: "a1", author: "Ana", subject: "The floor (#1)" },
+      { sha: "b2", author: "Bo", subject: "A subject\twith a tab (#2)" },
+    ]);
+    expect(calls[0]).toEqual(["git", "log", "--first-parent", "--reverse", "--format=%H%x09%an%x09%s", "v0.1.0..HEAD"]);
+  });
+});
+
+// ── the version ──────────────────────────────────────────────────────────────────────────────────
+
+describe("the version", () => {
+  it("after a release is the next patch, as a development version", () => {
+    expect(nextDevelopment("0.1.1")).toBe("0.1.2-dev.0");
+    expect(nextDevelopment("1.9.9")).toBe("1.9.10-dev.0");
+    expect(() => nextDevelopment("0.2.0-rc.1")).toThrow(Stop);
+  });
+
+  it("is written in both files, and nothing else is", () => {
+    const root = folder();
+    packageAt(root, "0.1.0");
+    const before = ["package.json", "package-lock.json"].map((file) => readFileSync(join(root, file), "utf8").split("\n"));
+    declare(root, "0.1.1");
+    const after = ["package.json", "package-lock.json"].map((file) => readFileSync(join(root, file), "utf8").split("\n"));
+    const changed = before.map((lines, file) => lines.flatMap((line, i) => (line === after[file]![i] ? [] : [`${line} -> ${after[file]![i]}`])));
+    expect(changed).toEqual([['  "version": "0.1.0", ->   "version": "0.1.1",'], ['  "version": "0.1.0", ->   "version": "0.1.1",', '      "version": "0.1.0", ->       "version": "0.1.1",']]);
+  });
+
+  it("refuses a file npm did not write, and then writes neither", () => {
+    const root = folder();
+    packageAt(root, "0.1.0");
+    const lock = readFileSync(join(root, "package-lock.json"), "utf8");
+    writeFileSync(join(root, "package-lock.json"), lock.replace(/\n$/, ""));
+    expect(() => declare(root, "0.1.1")).toThrow(/package-lock\.json is not written as npm writes it/);
+    expect(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version).toBe("0.1.0");
+  });
+
+  it("refuses what is not a version", () => {
+    const root = folder();
+    packageAt(root, "0.1.0");
+    expect(() => declare(root, "v0.1.1")).toThrow(Stop);
+    expect(() => declare(root, "0.1")).toThrow(Stop);
+  });
+
+  it("can be written in this repository's own package files", () => {
+    // The night declares a version here: a lockfile written by hand would stop it at 02:00.
+    const root = folder();
+    for (const file of ["package.json", "package-lock.json"]) writeFileSync(join(root, file), readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
+    expect(() => declare(root, "0.0.1")).not.toThrow();
+  });
+});
+
+// ── the pull request ─────────────────────────────────────────────────────────────────────────────
+
+const ran = (name: string, id: number, conclusion: string | null = "success", started = "2026-07-10T01:20:00Z", status = "completed"): CheckRun => ({
+  id,
+  name,
+  status,
+  conclusion,
+  started_at: started,
+  details_url: `https://github.com/${REPO}/actions/runs/${id * 100}/job/${id}`,
+});
+const reviewed = (state: string, created = "2026-07-10T02:00:00Z", id = 1): CommitStatus => ({ id, context: REVIEW, state, created_at: created });
+const everything = () => [ran("platform (ubuntu-latest)", 1), ran("e2e (windows-latest)", 2), ran("image", 3), ...EXPECTED.map((name, i) => ran(name, 10 + i))];
+
+describe("a release's pull request's checks", () => {
+  it("are green when every check passed and the review did", () => {
+    expect(checks(everything(), [reviewed("success")])).toEqual({ state: "green", names: [], failed: [] });
+  });
+
+  it("wait for the expected check to exist, and for every run to finish", () => {
+    expect(checks([ran("platform (ubuntu-latest)", 1)], [reviewed("success")])).toMatchObject({ state: "waiting", names: [...EXPECTED] });
+    expect(checks([...everything(), ran("e2e (ubuntu-latest)", 4, null, "2026-07-10T01:20:00Z", "in_progress")], [])).toMatchObject({ state: "waiting", names: ["e2e (ubuntu-latest)"] });
+  });
+
+  it("wait for the review once every check passed", () => {
+    expect(checks(everything(), [])).toMatchObject({ state: "waiting", names: [REVIEW] });
+    expect(checks(everything(), [reviewed("pending")])).toMatchObject({ state: "waiting", names: [REVIEW] });
+  });
+
+  it("are refused at once when the review did not pass, even while checks run", () => {
+    expect(checks([ran("image", 3, null, "x", "in_progress")], [reviewed("failure")])).toMatchObject({ state: "refused", names: [REVIEW] });
+    // the latest status is the one read
+    expect(checks(everything(), [reviewed("failure", "2026-07-10T02:00:00Z", 1), reviewed("success", "2026-07-10T03:00:00Z", 2)]).state).toBe("green");
+  });
+
+  it("are red only when nothing is running, naming the failed runs", () => {
+    const runs = [...everything(), ran("e2e (ubuntu-latest)", 4, "failure"), ran("image", 5, "cancelled", "2026-07-10T01:30:00Z")];
+    expect(checks(runs, [reviewed("success")])).toEqual({ state: "red", names: ["e2e (ubuntu-latest)", "image"], failed: [4, 5] });
+  });
+
+  it("read the latest run of a name: a failed check run again and passed is green", () => {
+    const runs = [...everything(), ran("e2e (ubuntu-latest)", 4, "failure"), ran("e2e (ubuntu-latest)", 6, "success", "2026-07-10T01:50:00Z")];
+    expect(checks(runs, [reviewed("success")]).state).toBe("green");
+  });
+
+  it("say what they contain, close the scope issue and nothing else", () => {
+    for (const version of ["0.1.1", "0.1.2-dev.0"]) {
+      const body = bodyOf(version, "41", "https://github.com/acme/panel/actions/runs/9");
+      const closing = [...body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+#(\d+)/gi)].map((found) => +found[1]!);
+      expect(closing).toEqual([SCOPE]);
+      expect(body).toContain("tracked in #41");
+      expect(body).toContain(`\`${version}\``);
+    }
+  });
+});
+
+describe("waiting for the checks", () => {
+  const timing = (sleeps: number[]) => {
+    let now = 0;
+    return { sleep: (seconds: number) => void sleeps.push((now += seconds)), clock: () => now, timeout: 100, poll: 10 };
+  };
+  /** Each round of the wait reads the head's check runs once and its statuses once; the last round
+   *  is answered for ever after. */
+  const answers = (...rounds: [CheckRun[], CommitStatus[]][]) => {
+    const read = { runs: 0, statuses: 0 };
+    const round = (which: keyof typeof read) => rounds[Math.min(read[which]++, rounds.length - 1)]!;
+    return scripted([
+      [/check-runs/, () => json({ check_runs: round("runs")[0] })],
+      [/statuses/, () => json(round("statuses")[1])],
+      ["gh run rerun", ""],
+    ]);
+  };
+
+  it("ends when everything is green", () => {
+    const sleeps: number[] = [];
+    const { run } = answers([everything(), []], [everything(), [reviewed("success")]]);
+    waitGreen(7, "abc", { repo: REPO, run, ...timing(sleeps) });
+    expect(sleeps).toEqual([10]);
+  });
+
+  it("stops when the review did not pass", () => {
+    const { run } = answers([everything(), [reviewed("failure")]]);
+    expect(() => waitGreen(7, "abc", { repo: REPO, run, ...timing([]) })).toThrow(/review of #7 did not pass/);
+  });
+
+  it("runs a failed check again once, and passes when it passes then", () => {
+    const failed = [...everything(), ran("e2e (windows-latest)", 4, "failure")];
+    const again = [...failed, ran("e2e (windows-latest)", 8, "success", "2026-07-10T02:10:00Z")];
+    const { run, lines } = answers([failed, [reviewed("success")]], [again, [reviewed("success")]]);
+    waitGreen(7, "abc", { repo: REPO, run, ...timing([]) });
+    expect(lines().filter((line) => line.startsWith("gh run rerun"))).toEqual([`gh run rerun 400 --repo ${REPO} --failed`]);
+  });
+
+  it("stops when a check fails again after its rerun", () => {
+    const failed = [...everything(), ran("e2e (windows-latest)", 4, "failure")];
+    const twice = [...failed, ran("e2e (windows-latest)", 8, "failure", "2026-07-10T02:10:00Z")];
+    const { run, lines } = answers([failed, [reviewed("success")]], [twice, [reviewed("success")]]);
+    expect(() => waitGreen(7, "abc", { repo: REPO, run, ...timing([]) })).toThrow(/failed again after one rerun: e2e \(windows-latest\)/);
+    expect(lines().filter((line) => line.startsWith("gh run rerun"))).toHaveLength(1);
+  });
+
+  it("stops at its deadline, naming what it still waited for", () => {
+    const { run } = answers([everything(), []]);
+    expect(() => waitGreen(7, "abc", { repo: REPO, run, ...timing([]) })).toThrow(/within 100 seconds; still waited for: opus\/semantic-review/);
+  });
+});
+
+describe("merging", () => {
+  const green = [
+    [/check-runs/, json({ check_runs: everything() })],
+    [/statuses/, json([reviewed("success")])],
+  ] as [RegExp, string][];
+
+  it("merges the head by squash, titled as the pull request, when main is where it was built", () => {
+    const { run, calls } = scripted([
+      ...green,
+      [`gh api repos/${REPO}/git/ref/heads/main`, json({ object: { sha: "base1" } })],
+      [`gh api repos/${REPO}/pulls/7/merge`, json({ sha: "merged1" })],
+      [`gh api repos/${REPO}/pulls/7`, json({ title: "The package declares 0.1.1" })],
+    ]);
+    expect(merge(7, "head1", { repo: REPO, base: "base1", run })).toBe("merged1");
+    expect(calls.at(-1)).toEqual(["gh", "api", `repos/${REPO}/pulls/7/merge`, "-X", "PUT", "-f", "merge_method=squash", "-f", "sha=head1", "-f", "commit_title=The package declares 0.1.1 (#7)"]);
+  });
+
+  it("merges nothing when main moved under a version that is tagged next", () => {
+    const { run, lines } = scripted([...green, [`gh api repos/${REPO}/git/ref/heads/main`, json({ object: { sha: "base2" } })]]);
+    expect(() => merge(7, "head1", { repo: REPO, base: "base1", run })).toThrow(Moved);
+    expect(lines().some((line) => line.includes("/merge"))).toBe(false);
+  });
+
+  it("does not ask where main is for a development version", () => {
+    const { run, lines } = scripted([...green, [`gh api repos/${REPO}/pulls/7/merge`, json({ sha: "merged1" })], [`gh api repos/${REPO}/pulls/7`, json({ title: "t" })]]);
+    merge(7, "head1", { repo: REPO, run });
+    expect(lines().some((line) => line.includes("heads/main"))).toBe(false);
+  });
+
+  it("merges nothing that is not green any more", () => {
+    const { run } = scripted([[/check-runs/, json({ check_runs: everything() })], [/statuses/, json([reviewed("failure")])]]);
+    expect(() => merge(7, "head1", { repo: REPO, run })).toThrow(/not green at head1 any more/);
+  });
+});
+
+describe("opening", () => {
+  const git = (root: string, declared: string) =>
+    scripted([
+      ["gh api /users/beeverforge-release[bot]", json({ id: 99 })],
+      ["git rev-parse origin/main", "base1\n"],
+      ["git rev-parse HEAD", "head1\n"],
+      ["git checkout", () => (packageAt(root, declared), "")],
+      [/^git (config|fetch|add|commit|push)/, ""],
+      ["gh auth setup-git", ""],
+      [`gh api repos/${REPO}/pulls?head=acme:version/`, "[]"],
+      [`gh api repos/${REPO}/pulls -f`, json({ number: 12 })],
+    ]);
+
+  it("declares the version on its own branch, as the App, and opens the pull request", () => {
+    const root = folder();
+    const { run, calls, lines } = git(root, "0.1.0");
+    expect(open("0.1.1", { repo: REPO, issue: "41", author: "beeverforge-release", root, run })).toEqual({ number: 12, head: "head1", base: "base1" });
+    expect(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version).toBe("0.1.1");
+    expect(lines()).toContain("git config user.email 99+beeverforge-release[bot]@users.noreply.github.com");
+    expect(lines()).toContain("git checkout --quiet -B version/0.1.1 origin/main");
+    expect(lines()).toContain("git add -- package.json package-lock.json");
+    expect(lines()).toContain("git push --quiet --force origin HEAD:refs/heads/version/0.1.1");
+    const created = calls.find((command) => command.join(" ").startsWith(`gh api repos/${REPO}/pulls -f`))!;
+    expect(created).toContain("title=The package declares 0.1.1");
+    expect(created).toContain("head=version/0.1.1");
+    expect(created.find((word) => word.startsWith("body="))).toContain(`Closes #${SCOPE}`);
+  });
+
+  it("brings a pull request a stopped run left up to date", () => {
+    const root = folder();
+    const { run, lines } = scripted([
+      ["git rev-parse origin/main", "base1\n"],
+      ["git rev-parse HEAD", "head2\n"],
+      ["git checkout", () => (packageAt(root, "0.1.0"), "")],
+      [/^git (fetch|add|commit|push)/, ""],
+      [`gh api repos/${REPO}/pulls?head=acme:version/0.1.1`, json([{ number: 12 }])],
+      [`gh api repos/${REPO}/pulls/12 -X PATCH`, json({ number: 12 })],
+    ]);
+    expect(open("0.1.1", { repo: REPO, root, run }).number).toBe(12);
+    expect(lines().some((line) => line.startsWith(`gh api repos/${REPO}/pulls -f`))).toBe(false);
+  });
+
+  it("opens nothing when main declares that version already", () => {
+    const root = folder();
+    const { run, lines } = git(root, "0.1.2-dev.0");
+    expect(() => open("0.1.2-dev.0", { repo: REPO, root, run })).toThrow(/declares 0\.1\.2-dev\.0 already/);
+    expect(lines().some((line) => line.startsWith("git push"))).toBe(false);
+  });
+});
+
+// ── what it waits for ────────────────────────────────────────────────────────────────────────────
+
+describe("main's CI and the publication", () => {
+  const clock = () => {
+    let now = 0;
+    return { sleep: (seconds: number) => void (now += seconds), clock: () => now, timeout: 60, poll: 30 };
+  };
+  const listing = (...runs: object[]) => json(runs);
+
+  it("is green CI on the commit, waited for while it runs", () => {
+    let asked = 0;
+    const { run } = scripted([["gh run list", () => (asked++ ? listing({ databaseId: 5, status: "completed", conclusion: "success", url: "u5" }) : listing({ databaseId: 5, status: "in_progress", conclusion: "", url: "u5" }))]]);
+    expect(ciGreen("abc", { repo: REPO, run, ...clock() })).toBe("u5");
+  });
+
+  it("stops on a red CI, naming the jobs that did not pass", () => {
+    const { run } = scripted([
+      ["gh run list", listing({ databaseId: 4, status: "completed", conclusion: "success", url: "old" }, { databaseId: 5, status: "completed", conclusion: "failure", url: "u5" })],
+      ["gh run view 5", json({ jobs: [{ name: "check", conclusion: "failure" }, { name: "image", conclusion: "success" }, { name: "e2e (windows-latest)", conclusion: "cancelled" }] })],
+    ]);
+    expect(() => ciGreen("abc", { repo: REPO, run, ...clock() })).toThrow("Not passed: check, e2e (windows-latest). u5");
+  });
+
+  it("stops when no CI run is found for the commit", () => {
+    const { run } = scripted([["gh run list", "[]"]]);
+    expect(() => ciGreen("abc", { repo: REPO, run, ...clock() })).toThrow(/no CI run was found for abc/);
+  });
+
+  it("is a release workflow that passed for the tag, and the release Latest", () => {
+    const { run } = scripted([
+      ["gh run list", listing({ databaseId: 9, status: "completed", conclusion: "success", url: "u9" })],
+      [`gh api repos/${REPO}/releases/latest`, json({ tag_name: "v0.1.1" })],
+    ]);
+    expect(published("v0.1.1", { repo: REPO, run, ...clock() })).toBe("u9");
+    expect(() => published("v0.1.2", { repo: REPO, run, ...clock() })).toThrow(/Latest is v0\.1\.1/);
+  });
+
+  it("says the version is used up when the release workflow failed", () => {
+    const { run } = scripted([["gh run list", listing({ databaseId: 9, status: "completed", conclusion: "failure", url: "u9" })]]);
+    expect(() => published("v0.1.1", { repo: REPO, run, ...clock() })).toThrow(/used up: never push it again/);
+  });
+});
+
+describe("a command", () => {
+  it.each([
+    [["gh", "api", "repos/a/b/pulls/1"], true],
+    [["gh", "run", "list", "--repo", "a/b"], true],
+    [["git", "fetch", "origin", "main"], true],
+    [["git", "push", "origin", "v0.1.1"], true],
+    [["gh", "api", "repos/a/b/pulls", "-f", "title=x"], false],
+    [["gh", "api", "repos/a/b/pulls/1/merge", "-X", "PUT"], false],
+    [["gh", "run", "rerun", "5", "--failed"], false],
+    [["git", "commit", "-m", "x"], false],
+  ])("is tried again only when running it twice does nothing more: %j", (command, expected) => {
+    expect(again(command as string[])).toBe(expected);
+  });
+
+  it("that reads is tried four times, 15, 30 and 60 seconds apart, and then stops", () => {
+    const waits: number[] = [];
+    let tries = 0;
+    const run = commandWith(() => (tries++, { status: 1, stdout: "", stderr: "connection reset" }), (seconds) => waits.push(seconds));
+    expect(() => run(["gh", "api", "repos/a/b"])).toThrow("`gh api repos/a/b` failed in 4 tries: connection reset");
+    expect([tries, waits]).toEqual([4, [15, 30, 60]]);
+  });
+
+  it("that writes is tried once", () => {
+    let tries = 0;
+    const run = commandWith(() => (tries++, { status: 1, stdout: "", stderr: "422" }), () => undefined);
+    expect(() => run(["gh", "api", "repos/a/b/pulls", "-f", "title=x"])).toThrow("failed: 422");
+    expect(tries).toBe(1);
+  });
+
+  it("gives what it printed once a try passes", () => {
+    let tries = 0;
+    const run = commandWith(() => (tries++ ? { status: 0, stdout: "ok", stderr: "" } : { status: 128, stdout: "", stderr: "dropped" }), () => undefined);
+    expect(run(["git", "fetch", "origin"])).toBe("ok");
+  });
+});
+
+describe("the command line", () => {
+  it("says why it stopped in the step's output, on one line", () => {
+    const output = join(folder(), "output");
+    writeFileSync(output, "");
+    expect(main(["next-dev", "0.2.0-rc.1"], { GITHUB_OUTPUT: output })).toBe(1);
+    expect(readFileSync(output, "utf8")).toBe("stopped=`0.2.0-rc.1` is not a final version (x.y.z)\n");
+  });
+
+  it("asks GitHub nothing without a repository", () => {
+    expect(main(["ci", "abc"], {})).toBe(1);
+  });
+
+  it("knows no command it does not list", () => {
+    expect(main(["release-everything"], {})).toBe(2);
+  });
+});
+
+// ── the workflow ─────────────────────────────────────────────────────────────────────────────────
+
+interface Step {
+  id?: string;
+  name?: string;
+  uses?: string;
+  run?: string;
+  if?: string;
+  env?: Record<string, string>;
+  with?: Record<string, string>;
+}
+interface Job {
+  name?: string;
+  if?: string;
+  needs?: string | string[];
+  environment?: string;
+  permissions?: Record<string, string>;
+  steps: Step[];
+}
+const nightly = parse(readFileSync(new URL(`../.github/workflows/${WORKFLOW_FILE}`, import.meta.url), "utf8")) as {
+  on: { schedule: { cron: string }[]; workflow_dispatch: unknown };
+  permissions: Record<string, string>;
+  jobs: Record<string, Job>;
+};
+const APP = "actions/create-github-app-token@";
+
+describe("the workflow", () => {
+  it("asks for the runs the script knows, and can be started by hand", () => {
+    expect(nightly.on.schedule.map((line) => line.cron)).toEqual([...CRONS]);
+    expect("workflow_dispatch" in nightly.on).toBe(true);
+  });
+
+  it("has the plan job and step `due` looks for", () => {
+    const planJob = Object.values(nightly.jobs).filter((job) => job.name === PLAN_JOB);
+    expect(planJob).toHaveLength(1);
+    expect(planJob[0]!.steps.filter((step) => step.name === PLAN_STEP)).toHaveLength(1);
+  });
+
+  it("runs in this repository only, and grants nothing by default", () => {
+    expect(nightly.jobs.plan!.if).toBe("github.repository == 'BeeverForge/beeverforge-panel'");
+    expect(nightly.permissions).toEqual({});
+    for (const [name, job] of Object.entries(nightly.jobs)) expect(job.permissions, name).toBeDefined();
+  });
+
+  it("reads the App's key only in the jobs of the environment deployed from main", () => {
+    const text = (job: Job) => JSON.stringify(job);
+    const holders = Object.entries(nightly.jobs).filter(([, job]) => text(job).includes("RELEASE_APP_PRIVATE_KEY")).map(([name]) => name);
+    expect(holders).toEqual(["version", "tag", "after"]);
+    for (const name of holders) {
+      const job = nightly.jobs[name]!;
+      expect(job.environment, name).toBe(ENVIRONMENT);
+      for (const step of job.steps.filter((one) => JSON.stringify(one).includes("RELEASE_APP_PRIVATE_KEY"))) expect(step.uses, name).toMatch(new RegExp(`^${APP}`));
+    }
+  });
+
+  it("lets only a night and an admin's start through without a release manager", () => {
+    expect(nightly.jobs.go!.environment).toBe(`\${{ needs.plan.outputs.go == '${ENVIRONMENT}' && '${ENVIRONMENT}' || '${BY_HAND}' }}`);
+    expect(nightly.jobs.go!.steps.some((step) => step.uses)).toBe(false);
+    expect(nightly.jobs.version!.needs).toEqual(["plan", "go"]);
+  });
+
+  it("opens and merges with a token made just before, and waits with the workflow's own", () => {
+    for (const job of Object.values(nightly.jobs)) {
+      job.steps.forEach((step, index) => {
+        const verb = /node scripts\/nightly-release\.ts (open|wait|merge|push)\b/.exec(step.run ?? "")?.[1];
+        if (!verb) return;
+        const token = step.env?.GH_TOKEN ?? "";
+        if (verb === "wait") {
+          expect(token, step.id).toBe("${{ github.token }}");
+          return;
+        }
+        const made = /^\$\{\{ steps\.([\w-]+)\.outputs\.token \}\}$/.exec(token)?.[1];
+        expect(made, step.id).toBeDefined();
+        const maker = job.steps.findIndex((one) => one.id === made);
+        expect(job.steps[maker]!.uses, step.id).toMatch(new RegExp(`^${APP}`));
+        // nothing that waits stands between the token and its use
+        expect(job.steps.slice(maker + 1, index).some((one) => /nightly-release\.ts (wait|published)|release-version/.test(one.run ?? "")), step.id).toBe(false);
+      });
+    }
+  });
+
+  it("names only commands the script has", () => {
+    const used = Object.values(nightly.jobs).flatMap((job) => job.steps.flatMap((step) => [...(step.run ?? "").matchAll(/node scripts\/nightly-release\.ts ([\w-]+)/g)].map((found) => found[1]!)));
+    expect(used.length).toBeGreaterThan(0);
+    expect(used.filter((name) => !COMMANDS.includes(name))).toEqual([]);
+  });
+
+  it("builds the version pull request again once when main moved, and exits on the script's code", () => {
+    const merges = nightly.jobs.version!.steps.filter((step) => /nightly-release\.ts merge/.test(step.run ?? ""));
+    expect(merges.map((step) => step.id)).toEqual(["merge", "merge-again"]);
+    for (const step of merges) {
+      expect(step.run).toContain('--base "$BASE"');
+      expect(step.run).toContain(`"$code" -eq ${MOVED}`);
+    }
+    expect(nightly.jobs.after!.steps.find((step) => /nightly-release\.ts merge/.test(step.run ?? ""))!.run).not.toContain("--base");
+  });
+
+  it("asks the release-version check before the tag, which cannot be moved or deleted", () => {
+    const step = nightly.jobs.tag!.steps.find((one) => /git tag -a/.test(one.run ?? ""))!;
+    expect(step.run!.indexOf('node scripts/release-version.mjs "$TAG"')).toBeGreaterThanOrEqual(0);
+    expect(step.run!.indexOf("release-version.mjs")).toBeLessThan(step.run!.indexOf("git tag -a"));
+  });
+});

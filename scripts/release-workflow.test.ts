@@ -4,6 +4,7 @@
 // and runs the one step whose behaviour is its script.
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
@@ -39,6 +40,7 @@ const using = (job: Job, action: string) => {
   return found[0]!;
 };
 const publish = release.jobs.publish!;
+const page = release.jobs.page!;
 
 describe("the release", () => {
   it("runs for a version tag and nothing else", () => {
@@ -117,6 +119,52 @@ describe("the release", () => {
     expect(job.steps[0]!.uses).toBeUndefined();
     expect(JSON.stringify(job)).not.toMatch(/docker\s+login|secrets\.|github\.token/);
     expect(job.steps[0]!.env?.REFERENCE).toBe("${{ env.IMAGE }}:${{ github.ref_name }}@${{ needs.publish.outputs.digest }}");
+  });
+
+  it("writes the release's page last, once the image pulls without signing in, and may write nothing else", () => {
+    // #217: a tag the nightly release pushes has nobody to write its page, and Latest would stay behind.
+    expect(page.needs).toEqual(["publish", "pullable"]);
+    expect(page.permissions).toEqual({ contents: "write" });
+    expect(Object.entries(release.jobs).filter(([, job]) => job.permissions?.contents === "write").map(([name]) => name)).toEqual(["page"]);
+    expect(page.steps.find((step) => step.run)!.env?.REFERENCE).toBe("${{ env.IMAGE }}:${{ github.ref_name }}@${{ needs.publish.outputs.digest }}");
+  });
+});
+
+// The page's own script, run by bash from the checkout with a stand-in for gh.
+describe.skipIf(process.platform === "win32")("the page", () => {
+  const write = (tag: string, exists = false) =>
+    spawnSync("bash", ["-s"], {
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
+      encoding: "utf8",
+      input: [
+        `export TAG='${tag}' GITHUB_REPOSITORY=acme/panel REFERENCE='ghcr.io/acme/panel:${tag}@sha256:0123'`,
+        `gh() { if [ "$1" = release ]; then return ${exists ? 0 : 1}; fi; printf 'asked: gh'; printf ' [%s]' "$@"; printf '\\n'; }`,
+        page.steps.find((step) => step.run)!.run,
+      ].join("\n"),
+    });
+  const core = readFileSync(new URL("../contract/core-ref", import.meta.url), "utf8").trim();
+
+  it("names the image by digest and the core it was built against, and a final is Latest by GitHub's rule", () => {
+    const run = write("v1.2.3");
+    expect(run.status).toBe(0);
+    for (const field of ["tag_name=v1.2.3", "name=v1.2.3", "generate_release_notes=true", "prerelease=false", "make_latest=legacy"]) expect(run.stdout).toContain(`[${field}]`);
+    expect(run.stdout).toContain("ghcr.io/acme/panel:v1.2.3@sha256:0123");
+    expect(run.stdout).toContain("gh attestation verify oci://ghcr.io/acme/panel:v1.2.3 --repo acme/panel");
+    expect(run.stdout).toContain(`https://github.com/BeeverForge/beeverforge-oss/commit/${core}`);
+  });
+
+  it("makes a candidate a pre-release, and never Latest", () => {
+    const run = write("v1.3.0-rc.1");
+    expect(run.status).toBe(0);
+    expect(run.stdout).toContain("[prerelease=true]");
+    expect(run.stdout).toContain("[make_latest=false]");
+  });
+
+  it("leaves a page that exists as it is", () => {
+    const run = write("v0.1.0", true);
+    expect(run.status).toBe(0);
+    expect(run.stdout).not.toContain("asked: gh");
+    expect(run.stdout).toMatch(/^::notice [^\n]*left as it is/m);
   });
 });
 
