@@ -4,14 +4,20 @@
 // lands.
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from "@tanstack/react-router";
 import { Shell } from "./Shell";
-import { FloorPage } from "../features/floor/FloorPage";
 import { NotFound } from "./NotFound";
 import { LineLayout } from "./LineLayout";
 import { BoardLanding, CostsLanding } from "./LineLanding";
 
 const root = createRootRoute({ component: Shell, notFoundComponent: NotFound });
 
-const floor = createRoute({ getParentRoute: () => root, path: "/", component: FloorPage });
+// LOADED ON DEMAND, as every other page is (#205). The floor and the motion it animates with came
+// to about 17 KiB gzip of the initial JavaScript, which left the 165 KiB budget no room; a page
+// that opens on another address never needs it, and `/` fetches it right after the entry.
+const floor = createRoute({
+  getParentRoute: () => root,
+  path: "/",
+  component: lazyRouteComponent(() => import("../features/floor/FloorPage"), "FloorPage"),
+});
 
 const line = createRoute({ getParentRoute: () => root, path: "/p/$project", component: LineLayout });
 const lineHome = createRoute({
