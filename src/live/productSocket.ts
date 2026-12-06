@@ -2,7 +2,7 @@
 // person moves between the project's room and their own conversations. Sent messages show at once
 // and are confirmed by the server's `ack`; what waits for a yes arrives as `staged`.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { askGate, backoff, endedOf, MAX_ATTEMPTS } from "./gate";
+import { askGate, backoff, type Ended, endedOf, HEALTHY_AFTER_MS, MAX_ATTEMPTS, PRODUCT_READ } from "./gate";
 import { useLive } from "./status";
 
 export interface Turn {
@@ -92,7 +92,8 @@ export function useProductConversation(project: string, room: boolean, session: 
     let tries = 0;
     let timer: number | undefined;
     let stopped = false;
-    let ended = false;
+    let ended: Ended | null = null;
+    let healthy: number | undefined;
     subscribed.current = false;
     const subscribe = () => {
       const sock = ws.current;
@@ -106,9 +107,10 @@ export function useProductConversation(project: string, room: boolean, session: 
       const sock = new WebSocket(u);
       ws.current = sock;
       sock.onopen = () => {
-        tries = 0;
-        ended = false;
-        useLive.getState().set({ product: "live" });
+        ended = null;
+        useLive.getState().set({ product: "live", productEnded: null });
+        window.clearTimeout(healthy);
+        healthy = window.setTimeout(() => (tries = 0), HEALTHY_AFTER_MS);
         subscribe();
       };
       sock.onmessage = (ev) => {
@@ -122,6 +124,7 @@ export function useProductConversation(project: string, room: boolean, session: 
           case "subscribed":
             break;
           case "history": {
+            tries = 0;
             const queued = outbox.current;
             outbox.current = [];
             const waiting = new Set(queued.map((q) => q.id));
@@ -171,17 +174,19 @@ export function useProductConversation(project: string, room: boolean, session: 
             subscribe();
             break;
           case "bye":
-            ended = endedOf(m) !== null;
+            ended = endedOf(m);
             sock.close();
             break;
         }
       };
       sock.onclose = () => {
+        window.clearTimeout(healthy);
         subscribed.current = false;
         if (stopped) return;
         setPresence((p) => ({ ...p, state: "offline" }));
         if (tries >= MAX_ATTEMPTS) {
-          useLive.getState().set({ product: "offline" });
+          // Out of attempts: an ending the server named stays what it was, never "offline".
+          useLive.getState().set(ended ? { product: "ended", productEnded: ended } : { product: "offline" });
           return;
         }
         const wait = backoff(tries++);
@@ -190,12 +195,16 @@ export function useProductConversation(project: string, room: boolean, session: 
           timer = window.setTimeout(open, wait);
           return;
         }
-        // The gate ended it: say so, and come back only once the gate answers.
-        useLive.getState().set({ product: "ended" });
+        // The gate ended it: say so, and come back only once the gate answers. A product-only
+        // credential is checked with a read it may make: the product room's.
+        useLive.getState().set({ product: "ended", productEnded: ended });
         timer = window.setTimeout(async () => {
           if (stopped) return;
-          if (await askGate()) open();
-          else if (!stopped) sock.onclose?.(new CloseEvent("close"));
+          const answer = await askGate(PRODUCT_READ);
+          if (stopped) return;
+          if (answer === "open") open();
+          else if (answer === "not_allowed") useLive.getState().set({ product: "ended", productEnded: { why: "not_allowed", detail: ended?.detail ?? "" } });
+          else sock.onclose?.(new CloseEvent("close"));
         }, wait);
       };
     };

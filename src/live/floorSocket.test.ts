@@ -57,4 +57,33 @@ describe("the floor socket after the server ends it", () => {
     expect(useLive.getState().floor).toBe("offline");
     floor.close();
   });
+
+  it("stops and keeps 'not allowed' when the gate answers 403", async () => {
+    const gate = vi.fn(async () => new Response("{}", { status: 403 }));
+    vi.stubGlobal("fetch", gate);
+    const floor = startFloorSocket(new QueryClient());
+    const sock = Socket.all[0]!;
+    sock.onmessage!({ data: JSON.stringify({ kind: "bye", ended: { why: "signed_out", status: 401, detail: "x" } }) });
+    sock.onclose!();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(gate).toHaveBeenCalledTimes(1);
+    expect(Socket.all).toHaveLength(1);
+    expect(useLive.getState().floorEnded?.why).toBe("not_allowed");
+    floor.close();
+  });
+
+  it("is still bounded when the server accepts and then says bye at once", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const floor = startFloorSocket(new QueryClient());
+    for (let i = 0; i < 40; i++) {
+      const sock = Socket.all.at(-1)!;
+      sock.onopen!();
+      sock.onmessage!({ data: JSON.stringify({ kind: "bye", ended: { why: "signed_out", status: 401, detail: "x" } }) });
+      sock.onclose!();
+      await vi.advanceTimersByTimeAsync(60_000 / 4);
+    }
+    expect(Socket.all.length).toBeLessThanOrEqual(10);
+    expect(useLive.getState()).toMatchObject({ floor: "ended", floorEnded: { why: "signed_out" } });
+    floor.close();
+  });
 });

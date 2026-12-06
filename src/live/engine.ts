@@ -59,7 +59,7 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
         usePending.getState().clear(k);
       }
       client.setQueryData(keys.engine, merged);
-      useLive.getState().set({ engine: "live", engineAt: Date.now() });
+      useLive.getState().set({ engine: "live", engineAt: Date.now(), engineEnded: null });
       nudge();
     };
     es.onerror = () => {
@@ -76,13 +76,16 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
     // only once a plain read says the floor answers again.
     es.addEventListener(ended, (ev) => {
       es.close();
+      let detail = "";
       let why = "";
       try {
-        why = (JSON.parse((ev as MessageEvent).data) as Partial<EndedData>).detail ?? "";
+        const body = JSON.parse((ev as MessageEvent).data) as Partial<EndedData>;
+        detail = body.detail ?? "";
+        why = body.why ?? "";
       } catch {
         /* the event carried no body */
       }
-      useLive.getState().set({ engine: "ended", endedWhy: why });
+      useLive.getState().set({ engine: "ended", endedWhy: detail, engineEnded: { why, detail } });
       const probe = async () => {
         if (stopped) return;
         try {

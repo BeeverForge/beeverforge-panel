@@ -10,6 +10,8 @@ import { q } from "../../api/queries";
 import { landingLine } from "../../app/lines";
 import type { ActResult } from "../../api/types";
 import { newSession, useProductConversation, type Turn } from "../../live/productSocket";
+import { endedWord } from "../../live/gate";
+import { useLive } from "../../live/status";
 import { ago, useNow } from "../../live/clock";
 import { JobsStale } from "../../live/JobsStale";
 import { holdsLine, useJobsRead } from "../../live/jobsRead";
@@ -304,6 +306,8 @@ function Conversation({ project, agent, room, session, seed }: { project: string
     }
   };
 
+  const link = useLive((st) => st.product);
+  const productEnded = useLive((st) => st.productEnded);
   const thinking = chat.presence.state === "thinking" || chat.presence.state === "answering";
 
   return (
@@ -330,7 +334,7 @@ function Conversation({ project, agent, room, session, seed }: { project: string
         <h1>{room ? "Project room" : "Your conversation"}</h1>
         <span className={s.scope}>{room ? "Shared" : "Private"}</span>
         <span className={s.presence} data-state={chat.presence.state} role="status">
-          {chat.presence.state === "offline" ? "reconnecting…" : thinking ? `${agent} is ${chat.presence.stage ?? "thinking"}` : ""}
+          {chat.presence.state === "offline" ? (link === "ended" ? endedWord(productEnded) : link === "offline" ? "offline" : "reconnecting…") : thinking ? `${agent} is ${chat.presence.stage ?? "thinking"}` : ""}
         </span>
       </header>
       <div className={s.thread} ref={thread} aria-live="polite">

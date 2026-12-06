@@ -5,7 +5,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { JournalEvent } from "../api/types";
 import { seg } from "../api/http";
 import { useWords } from "../api/words";
-import { askGate, backoff, MAX_ATTEMPTS } from "./gate";
+import { askGate, backoff, HEALTHY_AFTER_MS, MAX_ATTEMPTS } from "./gate";
 
 export type LogLink = "connecting" | "live" | "reconnecting" | "ended";
 
@@ -19,6 +19,7 @@ interface Feed {
   snapshot: { events: JournalEvent[]; link: LogLink; dropped: number };
   closeTimer?: number;
   tries: number;
+  healthy?: number;
 }
 
 const feeds = new Map<string, Feed>();
@@ -43,11 +44,14 @@ function open(project: string, issue: string, feed: Feed, ended: string) {
   const es = new EventSource(`/api/jobs/${seg(project)}/${seg(issue)}/stream`);
   feed.source = es;
   es.onopen = () => {
-    feed.tries = 0;
     feed.link = "live";
     publish(feed);
+    // Open is not health: a server that accepts and ends at once must still run out of attempts.
+    window.clearTimeout(feed.healthy);
+    feed.healthy = window.setTimeout(() => (feed.tries = 0), HEALTHY_AFTER_MS);
   };
   es.onmessage = (ev) => {
+    feed.tries = 0;
     try {
       const e = JSON.parse(ev.data) as JournalEvent;
       const full = feed.events.length >= CAP;
@@ -79,13 +83,17 @@ function open(project: string, issue: string, feed: Feed, ended: string) {
 
   function endedBy(source: EventSource) {
     source.close();
+    window.clearTimeout(feed.healthy);
     feed.link = "ended";
     publish(feed);
     if (feed.tries >= MAX_ATTEMPTS) return;
     const wait = backoff(feed.tries++, 2000);
     window.setTimeout(async () => {
       if (feed.users <= 0 || feed.source !== source) return;
-      if (!(await askGate())) {
+      const answer = await askGate();
+      // A 403 is a verdict: it stays ended and asks no more.
+      if (answer === "not_allowed") return;
+      if (answer === "down") {
         if (feed.users > 0 && feed.source === source) endedBy(source);
         return;
       }
@@ -124,6 +132,7 @@ export function useJobLog(project: string, issue: string, enabled = true) {
           f.dropped = 0;
           f.link = "connecting";
           f.tries = 0;
+          window.clearTimeout(f.healthy);
           feeds.delete(`${project}#${issue}`);
         }
       }, 4000);

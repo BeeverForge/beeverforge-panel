@@ -511,6 +511,23 @@ describe("a connection that has not opened", () => {
   });
 });
 
+describe("a stream the server ended", () => {
+  const state = () => within(screen.getByRole("banner")).getByRole("status");
+  const ended = (why: string) => act(() => useLive.getState().set({ engine: "ended", engineEnded: { why, detail: "x" } }));
+  afterEach(() => useLive.setState({ engine: "connecting", engineEnded: null }));
+
+  it.each([
+    ["signed_out", "signed out"],
+    ["not_allowed", "not allowed"],
+    ["unavailable", "unavailable"],
+  ])("says %s as %s, and only signed_out says signed out", async (why, word) => {
+    await open("/p/borea");
+    await opened("line borea");
+    await ended(why);
+    expect(state().textContent).toBe(word);
+  });
+});
+
 describe("the narrow bar's More", () => {
   const more = async () => {
     fireEvent.click(await screen.findByRole("button", { name: "More" }));

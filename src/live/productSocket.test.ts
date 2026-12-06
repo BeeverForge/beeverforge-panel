@@ -175,4 +175,46 @@ describe("after the server says bye", () => {
     expect(useLive.getState().product).toBe("offline");
     vi.useRealTimers();
   });
+
+  it("checks a product-only credential with the product room's read, and stops on a 403", async () => {
+    vi.useFakeTimers();
+    const gate = vi.fn(async (_url: string) => new Response("{}", { status: 403 }));
+    vi.stubGlobal("fetch", gate);
+    renderHook(() => useProductConversation("borea", false, "s11"));
+    await act(async () => {});
+    const sock = Socket.last!;
+    act(() => sock.hear({ kind: "bye", data: { reason: "ended", ended: { why: "signed_out", status: 401, detail: "x" } } }));
+    act(() => sock.onclose!());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(10 * 60_000)));
+    expect(gate).toHaveBeenCalledTimes(1);
+    expect(String(gate.mock.calls[0]![0])).toBe("/api/v1/product/projects");
+    expect(useLive.getState()).toMatchObject({ product: "ended", productEnded: { why: "not_allowed" } });
+    vi.useRealTimers();
+  });
+
+  it("is bounded when the server accepts and says bye at once, and keeps the ended state", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const opened: Socket[] = [];
+    class Counting extends Socket {
+      constructor() {
+        super();
+        opened.push(this);
+      }
+    }
+    vi.stubGlobal("WebSocket", Counting);
+    renderHook(() => useProductConversation("borea", false, "s12"));
+    for (let i = 0; i < 40; i++) {
+      await act(async () => {
+        const sock = opened.at(-1)!;
+        sock.onopen?.();
+        sock.hear({ kind: "bye", data: { reason: "ended", ended: { why: "signed_out", status: 401, detail: "x" } } });
+        sock.onclose?.();
+        await vi.advanceTimersByTimeAsync(15_000);
+      });
+    }
+    expect(opened.length).toBeLessThanOrEqual(10);
+    expect(useLive.getState()).toMatchObject({ product: "ended", productEnded: { why: "signed_out" } });
+    vi.useRealTimers();
+  });
 });
