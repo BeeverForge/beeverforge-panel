@@ -6,10 +6,17 @@
 // from `src/testing/cardFields.ts`, so the form is held to what the server reads and not to what
 // this panel would guess.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CARDS } from "../../testing/cardFields";
+import { useToasts } from "../../ui/toast";
 import { CardForm } from "./CardForm";
 
 const server = vi.hoisted(() => ({
@@ -19,6 +26,8 @@ const server = vi.hoisted(() => ({
   down: false,
   /** A write whose answer never came back. */
   lose: null as Error | null,
+  /** What a create answers with. */
+  made: { issue: "99", refusal: "" } as { issue: string; refusal: string },
 }));
 
 vi.mock("../../api/actions", () => ({
@@ -26,33 +35,61 @@ vi.mock("../../api/actions", () => ({
     server.acts.push({ name, params });
     if (name === "card_check") {
       if (server.down) throw new Error("the board could not be reached");
-      return { ok: true, message: "", data: { refusal: "", fields: server.reads.get(params.body as string) ?? null } };
+      return {
+        ok: true,
+        message: "",
+        data: {
+          refusal: "",
+          fields: server.reads.get(params.body as string) ?? null,
+        },
+      };
     }
     if (server.lose) throw server.lose;
-    return { ok: true, message: "done", data: {} };
+    return {
+      ok: true,
+      message: "done",
+      data: name === "card_create" ? { ...server.made } : {},
+    };
   },
 }));
 
 let client: QueryClient;
-const within = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+const within = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={client}>{children}</QueryClientProvider>
+);
 
-const edit = (body: string, title = "Export the report") => render(<CardForm project="acme" editing={{ ref: "7", title, body }} onClose={() => {}} />, { wrapper: within });
-const open = () => render(<CardForm project="acme" onClose={() => {}} />, { wrapper: within });
-const sent = (name: string) => server.acts.filter((a) => a.name === name).map((a) => a.params);
+const edit = (body: string, title = "Export the report") =>
+  render(
+    <CardForm
+      project="acme"
+      editing={{ ref: "7", title, body }}
+      onClose={() => {}}
+    />,
+    { wrapper: within },
+  );
+const open = () =>
+  render(<CardForm project="acme" onClose={() => {}} />, { wrapper: within });
+const sent = (name: string) =>
+  server.acts.filter((a) => a.name === name).map((a) => a.params);
 const saveBody = () => sent("card_edit").at(-1)?.body;
 const save = async () => {
   const button = await screen.findByRole("button", { name: "Save" });
-  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() =>
+    expect((button as HTMLButtonElement).disabled).toBe(false),
+  );
   fireEvent.click(button);
   await waitFor(() => expect(sent("card_edit")).toHaveLength(1));
 };
-const asText = () => screen.getByLabelText("Description, as written") as HTMLTextAreaElement;
+const asText = () =>
+  screen.getByLabelText("Description, as written") as HTMLTextAreaElement;
 
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   server.acts.length = 0;
   server.down = false;
   server.lose = null;
+  server.made = { issue: "99", refusal: "" };
+  useToasts.setState({ toasts: [] });
   server.reads = new Map(Object.values(CARDS).map((c) => [c.body, c.fields]));
 });
 afterEach(() => {
@@ -61,11 +98,14 @@ afterEach(() => {
 });
 
 describe("opening a card and saving it unchanged", () => {
-  it.each(Object.entries(CARDS))("sends the body it had: %s", async (_name, card) => {
-    edit(card.body);
-    await save();
-    expect(saveBody()).toBe(card.body);
-  });
+  it.each(Object.entries(CARDS))(
+    "sends the body it had: %s",
+    async (_name, card) => {
+      edit(card.body);
+      await save();
+      expect(saveBody()).toBe(card.body);
+    },
+  );
 
   it("sends the body it had when the server could not be asked", async () => {
     server.down = true;
@@ -84,7 +124,10 @@ describe("opening a card and saving it unchanged", () => {
 
   it("cannot be saved while the card is still being read", async () => {
     edit(CARDS.sections!.body);
-    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "Save" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
     await screen.findByLabelText("Criterion 1");
   });
 });
@@ -92,26 +135,51 @@ describe("opening a card and saving it unchanged", () => {
 describe("a card the form holds whole", () => {
   it("opens in its fields, a scenario as one criterion", async () => {
     edit(CARDS.scenario!.body);
-    const first = (await screen.findByLabelText("Criterion 1")) as HTMLTextAreaElement;
-    expect(first.value).toBe("Scenario: a reconciled statement is exported\nGiven a statement that has been reconciled\nWhen the week closes\nThen a CSV with one row per line is written");
-    expect((screen.getByLabelText("Criterion 2") as HTMLTextAreaElement).value).toBe("the export never runs twice");
+    const first = (await screen.findByLabelText(
+      "Criterion 1",
+    )) as HTMLTextAreaElement;
+    expect(first.value).toBe(
+      "Scenario: a reconciled statement is exported\nGiven a statement that has been reconciled\nWhen the week closes\nThen a CSV with one row per line is written",
+    );
+    expect(
+      (screen.getByLabelText("Criterion 2") as HTMLTextAreaElement).value,
+    ).toBe("the export never runs twice");
     expect(screen.queryByLabelText("Criterion 3")).toBeNull();
   });
 
   it("changes only what was changed, and keeps the rest as it was", async () => {
     edit(CARDS.sections!.body);
-    fireEvent.change(await screen.findByLabelText("Criterion 2"), { target: { value: "the page fits two sheets" } });
+    fireEvent.change(await screen.findByLabelText("Criterion 2"), {
+      target: { value: "the page fits two sheets" },
+    });
     await save();
-    expect(saveBody()).toBe(CARDS.sections!.body.replace("the page fits one sheet", "the page fits two sheets"));
+    expect(saveBody()).toBe(
+      CARDS.sections!.body.replace(
+        "the page fits one sheet",
+        "the page fits two sheets",
+      ),
+    );
   });
 });
 
 describe("a card the form cannot hold whole", () => {
-  it.each(["wrapped", "prose", "frontMatter", "repeated", "scopeProse", "preamble", "unknownSection"])("%s is edited as written, and says why", async (name) => {
+  it.each([
+    "wrapped",
+    "prose",
+    "frontMatter",
+    "repeated",
+    "scopeProse",
+    "preamble",
+    "unknownSection",
+  ])("%s is edited as written, and says why", async (name) => {
     edit(CARDS[name]!.body);
     await screen.findByLabelText("Description, as written");
     expect(asText().value).toBe(CARDS[name]!.body);
-    expect(screen.getByText(/edited as written rather than through fields that would drop part of it/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /edited as written rather than through fields that would drop part of it/,
+      ),
+    ).toBeTruthy();
     expect(screen.queryByLabelText("Criterion 1")).toBeNull();
   });
 
@@ -119,9 +187,15 @@ describe("a card the form cannot hold whole", () => {
     const body = CARDS.prose!.body;
     edit(body);
     await screen.findByLabelText("Description, as written");
-    fireEvent.change(asText(), { target: { value: body.replace("the file is listed", "the file is listed twice") } });
+    fireEvent.change(asText(), {
+      target: {
+        value: body.replace("the file is listed", "the file is listed twice"),
+      },
+    });
     await save();
-    expect(saveBody()).toBe(body.replace("the file is listed", "the file is listed twice"));
+    expect(saveBody()).toBe(
+      body.replace("the file is listed", "the file is listed twice"),
+    );
     expect(saveBody()).toContain("These must all hold.");
   });
 });
@@ -130,83 +204,188 @@ describe("switching between sections and markdown", () => {
   it("keeps a held card whole there and back, and saves the body it had", async () => {
     edit(CARDS.scenario!.body);
     await screen.findByLabelText("Criterion 1");
-    fireEvent.click(screen.getByRole("button", { name: "Write it as markdown" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Write it as markdown" }),
+    );
     expect(asText().value).toBe(CARDS.scenario!.body);
-    fireEvent.click(screen.getByRole("button", { name: "Write it in sections" }));
-    expect(((await screen.findByLabelText("Criterion 1")) as HTMLTextAreaElement).value).toContain("Given a statement that has been reconciled");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Write it in sections" }),
+    );
+    expect(
+      ((await screen.findByLabelText("Criterion 1")) as HTMLTextAreaElement)
+        .value,
+    ).toContain("Given a statement that has been reconciled");
     await save();
     expect(saveBody()).toBe(CARDS.scenario!.body);
   });
 
-  it.each(["frontMatter", "prose", "repeated", "wrapped"])("does not empty text the fields cannot hold: %s", async (name) => {
-    open();
-    fireEvent.click(screen.getByRole("button", { name: "Write it as markdown" }));
-    fireEvent.change(asText(), { target: { value: CARDS[name]!.body } });
-    fireEvent.click(screen.getByRole("button", { name: "Write it in sections" }));
-    expect(await screen.findByText(/edited as written rather than through fields that would drop part of it/)).toBeTruthy();
-    expect(asText().value).toBe(CARDS[name]!.body);
-    expect(screen.queryByLabelText("Criterion 1")).toBeNull();
-  });
+  it.each(["frontMatter", "prose", "repeated", "wrapped"])(
+    "does not empty text the fields cannot hold: %s",
+    async (name) => {
+      open();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Write it as markdown" }),
+      );
+      fireEvent.change(asText(), { target: { value: CARDS[name]!.body } });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Write it in sections" }),
+      );
+      expect(
+        await screen.findByText(
+          /edited as written rather than through fields that would drop part of it/,
+        ),
+      ).toBeTruthy();
+      expect(asText().value).toBe(CARDS[name]!.body);
+      expect(screen.queryByLabelText("Criterion 1")).toBeNull();
+    },
+  );
 
   it("does not empty text when the server could not be asked", async () => {
     open();
-    fireEvent.click(screen.getByRole("button", { name: "Write it as markdown" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Write it as markdown" }),
+    );
     fireEvent.change(asText(), { target: { value: CARDS.sections!.body } });
     server.down = true;
-    fireEvent.click(screen.getByRole("button", { name: "Write it in sections" }));
-    expect(await screen.findByText(/could not be read into fields \(the board could not be reached\), so it stays as written/)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Write it in sections" }),
+    );
+    expect(
+      await screen.findByText(
+        /could not be read into fields \(the board could not be reached\), so it stays as written/,
+      ),
+    ).toBeTruthy();
     expect(asText().value).toBe(CARDS.sections!.body);
   });
 
   it("goes back to fields for text they hold whole", async () => {
     open();
-    fireEvent.click(screen.getByRole("button", { name: "Write it as markdown" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Write it as markdown" }),
+    );
     fireEvent.change(asText(), { target: { value: CARDS.sections!.body } });
-    fireEvent.click(screen.getByRole("button", { name: "Write it in sections" }));
-    expect(((await screen.findByLabelText("Criterion 1")) as HTMLTextAreaElement).value).toBe("printing a guide page drops the navigation");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Write it in sections" }),
+    );
+    expect(
+      ((await screen.findByLabelText("Criterion 1")) as HTMLTextAreaElement)
+        .value,
+    ).toBe("printing a guide page drops the navigation");
   });
 });
 
 describe("a new card", () => {
   const created = () => sent("card_create").at(-1)?.body as string;
   const create = async () => {
-    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Print the guide" } });
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Print the guide" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Create card" }));
     await waitFor(() => expect(sent("card_create")).toHaveLength(1));
   };
 
   it("saves each scope line as a list item, typed with its marker or without it", async () => {
     open();
-    fireEvent.change(screen.getByLabelText(/Objective/), { target: { value: "Readers print the guide." } });
-    fireEvent.change(screen.getByLabelText("Criterion 1"), { target: { value: "the page fits one sheet" } });
-    fireEvent.change(screen.getByLabelText("In scope"), { target: { value: "the guide pages\n- the print stylesheet\n\nthe footer" } });
-    fireEvent.change(screen.getByLabelText("Out of scope"), { target: { value: "the PDF export" } });
+    fireEvent.change(screen.getByLabelText(/Objective/), {
+      target: { value: "Readers print the guide." },
+    });
+    fireEvent.change(screen.getByLabelText("Criterion 1"), {
+      target: { value: "the page fits one sheet" },
+    });
+    fireEvent.change(screen.getByLabelText("In scope"), {
+      target: {
+        value: "the guide pages\n- the print stylesheet\n\nthe footer",
+      },
+    });
+    fireEvent.change(screen.getByLabelText("Out of scope"), {
+      target: { value: "the PDF export" },
+    });
     await create();
-    expect(created()).toContain("## In scope\n- the guide pages\n- the print stylesheet\n- the footer");
+    expect(created()).toContain(
+      "## In scope\n- the guide pages\n- the print stylesheet\n- the footer",
+    );
     expect(created()).toContain("## Out of scope\n- the PDF export");
   });
 
   it("can add a scenario, and a multi-line one stays one criterion", async () => {
     open();
-    fireEvent.change(screen.getByLabelText("Criterion 1"), { target: { value: "the page fits one sheet" } });
+    fireEvent.change(screen.getByLabelText("Criterion 1"), {
+      target: { value: "the page fits one sheet" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Add a scenario" }));
-    const scenario = screen.getByLabelText("Criterion 2") as HTMLTextAreaElement;
+    const scenario = screen.getByLabelText(
+      "Criterion 2",
+    ) as HTMLTextAreaElement;
     expect(scenario.value.split("\n")).toHaveLength(4);
     expect(scenario.rows).toBe(4);
-    fireEvent.change(scenario, { target: { value: "Scenario: print\nGiven a guide page\nWhen it is printed\nThen the navigation is dropped" } });
+    fireEvent.change(scenario, {
+      target: {
+        value:
+          "Scenario: print\nGiven a guide page\nWhen it is printed\nThen the navigation is dropped",
+      },
+    });
     await create();
-    expect(created()).toBe("## Acceptance criteria\n- the page fits one sheet\n- Scenario: print\n  Given a guide page\n  When it is printed\n  Then the navigation is dropped");
+    expect(created()).toBe(
+      "## Acceptance criteria\n- the page fits one sheet\n- Scenario: print\n  Given a guide page\n  When it is printed\n  Then the navigation is dropped",
+    );
     // One scenario, one bullet: its steps are not criteria of their own.
-    expect(created().split("\n").filter((l) => l.startsWith("- "))).toHaveLength(2);
+    expect(
+      created()
+        .split("\n")
+        .filter((l) => l.startsWith("- ")),
+    ).toHaveLength(2);
   });
 
   it("lets a criterion run over several lines", async () => {
     open();
     const first = screen.getByLabelText("Criterion 1") as HTMLTextAreaElement;
-    fireEvent.change(first, { target: { value: "the file is created\nand never executed" } });
+    fireEvent.change(first, {
+      target: { value: "the file is created\nand never executed" },
+    });
     expect(first.rows).toBe(2);
     await create();
-    expect(created()).toBe("## Acceptance criteria\n- the file is created\n  and never executed");
+    expect(created()).toBe(
+      "## Acceptance criteria\n- the file is created\n  and never executed",
+    );
+  });
+});
+
+describe("after a card is created", () => {
+  const submit = (onCreated: (ref: string) => void, onClose = () => {}) => {
+    render(
+      <CardForm project="acme" onClose={onClose} onCreated={onCreated} />,
+      { wrapper: within },
+    );
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Print the guide" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create card" }));
+  };
+
+  it("opens the new card, and says it as success", async () => {
+    const onCreated = vi.fn();
+    submit(onCreated);
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith("99"));
+    expect(useToasts.getState().toasts.map((t) => t.tone)).toEqual(["ok"]);
+  });
+
+  it("says a refused pickup as a warning, not as success, and still opens the card", async () => {
+    server.made = { issue: "99", refusal: "no acceptance criteria" };
+    const onCreated = vi.fn();
+    submit(onCreated);
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith("99"));
+    const [t] = useToasts.getState().toasts;
+    expect(t?.tone).toBe("warn");
+    expect(t?.body).toBe("no acceptance criteria");
+  });
+
+  it("closes the form when the server names no card", async () => {
+    server.made = { issue: "", refusal: "" };
+    const onCreated = vi.fn();
+    const onClose = vi.fn();
+    submit(onCreated, onClose);
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(onCreated).not.toHaveBeenCalled();
   });
 });
 
@@ -214,23 +393,47 @@ describe("a save whose answer was lost", () => {
   it("says it is unconfirmed, keeps the draft and lists cards with the same title", async () => {
     const { Unreachable } = await import("../../api/http");
     server.lose = new Unreachable(new Error("network"));
-    const board = { cards: [{ ref: "3", title: "Export the report", column: "Backlog" }, { ref: "4", title: "Other", column: "Backlog" }] };
-    render(<CardForm project="acme" board={board} onClose={() => {}} />, { wrapper: within });
-    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Export the report" } });
+    const board = {
+      cards: [
+        { ref: "3", title: "Export the report", column: "Backlog" },
+        { ref: "4", title: "Other", column: "Backlog" },
+      ],
+    };
+    render(<CardForm project="acme" board={board} onClose={() => {}} />, {
+      wrapper: within,
+    });
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Export the report" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Create card" }));
     const notice = await screen.findByRole("alert");
     expect(notice.textContent).toMatch(/unconfirmed/i);
     expect(notice.textContent).not.toMatch(/not done/i);
     expect(notice.textContent).toContain("#3");
     expect(notice.textContent).not.toContain("#4");
-    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Export the report");
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(
+      "Export the report",
+    );
   });
 
   it("lists same-title cards when an edit's answer is lost", async () => {
     const { Unreachable } = await import("../../api/http");
     server.lose = new Unreachable(new Error("network"));
-    const board = { cards: [{ ref: "3", title: "Renamed", column: "Backlog" }, { ref: "5", title: "Old", column: "Backlog" }] };
-    render(<CardForm project="acme" board={board} editing={{ ref: "5", title: "Old", body: "" }} onClose={() => {}} />, { wrapper: within });
+    const board = {
+      cards: [
+        { ref: "3", title: "Renamed", column: "Backlog" },
+        { ref: "5", title: "Old", column: "Backlog" },
+      ],
+    };
+    render(
+      <CardForm
+        project="acme"
+        board={board}
+        editing={{ ref: "5", title: "Old", body: "" }}
+        onClose={() => {}}
+      />,
+      { wrapper: within },
+    );
     const title = await screen.findByLabelText("Title");
     fireEvent.change(title, { target: { value: "Renamed" } });
     fireEvent.click(await screen.findByRole("button", { name: /save/i }));
@@ -244,29 +447,51 @@ describe("a save whose answer was lost", () => {
     const { Unreachable } = await import("../../api/http");
     server.lose = new Unreachable(new Error("network"));
     render(<CardForm project="acme" onClose={() => {}} />, { wrapper: within });
-    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "X" } });
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "X" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Create card" }));
     const notice = await screen.findByRole("alert");
     expect(notice.textContent).toMatch(/could not be checked/i);
     expect(notice.textContent).not.toMatch(/no card with this title/i);
   });
 
-  it.each(["502", "504", "abort"])("treats %s as a lost response", async (kind) => {
-    const { Refusal } = await import("../../api/http");
-    server.lose = kind === "abort" ? Object.assign(new Error("aborted"), { name: "AbortError" }) : new Refusal(Number(kind), "gateway");
-    render(<CardForm project="acme" board={{ cards: [] }} onClose={() => {}} />, { wrapper: within });
-    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "X" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create card" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/unconfirmed/i);
-  });
+  it.each(["502", "504", "abort"])(
+    "treats %s as a lost response",
+    async (kind) => {
+      const { Refusal } = await import("../../api/http");
+      server.lose =
+        kind === "abort"
+          ? Object.assign(new Error("aborted"), { name: "AbortError" })
+          : new Refusal(Number(kind), "gateway");
+      render(
+        <CardForm project="acme" board={{ cards: [] }} onClose={() => {}} />,
+        { wrapper: within },
+      );
+      fireEvent.change(screen.getByLabelText("Title"), {
+        target: { value: "X" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Create card" }));
+      expect((await screen.findByRole("alert")).textContent).toMatch(
+        /unconfirmed/i,
+      );
+    },
+  );
 
   it("keeps a real refusal as not done", async () => {
     const { Refusal } = await import("../../api/http");
     server.lose = new Refusal(422, { detail: "title too long" });
-    render(<CardForm project="acme" board={{ cards: [] }} onClose={() => {}} />, { wrapper: within });
-    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "X" } });
+    render(
+      <CardForm project="acme" board={{ cards: [] }} onClose={() => {}} />,
+      { wrapper: within },
+    );
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "X" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Create card" }));
-    await vi.waitFor(() => expect(server.acts.some((a) => a.name === "card_create")).toBe(true));
+    await vi.waitFor(() =>
+      expect(server.acts.some((a) => a.name === "card_create")).toBe(true),
+    );
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });

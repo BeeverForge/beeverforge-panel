@@ -8,8 +8,22 @@ import { q } from "../../api/queries";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Button, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
-import { isPartial, isUnconfirmed, readCard, useBoardWrites } from "./useBoard";
-import { compose, draftFrom, EMPTY, holds, SCENARIO, sameDraft, type Draft } from "./cardBody";
+import {
+  createdRef,
+  isPartial,
+  isUnconfirmed,
+  readCard,
+  useBoardWrites,
+} from "./useBoard";
+import {
+  compose,
+  draftFrom,
+  EMPTY,
+  holds,
+  SCENARIO,
+  sameDraft,
+  type Draft,
+} from "./cardBody";
 import { queueOf } from "./columns";
 import type { BoardRead } from "../../api/types";
 import s from "./board.module.css";
@@ -20,9 +34,22 @@ import f from "../answer/answers.module.css";
 const AS_WRITTEN =
   "This text carries something the fields have no place for — front matter, a paragraph above the first heading, a heading they do not have or one written twice, a bullet wrapped over two lines, or a sentence under the criteria that is not a criterion — so it is edited as written rather than through fields that would drop part of it.";
 
-const said = (e: unknown) => (e instanceof Error && e.message ? e.message : "it did not say why");
+const said = (e: unknown) =>
+  e instanceof Error && e.message ? e.message : "it did not say why";
 
-export function CardForm({ project, board, editing, onClose }: { project: string; board?: BoardRead; editing?: { ref: string; title: string; body: string }; onClose: () => void }) {
+export function CardForm({
+  project,
+  board,
+  editing,
+  onClose,
+  onCreated,
+}: {
+  project: string;
+  board?: BoardRead;
+  editing?: { ref: string; title: string; body: string };
+  onClose: () => void;
+  onCreated?: (ref: string) => void;
+}) {
   const writes = useBoardWrites(project);
   // The card as it was when the form opened: a later read of the board is not this form's to take
   // up, since it would overwrite what has been typed.
@@ -43,7 +70,12 @@ export function CardForm({ project, board, editing, onClose }: { project: string
   const [note, setNote] = useState("");
   const [switching, setSwitching] = useState(false);
   const [toQueue, setToQueue] = useState(false);
-  const [verdict, setVerdict] = useState<{ for: string; state: "ok" | "refused" | "unread"; said: string; read?: number | null } | null>(null);
+  const [verdict, setVerdict] = useState<{
+    for: string;
+    state: "ok" | "refused" | "unread";
+    said: string;
+    read?: number | null;
+  } | null>(null);
 
   useEffect(() => {
     if (!opened) return;
@@ -57,13 +89,19 @@ export function CardForm({ project, board, editing, onClose }: { project: string
           setHeld(read);
         } else {
           setRaw(true);
-          setNote(fields ? AS_WRITTEN : "The server did not say how it reads this card, so it is edited as written.");
+          setNote(
+            fields
+              ? AS_WRITTEN
+              : "The server did not say how it reads this card, so it is edited as written.",
+          );
         }
       })
       .catch((e: unknown) => {
         if (!live) return;
         setRaw(true);
-        setNote(`The card could not be read into fields (${said(e)}), so it is edited as written.`);
+        setNote(
+          `The card could not be read into fields (${said(e)}), so it is edited as written.`,
+        );
       })
       .finally(() => live && setReading(false));
     return () => {
@@ -77,19 +115,35 @@ export function CardForm({ project, board, editing, onClose }: { project: string
   const backlog = board?.backlog_column ?? null;
   const queued = toQueue && queue !== null;
 
-  const untouched = opened !== undefined && (raw ? text === opened.body : held !== null && sameDraft(draft, held));
-  const body = reading || untouched ? (opened?.body ?? "") : raw ? text : compose(draft);
+  const untouched =
+    opened !== undefined &&
+    (raw ? text === opened.body : held !== null && sameDraft(draft, held));
+  const body =
+    reading || untouched ? (opened?.body ?? "") : raw ? text : compose(draft);
   const draftKey = `${title}\u0000${body}`;
   const empty = !title.trim() && !body.trim();
   // The verdict shown is the one for the draft on screen; anything older is still being asked.
-  const gate = empty ? { state: "idle" as const, said: "" } : verdict?.for === draftKey ? verdict : { state: "checking" as const, said: "" };
+  const gate = empty
+    ? { state: "idle" as const, said: "" }
+    : verdict?.for === draftKey
+      ? verdict
+      : { state: "checking" as const, said: "" };
 
   useEffect(() => {
     if (empty) return;
     const id = window.setTimeout(() => {
       readCard(project, title, body)
-        .then(({ refusal, fields }) => setVerdict({ for: draftKey, state: refusal ? "refused" : "ok", said: refusal, read: fields?.criteria?.length ?? null }))
-        .catch((e: Error) => setVerdict({ for: draftKey, state: "unread", said: e.message }));
+        .then(({ refusal, fields }) =>
+          setVerdict({
+            for: draftKey,
+            state: refusal ? "refused" : "ok",
+            said: refusal,
+            read: fields?.criteria?.length ?? null,
+          }),
+        )
+        .catch((e: Error) =>
+          setVerdict({ for: draftKey, state: "unread", said: e.message }),
+        );
     }, 350);
     return () => window.clearTimeout(id);
   }, [project, title, body, draftKey, empty]);
@@ -123,18 +177,42 @@ export function CardForm({ project, board, editing, onClose }: { project: string
     e.preventDefault();
     if (!title.trim() || reading) return;
     setPartial("");
-    if (editing) writes.edit.mutate({ issue: editing.ref, title: title.trim(), body }, { onSuccess: onClose, onError: (err) => isPartial(err) && void reload(editing.ref, said(err)) });
-    else writes.create.mutate({ title: title.trim(), body, column: queued ? queue : (backlog ?? "") }, { onSuccess: onClose });
+    if (editing)
+      writes.edit.mutate(
+        { issue: editing.ref, title: title.trim(), body },
+        {
+          onSuccess: onClose,
+          onError: (err) => isPartial(err) && void reload(editing.ref, said(err)),
+        },
+      );
+    else
+      writes.create.mutate(
+        { title: title.trim(), body, column: queued ? queue : (backlog ?? "") },
+        {
+          onSuccess: (out) => {
+            const ref = createdRef(out);
+            if (ref && onCreated) onCreated(ref);
+            else onClose();
+          },
+        },
+      );
   };
 
   // A save whose answer was lost may have landed: the draft stays as it is, and the cards already
   // carrying this title are shown so that saving again is a choice and not a duplicate by accident.
-  const lost = isUnconfirmed(writes.create.error) || isUnconfirmed(writes.edit.error);
+  const lost =
+    isUnconfirmed(writes.create.error) || isUnconfirmed(writes.edit.error);
   // Unread is not empty: with no list of cards, the board could not be checked.
   const checked = Array.isArray(board?.cards);
-  const same = lost && checked ? (board?.cards ?? []).filter((c) => c.title?.trim() === title.trim() && c.ref !== editing?.ref) : [];
+  const same =
+    lost && checked
+      ? (board?.cards ?? []).filter(
+          (c) => c.title?.trim() === title.trim() && c.ref !== editing?.ref,
+        )
+      : [];
 
-  const set = (k: keyof Draft, v: string) => setDraft((d) => ({ ...d, [k]: v }));
+  const set = (k: keyof Draft, v: string) =>
+    setDraft((d) => ({ ...d, [k]: v }));
 
   const toMarkdown = () => {
     setText(body);
@@ -154,26 +232,48 @@ export function CardForm({ project, board, editing, onClose }: { project: string
         setRaw(false);
         if (opened && text === opened.body) setHeld(read);
       } else {
-        setNote(fields ? AS_WRITTEN : "The server did not say how it reads this text, so it stays as written.");
+        setNote(
+          fields
+            ? AS_WRITTEN
+            : "The server did not say how it reads this text, so it stays as written.",
+        );
       }
     } catch (e) {
-      setNote(`The text could not be read into fields (${said(e)}), so it stays as written.`);
+      setNote(
+        `The text could not be read into fields (${said(e)}), so it stays as written.`,
+      );
     } finally {
       setSwitching(false);
     }
   };
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={editing ? `Edit #${editing.ref}` : "New card"}>
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      variant="drawer"
+      title={editing ? `Edit #${editing.ref}` : "New card"}
+    >
       <form className={s.form} onSubmit={save}>
         <label className={f.field}>
           <span className={f.label}>Title</span>
-          <input className={f.input} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Export the week's reconciled lines" required />
+          <input
+            className={f.input}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Export the week's reconciled lines"
+            required
+          />
         </label>
 
         <div className={s.modeRow}>
           <span className={f.label}>Description</span>
-          <button type="button" className={s.link} disabled={reading || switching} onClick={() => (raw ? void toSections() : toMarkdown())}>
+          <button
+            type="button"
+            className={s.link}
+            disabled={reading || switching}
+            onClick={() => (raw ? void toSections() : toMarkdown())}
+          >
             {raw ? "Write it in sections" : "Write it as markdown"}
           </button>
         </div>
@@ -185,7 +285,14 @@ export function CardForm({ project, board, editing, onClose }: { project: string
           </div>
         ) : raw ? (
           <>
-            <textarea className={f.textarea} rows={14} value={text} readOnly={switching} aria-label="Description, as written" onChange={(e) => setText(e.target.value)} />
+            <textarea
+              className={f.textarea}
+              rows={14}
+              value={text}
+              readOnly={switching}
+              aria-label="Description, as written"
+              onChange={(e) => setText(e.target.value)}
+            />
             {note && (
               <p className={f.hint} role="status">
                 {note}
@@ -195,15 +302,29 @@ export function CardForm({ project, board, editing, onClose }: { project: string
         ) : (
           <>
             <label className={f.field}>
-              <span className={f.label}>Objective — what should be true afterwards</span>
-              <textarea className={f.textarea} rows={2} value={draft.objective} onChange={(e) => set("objective", e.target.value)} />
+              <span className={f.label}>
+                Objective — what should be true afterwards
+              </span>
+              <textarea
+                className={f.textarea}
+                rows={2}
+                value={draft.objective}
+                onChange={(e) => set("objective", e.target.value)}
+              />
             </label>
             <label className={f.field}>
               <span className={f.label}>Context (optional)</span>
-              <textarea className={f.textarea} rows={2} value={draft.context} onChange={(e) => set("context", e.target.value)} />
+              <textarea
+                className={f.textarea}
+                rows={2}
+                value={draft.context}
+                onChange={(e) => set("context", e.target.value)}
+              />
             </label>
             <fieldset className={s.criteria}>
-              <legend className={f.label}>Acceptance criteria — how anyone would know it is done</legend>
+              <legend className={f.label}>
+                Acceptance criteria — how anyone would know it is done
+              </legend>
               {draft.criteria.map((c, i) => (
                 <div key={i} className={s.criterion}>
                   <textarea
@@ -211,43 +332,101 @@ export function CardForm({ project, board, editing, onClose }: { project: string
                     value={c}
                     rows={Math.max(1, c.split("\n").length)}
                     aria-label={`Criterion ${i + 1}`}
-                    onChange={(e) => setDraft((d) => ({ ...d, criteria: d.criteria.map((x, j) => (j === i ? e.target.value : x)) }))}
-                    placeholder={i === 0 ? "a CSV with one row per reconciled line" : ""}
+                    onChange={(e) =>
+                      setDraft((d) => ({
+                        ...d,
+                        criteria: d.criteria.map((x, j) =>
+                          j === i ? e.target.value : x,
+                        ),
+                      }))
+                    }
+                    placeholder={
+                      i === 0 ? "a CSV with one row per reconciled line" : ""
+                    }
                   />
                   {draft.criteria.length > 1 && (
-                    <button type="button" className={s.remove} aria-label={`Remove criterion ${i + 1}`} onClick={() => setDraft((d) => ({ ...d, criteria: d.criteria.filter((_, j) => j !== i) }))}>
+                    <button
+                      type="button"
+                      className={s.remove}
+                      aria-label={`Remove criterion ${i + 1}`}
+                      onClick={() =>
+                        setDraft((d) => ({
+                          ...d,
+                          criteria: d.criteria.filter((_, j) => j !== i),
+                        }))
+                      }
+                    >
                       <Icon name="close" size={12} />
                     </button>
                   )}
                 </div>
               ))}
               <div className={s.addRow}>
-                <button type="button" className={s.link} onClick={() => setDraft((d) => ({ ...d, criteria: [...d.criteria, ""] }))}>
+                <button
+                  type="button"
+                  className={s.link}
+                  onClick={() =>
+                    setDraft((d) => ({ ...d, criteria: [...d.criteria, ""] }))
+                  }
+                >
                   Add a criterion
                 </button>
-                <button type="button" className={s.link} onClick={() => setDraft((d) => ({ ...d, criteria: [...d.criteria, SCENARIO] }))}>
+                <button
+                  type="button"
+                  className={s.link}
+                  onClick={() =>
+                    setDraft((d) => ({
+                      ...d,
+                      criteria: [...d.criteria, SCENARIO],
+                    }))
+                  }
+                >
                   Add a scenario
                 </button>
               </div>
-              <p className={f.hint}>One promise per row. A scenario is one criterion: its Given, When and Then stay together, and reach the agent and the reviewer as one.</p>
+              <p className={f.hint}>
+                One promise per row. A scenario is one criterion: its Given,
+                When and Then stay together, and reach the agent and the
+                reviewer as one.
+              </p>
             </fieldset>
             <div className={f.pair}>
               <label className={f.field}>
                 <span className={f.label}>In scope</span>
-                <textarea className={f.textarea} rows={2} value={draft.inScope} onChange={(e) => set("inScope", e.target.value)} />
+                <textarea
+                  className={f.textarea}
+                  rows={2}
+                  value={draft.inScope}
+                  onChange={(e) => set("inScope", e.target.value)}
+                />
               </label>
               <label className={f.field}>
                 <span className={f.label}>Out of scope</span>
-                <textarea className={f.textarea} rows={2} value={draft.outScope} onChange={(e) => set("outScope", e.target.value)} />
+                <textarea
+                  className={f.textarea}
+                  rows={2}
+                  value={draft.outScope}
+                  onChange={(e) => set("outScope", e.target.value)}
+                />
               </label>
             </div>
-            <p className={f.hint}>One item per line; each is saved as a list item, which is what pickup reads.</p>
+            <p className={f.hint}>
+              One item per line; each is saved as a list item, which is what
+              pickup reads.
+            </p>
           </>
         )}
 
-        <div className={s.gate} data-state={gate.state} role="status" aria-live="polite">
-          {gate.state === "idle" && "Pickup's verdict on this card appears here as you write."}
-          {gate.state === "checking" && "Asking pickup what it would make of this card…"}
+        <div
+          className={s.gate}
+          data-state={gate.state}
+          role="status"
+          aria-live="polite"
+        >
+          {gate.state === "idle" &&
+            "Pickup's verdict on this card appears here as you write."}
+          {gate.state === "checking" &&
+            "Asking pickup what it would make of this card…"}
           {gate.state === "ok" && (
             <>
               <Icon name="check" size={14} /> Pickup would take this card{typeof gate.read === "number" && ` — ${gate.read} ${gate.read === 1 ? "criterion" : "criteria"} read`}.
@@ -255,23 +434,36 @@ export function CardForm({ project, board, editing, onClose }: { project: string
           )}
           {gate.state === "refused" && (
             <>
-              <Icon name="alert" size={14} /> Pickup would refuse it: {gate.said}. It can still be saved {backlog ? `in ${backlog}` : "without queueing it"}.
+              <Icon name="alert" size={14} /> Pickup would refuse it:{" "}
+              {gate.said}. It can still be saved{" "}
+              {backlog ? `in ${backlog}` : "without queueing it"}.
             </>
           )}
-          {gate.state === "unread" && `Pickup could not be asked — ${gate.said}`}
+          {gate.state === "unread" &&
+            `Pickup could not be asked — ${gate.said}`}
         </div>
 
         {!editing && (
           <fieldset className={s.where}>
             <legend className={f.label}>Put it in</legend>
             <label className={f.seg} data-on={!queued}>
-              <input type="radio" name="column" checked={!queued} onChange={() => setToQueue(false)} />
+              <input
+                type="radio"
+                name="column"
+                checked={!queued}
+                onChange={() => setToQueue(false)}
+              />
               <span>not queued yet</span>
               {backlog && <b>{backlog}</b>}
             </label>
             {queue && (
               <label className={f.seg} data-on={queued}>
-                <input type="radio" name="column" checked={queued} onChange={() => setToQueue(true)} />
+                <input
+                  type="radio"
+                  name="column"
+                  checked={queued}
+                  onChange={() => setToQueue(true)}
+                />
                 <span>the queue — pickup takes it</span>
                 <b>{queue}</b>
               </label>
@@ -290,10 +482,15 @@ export function CardForm({ project, board, editing, onClose }: { project: string
         {lost && (
           <div role="alert" className={s.gate} data-state="refused">
             <p>
-              <Icon name="alert" size={14} /> Save unconfirmed — the answer was lost, so the card may or may not have been saved. Your draft is kept.
+              <Icon name="alert" size={14} /> Save unconfirmed — the answer was
+              lost, so the card may or may not have been saved. Your draft is
+              kept.
             </p>
             {!checked ? (
-              <p>The board could not be checked for cards with this title, so look before saving again.</p>
+              <p>
+                The board could not be checked for cards with this title, so
+                look before saving again.
+              </p>
             ) : same.length > 0 ? (
               <>
                 <p>Cards with this title already on the board:</p>
@@ -316,7 +513,12 @@ export function CardForm({ project, board, editing, onClose }: { project: string
           <Button tier="quiet" onClick={onClose}>
             Cancel
           </Button>
-          <Button tier="primary" type="submit" disabled={!title.trim() || reading} busy={writes.create.isPending || writes.edit.isPending}>
+          <Button
+            tier="primary"
+            type="submit"
+            disabled={!title.trim() || reading}
+            busy={writes.create.isPending || writes.edit.isPending}
+          >
             {editing ? "Save" : queued ? "Create and queue" : "Create card"}
           </Button>
         </DialogActions>
