@@ -26,6 +26,8 @@ const server = vi.hoisted(() => ({
   /** What the inbox holds, the run's own log, and what each card's preview answers. */
   inbox: [] as unknown[],
   events: [] as unknown[],
+  /** What the journals on disk hold (`/api/v1/jobs`). */
+  journal: [] as unknown[],
   preview: {} as Record<string, unknown>,
 }));
 
@@ -49,6 +51,7 @@ vi.mock("../../api/http", async (original) => {
         if (server.jobs === "refused") throw new http.Refusal(403, { detail: "this credential may not read the floor" });
         return server.jobs === null ? { connected: false, jobs: null, error: DEADLINE } : { connected: true, jobs: server.jobs };
       }
+      if (path === "/api/v1/jobs") return server.journal;
       if (path === "/api/v1/inbox") return server.inbox;
       if (path.startsWith("/api/v1/preview/")) {
         const card = path.split("/").pop()!;
@@ -70,7 +73,8 @@ let client: QueryClient;
 function open() {
   const root = createRootRoute({ component: Outlet });
   const line = createRoute({ getParentRoute: () => root, path: "/p/$project", component: LinePage });
-  const router = createRouter({ routeTree: root.addChildren([line]), history: createMemoryHistory({ initialEntries: ["/p/acme"] }) });
+  const log = createRoute({ getParentRoute: () => root, path: "/p/$project/logs/$issue", component: () => <p>the log of the run</p> });
+  const router = createRouter({ routeTree: root.addChildren([line, log]), history: createMemoryHistory({ initialEntries: ["/p/acme"] }) });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -95,6 +99,7 @@ beforeEach(() => {
   server.jobs = [];
   server.inbox = [];
   server.events = [];
+  server.journal = [];
   server.preview = {};
   window.scrollTo = () => {};
   window.ResizeObserver ??= class {
@@ -366,5 +371,23 @@ describe("how long a run has been working", () => {
     ];
     open();
     expect(await runningFor()).toMatch(/^3m /);
+  });
+});
+describe("a run the engine forgot", () => {
+  const forgotten = { project: "acme", issue: "41", state: "done", updated: "2026-01-02T03:04:05Z", events: 12, cost_usd: 1.5 };
+
+  it("says on its row that it is past retention", async () => {
+    server.journal = [forgotten];
+    open();
+    const row = (await screen.findByRole("button", { name: /#41/ })).closest("li")!;
+    expect(row.textContent).toMatch(/past retention/i);
+  });
+
+  it("opens its log, not the engine's briefing", async () => {
+    server.journal = [forgotten];
+    open();
+    (await screen.findByRole("button", { name: /#41/ })).click();
+    expect(await screen.findByText("the log of the run")).toBeTruthy();
+    expect(screen.queryByText(/job not found/i)).toBeNull();
   });
 });

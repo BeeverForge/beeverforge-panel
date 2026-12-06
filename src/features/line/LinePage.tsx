@@ -1,7 +1,7 @@
 // One production line in depth: where its card is and what it is doing this second, what it
 // asks of you, its live log, how it is set up, and every run it finished.
 import { useState } from "react";
-import { useParams } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import * as Switch from "@radix-ui/react-switch";
 import { q } from "../../api/queries";
@@ -220,6 +220,7 @@ function RecentRuns({ project, onOpen }: { project: string; onOpen: (issue: stri
   const words = useWords();
   const engine = useEngine();
   const journal = useQuery({ ...q.journal(), staleTime: 15_000 });
+  const navigate = useNavigate();
   const [find, setFind] = useState("");
   const [shown, setShown] = useState(10);
   const now = useNow();
@@ -254,9 +255,9 @@ function RecentRuns({ project, onOpen }: { project: string; onOpen: (issue: stri
         <ol className={s.runList}>
           {list.slice(0, shown).map((r) => (
             <li key={`${r.issue}${r.when}`} className={s.runItem}>
-              <button type="button" className={s.run} onClick={() => onOpen(r.issue)}>
+              <button type="button" className={s.run} onClick={() => (r.forgotten ? void navigate({ to: "/p/$project/logs/$issue", params: { project, issue: r.issue } }) : onOpen(r.issue))}>
                 <span className={s.runNo}>#{r.issue}</span>
-                <span className={s.runTitle}>{r.title || (r.forgotten ? "from the journal on disk" : `card #${r.issue}`)}</span>
+                <span className={s.runTitle}>{r.title || (r.forgotten ? "past retention — the log is on disk" : `card #${r.issue}`)}</span>
                 <span className={s.runState} data-state={r.state}>
                   <Dot tone={toneOf(words, r.state, "idle")} />
                   {r.state.replaceAll("_", " ")}
