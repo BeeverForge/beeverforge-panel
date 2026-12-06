@@ -124,3 +124,12 @@ describe("what a click came to", () => {
     ]);
   });
 });
+
+// Loading earlier messages: a page that overlaps what is drawn never draws a message twice.
+describe("earlier messages", () => {
+  it("are put before the thread, and one already drawn is not drawn again", async () => {
+    const { result } = await open();
+    act(() => Socket.last!.hear({ kind: "earlier", turns: [turn("person", "first", "m0"), turn("person", "I need an export", "m1")], earlier: "" }));
+    expect(result.current.turns.map((t) => t.id)).toEqual(["m0", "m1", "r1"]);
+  });
+});

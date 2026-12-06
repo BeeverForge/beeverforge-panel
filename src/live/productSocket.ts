@@ -136,7 +136,12 @@ export function useProductConversation(project: string, room: boolean, session: 
             break;
           }
           case "earlier":
-            setTurns((t) => [...((m.turns as Record<string, unknown>[]) ?? []).map(fromTurn), ...t]);
+            setTurns((t) => {
+              // Pages can overlap: a message already drawn is never drawn again.
+              const have = new Set(t.map((x) => x.id));
+              const page = ((m.turns as Record<string, unknown>[]) ?? []).map(fromTurn).filter((x) => !have.has(x.id));
+              return [...page, ...t];
+            });
             setEarlier(String(m.earlier ?? ""));
             break;
           case "said": {
