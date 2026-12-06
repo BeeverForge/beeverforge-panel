@@ -11,6 +11,11 @@ test("a new card gets pickup's verdict while it is written, and lands in Backlog
   await form.getByLabel("Criterion 1").fill("printing a guide page drops the navigation");
   await expect(form.getByRole("status")).toContainText("Pickup would take this card");
   await form.getByRole("button", { name: "Create card" }).click();
+  // The new card opens in its drawer rather than vanishing into the board.
+  const drawer = page.getByRole("dialog", { name: new RegExp(`^#\\d+ — ${title}$`) });
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
   await expect(page.getByRole("region", { name: /^Backlog/ }).getByText(title)).toBeVisible();
 });
 
