@@ -28,8 +28,8 @@ export function LogsPage() {
   const [find, setFind] = useState("");
   const [state, setState] = useState("");
 
-  const all_ = journal.data ?? [];
-  const rows = all_.filter((j) => !project || j.project === project);
+  const everyRun = journal.data ?? [];
+  const rows = everyRun.filter((j) => !project || j.project === project);
   const states = [...new Set(rows.map((r) => r.state ?? ""))].filter(Boolean).sort();
   const term = find.trim().toLowerCase();
   const shown = rows.filter((r) => (!state || r.state === state) && (!term || `${r.project} #${r.issue} ${r.state}`.toLowerCase().includes(term)));
@@ -73,7 +73,7 @@ export function LogsPage() {
               {rows.length
                 ? "No run matches."
                 : project
-                  ? `No run of ${project} has written a journal yet${all_.length ? " (other lines have)" : ""}. Move a card to ${pickup}, or scan ${pickup} now, and a run starts.`
+                  ? `No run of ${project} has written a journal yet${everyRun.length ? " (other lines have)" : ""}. Move a card to ${pickup}, or scan ${pickup} now, and a run starts.`
                   : "No run has written a journal on this machine yet. Move a card to the pickup column, or scan it now, and a run starts."}
             </Note>
           ) : (

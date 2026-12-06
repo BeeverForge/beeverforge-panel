@@ -6,16 +6,19 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { JournalEvent } from "../../api/types";
+import { keys } from "../../api/queries";
+import type { EngineRead, JournalEvent } from "../../api/types";
 import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { LogsPage } from "./LogsPage";
 
-const server = vi.hoisted(() => ({ logs: {} as Record<string, unknown[]>, params: { project: "acme", issue: "7" }, running: false, fail: false, failEvents: "", pickup: "" }));
+const server = vi.hoisted(() => ({ logs: {} as Record<string, unknown[]>, params: { project: "acme", issue: "7" }, running: false, fail: false, failEvents: "", pickup: "", hold: null as Promise<void> | null }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
     const m = /\/api\/jobs\/acme\/(\d+)\/events/.exec(path);
+    // A journal read that has not answered yet, until a test lets it go.
+    if (m && server.hold) await server.hold;
     if (m && server.fail) throw new Error("boom");
     if (m && server.failEvents) throw new Error(server.failEvents);
     if (m) return server.logs[m[1]!] ?? [];
@@ -40,6 +43,10 @@ vi.mock("@tanstack/react-virtual", () => ({
 const lines = (n: number): JournalEvent[] => Array.from({ length: n }, (_, i) => ({ kind: "note", message: `line ${i}` }));
 function page() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // The shell reads the engine before any page mounts, so a running run counts as running from the
+  // page's first render. Without this the first render is never live, and a read that only starts
+  // for a running log would be indistinguishable from the one every log starts with.
+  if (server.running) client.setQueryData<EngineRead>(keys.engine, { connected: true, jobs: [{ project: "acme", issue: server.params.issue, status: "running" }] });
   const ui = (
     <QueryClientProvider client={client}>
       <WordsContext.Provider value={WORDS}>
@@ -57,6 +64,7 @@ afterEach(() => {
   server.fail = false;
   server.failEvents = "";
   server.pickup = "";
+  server.hold = null;
   vi.unstubAllGlobals();
 });
 
@@ -145,50 +153,90 @@ describe("a running log that dropped lines", () => {
   });
 });
 
+// A run's feed outlives its view by a few seconds (jobLog.ts keeps it, so moving between two views
+// of one run keeps one connection), so a link state one test left behind would be the next test's
+// starting point. Each test below reads a run number no other test has used.
 const ISSUE = { n: 100, next() { return String(this.n++); } };
 describe("a running log that is not streaming", () => {
+  const source: { last?: { onerror?: () => void } } = {};
   function stubSource(readyState: number) {
     class Source {
       readyState = readyState;
+      onerror?: () => void;
+      constructor() {
+        source.last = this;
+      }
       addEventListener() {}
       close() {}
     }
     vi.stubGlobal("EventSource", Object.assign(Source, { CLOSED: 2 }));
   }
-  it("says it is connecting, not that there is no journal", async () => {
-    stubSource(0);
+  /** The stream fails with the readyState it was stubbed with: 0 is the browser retrying, 2 is it giving up. */
+  async function failTheStream() {
+    await vi.waitFor(() => expect(source.last).toBeTruthy());
+    act(() => source.last!.onerror!());
+  }
+  function holdTheRead() {
+    let release!: () => void;
+    server.hold = new Promise<void>((resolve) => (release = resolve));
+    return release;
+  }
+  function aRunningLog() {
     server.running = true;
     server.params = { project: "acme", issue: ISSUE.next() };
+  }
+
+  it("says it is connecting, not that there is no journal", async () => {
+    stubSource(0);
+    aRunningLog();
     page();
     expect(await screen.findByText(/Running — connecting to its log/)).toBeTruthy();
     expect(await screen.findByText(/Waiting for this run's first line/)).toBeTruthy();
     expect(screen.queryByText(/No journal for this run/)).toBeNull();
   });
-  it("says it is reading the journal while the fallback read is pending", async () => {
+  it("says it is reading the journal while the fallback read is pending, and is done once it answers", async () => {
     stubSource(0);
-    server.running = true;
-    server.params = { project: "acme", issue: ISSUE.next() };
+    aRunningLog();
+    const release = holdTheRead();
     page();
-    expect(await screen.findByText("Reading the journal…")).toBeTruthy();
+    // The run is running from the first render, so this read is the running log's own.
+    expect(await screen.findByText(/Running — connecting to its log/)).toBeTruthy();
+    expect(screen.getByText("Reading the journal…")).toBeTruthy();
     expect(screen.queryByText(/No journal for this run/)).toBeNull();
+    release();
+    // Answering is what ends "Reading": a read that never started would leave it there for good.
+    expect(await screen.findByText(/Waiting for this run's first line/)).toBeTruthy();
+    expect(screen.queryByText("Reading the journal…")).toBeNull();
   });
   it.each([
     ["reconnecting", 0],
     ["ended", 2],
-  ])("never says there is no journal when the link is %s", async (_name, state) => {
-    stubSource(state);
-    server.running = true;
-    server.params = { project: "acme", issue: ISSUE.next() };
+  ])("keeps reading the journal, and never says there is none, when the link is %s", async (_name, readyState) => {
+    stubSource(readyState);
+    aRunningLog();
+    const release = holdTheRead();
     page();
+    expect(await screen.findByText(/Running — connecting to its log/)).toBeTruthy();
+    // The header counts lines only once the link has left "connecting", so the count is the proof
+    // that the stream's failure took effect before the box is read.
+    expect(screen.queryByText(/ 0 lines/)).toBeNull();
+    await failTheStream();
+    expect(await screen.findByText(/ 0 lines/)).toBeTruthy();
+    expect(screen.getByText("Reading the journal…")).toBeTruthy();
+    expect(screen.queryByText(/No journal for this run/)).toBeNull();
+    release();
     expect(await screen.findByText(/Waiting for this run's first line/)).toBeTruthy();
     expect(screen.queryByText(/No journal for this run/)).toBeNull();
   });
   it("shows the server's sentence when the log cannot be read", async () => {
     stubSource(0);
-    server.running = true;
-    server.params = { project: "acme", issue: ISSUE.next() };
+    aRunningLog();
     server.failEvents = "The journal is locked.";
+    const release = holdTheRead();
     page();
+    expect(await screen.findByText(/Running — connecting to its log/)).toBeTruthy();
+    expect(screen.queryByText(/could not be read/)).toBeNull();
+    release();
     expect(await screen.findByText(/could not be read — The journal is locked\./)).toBeTruthy();
   });
 });
