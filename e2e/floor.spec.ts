@@ -92,20 +92,25 @@ type Page = import("@playwright/test").Page;
 async function expectWhole(page: Page, scope: import("@playwright/test").Locator) {
   const text = scope.getByText(LONG).first();
   await expect(text).toBeVisible();
-  const fits = await text.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    let clipped = el.scrollHeight - el.clientHeight > 1 || el.scrollWidth - el.clientWidth > 1;
-    for (let p = el.parentElement; p; p = p.parentElement) {
-      const o = getComputedStyle(p).overflow;
-      if (o === "visible") continue;
-      const pr = p.getBoundingClientRect();
-      if (r.left < pr.left - 1 || r.right > pr.right + 1 || r.bottom > pr.bottom + 1 || r.top < pr.top - 1) clipped = true;
-    }
-    return { clipped, width: r.width, right: r.right };
-  });
-  expect(fits.clipped, "the title is cut off by its own box or a box around it").toBe(false);
-  expect(fits.right).toBeLessThanOrEqual(page.viewportSize()!.width);
-  expect(fits.width).toBeGreaterThanOrEqual(150);
+  // Measured until it holds, not once: the page is still settling when the card first shows (the
+  // Needs-you list arrives and pushes the cabinet down, and the card's layout animation follows it),
+  // and a box mid-animation reads as cut off. A title that is really cut off never passes (#205).
+  await expect(async () => {
+    const fits = await text.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      let clipped = el.scrollHeight - el.clientHeight > 1 || el.scrollWidth - el.clientWidth > 1;
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        const o = getComputedStyle(p).overflow;
+        if (o === "visible") continue;
+        const pr = p.getBoundingClientRect();
+        if (r.left < pr.left - 1 || r.right > pr.right + 1 || r.bottom > pr.bottom + 1 || r.top < pr.top - 1) clipped = true;
+      }
+      return { clipped, width: r.width, right: r.right };
+    });
+    expect(fits.clipped, "the title is cut off by its own box or a box around it").toBe(false);
+    expect(fits.right).toBeLessThanOrEqual(page.viewportSize()!.width);
+    expect(fits.width).toBeGreaterThanOrEqual(150);
+  }).toPass({ timeout: 10_000 });
 }
 
 /** The live card itself, named `#N title, at|held Station`: a held line's plate or strip names the
