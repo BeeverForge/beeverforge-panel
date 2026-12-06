@@ -104,7 +104,10 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
               {c.state === "open" ? "open" : c.state ?? "?"}
             </span>
             {column && (
-              <span ref={placed} tabIndex={-1} role="status" className={s.sub}>
+              // The queue button's stand-in once the card is in the queue: the confirm dialog's focus
+              // return (src/ui/returnFocus.ts) finds it by the key they share (#179). Only then: a
+              // refused move draws the button again, and focus belongs on it.
+              <span ref={placed} tabIndex={-1} role="status" className={s.sub} data-focus-key={queue && column === queue ? `queue:${ref}` : undefined}>
                 In {column}
               </span>
             )}
@@ -134,7 +137,7 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
               </Button>
             )}
             {queueable && queue && (
-              <Button size="sm" tier="primary" icon="plus" onClick={() => (setRefusal(""), setQueueing(true))}>
+              <Button size="sm" tier="primary" icon="plus" data-focus-key={`queue:${ref}`} onClick={() => (setRefusal(""), setQueueing(true))}>
                 Add to {queue}
               </Button>
             )}
