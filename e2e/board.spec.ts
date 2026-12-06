@@ -131,8 +131,13 @@ test("a real dialog opened from the drawer, and the palette, give focus back by 
   await page.keyboard.press("Enter");
   // The drawer behind is hidden from the role tree while the dialog is open: count the nodes.
   await expect(page.locator('[role="dialog"]')).toHaveCount(2);
-  // Radix lets the new dialog take Escape a render after it mounts: wait for it to hold focus.
+  // Radix gives the new dialog focus a render before it moves Escape to it (#202): the listener
+  // lives on the highest layer, and changes hands only in the render after the new layer registers,
+  // the same render in which the drawer beneath stops taking pointer events. Wait for that, and a
+  // frame for its effects, or Escape still closes the drawer and the dialog with it.
   await expect(page.locator('[role="dialog"]').nth(1).locator(":focus")).toHaveCount(1);
+  await expect(page.locator('[role="dialog"]').first()).toHaveCSS("pointer-events", "none");
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   await page.keyboard.press("Escape");
   await expect(page.locator('[role="dialog"]')).toHaveCount(1);
   await expect(closeCard).toBeFocused();
