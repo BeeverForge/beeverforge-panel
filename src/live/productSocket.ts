@@ -15,6 +15,8 @@ export interface Turn {
   /** Shown before the server confirmed it. */
   sending?: boolean;
   refused?: string;
+  /** What the server said when it took the message in (`ack`). */
+  receipt?: string;
   /** `url` is a picture drawn from memory, for a file this page sent. */
   attachments?: { id?: string; name?: string; type?: string; size?: number; url?: string }[];
   /** Drawn by this page, not read from the conversation: what a click on a proposal came to. */
@@ -46,7 +48,8 @@ const mint = () => {
 
 function fromTurn(t: Record<string, unknown>): Turn {
   return {
-    id: String(t.id || mint()),
+    // A turn with no id is told by its time, author and words, so the same one read twice is one.
+    id: String(t.id || `${String(t.ts ?? "")}|${String(t.actor ?? "")}|${String(t.text ?? "")}`),
     who: t.role === "agent" || t.role === "assistant" ? "agent" : "person",
     speaker: String(t.actor ?? ""),
     text: String(t.text ?? ""),
@@ -127,13 +130,16 @@ export function useProductConversation(project: string, room: boolean, session: 
             tries = 0;
             const queued = outbox.current;
             outbox.current = [];
-            const waiting = new Set(queued.map((q) => q.id));
             const history = (m.turns as Record<string, unknown>[]) ?? [];
+            const stored = new Set(history.map((t) => String(t.id ?? "")));
+            // A LINE SENT AND NOT YET STORED stays drawn (the history cannot hold it), and is drawn once:
+            // the history's own row replaces it by identity when the server does hold it.
+            const waiting = new Set(queued.map((q) => q.id));
             // WHAT THE STORE NOW HOLDS IS NOT KEPT TWICE, told by identity and never by the words
             // (the core's #402): a click's answer stays until the history holds the reply to that
             // click, and then the history's row is the one drawn. One nothing recorded stays.
             const answered = new Set(history.filter((t) => (t.role === "agent" || t.role === "assistant") && t.in_reply_to).map((t) => String(t.in_reply_to)));
-            setTurns((prev) => inTime(history.map(fromTurn), prev.filter((t) => waiting.has(t.id) || (t.local && !(t.answers && answered.has(t.answers))))));
+            setTurns((prev) => inTime(history.map(fromTurn), prev.filter((t) => (waiting.has(t.id) || (t.mine && t.sending)) && !stored.has(t.id) || (t.local && !(t.answers && answered.has(t.answers))))));
             setStaged((m.staged as Staged | null) ?? null);
             setEarlier(String(m.earlier ?? ""));
             setReady(true);
@@ -142,7 +148,13 @@ export function useProductConversation(project: string, room: boolean, session: 
             break;
           }
           case "earlier":
-            setTurns((t) => [...((m.turns as Record<string, unknown>[]) ?? []).map(fromTurn), ...t]);
+            setTurns((t) => {
+              // Pages can overlap: a message already drawn is never drawn again.
+              // Nor twice inside one page.
+              const have = new Set(t.map((x) => x.id));
+              const page = ((m.turns as Record<string, unknown>[]) ?? []).map(fromTurn).filter((x) => !have.has(x.id) && have.add(x.id));
+              return [...page, ...t];
+            });
             setEarlier(String(m.earlier ?? ""));
             break;
           case "said": {
@@ -164,7 +176,11 @@ export function useProductConversation(project: string, room: boolean, session: 
             setPresence({ state: (m.state as Presence["state"]) ?? "idle", ahead: Number(m.ahead ?? 0), stage: (m.stage as string) ?? null });
             break;
           case "ack":
-            setTurns((t) => t.map((x) => (x.id === m.id ? { ...x, sending: false, refused: m.ok === false ? String(m.text ?? "refused") : undefined } : x)));
+            // The core builds this frame flat, {kind, id, ok, text, state, ahead, product}
+            // (beeverforge/api/product_chat.py at a855d23, L635-637) and sends it as it is
+            // (ws.send_json(frame), L701); contract/events.schema.json nests these under `data`,
+            // which the core does not do. A later ack with no text keeps the receipt already shown.
+            setTurns((t) => t.map((x) => (x.id === m.id ? { ...x, sending: false, refused: m.ok === false ? String(m.text ?? "refused") : undefined, receipt: m.ok === false ? undefined : m.text ? String(m.text) : x.receipt } : x)));
             break;
           case "refused":
             if (m.id) setTurns((t) => t.map((x) => (x.id === m.id ? { ...x, sending: false, refused: String(m.why ?? "refused") } : x)));

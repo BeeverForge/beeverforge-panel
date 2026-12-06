@@ -1,6 +1,6 @@
 // The product owner's room: talk to the product role in plain words, see what was written down,
 // what waits on you, the documents it reads, the cards being built, and the system it knows.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Tabs from "@radix-ui/react-tabs";
@@ -53,6 +53,9 @@ export function ProductIndex() {
   return <Note>No project here has a product role yet — the product room opens once one does.</Note>;
 }
 
+/** What was typed in each conversation and not sent, kept while the person is in another one. */
+const drafts = new Map<string, string>();
+
 export function ProductPage() {
   const { project } = useParams({ from: "/p/$project/product" });
   const [room, setRoom] = useState(() => localStorage.getItem("bf.prod.room") !== "0");
@@ -64,6 +67,8 @@ export function ProductPage() {
   // Both stay mounted, so a half-written message is still there when the person comes back.
   const [view, setView] = useState<"chat" | "product">("chat");
   const [seed, setSeed] = useState<{ text: string; n: number }>({ text: "", n: 0 });
+  // The newest "Ask" start already put in a box, per page: a conversation opened again does not take it twice.
+  const seeded = useRef(0);
   const status = useAct<{ requirements?: number }>("product_status", project);
   const sessions = useAct<{ sessions?: { session: string; title: string; last: string; last_ts: string }[]; agent?: string }>("product_sessions", project);
   const agent = sessions.data?.data?.agent || "the product role";
@@ -132,7 +137,7 @@ export function ProductPage() {
         <p className={s.railNote}>{room ? "The project room: everybody on the project reads and writes here, and the role answers what names it." : "Only you can read this conversation."}</p>
       </aside>
 
-      <Conversation key={`${project}:${room ? "#room" : session}`} project={project} agent={agent} room={room} session={session} seed={seed} />
+      <Conversation key={`${project}:${room ? "#room" : session}`} draftKey={`${project}:${room ? "#room" : session}`} project={project} agent={agent} room={room} session={session} seed={seed} seededRef={seeded} />
 
       <aside className={s.side} aria-label="The product">
         {status.data?.message && (
@@ -235,18 +240,27 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
   );
 }
 
-function Conversation({ project, agent, room, session, seed }: { project: string; agent: string; room: boolean; session: string; seed: { text: string; n: number } }) {
+function Conversation({ draftKey, project, agent, room, session, seed, seededRef }: { draftKey: string; project: string; agent: string; room: boolean; session: string; seed: { text: string; n: number }; seededRef: { current: number } }) {
   const chat = useProductConversation(project, room, session);
   const composer = useRef<HTMLTextAreaElement>(null);
   const client = useQueryClient();
   // "Ask" on a requirement or a document starts the sentence here; the person finishes it.
+  // The words left here when the person went to another conversation are put back.
   useEffect(() => {
     const box = composer.current;
-    if (!seed.n || !box) return;
+    if (!box) return;
+    box.value = drafts.get(draftKey) ?? "";
+    if (box.value) box.style.height = `${Math.min(220, box.scrollHeight)}px`;
+  }, [draftKey]);
+  useEffect(() => {
+    const box = composer.current;
+    if (!seed.n || !box || seed.n === seededRef.current) return;
+    seededRef.current = seed.n;
     // An unsent draft is kept; the start of the sentence goes after it.
     box.value = box.value.trim() ? `${box.value.replace(/\s+$/, "")}\n${seed.text}` : seed.text;
+    drafts.set(draftKey, box.value);
     box.focus();
-  }, [seed]);
+  }, [seed, seededRef, draftKey]);
   const attachments = useAttachments(project, room, session);
   const [dropping, setDropping] = useState(false);
   const [hint, setHint] = useState("");
@@ -276,9 +290,40 @@ function Conversation({ project, agent, room, session, seed }: { project: string
     },
   });
 
+  // THE THREAD FOLLOWS ONLY A READER WHO IS AT ITS END. Where the reader stood is noted as they
+  // scroll; a new message moves the view only from the end, and earlier messages put before the
+  // first one keep the message being read where it was, by the height they added.
+  // Only the reader's own scrolling clears `atEnd`: a scroll event while the page's own smooth
+  // scroll is still running (`own`, until it gets there or ends) is not the reader leaving.
+  const atEnd = useRef(true);
+  const own = useRef(false);
+  const seen = useRef({ first: "", height: 0 });
+  useLayoutEffect(() => {
+    const el = thread.current;
+    if (!el) return;
+    const first = chat.turns[0]?.id ?? "";
+    const before = seen.current;
+    const prepended = before.first !== "" && first !== before.first && chat.turns.some((t) => t.id === before.first);
+    if (prepended) el.scrollTop += el.scrollHeight - before.height;
+    else if (atEnd.current) {
+      own.current = true;
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    }
+    seen.current = { first, height: el.scrollHeight };
+  }, [chat.turns, chat.presence.state]);
+
   useEffect(() => {
-    thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: "smooth" });
-  }, [chat.turns.length, chat.presence.state]);
+    const el = thread.current;
+    const done = () => {
+      own.current = false;
+    };
+    // The reader's own hands end the page's scroll and take over, as does its end.
+    const kinds = ["scrollend", "wheel", "touchstart", "pointerdown", "keydown"];
+    for (const k of kinds) el?.addEventListener(k, done, { passive: true });
+    return () => {
+      for (const k of kinds) el?.removeEventListener(k, done);
+    };
+  }, []);
 
   const send = () => {
     const box = composer.current;
@@ -298,6 +343,7 @@ function Conversation({ project, agent, room, session, seed }: { project: string
         box.value = "";
         box.style.height = "";
       }
+      drafts.delete(draftKey);
       attachments.clear();
       setHint("");
       void client.invalidateQueries({ queryKey: ["product-act", "product_sessions", project] });
@@ -337,7 +383,20 @@ function Conversation({ project, agent, room, session, seed }: { project: string
           {chat.presence.state === "offline" ? (link === "ended" ? endedWord(productEnded) : link === "offline" ? "offline" : "reconnecting…") : thinking ? `${agent} is ${chat.presence.stage ?? "thinking"}` : ""}
         </span>
       </header>
-      <div className={s.thread} ref={thread} aria-live="polite">
+      <div
+        className={s.thread}
+        ref={thread}
+        aria-live="polite"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          const left = el.scrollHeight - el.scrollTop - el.clientHeight;
+          if (own.current) {
+            if (left < 1) own.current = false;
+            return;
+          }
+          atEnd.current = left < 40;
+        }}
+      >
         {chat.refusal && <Note tone="alarm">{chat.refusal}</Note>}
         {chat.earlier && (
           <button type="button" className={s.earlier} onClick={chat.loadEarlier}>
@@ -350,7 +409,7 @@ function Conversation({ project, agent, room, session, seed }: { project: string
             <Skeleton w="45%" h={40} style={{ alignSelf: "flex-end" }} />
           </div>
         ) : !chat.turns.length ? (
-          <Empty agent={agent} room={room} onPick={(t) => { if (composer.current) { composer.current.value = t; composer.current.focus(); } }} />
+          <Empty agent={agent} room={room} onPick={(t) => { if (composer.current) { composer.current.value = t; drafts.set(draftKey, t); composer.current.focus(); } }} />
         ) : (
           chat.turns.map((t) => <Bubble key={t.id} t={t} agent={agent} now={now} />)
         )}
@@ -406,6 +465,8 @@ function Conversation({ project, agent, room, session, seed }: { project: string
           placeholder={room ? `Message the room — ${agent} answers what names it` : `Ask ${agent} anything about the product`}
           onInput={(e) => {
             const el = e.currentTarget;
+            if (el.value) drafts.set(draftKey, el.value);
+            else drafts.delete(draftKey);
             el.style.height = "";
             el.style.height = `${Math.min(220, el.scrollHeight)}px`;
           }}
@@ -469,7 +530,7 @@ function Bubble({ t, agent, now }: { t: Turn; agent: string; now: number }) {
           ))}
         </ul>
       )}
-      <span className={s.when}>{t.refused ? `Not delivered — ${t.refused}` : t.sending ? "sending…" : ago(t.ts, now)}</span>
+      <span className={s.when}>{t.refused ? `Not delivered — ${t.refused}` : t.sending ? "sending…" : t.receipt ? `${ago(t.ts, now)} · ${t.receipt}` : ago(t.ts, now)}</span>
     </div>
   );
 }

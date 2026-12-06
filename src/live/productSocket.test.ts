@@ -55,6 +55,57 @@ describe("a message sent with files", () => {
   });
 });
 
+// A line sent but not yet stored by the server stays drawn when the conversation is read again
+// (a reconnect), and is drawn once when the history later holds it.
+describe("a line the server has not stored yet", () => {
+  it("stays visible after a reconnect's history that does not hold it", async () => {
+    const { result } = await open();
+    act(() => void result.current.say("Are you there?"));
+    const sent = JSON.parse(Socket.last!.sent.at(-1)!).id;
+    act(() => Socket.last!.hear({ kind: "history", turns: [turn("person", "I need an export", "m1"), turn("agent", "Shall I record it?", "r1", "m1")], staged: null }));
+    expect(result.current.turns.at(-1)).toMatchObject({ id: sent, text: "Are you there?", sending: true });
+  });
+
+  it("is not drawn twice once the history holds it", async () => {
+    const { result } = await open();
+    act(() => void result.current.say("Are you there?"));
+    const sent = JSON.parse(Socket.last!.sent.at(-1)!).id;
+    act(() => Socket.last!.hear({ kind: "history", turns: [turn("person", "I need an export", "m1")], staged: null }));
+    act(() => Socket.last!.hear({ kind: "history", turns: [turn("person", "I need an export", "m1"), turn("person", "Are you there?", sent)], staged: null }));
+    expect(result.current.turns.filter((t) => t.text === "Are you there?")).toHaveLength(1);
+    expect(result.current.turns.at(-1)?.sending).toBeFalsy();
+  });
+
+  it("is not drawn twice when the server confirms it after the reconnect", async () => {
+    const { result } = await open();
+    act(() => void result.current.say("Are you there?"));
+    const sent = JSON.parse(Socket.last!.sent.at(-1)!).id;
+    act(() => Socket.last!.hear({ kind: "history", turns: [turn("person", "I need an export", "m1")], staged: null }));
+    act(() => Socket.last!.hear({ kind: "said", id: sent, text: "Are you there?", mine: true }));
+    act(() => Socket.last!.hear({ kind: "ack", id: sent, ok: true }));
+    expect(result.current.turns.filter((t) => t.text === "Are you there?")).toHaveLength(1);
+    expect(result.current.turns.at(-1)?.sending).toBe(false);
+  });
+
+  it("keeps the server's receipt on the message it confirms", async () => {
+    const { result } = await open();
+    act(() => void result.current.say("Are you there?"));
+    const sent = JSON.parse(Socket.last!.sent.at(-1)!).id;
+    act(() => Socket.last!.hear({ kind: "ack", id: sent, ok: true, text: "Received — 2 ahead of it" }));
+    expect(result.current.turns.at(-1)).toMatchObject({ sending: false, receipt: "Received — 2 ahead of it" });
+    expect(result.current.turns.at(-1)?.refused).toBeUndefined();
+  });
+
+  it("keeps the receipt already shown when a later ack carries no text", async () => {
+    const { result } = await open();
+    act(() => void result.current.say("Are you there?"));
+    const sent = JSON.parse(Socket.last!.sent.at(-1)!).id;
+    act(() => Socket.last!.hear({ kind: "ack", id: sent, ok: true, text: "Received — 2 ahead of it" }));
+    act(() => Socket.last!.hear({ kind: "ack", id: sent, ok: true }));
+    expect(result.current.turns.at(-1)?.receipt).toBe("Received — 2 ahead of it");
+  });
+});
+
 describe("what a click came to", () => {
   it("is drawn at once, as the answer to that click", async () => {
     const { result } = await open();
@@ -216,5 +267,28 @@ describe("after the server says bye", () => {
     expect(opened.length).toBeLessThanOrEqual(10);
     expect(useLive.getState()).toMatchObject({ product: "ended", productEnded: { why: "signed_out" } });
     vi.useRealTimers();
+  });
+});
+
+// Loading earlier messages: a page that overlaps what is drawn never draws a message twice.
+describe("earlier messages", () => {
+  it("are put before the thread, and one already drawn is not drawn again", async () => {
+    const { result } = await open();
+    act(() => Socket.last!.hear({ kind: "earlier", turns: [turn("person", "first", "m0"), turn("person", "I need an export", "m1")], earlier: "" }));
+    expect(result.current.turns.map((t) => t.id)).toEqual(["m0", "m1", "r1"]);
+  });
+
+  const bare = (text: string, ts: string) => ({ role: "person", text, actor: "you", ts, mine: true });
+  it("are not drawn twice when a turn has no id and the pages overlap", async () => {
+    const { result } = await open();
+    act(() => Socket.last!.hear({ kind: "earlier", turns: [bare("old", "2026-12-03T10:00:00Z"), bare("older", "2026-12-02T10:00:00Z")], earlier: "x" }));
+    act(() => Socket.last!.hear({ kind: "earlier", turns: [bare("older", "2026-12-02T10:00:00Z"), bare("oldest", "2026-12-01T10:00:00Z")], earlier: "" }));
+    expect(result.current.turns.map((t) => t.text)).toEqual(["oldest", "old", "older", "I need an export", "Shall I record it?"]);
+  });
+
+  it("are not drawn twice inside one page", async () => {
+    const { result } = await open();
+    act(() => Socket.last!.hear({ kind: "earlier", turns: [turn("person", "first", "m0"), turn("person", "first", "m0")], earlier: "" }));
+    expect(result.current.turns.map((t) => t.id)).toEqual(["m0", "m1", "r1"]);
   });
 });

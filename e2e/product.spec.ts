@@ -130,3 +130,71 @@ test("at 1440px there is no view switch and both sides show", async ({ page }) =
   await expect(page.getByLabel(/^Message /)).toBeVisible();
   await expect(page.getByRole("tab", { name: "Requirements" })).toBeVisible();
 });
+
+// Earlier messages put above the one being read leave it where it was: the page adds the height
+// by hand, and the browser's own scroll anchoring is off so it does not add it again.
+test("loading earlier messages keeps the message being read where it was", async ({ page }) => {
+  await page.goto("/p/harbour-ledger/product");
+  await page.evaluate(
+    (n) =>
+      new Promise<void>((done) => {
+        const u = new URL("/api/product/stream", location.href);
+        u.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(u);
+        ws.onopen = () => {
+          ws.send(JSON.stringify({ kind: "subscribe", project: "harbour-ledger", room: true }));
+          for (let i = 0; i < n; i++) ws.send(JSON.stringify({ kind: "say", id: `scroll-${i}`, text: `scrolling line ${i}` }));
+          setTimeout(() => (ws.close(), done()), 4500);
+        };
+      }),
+    24,
+  );
+  await page.reload();
+  const thread = page.locator('div[aria-live="polite"]');
+  const earlier = page.getByRole("button", { name: "Earlier messages" });
+  await expect(earlier).toBeVisible();
+  await thread.evaluate((el) => (el.scrollTop = 0));
+  const read = page.getByRole("main").getByText(/^scrolling line \d+$/).first();
+  const text = (await read.textContent())!;
+  const top = async () => (await page.getByRole("main").getByText(text, { exact: true }).first().boundingBox())!.y;
+  const before = await top();
+  const lines$ = page.getByRole("main").getByText(/^scrolling line \d+$/);
+  const drawn = await lines$.count();
+  await earlier.click();
+  await expect.poll(() => lines$.count()).toBeGreaterThan(drawn);
+  await expect.poll(async () => Math.abs((await top()) - before), { timeout: 3000 }).toBeLessThan(3);
+  // No message is drawn twice.
+  const lines = await lines$.allTextContents();
+  expect(new Set(lines).size).toBe(lines.length);
+});
+
+// A message is drawn as its author wrote it: a line break in it is a line break on screen, on
+// either side of the conversation.
+test("a message of two lines is drawn on two lines, mine and another person's", async ({ page }) => {
+  // The simulator says every message is the viewer's own, so another person's is added to the
+  // stream the page hears, after the history, the way the core would send it.
+  await page.routeWebSocket(/\/api\/product\/stream/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((data) => {
+      ws.send(data);
+      if (typeof data === "string" && JSON.parse(data).kind === "history") ws.send(JSON.stringify({ kind: "said", id: "other-1", text: "from ana\nsecond line", speaker: "ana", mine: false }));
+    });
+    ws.onMessage((data) => server.send(data));
+  });
+  await page.goto("/p/harbour-ledger/product");
+  const box = page.getByLabel(/^Message /);
+  await box.fill("first line");
+  await box.press("Shift+Enter");
+  await box.pressSequentially("second line");
+  await box.press("Enter");
+  const drawn = async (who: string, text: RegExp) => {
+    const p = page.getByRole("main").locator(`[data-who="${who}"] p`).filter({ hasText: text }).first();
+    await expect(p).toBeVisible();
+    return p.evaluate((el) => ({ whiteSpace: getComputedStyle(el).whiteSpace, height: el.getBoundingClientRect().height, fontSize: parseFloat(getComputedStyle(el).fontSize) }));
+  };
+  for (const seen of [await drawn("me", /first line/), await drawn("person", /from ana/)]) {
+    expect(seen.whiteSpace).toBe("pre-wrap");
+    // Two lines of text and the bubble's 10px padding above and below: more than one line could be.
+    expect(seen.height).toBeGreaterThan(2 * seen.fontSize + 20);
+  }
+});

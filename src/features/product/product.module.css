@@ -157,6 +157,8 @@
   .thread {
     flex: 1;
     overflow: auto;
+    /* Earlier messages are put above by hand; the browser's own anchoring would add to it. */
+    overflow-anchor: none;
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -208,6 +210,7 @@
     background: var(--raised);
     border-radius: 4px 12px 12px 12px;
     font-size: var(--t-14);
+    white-space: pre-wrap;
   }
   .bubble[data-sending] p {
     opacity: 0.7;

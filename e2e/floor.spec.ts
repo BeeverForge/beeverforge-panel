@@ -92,20 +92,25 @@ type Page = import("@playwright/test").Page;
 async function expectWhole(page: Page, scope: import("@playwright/test").Locator) {
   const text = scope.getByText(LONG).first();
   await expect(text).toBeVisible();
-  const fits = await text.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    let clipped = el.scrollHeight - el.clientHeight > 1 || el.scrollWidth - el.clientWidth > 1;
-    for (let p = el.parentElement; p; p = p.parentElement) {
-      const o = getComputedStyle(p).overflow;
-      if (o === "visible") continue;
-      const pr = p.getBoundingClientRect();
-      if (r.left < pr.left - 1 || r.right > pr.right + 1 || r.bottom > pr.bottom + 1 || r.top < pr.top - 1) clipped = true;
-    }
-    return { clipped, width: r.width, right: r.right };
-  });
-  expect(fits.clipped, "the title is cut off by its own box or a box around it").toBe(false);
-  expect(fits.right).toBeLessThanOrEqual(page.viewportSize()!.width);
-  expect(fits.width).toBeGreaterThanOrEqual(150);
+  // Measured until it holds, not once: the page is still settling when the card first shows (the
+  // Needs-you list arrives and pushes the cabinet down, and the card's layout animation follows it),
+  // and a box mid-animation reads as cut off. A title that is really cut off never passes (#205).
+  await expect(async () => {
+    const fits = await text.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      let clipped = el.scrollHeight - el.clientHeight > 1 || el.scrollWidth - el.clientWidth > 1;
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        const o = getComputedStyle(p).overflow;
+        if (o === "visible") continue;
+        const pr = p.getBoundingClientRect();
+        if (r.left < pr.left - 1 || r.right > pr.right + 1 || r.bottom > pr.bottom + 1 || r.top < pr.top - 1) clipped = true;
+      }
+      return { clipped, width: r.width, right: r.right };
+    });
+    expect(fits.clipped, "the title is cut off by its own box or a box around it").toBe(false);
+    expect(fits.right).toBeLessThanOrEqual(page.viewportSize()!.width);
+    expect(fits.width).toBeGreaterThanOrEqual(150);
+  }).toPass({ timeout: 10_000 });
 }
 
 /** The live card itself, named `#N title, at|held Station`: a held line's plate or strip names the
@@ -248,5 +253,9 @@ test.describe("the pull request from the merge gate", () => {
     const ask = column(page).getByRole("listitem").filter({ hasText: project });
     await expect(ask.getByText(/could not be read, so it cannot be opened from here/)).toBeVisible();
     await expect(ask.getByRole("link", { name: /Open the pull request/ })).toHaveCount(0);
+    // The page reads the inbox again whenever the engine stream says something moved (and on a timer
+    // while that stream is down). A read still in the handler when the test ends has its response
+    // disposed under `.json()`: drop the route without waiting on it, and ignore that error (#198).
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 });
