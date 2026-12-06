@@ -9,6 +9,9 @@ import { changedJobs, mergeEngineFrame } from "./engineFrame";
 import { useLive } from "./status";
 import { usePending } from "../features/answer/pending";
 
+/** An open stream that says nothing for this long is not trusted as live: it is re-read and reopened. */
+export const ENGINE_SILENCE_LIMIT_MS = 60_000;
+
 /** `ended` is the server's name for the event it sends before it ends a stream. */
 export function startEngineStream(client: QueryClient, ended: string): () => void {
   const live = useLive.getState();
@@ -17,6 +20,18 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
   let nudgeTimer: number | undefined;
   const touched = new Set<string>();
   let stopped = false;
+  let silence: number | undefined;
+
+  // Any event from the stream starts the limit again; when it runs out the page stops saying "live".
+  const heardNow = () => {
+    window.clearTimeout(silence);
+    silence = window.setTimeout(() => {
+      if (stopped) return;
+      useLive.getState().set({ engine: "reconnecting" });
+      void client.invalidateQueries({ queryKey: keys.engine });
+      open();
+    }, ENGINE_SILENCE_LIMIT_MS);
+  };
 
   // Many frames can land in one burst; the derived reads are asked once per burst.
   const nudge = () => {
@@ -43,8 +58,13 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
     const es = new EventSource("/api/temporal/stream");
     source = es;
     live.set({ engine: useLive.getState().engineAt ? "reconnecting" : "connecting" });
-    es.onopen = () => useLive.getState().set({ engine: "live" });
+    heardNow();
+    es.onopen = () => {
+      heardNow();
+      useLive.getState().set({ engine: "live" });
+    };
     es.onmessage = (ev) => {
+      heardNow();
       let frame: EngineRead;
       try {
         frame = JSON.parse(ev.data) as EngineRead;
@@ -65,6 +85,7 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
     es.onerror = () => {
       // EventSource reconnects by itself while CONNECTING; CLOSED means it gave up.
       if (es.readyState === EventSource.CLOSED) {
+        window.clearTimeout(silence);
         useLive.getState().set({ engine: "offline" });
         window.clearTimeout(retry);
         retry = window.setTimeout(open, 5000);
@@ -75,6 +96,7 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
     // The server ended the stream (signed out, not allowed, unavailable): say why, and come back
     // only once a plain read says the floor answers again.
     es.addEventListener(ended, (ev) => {
+      window.clearTimeout(silence);
       es.close();
       let why = "";
       try {
@@ -100,6 +122,7 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
   return () => {
     stopped = true;
     window.clearTimeout(retry);
+    window.clearTimeout(silence);
     window.clearTimeout(nudgeTimer);
     source?.close();
   };
