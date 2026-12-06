@@ -18,7 +18,7 @@ class Source {
   constructor(readonly url: string) {
     Source.opened.push(this);
   }
-  addEventListener() {}
+  addEventListener(_name: string, _fn: () => void) {}
   close() {
     this.closed = true;
   }
