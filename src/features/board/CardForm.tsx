@@ -8,7 +8,7 @@ import { q } from "../../api/queries";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Button, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
-import { checkCard, isPartial, isUnconfirmed, readCard, useBoardWrites } from "./useBoard";
+import { isPartial, isUnconfirmed, readCard, useBoardWrites } from "./useBoard";
 import { compose, draftFrom, EMPTY, holds, SCENARIO, sameDraft, type Draft } from "./cardBody";
 import { queueOf } from "./columns";
 import type { BoardRead } from "../../api/types";
@@ -43,7 +43,7 @@ export function CardForm({ project, board, editing, onClose }: { project: string
   const [note, setNote] = useState("");
   const [switching, setSwitching] = useState(false);
   const [toQueue, setToQueue] = useState(false);
-  const [verdict, setVerdict] = useState<{ for: string; state: "ok" | "refused" | "unread"; said: string } | null>(null);
+  const [verdict, setVerdict] = useState<{ for: string; state: "ok" | "refused" | "unread"; said: string; read?: number | null } | null>(null);
 
   useEffect(() => {
     if (!opened) return;
@@ -87,8 +87,8 @@ export function CardForm({ project, board, editing, onClose }: { project: string
   useEffect(() => {
     if (empty) return;
     const id = window.setTimeout(() => {
-      checkCard(project, title, body)
-        .then((refusal) => setVerdict({ for: draftKey, state: refusal ? "refused" : "ok", said: refusal }))
+      readCard(project, title, body)
+        .then(({ refusal, fields }) => setVerdict({ for: draftKey, state: refusal ? "refused" : "ok", said: refusal, read: fields?.criteria?.length ?? null }))
         .catch((e: Error) => setVerdict({ for: draftKey, state: "unread", said: e.message }));
     }, 350);
     return () => window.clearTimeout(id);
@@ -250,7 +250,7 @@ export function CardForm({ project, board, editing, onClose }: { project: string
           {gate.state === "checking" && "Asking pickup what it would make of this card…"}
           {gate.state === "ok" && (
             <>
-              <Icon name="check" size={14} /> Pickup would take this card.
+              <Icon name="check" size={14} /> Pickup would take this card{typeof gate.read === "number" && ` — ${gate.read} ${gate.read === 1 ? "criterion" : "criteria"} read`}.
             </>
           )}
           {gate.state === "refused" && (
