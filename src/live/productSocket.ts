@@ -2,7 +2,8 @@
 // person moves between the project's room and their own conversations. Sent messages show at once
 // and are confirmed by the server's `ack`; what waits for a yes arrives as `staged`.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useLive } from "./status";
+import { backoff, type Ended, endedOf, MAX_ATTEMPTS, PRODUCT_READ, reopenAfter } from "./gate";
+import { type Link, useLive } from "./status";
 
 export interface Turn {
   id: string;
@@ -91,6 +92,8 @@ export function useProductConversation(project: string, room: boolean, session: 
     let tries = 0;
     let timer: number | undefined;
     let stopped = false;
+    let ended: Ended | null = null;
+      const show = (e: Ended | null, plain: Link) => useLive.getState().set(e ? { product: "ended", productEnded: e } : { product: plain });
     subscribed.current = false;
     const subscribe = () => {
       const sock = ws.current;
@@ -104,8 +107,8 @@ export function useProductConversation(project: string, room: boolean, session: 
       const sock = new WebSocket(u);
       ws.current = sock;
       sock.onopen = () => {
-        tries = 0;
-        useLive.getState().set({ product: "live" });
+        ended = null;
+        useLive.getState().set({ product: "live", productEnded: null });
         subscribe();
       };
       sock.onmessage = (ev) => {
@@ -119,6 +122,7 @@ export function useProductConversation(project: string, room: boolean, session: 
           case "subscribed":
             break;
           case "history": {
+            tries = 0;
             const queued = outbox.current;
             outbox.current = [];
             const waiting = new Set(queued.map((q) => q.id));
@@ -168,6 +172,7 @@ export function useProductConversation(project: string, room: boolean, session: 
             subscribe();
             break;
           case "bye":
+            ended = endedOf(m);
             sock.close();
             break;
         }
@@ -175,9 +180,16 @@ export function useProductConversation(project: string, room: boolean, session: 
       sock.onclose = () => {
         subscribed.current = false;
         if (stopped) return;
-        useLive.getState().set({ product: "reconnecting" });
         setPresence((p) => ({ ...p, state: "offline" }));
-        timer = window.setTimeout(open, Math.min(30_000, 1000 * 2 ** Math.min(tries++, 5)));
+        const spent = tries >= MAX_ATTEMPTS;
+        // An ending the server named stays what it was, even out of attempts: never "offline".
+        show(ended, spent ? "offline" : "reconnecting");
+        if (spent) return;
+        const wait = backoff(tries++);
+        // The gate ended it: come back only once it answers, by a read a product-only credential may make.
+        timer = ended
+          ? reopenAfter(PRODUCT_READ, wait, () => stopped, open, show, () => sock.onclose?.(new CloseEvent("close")))
+          : window.setTimeout(open, wait);
       };
     };
     open();

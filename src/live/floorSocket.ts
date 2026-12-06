@@ -4,7 +4,8 @@ import type { QueryClient } from "@tanstack/react-query";
 import { token } from "../api/http";
 import { keys } from "../api/queries";
 import type { MessagesRead, ProjectRow } from "../api/types";
-import { useLive } from "./status";
+import { backoff, type Ended, endedOf, FLOOR_READ, MAX_ATTEMPTS, reopenAfter } from "./gate";
+import { type Link, useLive } from "./status";
 
 interface UpdateFrame {
   kind: "update";
@@ -24,6 +25,10 @@ export function startFloorSocket(client: QueryClient): FloorSocket {
   let tries = 0;
   let timer: number | undefined;
   let stopped = false;
+  // Set by a `bye` that carries `ended`: the gate said no, so the way back is to ask it.
+  let ended: Ended | null = null;
+
+  const show = (e: Ended | null, plain: Link) => useLive.getState().set(e ? { floor: "ended", floorEnded: e } : { floor: plain });
 
   const url = () => {
     const u = new URL("/api/stream", location.href);
@@ -39,8 +44,8 @@ export function startFloorSocket(client: QueryClient): FloorSocket {
     const sock = new WebSocket(url());
     ws = sock;
     sock.onopen = () => {
-      tries = 0;
-      useLive.getState().set({ floor: "live" });
+      ended = null;
+      useLive.getState().set({ floor: "live", floorEnded: null });
     };
     sock.onmessage = (ev) => {
       let frame: UpdateFrame | { kind: string; reason?: string; ended?: unknown };
@@ -50,19 +55,26 @@ export function startFloorSocket(client: QueryClient): FloorSocket {
         return;
       }
       if (frame.kind === "update") {
+        tries = 0;
         const f = frame as UpdateFrame;
         // `null` is a section the server could not read: the last list stands, never an empty one.
         if (Array.isArray(f.projects)) client.setQueryData(keys.projects, f.projects);
         if (f.chat && f.project) client.setQueryData(keys.messages(f.project), f.chat);
       } else if (frame.kind === "bye") {
-        useLive.getState().set({ floor: (frame as { ended?: unknown }).ended ? "ended" : "reconnecting" });
+        ended = endedOf(frame);
+        useLive.getState().set(ended ? { floor: "ended", floorEnded: ended } : { floor: "reconnecting" });
       }
     };
     sock.onclose = () => {
       if (stopped) return;
-      useLive.getState().set({ floor: "reconnecting" });
-      const wait = Math.min(30_000, 1000 * 2 ** Math.min(tries++, 5)) * (0.75 + Math.random() * 0.5);
-      timer = window.setTimeout(open, wait);
+      const spent = tries >= MAX_ATTEMPTS;
+      // An ending the server named stays what it was, even out of attempts: never "offline".
+      show(ended, spent ? "offline" : "reconnecting");
+      if (spent) return;
+      const wait = backoff(tries++) * (0.75 + Math.random() * 0.5);
+      timer = ended
+        ? reopenAfter(FLOOR_READ, wait, () => stopped, open, show, () => sock.onclose?.(new CloseEvent("close")))
+        : window.setTimeout(open, wait);
     };
   };
 
