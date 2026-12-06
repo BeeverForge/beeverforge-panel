@@ -4,11 +4,12 @@ import { useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
+import { jobsReadOf, workflowNote } from "../../live/jobsRead";
 import { useEngine } from "../../live/useLiveQueries";
 import { useWords } from "../../api/words";
 import { useJobLog } from "../../live/jobLog";
 import { toneOf } from "../../live/pipeline";
-import { ago, money, useNow } from "../../live/clock";
+import { ago, exactly, money, useNow } from "../../live/clock";
 import { Dot, Note, Skeleton } from "../../ui/Button";
 import { Said } from "../../ui/text";
 import { LogFeed, findIn } from "./LogFeed";
@@ -28,11 +29,17 @@ export function LogsPage() {
   const [find, setFind] = useState("");
   const [state, setState] = useState("");
 
+  // The workflow id is the engine's: the journal on disk does not carry it, so a run the engine no
+  // longer lists has none to show or to search by.
+  const engine = jobsReadOf(useEngine());
+  const workflows = new Map(engine.jobs.filter((j) => j.workflow_id).map((j) => [`${j.project}#${j.issue}`, j.workflow_id ?? ""]));
+  const workflowOf = (r: { project?: string | null; issue?: string | null }) => workflows.get(`${r.project}#${r.issue}`) ?? "";
+
   const everyRun = journal.data ?? [];
   const rows = everyRun.filter((j) => !project || j.project === project);
   const states = [...new Set(rows.map((r) => r.state ?? ""))].filter(Boolean).sort();
   const term = find.trim().toLowerCase();
-  const shown = rows.filter((r) => (!state || r.state === state) && (!term || `${r.project} #${r.issue} ${r.state}`.toLowerCase().includes(term)));
+  const shown = rows.filter((r) => (!state || r.state === state) && (!term || `${r.project} #${r.issue} ${(r.state ?? "").replaceAll("_", " ")} ${workflowOf(r)}`.toLowerCase().includes(term)));
 
   return (
     <div className={s.page}>
@@ -60,6 +67,11 @@ export function LogsPage() {
           <p className={s.sub}>
             These logs are one journal per job on this machine, not container output. The worker's own output is in <code>docker compose logs -f worker</code>.
           </p>
+          {!journal.isPending && !journal.isError && (
+            <p className={s.sub} aria-live="polite">
+              {shown.length} {shown.length === 1 ? "run" : "runs"}
+            </p>
+          )}
           {journal.isPending ? (
             <div className={s.rows}>
               {[0, 1, 2, 3].map((i) => (
@@ -87,11 +99,17 @@ export function LogsPage() {
                         <b>
                           {r.project} #{r.issue}
                         </b>
-                        <span>{ago(r.updated, now)}</span>
+                        <span title={r.updated ? exactly(r.updated) : undefined}>
+                          {ago(r.updated, now)}
+                          {r.updated ? ` · ${exactly(r.updated)}` : ""}
+                        </span>
                       </span>
                       <span className={s.rowSub}>
                         <Dot tone={toneOf(words, r.state, "run")} />
                         {(r.state ?? "").replaceAll("_", " ")} · {r.events ?? 0} lines · {money(r.cost_usd)}
+                      </span>
+                      <span className={s.rowWorkflow} title={workflowOf(r) || undefined}>
+                        {workflowNote(workflowOf(r), engine.state)}
                       </span>
                     </Link>
                   </li>
