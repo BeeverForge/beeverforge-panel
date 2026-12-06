@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keys, q } from "../api/queries";
 import type { EngineJob, EngineRead } from "../api/types";
 import { mergeEngineFrame } from "./engineFrame";
-import { jobsReadOf, scanOffered, type JobsRead } from "./jobsRead";
+import { jobsReadOf, scanOffered, workflowNote, type JobsRead } from "./jobsRead";
 
 const job = (over: Partial<EngineJob> = {}): EngineJob => ({ project: "acme", issue: "2", status: "running", state: "implementing", run_id: "r2", ...over });
 const DEADLINE = "the engine did not answer the job list within 3s (BEEVERFORGE_ENGINE_DEADLINE)";
@@ -129,5 +129,25 @@ describe("a scan", () => {
 
   it("is offered for a list that was read and is empty: an idle floor is the engine's own answer", () => {
     expect(scanOffered(read({ jobs: [] }), "acme")).toBe(true);
+  });
+});
+
+// BeeverForge/beeverforge-panel#207. The id is the engine's: a run it no longer lists has none to
+// show, and one asked about before the engine has answered is not yet known, which is not the same.
+describe("what a run's row says of its workflow id", () => {
+  it("is the id when there is one, whatever the read", () => {
+    for (const state of ["reading", "current", "kept", "never"] as const) expect(workflowNote("wf-acme-7", state)).toBe("workflow wf-acme-7");
+  });
+
+  it("says it is not known once the engine has answered, or could not be read", () => {
+    for (const state of ["current", "kept", "never"] as const) {
+      expect(workflowNote("", state)).toBe("workflow id not known");
+      expect(workflowNote(null, state)).toBe("workflow id not known");
+      expect(workflowNote(undefined, state)).toBe("workflow id not known");
+    }
+  });
+
+  it("says it is being read, not that it is unknown, while the engine has not answered", () => {
+    expect(workflowNote("", "reading")).toBe("reading the workflow id…");
   });
 });

@@ -54,6 +54,14 @@ export function useJobsRead(): JobsRead {
   return jobsReadOf(useEngine());
 }
 
+/** What a run's row says of its workflow id: the id, or why there is none to show. Only the engine
+ *  holds it (the journal on disk does not), so a run the engine no longer lists has none, and one
+ *  asked about before the engine has answered is not yet known, which is not the same. */
+export function workflowNote(id: string | null | undefined, state: JobsState): string {
+  if (id) return `workflow ${id}`;
+  return state === "reading" ? "reading the workflow id…" : "workflow id not known";
+}
+
 /** A job holds its line while it runs and while it waits on a person: one line runs one job. */
 export const holdsLine = (job: EngineJob, project: string) => job.project === project && (job.status === "running" || Boolean(job.need));
 

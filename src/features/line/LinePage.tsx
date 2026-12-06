@@ -11,11 +11,11 @@ import { useJobLog } from "../../live/jobLog";
 import { runStartedAt } from "../../live/runClock";
 import { GateFacts } from "../answer/GateFacts";
 import { useFloorHeard } from "../../live/heard";
-import { jobsReadOf, scanOffered } from "../../live/jobsRead";
+import { jobsReadOf, scanOffered, workflowNote } from "../../live/jobsRead";
 import { JobsStale } from "../../live/JobsStale";
 import { needLabel, useWords } from "../../api/words";
 import { nowOf, positionFromLog, stationsFor, toneOf } from "../../live/pipeline";
-import { ago, duration, money, useNow } from "../../live/clock";
+import { ago, duration, exactly, money, useNow } from "../../live/clock";
 import { Button, Dot, Note, Skeleton, uiStyles } from "../../ui/Button";
 import { Said } from "../../ui/text";
 import { EngineLink } from "../../ui/EngineLink";
@@ -228,11 +228,11 @@ function RecentRuns({ project, onOpen }: { project: string; onOpen: (issue: stri
   const seen = new Set(jobsRead.jobs.filter((j) => j.project === project).map((j) => j.issue));
   const forgotten = (journal.data ?? []).filter((j) => j.project === project && !seen.has(j.issue));
   const all = [
-    ...fromEngine.map((j) => ({ issue: j.issue ?? "", title: j.title ?? "", state: j.state ?? j.status ?? "", when: j.close_time ?? "", took: j.start_time && j.close_time ? new Date(j.close_time).getTime() - new Date(j.start_time).getTime() : null, deploy: j.deploy, url: j.temporal_url, forgotten: false })),
-    ...forgotten.map((j) => ({ issue: j.issue ?? "", title: "", state: j.state ?? "", when: j.updated ?? "", took: null, deploy: null, url: null, forgotten: true })),
+    ...fromEngine.map((j) => ({ issue: j.issue ?? "", title: j.title ?? "", state: j.state ?? j.status ?? "", when: j.close_time ?? "", took: j.start_time && j.close_time ? new Date(j.close_time).getTime() - new Date(j.start_time).getTime() : null, deploy: j.deploy, workflow: j.workflow_id ?? "", url: j.temporal_url, forgotten: false })),
+    ...forgotten.map((j) => ({ issue: j.issue ?? "", title: "", state: j.state ?? "", when: j.updated ?? "", took: null, deploy: null, workflow: "", url: null, forgotten: true })),
   ].sort((a, b) => b.when.localeCompare(a.when));
   const term = find.trim().toLowerCase();
-  const list = term ? all.filter((r) => `#${r.issue} ${r.title} ${r.state} ${r.when.slice(0, 10)}`.toLowerCase().includes(term)) : all;
+  const list = term ? all.filter((r) => `#${r.issue} ${r.title} ${r.state.replaceAll("_", " ")} ${r.workflow} ${r.when.slice(0, 10)}`.toLowerCase().includes(term)) : all;
 
   return (
     <section className={s.runs} aria-labelledby="runs-title">
@@ -240,7 +240,7 @@ function RecentRuns({ project, onOpen }: { project: string; onOpen: (issue: stri
         <h2 id="runs-title">
           Runs <span className={s.count}>{list.length}</span>
         </h2>
-        <input className={s.find} type="search" placeholder="Find by number, title, state or date" value={find} onChange={(e) => { setFind(e.target.value); setShown(10); }} aria-label="Find a run" />
+        <input className={s.find} type="search" placeholder="Find by number, title, state, date or workflow id" value={find} onChange={(e) => { setFind(e.target.value); setShown(10); }} aria-label="Find a run" />
       </div>
       {!list.length ? (
         <Note>
@@ -262,7 +262,15 @@ function RecentRuns({ project, onOpen }: { project: string; onOpen: (issue: stri
                   {r.state.replaceAll("_", " ")}
                   {r.deploy ? ` · ${words.deploys.get(r.deploy) ?? r.deploy.replaceAll("_", " ")}` : ""}
                 </span>
-                <span className={s.runWhen}>{ago(r.when, now)}</span>
+                <span className={s.runWhen} title={r.when ? exactly(r.when) : undefined}>
+                  {ago(r.when, now)}
+                  {r.when ? ` · ${exactly(r.when)}` : ""}
+                </span>
+                {/* Always drawn, so every row has the same cells: a run the engine no longer lists
+                    has no id to show, and says so rather than leaving the place empty. */}
+                <span className={s.runWorkflow} title={r.workflow || undefined}>
+                  {workflowNote(r.workflow, jobsRead.state)}
+                </span>
                 <span className={s.runTook}>{r.took ? duration(r.took) : ""}</span>
               </button>
               <EngineLink

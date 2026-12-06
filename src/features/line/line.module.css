@@ -393,14 +393,24 @@
   .chipOff:hover {
     background: none;
   }
+  /* Two lines a run: its number, title, state and how long it took, then when it ended and the
+     engine's workflow id. The exact time and an id of no fixed length do not fit beside the rest at
+     the narrowest desktop width: the number, the state, the time written out and the duration take
+     about 570 of its 688px, which leaves the title and an id under 120px. A sixth cell on the five
+     columns this grid had wrapped the duration and the time onto rows of their own. The id is cut
+     with an ellipsis and read whole in its tooltip; the time wraps rather than hides. */
   .run {
     display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) 200px 110px 70px;
+    grid-template-columns: 44px minmax(0, 1fr) 200px 70px;
+    grid-template-areas:
+      "no title state took"
+      ". when workflow workflow";
     align-items: center;
-    gap: 8px;
+    column-gap: 8px;
+    row-gap: 2px;
     width: 100%;
     min-height: 38px;
-    padding: 0 38px 0 6px;
+    padding: 5px 38px 5px 6px;
     border: 0;
     border-top: 1px solid var(--rule);
     background: none;
@@ -411,25 +421,40 @@
     background: color-mix(in srgb, var(--text) 4%, transparent);
   }
   .runNo {
+    grid-area: no;
     color: var(--text-3);
   }
   .runTitle {
+    grid-area: title;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .runState {
+    grid-area: state;
     display: flex;
     align-items: center;
     gap: 7px;
     color: var(--text-2);
   }
   .runWhen,
+  .runWorkflow,
   .runTook {
     color: var(--text-3);
     font-size: var(--t-12);
   }
+  .runWhen {
+    grid-area: when;
+  }
+  .runWorkflow {
+    grid-area: workflow;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .runTook {
+    grid-area: took;
     text-align: right;
   }
 
@@ -680,10 +705,14 @@
     .tele {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+    /* The time and the id stay, on lines under the title; only the duration goes. */
     .run {
       grid-template-columns: 40px minmax(0, 1fr) 90px;
+      grid-template-areas:
+        "no title state"
+        ". when when"
+        ". workflow workflow";
     }
-    .runWhen,
     .runTook {
       display: none;
     }
