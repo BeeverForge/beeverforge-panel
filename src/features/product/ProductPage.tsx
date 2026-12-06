@@ -588,7 +588,7 @@ function Agenda({ project }: { project: string }) {
 
 /** "Being built" is said of a card a job holds on the floor, not of one that merely has the `started`
  *  signal; a card in In progress with no job says so, and over a floor nobody could read neither is said. */
-const sameRef = (a: string, b: string) => String(a).replace(/^#/, "") === String(b).replace(/^#/, "");
+const sameRef = (a: string | null | undefined, b: string | null | undefined) => String(a).replace(/^#/, "") === String(b).replace(/^#/, "");
 
 function building(c: { ref: string; column: string }, floor: ReturnType<typeof useJobsRead>, project: string) {
   // Only a list the engine answered just now is said as fact: a kept one may have changed (it is marked stale).
