@@ -2,14 +2,16 @@
 // BeeverForge/beeverforge-panel#49. A person moves between products from the top bar, so the
 // conversation left open is each product's own.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductPage } from "./ProductPage";
 
 const room = vi.hoisted(() => ({ project: "", opened: [] as string[] }));
 vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => ({}) }));
-vi.mock("../../api/actions", () => ({ act: async () => ({ ok: true, message: "", data: {} }) }));
+vi.mock("../../api/actions", () => ({
+  act: async (name: string) => ({ ok: true, message: "", data: name === "product_requirements" ? { requirements: [{ number: 7, title: "Export", status: "draft" }] } : {} }),
+}));
 vi.mock("../../live/productSocket", () => ({
   newSession: () => "new",
   useProductConversation: (project: string, shared: boolean, session: string) => {
@@ -55,5 +57,45 @@ describe("the conversation a product was left on", () => {
     open("ceres");
     expect(localStorage.getItem("bf.prod.session.ceres")).toBe("");
     expect(localStorage.getItem("bf.prod.session.borea")).toBe("s1");
+  });
+});
+
+describe("a draft typed in a conversation", () => {
+  it("is there again after switching to another conversation and back", () => {
+    open("borea");
+    const box = () => screen.getByLabelText("Message the product role") as HTMLTextAreaElement;
+    fireEvent.change(box(), { target: { value: "half a thought" } });
+    fireEvent.input(box());
+    fireEvent.click(screen.getByText("# Project room"));
+    expect(box().value).toBe("");
+    fireEvent.click(screen.getByText("Your first conversation"));
+    expect(box().value).toBe("half a thought");
+  });
+});
+
+describe("Ask on a requirement", () => {
+  const box = () => screen.getByLabelText("Message the product role") as HTMLTextAreaElement;
+  const ask = async () => fireEvent.click(await screen.findByRole("button", { name: "Ask" }));
+
+  it("fills the box again when the page is opened a second time", async () => {
+    open("ask-twice");
+    await ask();
+    await waitFor(() => expect(box().value).toBe("About requirement 7 (Export): "));
+    fireEvent.change(box(), { target: { value: "" } });
+    fireEvent.input(box());
+    cleanup();
+    open("ask-twice");
+    await ask();
+    await waitFor(() => expect(box().value).toBe("About requirement 7 (Export): "));
+  });
+
+  it("counts as a draft that survives switching conversation and back", async () => {
+    open("ask-draft");
+    await ask();
+    await waitFor(() => expect(box().value).toBe("About requirement 7 (Export): "));
+    fireEvent.click(screen.getByText("# Project room"));
+    expect(box().value).toBe("");
+    fireEvent.click(screen.getByText("Your first conversation"));
+    expect(box().value).toBe("About requirement 7 (Export): ");
   });
 });
