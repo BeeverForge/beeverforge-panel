@@ -100,7 +100,7 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
       }
       client.setQueryData(keys.engine, merged);
       lastJobs = merged.jobs;
-      useLive.getState().set({ engine: "live", engineAt: Date.now() });
+      useLive.getState().set({ engine: "live", engineAt: Date.now(), engineEnded: null });
       nudge();
     };
     es.onerror = () => {
@@ -121,13 +121,16 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
       window.clearTimeout(silence);
       halted = true;
       es.close();
+      let detail = "";
       let why = "";
       try {
-        why = (JSON.parse((ev as MessageEvent).data) as Partial<EndedData>).detail ?? "";
+        const body = JSON.parse((ev as MessageEvent).data) as Partial<EndedData>;
+        detail = body.detail ?? "";
+        why = body.why ?? "";
       } catch {
         /* the event carried no body */
       }
-      useLive.getState().set({ engine: "ended", endedWhy: why });
+      useLive.getState().set({ engine: "ended", endedWhy: detail, engineEnded: { why, detail } });
       const probe = async () => {
         if (stopped) return;
         try {

@@ -10,6 +10,8 @@ import { q } from "../../api/queries";
 import { landingLine } from "../../app/lines";
 import type { ActResult } from "../../api/types";
 import { newSession, useProductConversation, type Turn } from "../../live/productSocket";
+import { endedWord } from "../../live/gate";
+import { useLive } from "../../live/status";
 import { ago, useNow } from "../../live/clock";
 import { JobsStale } from "../../live/JobsStale";
 import { holdsLine, useJobsRead } from "../../live/jobsRead";
@@ -351,6 +353,9 @@ function Conversation({ draftKey, project, agent, room, session, seed, seededRef
     }
   };
 
+  const link = useLive((st) => st.product);
+  const productEnded = useLive((st) => st.productEnded);
+
   return (
     <main
       className={s.chat}
@@ -374,7 +379,16 @@ function Conversation({ draftKey, project, agent, room, session, seed, seededRef
       <header className={s.chatHead}>
         <h1>{room ? "Project room" : "Your conversation"}</h1>
         <span className={s.scope}>{room ? "Shared" : "Private"}</span>
-        <PresenceLine presence={chat.presence} agent={agent} />
+        {/* The page's own session first: a conversation the server ended, or one out of reconnect
+            attempts, is said as that. Anything else is the role's presence (PresenceLine), which
+            also says "connecting…" while the socket reopens. */}
+        {link === "ended" || link === "offline" ? (
+          <span className={s.presence} data-state="offline" role="status">
+            {link === "ended" ? endedWord(productEnded) : "offline"}
+          </span>
+        ) : (
+          <PresenceLine presence={chat.presence} agent={agent} />
+        )}
       </header>
       <div
         className={s.thread}

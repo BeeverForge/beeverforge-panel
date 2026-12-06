@@ -6,7 +6,9 @@
 // One nothing recorded, a rejection, stays. The hook is the real one; the socket is a stand-in.
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HEALTHY_AFTER_MS, MAX_ATTEMPTS } from "./gate";
 import { useProductConversation } from "./productSocket";
+import { useLive } from "./status";
 
 class Socket {
   static last: Socket | null = null;
@@ -173,6 +175,176 @@ describe("what a click came to", () => {
       ["Not recorded. Nothing was written.", undefined],
       ["that proposal changed or was already answered", "Refused"],
     ]);
+  });
+});
+
+describe("after the server says bye", () => {
+  it("says ended, not reconnecting, asks the gate, and reopens once it answers", async () => {
+    vi.useFakeTimers();
+    const gate = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", gate);
+    const opened: Socket[] = [];
+    class Counting extends Socket {
+      constructor() {
+        super();
+        opened.push(this);
+      }
+    }
+    vi.stubGlobal("WebSocket", Counting);
+    renderHook(() => useProductConversation("borea", false, "s9"));
+    await act(async () => {});
+    const sock = Socket.last!;
+    act(() => sock.hear({ kind: "bye", data: { reason: "ended", ended: { why: "signed_out", status: 401, detail: "signed out" } } }));
+    act(() => sock.onclose!());
+    expect(useLive.getState().product).toBe("ended");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
+    expect(gate).toHaveBeenCalled();
+    expect(opened).toHaveLength(2);
+    vi.useRealTimers();
+  });
+
+  it("stops reconnecting after a bounded number of tries", async () => {
+    vi.useFakeTimers();
+    const opened: Socket[] = [];
+    // A socket that never opens: each one closes at once.
+    class Refused {
+      readyState = 3;
+      onclose: (() => void) | null = null;
+      constructor() {
+        opened.push(this as unknown as Socket);
+      }
+      close() {}
+    }
+    vi.stubGlobal("WebSocket", Refused);
+    renderHook(() => useProductConversation("borea", false, "s10"));
+    for (let i = 0; i < 30; i++) {
+      await act(async () => {
+        opened.at(-1)!.onclose?.();
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+    }
+    expect(opened.length).toBeLessThanOrEqual(10);
+    expect(useLive.getState().product).toBe("offline");
+    vi.useRealTimers();
+  });
+
+  it("checks a product-only credential with the product room's read, and stops on a 403", async () => {
+    vi.useFakeTimers();
+    const gate = vi.fn(async (_url: string) => new Response("{}", { status: 403 }));
+    vi.stubGlobal("fetch", gate);
+    renderHook(() => useProductConversation("borea", false, "s11"));
+    await act(async () => {});
+    const sock = Socket.last!;
+    act(() => sock.hear({ kind: "bye", data: { reason: "ended", ended: { why: "signed_out", status: 401, detail: "x" } } }));
+    act(() => sock.onclose!());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(10 * 60_000)));
+    expect(gate).toHaveBeenCalledTimes(1);
+    expect(String(gate.mock.calls[0]![0])).toBe("/api/v1/product/projects");
+    expect(useLive.getState()).toMatchObject({ product: "ended", productEnded: { why: "not_allowed" } });
+    vi.useRealTimers();
+  });
+
+  it("is bounded when the server accepts and says bye at once, and keeps the ended state", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const opened: Socket[] = [];
+    class Counting extends Socket {
+      constructor() {
+        super();
+        opened.push(this);
+      }
+    }
+    vi.stubGlobal("WebSocket", Counting);
+    renderHook(() => useProductConversation("borea", false, "s12"));
+    for (let i = 0; i < 40; i++) {
+      await act(async () => {
+        const sock = opened.at(-1)!;
+        sock.onopen?.();
+        sock.hear({ kind: "bye", data: { reason: "ended", ended: { why: "signed_out", status: 401, detail: "x" } } });
+        sock.onclose?.();
+        await vi.advanceTimersByTimeAsync(15_000);
+      });
+    }
+    expect(opened.length).toBeLessThanOrEqual(10);
+    expect(useLive.getState()).toMatchObject({ product: "ended", productEnded: { why: "signed_out" } });
+    vi.useRealTimers();
+  });
+
+  // A frame is not health. Every reopen is answered with the history, so a server that sends it and
+  // then ends the socket used to start the count over each time and was reopened without limit.
+  it("is bounded when the server sends the history before it says bye", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const opened: Socket[] = [];
+    class Counting extends Socket {
+      constructor() {
+        super();
+        opened.push(this);
+      }
+    }
+    vi.stubGlobal("WebSocket", Counting);
+    renderHook(() => useProductConversation("borea", false, "s13"));
+    for (let i = 0; i < 40; i++) {
+      await act(async () => {
+        const sock = opened.at(-1)!;
+        sock.onopen?.();
+        sock.hear({ kind: "history", turns: [], staged: null });
+        sock.hear({ kind: "bye", data: { reason: "ended", ended: { why: "signed_out", status: 401, detail: "x" } } });
+        sock.onclose?.();
+        await vi.advanceTimersByTimeAsync(15_000);
+      });
+    }
+    expect(opened.length).toBeLessThanOrEqual(10);
+    expect(useLive.getState()).toMatchObject({ product: "ended", productEnded: { why: "signed_out" } });
+    vi.useRealTimers();
+  });
+
+  it("starts the attempts over once a connection has stayed up", async () => {
+    vi.useFakeTimers();
+    const opened: Socket[] = [];
+    class Counting extends Socket {
+      constructor() {
+        super();
+        opened.push(this);
+      }
+    }
+    vi.stubGlobal("WebSocket", Counting);
+    renderHook(() => useProductConversation("borea", false, "s14"));
+    for (let i = 0; i < 15; i++) {
+      await act(async () => {
+        const sock = opened.at(-1)!;
+        sock.onopen?.();
+        await vi.advanceTimersByTimeAsync(HEALTHY_AFTER_MS + 1000);
+        sock.onclose?.();
+        await vi.advanceTimersByTimeAsync(40_000);
+      });
+    }
+    // More reopenings than the bound allows in a row, and never given up on.
+    expect(opened.length).toBeGreaterThan(MAX_ATTEMPTS + 2);
+    expect(useLive.getState().product).not.toBe("offline");
+    vi.useRealTimers();
+  });
+
+  // After a reopen that sends no `presence` frame the head of the conversation must not stay on
+  // what the closed socket left: the subscription's own frames clear it.
+  it.each([["history", { kind: "history", turns: [], staged: null }], ["subscribed", { kind: "subscribed" }]])("is idle again once a reopened socket sends %s alone", async (_name, frame) => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const { result } = renderHook(() => useProductConversation("borea", false, `s15-${_name}`));
+    await act(async () => {});
+    act(() => Socket.last!.hear({ kind: "history", turns: [], staged: null }));
+    act(() => Socket.last!.hear({ kind: "presence", state: "answering", ahead: 0 }));
+    const first = Socket.last!;
+    act(() => first.hear({ kind: "bye", data: { reason: "ended", ended: { why: "signed_out", status: 401, detail: "x" } } }));
+    act(() => first.onclose!());
+    expect(useLive.getState().product).toBe("ended");
+    expect(result.current.presence.state).toBe("connecting");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
+    expect(Socket.last).not.toBe(first);
+    act(() => Socket.last!.hear(frame));
+    expect(useLive.getState().product).toBe("live");
+    expect(result.current.presence).toMatchObject({ state: "idle", ahead: 0 });
+    vi.useRealTimers();
   });
 });
 

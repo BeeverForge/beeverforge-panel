@@ -2,6 +2,7 @@
 // person moves between the project's room and their own conversations. Sent messages show at once
 // and are confirmed by the server's `ack`; what waits for a yes arrives as `staged`.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { askGate, backoff, type Ended, endedOf, HEALTHY_AFTER_MS, MAX_ATTEMPTS, PRODUCT_READ } from "./gate";
 import { useLive } from "./status";
 
 export interface Turn {
@@ -94,6 +95,11 @@ export function useProductConversation(project: string, room: boolean, session: 
     let tries = 0;
     let timer: number | undefined;
     let stopped = false;
+    let ended: Ended | null = null;
+    // The attempts start over only once a connection has stayed up for HEALTHY_AFTER_MS, never on a
+    // frame: every reopen is answered with `history`, so a server that ends the socket right after
+    // it would otherwise never run out of attempts.
+    let healthy: number | undefined;
     subscribed.current = false;
     const subscribe = () => {
       const sock = ws.current;
@@ -107,8 +113,10 @@ export function useProductConversation(project: string, room: boolean, session: 
       const sock = new WebSocket(u);
       ws.current = sock;
       sock.onopen = () => {
-        tries = 0;
-        useLive.getState().set({ product: "live" });
+        ended = null;
+        useLive.getState().set({ product: "live", productEnded: null });
+        window.clearTimeout(healthy);
+        healthy = window.setTimeout(() => (tries = 0), HEALTHY_AFTER_MS);
         subscribe();
       };
       sock.onmessage = (ev) => {
@@ -189,16 +197,40 @@ export function useProductConversation(project: string, room: boolean, session: 
             subscribe();
             break;
           case "bye":
+            ended = endedOf(m);
             sock.close();
             break;
         }
       };
       sock.onclose = () => {
+        window.clearTimeout(healthy);
         subscribed.current = false;
         if (stopped) return;
-        useLive.getState().set({ product: "reconnecting" });
+        // The page is reconnecting, not the role unreachable: "offline" is only what the server's
+        // `presence` frame says of the role, and the next `subscribed` or `history` clears this.
         setPresence({ state: "connecting", ahead: 0 });
-        timer = window.setTimeout(open, Math.min(30_000, 1000 * 2 ** Math.min(tries++, 5)));
+        if (tries >= MAX_ATTEMPTS) {
+          // Out of attempts: an ending the server named stays what it was, never "offline".
+          useLive.getState().set(ended ? { product: "ended", productEnded: ended } : { product: "offline" });
+          return;
+        }
+        const wait = backoff(tries++);
+        if (!ended) {
+          useLive.getState().set({ product: "reconnecting" });
+          timer = window.setTimeout(open, wait);
+          return;
+        }
+        // The gate ended it: say so, and come back only once the gate answers. A product-only
+        // credential is checked with a read it may make: the product room's.
+        useLive.getState().set({ product: "ended", productEnded: ended });
+        timer = window.setTimeout(async () => {
+          if (stopped) return;
+          const answer = await askGate(PRODUCT_READ);
+          if (stopped) return;
+          if (answer === "open") open();
+          else if (answer === "not_allowed") useLive.getState().set({ product: "ended", productEnded: { why: "not_allowed", detail: ended?.detail ?? "" } });
+          else sock.onclose?.(new CloseEvent("close"));
+        }, wait);
       };
     };
     open();
