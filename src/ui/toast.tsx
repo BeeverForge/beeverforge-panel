@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import s from "./toast.module.css";
 import { Icon } from "./Icon";
 
-export type ToastTone = "ok" | "alarm" | "info";
+export type ToastTone = "ok" | "warn" | "alarm" | "info";
 
 interface Toast {
   id: number;
@@ -30,6 +30,7 @@ export const useToasts = create<ToastState>((set) => ({
 
 export const toast = {
   ok: (title: string, body?: string) => useToasts.getState().push({ title, body, tone: "ok" }),
+  warn: (title: string, body?: string) => useToasts.getState().push({ title, body, tone: "warn" }),
   info: (title: string, body?: string) => useToasts.getState().push({ title, body, tone: "info" }),
   alarm: (title: string, body?: string) => useToasts.getState().push({ title, body, tone: "alarm" }),
 };
@@ -43,7 +44,7 @@ function Item({ t }: { t: Toast }) {
   }, [t, drop]);
   return (
     <li className={s.toast} data-tone={t.tone}>
-      <Icon name={t.tone === "alarm" ? "alert" : t.tone === "ok" ? "check" : "clock"} size={15} />
+      <Icon name={t.tone === "alarm" || t.tone === "warn" ? "alert" : t.tone === "ok" ? "check" : "clock"} size={15} />
       <div className={s.text}>
         <strong>{t.title}</strong>
         {t.body && <span>{t.body}</span>}

@@ -166,7 +166,7 @@ export function BoardPage() {
           opening another card (from the find box, or Back) starts a drawer of its own. */}
       {search.card && <CardDrawer key={`${project}\u0000${search.card}`} project={project} cardRef={search.card} preview={Boolean(search.preview)} onClose={closeDrawer} readOnly={readOnly} />}
       {search.pr && <PrDrawer project={project} pr={search.pr} onClose={closeDrawer} readOnly={readOnly} />}
-      {search.create && !readOnly && <CardForm project={project} board={board.data} onClose={closeDrawer} />}
+      {search.create && !readOnly && <CardForm project={project} board={board.data} onClose={closeDrawer} onCreated={open} />}
     </div>
   );
 }

@@ -4,24 +4,34 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { act } from "../../api/actions";
 import { isGatewayFailure, Unreachable } from "../../api/http";
 import { keys } from "../../api/queries";
-import type { BoardRead } from "../../api/types";
+import type { ActResult, BoardRead } from "../../api/types";
 import { toast } from "../../ui/toast";
 import type { Fields } from "./cardBody";
 
-const said = (e: unknown) => (e instanceof Error ? e.message : "it did not say why");
+const said = (e: unknown) =>
+  e instanceof Error ? e.message : "it did not say why";
 
 export function useBoardWrites(project: string) {
   const client = useQueryClient();
-  const refresh = () => void client.invalidateQueries({ queryKey: ["board", project] });
+  const refresh = () =>
+    void client.invalidateQueries({ queryKey: ["board", project] });
 
   const move = useMutation({
-    mutationFn: (v: { issue: string; column: string }) => act("card_move", { project, issue: v.issue, column: v.column }),
+    mutationFn: (v: { issue: string; column: string }) =>
+      act("card_move", { project, issue: v.issue, column: v.column }),
     onMutate: async ({ issue, column }) => {
       const key = keys.board(project);
       await client.cancelQueries({ queryKey: key });
       const before = client.getQueryData<BoardRead>(key);
       client.setQueryData<BoardRead>(key, (b) =>
-        b ? { ...b, cards: b.cards?.map((c) => (c.ref === issue ? { ...c, column } : c)) } : b,
+        b
+          ? {
+              ...b,
+              cards: b.cards?.map((c) =>
+                c.ref === issue ? { ...c, column } : c,
+              ),
+            }
+          : b,
       );
       return { before };
     },
@@ -30,19 +40,59 @@ export function useBoardWrites(project: string) {
       toast.alarm(`#${issue} stays where it was`, said(e));
     },
     onSuccess: (out, { issue, column }) => {
-      const queue = client.getQueryData<BoardRead>(keys.board(project))?.pickup_column;
-      if (column === queue) toast.ok(`#${issue} is in the queue`, "Pickup takes it in order — the line runs one card at a time.");
+      const queue = client.getQueryData<BoardRead>(
+        keys.board(project),
+      )?.pickup_column;
+      if (column === queue)
+        toast.ok(
+          `#${issue} is in the queue`,
+          "Pickup takes it in order — the line runs one card at a time.",
+        );
       else toast.ok(`#${issue}`, out.message);
     },
     onSettled: refresh,
   });
 
-  const create = useMutationFor("card_create", "Card created", project, refresh, true);
-  const edit = useMutationFor("card_edit", "Card saved", project, refresh, true);
+  const create = useMutationFor(
+    "card_create",
+    "Card created",
+    project,
+    refresh,
+    true,
+    (out) => {
+      const refusal = out.data?.refusal;
+      // The card exists, but pickup will not take it: that is said as a warning, not as success.
+      if (typeof refusal === "string" && refusal)
+        toast.warn("Card created — pickup would refuse it", refusal);
+      else toast.ok("Card created", out.message);
+    },
+  );
+  const edit = useMutationFor(
+    "card_edit",
+    "Card saved",
+    project,
+    refresh,
+    true,
+  );
   const close = useMutationFor("card_close", "Card closed", project, refresh);
-  const remove = useMutationFor("card_remove", "Card removed", project, refresh);
-  const reopen = useMutationFor("card_reopen", "Card reopened", project, refresh);
-  const comment = useMutationFor("card_comment", "Comment posted", project, refresh);
+  const remove = useMutationFor(
+    "card_remove",
+    "Card removed",
+    project,
+    refresh,
+  );
+  const reopen = useMutationFor(
+    "card_reopen",
+    "Card reopened",
+    project,
+    refresh,
+  );
+  const comment = useMutationFor(
+    "card_comment",
+    "Comment posted",
+    project,
+    refresh,
+  );
   const mergePr = useMutationFor("pr_merge", "Merged", project, refresh);
 
   return { move, create, edit, close, remove, reopen, comment, mergePr };
@@ -50,21 +100,44 @@ export function useBoardWrites(project: string) {
 
 /** A write whose answer never came back (no connection, a timeout, a gateway answering for the API):
  *  the server may have done it, so it is neither done nor refused. */
-export const isUnconfirmed = (e: unknown) => e instanceof Unreachable || isGatewayFailure(e) || (e instanceof Error && e.name === "AbortError");
+export const isUnconfirmed = (e: unknown) =>
+  e instanceof Unreachable ||
+  isGatewayFailure(e) ||
+  (e instanceof Error && e.name === "AbortError");
 
-function useMutationFor(name: string, done: string, project: string, refresh: () => void, saves = false) {
+function useMutationFor(
+  name: string,
+  done: string,
+  project: string,
+  refresh: () => void,
+  saves = false,
+  announce?: (out: ActResult) => void,
+) {
   return useMutation({
-    mutationFn: (params: Record<string, unknown>) => act(name, { project, ...params }),
-    onSuccess: (out) => toast.ok(done, out.message),
+    mutationFn: (params: Record<string, unknown>) =>
+      act(name, { project, ...params }),
+    onSuccess: (out) =>
+      announce ? announce(out) : toast.ok(done, out.message),
     onError: (e) =>
       saves && isUnconfirmed(e)
-        ? toast.alarm(`${done.replace(/ed$/, "")} — unconfirmed`, "The answer was lost, so the card may have been saved. Check the board before saving again.")
+        ? toast.alarm(
+            `${done.replace(/ed$/, "")} — unconfirmed`,
+            "The answer was lost, so the card may have been saved. Check the board before saving again.",
+          )
         : toast.alarm(`${done.replace(/ed$/, "")} — not done`, said(e)),
     // READ AGAIN WHATEVER IT CAME TO: a refused write can leave words on what it was about (a
     // refused merge leaves the forge's own on the pull request), and the page shows them only once
     // it reads them.
     onSettled: refresh,
   });
+}
+
+/** The reference of a card the server just made, when it said one. */
+export function createdRef(out: ActResult): string {
+  const ref = out.data?.issue ?? out.data?.ref;
+  return typeof ref === "string" || typeof ref === "number"
+    ? String(ref).replace(/^#/, "")
+    : "";
 }
 
 /** What pickup would make of a draft (`card_check`), and the draft as the server's parser reads it.
