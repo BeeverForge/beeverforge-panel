@@ -11,6 +11,7 @@ import { landingLine } from "../../app/lines";
 import type { ActResult } from "../../api/types";
 import { newSession, useProductConversation, type Turn } from "../../live/productSocket";
 import { ago, useNow } from "../../live/clock";
+import { holdsLine, useJobsRead } from "../../live/jobsRead";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { Markdown } from "../../ui/Markdown";
@@ -584,9 +585,18 @@ function Agenda({ project }: { project: string }) {
   );
 }
 
+/** "Being built" is said of a card a job holds on the floor, not of one that merely has the `started`
+ *  signal; a card in In progress with no job says so, and over a floor nobody could read neither is said. */
+function building(c: { ref: string; column: string }, floor: ReturnType<typeof useJobsRead>, project: string) {
+  if (floor.state !== "current" && floor.state !== "kept") return "";
+  if (floor.jobs.some((j) => j.issue === c.ref && holdsLine(j, project))) return " · being built";
+  return c.column.trim().toLowerCase() === "in progress" ? " · no work running" : "";
+}
+
 function Cards({ project }: { project: string }) {
   const read = useAct<{ cards?: { ref: string; title: string; column: string; started?: boolean; opened_by_product?: string }[] | null }>("product_board", project);
   const client = useQueryClient();
+  const floor = useJobsRead();
   const [opened, setOpened] = useState<string | null>(null);
   const look = useMutation({
     mutationFn: (name: string) => act(name, { project }),
@@ -625,7 +635,7 @@ function Cards({ project }: { project: string }) {
                 </span>{" "}
                 <span className={s.sub}>
                   {c.column}
-                  {c.started ? " · being built" : ""}
+                  {building(c, floor, project)}
                   {c.opened_by_product ? " · opened from a conversation" : ""}
                 </span>
               </button>
