@@ -248,5 +248,9 @@ test.describe("the pull request from the merge gate", () => {
     const ask = column(page).getByRole("listitem").filter({ hasText: project });
     await expect(ask.getByText(/could not be read, so it cannot be opened from here/)).toBeVisible();
     await expect(ask.getByRole("link", { name: /Open the pull request/ })).toHaveCount(0);
+    // The page reads the inbox again whenever the engine stream says something moved (and on a timer
+    // while that stream is down). A read still in the handler when the test ends has its response
+    // disposed under `.json()`: drop the route without waiting on it, and ignore that error (#198).
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 });
