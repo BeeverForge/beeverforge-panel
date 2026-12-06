@@ -10,6 +10,7 @@ import { useJobLog } from "../../live/jobLog";
 import { toneOf } from "../../live/pipeline";
 import { ago, money, useNow } from "../../live/clock";
 import { Dot, Note, Skeleton } from "../../ui/Button";
+import { Said } from "../../ui/text";
 import { LogFeed, findIn } from "./LogFeed";
 import s from "./logs.module.css";
 
@@ -20,12 +21,15 @@ export function LogsPage() {
   const project = params.project ?? "";
   const issue = params.issue ?? "";
   const journal = useQuery(q.journal());
+  const board = useQuery({ ...q.board(project), enabled: Boolean(project) });
+  const pickup = board.data?.pickup_column ? `“${board.data.pickup_column}”` : "the pickup column";
   const words = useWords();
   const now = useNow();
   const [find, setFind] = useState("");
   const [state, setState] = useState("");
 
-  const rows = (journal.data ?? []).filter((j) => !project || j.project === project);
+  const everyRun = journal.data ?? [];
+  const rows = everyRun.filter((j) => !project || j.project === project);
   const states = [...new Set(rows.map((r) => r.state ?? ""))].filter(Boolean).sort();
   const term = find.trim().toLowerCase();
   const shown = rows.filter((r) => (!state || r.state === state) && (!term || `${r.project} #${r.issue} ${r.state}`.toLowerCase().includes(term)));
@@ -53,6 +57,9 @@ export function LogsPage() {
               ))}
             </select>
           </div>
+          <p className={s.sub}>
+            These logs are one journal per job on this machine, not container output. The worker's own output is in <code>docker compose logs -f worker</code>.
+          </p>
           {journal.isPending ? (
             <div className={s.rows}>
               {[0, 1, 2, 3].map((i) => (
@@ -62,7 +69,13 @@ export function LogsPage() {
           ) : journal.isError ? (
             <Note tone="alarm">The journals could not be read — {(journal.error as Error).message}</Note>
           ) : !shown.length ? (
-            <Note>{rows.length ? "No run matches." : "No run has written a journal on this machine yet."}</Note>
+            <Note>
+              {rows.length
+                ? "No run matches."
+                : project
+                  ? `No run of ${project} has written a journal yet${everyRun.length ? " (other lines have)" : ""}. Move a card to ${pickup}, or scan ${pickup} now, and a run starts.`
+                  : "No run has written a journal on this machine yet. Move a card to the pickup column, or scan it now, and a run starts."}
+            </Note>
           ) : (
             <ol className={s.rows}>
               {shown.map((r) => {
@@ -97,10 +110,12 @@ function RunLog({ project, issue }: { project: string; issue: string }) {
   const engine = useEngine();
   const live = (engine.data?.jobs ?? []).some((j) => j.project === project && j.issue === issue && j.status === "running");
   const stream = useJobLog(project, issue, live);
-  const read = useQuery({ ...q.jobEvents(project, issue), enabled: !live });
+  // A running log that is not streaming is read once, so a refusal can be said in the server's words.
+  const streaming = stream.link === "live" || stream.events.length > 0;
+  const read = useQuery({ ...q.jobEvents(project, issue), enabled: !live || !streaming });
   const [find, setFind] = useState("");
   const [all, setAll] = useState(false);
-  const events = live ? stream.events : (read.data ?? []);
+  const events = live ? (streaming ? stream.events : (read.data ?? [])) : (read.data ?? []);
   const dropped = live ? stream.dropped : 0;
   const found = findIn(events, find);
   const searching = Boolean(find.trim());
@@ -132,7 +147,7 @@ function RunLog({ project, issue }: { project: string; issue: string }) {
         </div>
         <input type="search" placeholder="Find in this log" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Find in this log" className={s.find} />
       </div>
-      {!live && read.isError ? (
+      {read.isError && (!live || !streaming) ? (
         <Note tone="alarm">This run's log could not be read — {(read.error as Error).message}. That is not a run that wrote nothing.</Note>
       ) : (
         <>
@@ -147,7 +162,19 @@ function RunLog({ project, issue }: { project: string; issue: string }) {
           {dropped > 0 && (
             <p className={s.sub}>The first {dropped} lines of this running log were dropped to keep it small; the log on disk has them.</p>
           )}
-          <LogFeed events={shown} follow={live} find={find} height="calc(100dvh - 250px)" label={`Log of ${project} #${issue}`} empty={searching && events.length ? "No line matches." : !live && read.isPending ? "Reading the journal…" : "No journal for this run on this machine."} />
+          <LogFeed events={shown} follow={live} find={find} height="calc(100dvh - 250px)" label={`Log of ${project} #${issue}`} empty={
+              searching && events.length ? (
+                "No line matches."
+              ) : live && !streaming ? (
+                read.isPending ? "Reading the journal…" : <Said text="Waiting for this run's first line. The worker's own output is in `docker compose logs -f worker`." />
+              ) : live ? (
+                <Said text="Waiting for this run's first line. The worker's own output is in `docker compose logs -f worker`." />
+              ) : read.isPending ? (
+                "Reading the journal…"
+              ) : (
+                <Said text="No journal for this run on this machine. The worker's own output is in `docker compose logs -f worker`." />
+              )
+            } />
         </>
       )}
     </>
