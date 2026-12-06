@@ -11,7 +11,7 @@ import { useJobLog } from "../../live/jobLog";
 import { runStartedAt } from "../../live/runClock";
 import { GateFacts } from "../answer/GateFacts";
 import { useFloorHeard } from "../../live/heard";
-import { jobsReadOf, scanOffered } from "../../live/jobsRead";
+import { jobsReadOf, scanOffered, workflowNote } from "../../live/jobsRead";
 import { JobsStale } from "../../live/JobsStale";
 import { needLabel, useWords } from "../../api/words";
 import { nowOf, positionFromLog, stationsFor, toneOf } from "../../live/pipeline";
@@ -266,7 +266,11 @@ function RecentRuns({ project, onOpen }: { project: string; onOpen: (issue: stri
                   {ago(r.when, now)}
                   {r.when ? ` · ${exactly(r.when)}` : ""}
                 </span>
-                {r.workflow && <span className={s.runTook}>{r.workflow}</span>}
+                {/* Always drawn, so every row has the same cells: a run the engine no longer lists
+                    has no id to show, and says so rather than leaving the place empty. */}
+                <span className={s.runWorkflow} title={r.workflow || undefined}>
+                  {workflowNote(r.workflow, jobsRead.state)}
+                </span>
                 <span className={s.runTook}>{r.took ? duration(r.took) : ""}</span>
               </button>
               <EngineLink

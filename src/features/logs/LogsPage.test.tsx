@@ -3,7 +3,7 @@
 // as displayed; says "no line matches" on no hit; the header counts; a switch of run resets the
 // search and "Show all"; a cut log says "last N of M".
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { keys } from "../../api/queries";
@@ -12,7 +12,7 @@ import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { LogsPage } from "./LogsPage";
 
-const server = vi.hoisted(() => ({ logs: {} as Record<string, unknown[]>, params: { project: "acme", issue: "7" }, running: false, fail: false, failEvents: "", pickup: "", hold: null as Promise<void> | null, journal: [] as unknown[] }));
+const server = vi.hoisted(() => ({ logs: {} as Record<string, unknown[]>, params: { project: "acme", issue: "7" }, running: false, fail: false, failEvents: "", pickup: "", hold: null as Promise<void> | null, journal: [] as unknown[], engineJobs: [] as unknown[], engineHold: null as Promise<void> | null }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
@@ -23,7 +23,11 @@ vi.mock("../../api/http", async (original) => ({
     if (m && server.failEvents) throw new Error(server.failEvents);
     if (m) return server.logs[m[1]!] ?? [];
     if (path.startsWith("/api/v1/board/")) return { pickup_column: server.pickup || null };
-    if (path === "/api/v1/temporal/jobs") return { connected: true, jobs: server.running ? [{ project: "acme", issue: server.params.issue, status: "running" }] : [] };
+    if (path === "/api/v1/temporal/jobs") {
+      // The engine's answer, until a test lets it go.
+      if (server.engineHold) await server.engineHold;
+      return { connected: true, jobs: [...(server.running ? [{ project: "acme", issue: server.params.issue, status: "running" }] : []), ...server.engineJobs] };
+    }
     if (path === "/api/v1/jobs") return server.journal;
     return [];
   },
@@ -67,6 +71,8 @@ afterEach(() => {
   server.pickup = "";
   server.hold = null;
   server.journal = [];
+  server.engineJobs = [];
+  server.engineHold = null;
   vi.unstubAllGlobals();
 });
 
@@ -155,19 +161,99 @@ describe("a running log that dropped lines", () => {
   });
 });
 
+// BeeverForge/beeverforge-panel#207. The list counts what the filters leave, each row says when the
+// run last wrote to the minute, states are named as they are drawn, and the engine's workflow id is on
+// the row and searchable: the engine holds it and the journal does not, so a run only the journal
+// knows says it has none to show, and says nothing of it until the engine has answered.
 describe("the runs list (#207)", () => {
-  const rows = [
+  const journal = [
     { project: "acme", issue: "7", state: "needs_refinement", updated: "2026-03-04T10:15:00Z", events: 3, cost_usd: 1 },
-    { project: "acme", issue: "8", state: "merged", updated: "2026-03-05T10:15:00Z", events: 3, cost_usd: 1 },
+    { project: "acme", issue: "8", state: "merged", updated: "2026-03-05T16:40:00Z", events: 3, cost_usd: 1 },
+    { project: "acme", issue: "9", state: "merged", updated: "2026-02-01T08:05:00Z", events: 3, cost_usd: 1 },
   ];
-  it("counts the runs that match the filter, shows the exact time, and matches the state as displayed", async () => {
+  // The engine still lists 7 and 8; 9 is only in the journal on disk.
+  const engineJobs = [
+    { project: "acme", issue: "7", status: "completed", workflow_id: "wf-acme-7-abc" },
+    { project: "acme", issue: "8", status: "completed", workflow_id: "wf-acme-8-def" },
+  ];
+  // What a reader sees of a moment, written here and not by the page: the date with its year, and the hour and minute.
+  const exact = (iso: string) => new Date(iso).toLocaleString([], { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+  const list = () => within(screen.getByRole("complementary", { name: "Runs" }));
+  const row = (issue: string) => list().getByText(`acme #${issue}`).closest("li")!;
+  const find = (text: string) => fireEvent.change(screen.getByRole("searchbox", { name: "Find a run" }), { target: { value: text } });
+  const stateFilter = () => screen.getByLabelText("Only runs in this state") as HTMLSelectElement;
+  const onTheLine = () => {
     server.params = { project: "acme", issue: "" };
-    server.journal = rows;
+    server.journal = journal;
+    server.engineJobs = engineJobs;
+  };
+  function holdTheEngine() {
+    let release!: () => void;
+    server.engineHold = new Promise<void>((resolve) => (release = resolve));
+    return release;
+  }
+
+  it("counts the runs the filters leave, and says so again as they change", async () => {
+    onTheLine();
     page();
-    expect(await screen.findByText("2 runs")).toBeTruthy();
-    expect(screen.getAllByText(/2026/).length).toBeGreaterThan(0);
-    fireEvent.change(screen.getByRole("searchbox", { name: "Find a run" }), { target: { value: "needs refinement" } });
+    expect(await screen.findByText("3 runs")).toBeTruthy();
+    fireEvent.change(stateFilter(), { target: { value: "merged" } });
+    expect(screen.getByText("2 runs")).toBeTruthy();
+    find("acme-8");
     expect(screen.getByText("1 run")).toBeTruthy();
+    find("zzz");
+    expect(screen.getByText("0 runs")).toBeTruthy();
+    expect(screen.getByText("No run matches.")).toBeTruthy();
+  });
+
+  it("shows each run's own exact time", async () => {
+    onTheLine();
+    page();
+    await screen.findByText("3 runs");
+    for (const r of journal) expect(row(r.issue).textContent).toContain(exact(r.updated));
+    // Another run's time is not drawn on this row.
+    expect(row("7").textContent).not.toContain(exact(journal[1]!.updated));
+  });
+
+  it("names the states as they are drawn, in the filter and in the search", async () => {
+    onTheLine();
+    page();
+    await screen.findByText("3 runs");
+    expect(within(stateFilter()).getAllByRole("option").map((o) => o.textContent)).toEqual(["Every state", "merged", "needs refinement"]);
+    fireEvent.change(stateFilter(), { target: { value: "needs_refinement" } });
+    expect(screen.getByText("1 run")).toBeTruthy();
+    expect(row("7")).toBeTruthy();
+    expect(list().queryByText("acme #8")).toBeNull();
+    fireEvent.change(stateFilter(), { target: { value: "" } });
+    find("needs refinement");
+    expect(screen.getByText("1 run")).toBeTruthy();
+    expect(row("7")).toBeTruthy();
+  });
+
+  it("shows the workflow id on each row the engine lists, finds a run by it, and says when there is none", async () => {
+    onTheLine();
+    page();
+    await screen.findByText("3 runs");
+    await waitFor(() => expect(row("7").textContent).toContain("workflow wf-acme-7-abc"));
+    expect(row("8").textContent).toContain("workflow wf-acme-8-def");
+    expect(row("9").textContent).toContain("workflow id not known");
+    find("wf-acme-8");
+    expect(screen.getByText("1 run")).toBeTruthy();
+    expect(row("8")).toBeTruthy();
+    expect(list().queryByText("acme #7")).toBeNull();
+  });
+
+  it("does not say a workflow id is not known before the engine has answered", async () => {
+    onTheLine();
+    const release = holdTheEngine();
+    page();
+    await screen.findByText("3 runs");
+    expect(row("9").textContent).toContain("reading the workflow id");
+    expect(list().queryByText(/workflow id not known/)).toBeNull();
+    release();
+    await waitFor(() => expect(row("9").textContent).toContain("workflow id not known"));
+    expect(row("7").textContent).toContain("workflow wf-acme-7-abc");
   });
 });
 

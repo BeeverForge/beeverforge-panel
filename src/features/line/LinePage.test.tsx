@@ -6,7 +6,7 @@
 // whose answers a test changes between reads.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineJob } from "../../api/types";
 import { WordsContext } from "../../api/words";
@@ -25,6 +25,8 @@ const server = vi.hoisted(() => ({
   jobs: [] as unknown[] | null | "refused",
   /** What the inbox holds, the run's own log, and what each card's preview answers. */
   inbox: [] as unknown[],
+  /** The journals on disk (`/api/v1/jobs`): where a run the engine no longer lists is still read. */
+  journal: [] as unknown[],
   events: [] as unknown[],
   preview: {} as Record<string, unknown>,
 }));
@@ -50,6 +52,7 @@ vi.mock("../../api/http", async (original) => {
         return server.jobs === null ? { connected: false, jobs: null, error: DEADLINE } : { connected: true, jobs: server.jobs };
       }
       if (path === "/api/v1/inbox") return server.inbox;
+      if (path === "/api/v1/jobs") return server.journal;
       if (path.startsWith("/api/v1/preview/")) {
         const card = path.split("/").pop()!;
         if (!(card in server.preview)) throw new Error("the preview could not be read");
@@ -94,6 +97,7 @@ beforeEach(() => {
   server.floor = "ok";
   server.jobs = [];
   server.inbox = [];
+  server.journal = [];
   server.events = [];
   server.preview = {};
   window.scrollTo = () => {};
@@ -368,31 +372,73 @@ describe("how long a run has been working", () => {
     expect(await runningFor()).toMatch(/^3m /);
   });
 });
+// BeeverForge/beeverforge-panel#207. A run's row says when it ended to the minute, and the engine's
+// workflow id. The engine holds the id and the journal on disk does not, so a run only the journal
+// knows says it has none to show, in the same place.
 describe("a line's runs list (#207)", () => {
-  const done = { project: "acme", issue: "5", workflow_id: "wf-acme-5-abc", status: "completed", state: "needs_refinement", title: "Old card", close_time: "2026-03-04T10:15:00Z" };
+  const ended = { five: "2026-03-04T10:15:00Z", six: "2026-03-05T16:40:00Z", three: "2026-02-01T08:05:00Z" };
+  // What a reader sees of a moment, written here and not by the page: the date with its year, and the hour and minute.
+  const exact = (iso: string) => new Date(iso).toLocaleString([], { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const done = { project: "acme", issue: "5", workflow_id: "wf-acme-5-abc", status: "completed", state: "needs_refinement", title: "Old card", close_time: ended.five };
+  const engineRuns = () => [done, { ...done, issue: "6", workflow_id: "wf-other-6", title: "Other card", state: "merged", close_time: ended.six }];
+  const journalOnly = { project: "acme", issue: "3", state: "merged", updated: ended.three, events: 12, cost_usd: 0.4 };
 
-  it("shows each run's exact time and workflow id, and finds a run by its workflow id", async () => {
-    server.jobs = [done, { ...done, issue: "6", workflow_id: "wf-other-6", title: "Other card" }];
+  const runs = () => within(screen.getByRole("heading", { name: /^Runs/ }).closest("section")!);
+  const row = (issue: string) => runs().getByText(`#${issue}`).closest("li")!;
+  const find = (text: string) => fireEvent.change(screen.getByRole("searchbox", { name: "Find a run" }), { target: { value: text } });
+  const count = () => screen.getByRole("heading", { name: /^Runs/ }).textContent;
+  // The section is drawn once its reads have answered.
+  const loaded = async (issue: string) => {
+    await screen.findByRole("heading", { name: /^Runs/ });
+    await waitFor(() => expect(runs().getByText(`#${issue}`)).toBeTruthy());
+  };
+
+  it("shows each run's own exact time and workflow id, and a run the engine forgot says it has none", async () => {
+    server.jobs = engineRuns();
+    server.journal = [journalOnly];
     open();
-    expect(await screen.findByText("wf-acme-5-abc")).toBeTruthy();
-    expect(screen.getAllByText(/2026/).length).toBeGreaterThan(0);
-    const box = screen.getByRole("searchbox", { name: "Find a run" });
-    await act(async () => {
-      box.focus();
-    });
-    const { fireEvent } = await import("@testing-library/react");
-    fireEvent.change(box, { target: { value: "wf-acme-5" } });
-    expect(screen.queryByText("wf-other-6")).toBeNull();
-    expect(screen.getByText("wf-acme-5-abc")).toBeTruthy();
+    await loaded("3");
+    expect(row("5").textContent).toContain(exact(ended.five));
+    expect(row("5").textContent).toContain("workflow wf-acme-5-abc");
+    expect(row("6").textContent).toContain(exact(ended.six));
+    expect(row("6").textContent).toContain("workflow wf-other-6");
+    // Another run's time or id is not drawn on this row.
+    expect(row("5").textContent).not.toContain(exact(ended.six));
+    expect(row("5").textContent).not.toContain("wf-other-6");
+    expect(row("3").textContent).toContain(exact(ended.three));
+    expect(row("3").textContent).toContain("workflow id not known");
   });
 
-  it("finds a run by its state as displayed", async () => {
-    server.jobs = [done, { ...done, issue: "6", workflow_id: "wf-other-6", state: "merged" }];
+  // A grid with a column for each cell was broken by a row with one cell more: a run with an id had six
+  // cells on five columns, and the duration and the time wrapped onto rows of their own. Every row, whatever
+  // it knows, draws the same cells, so the stylesheet's grid is one grid for all of them.
+  it("draws the same cells on every row, whatever the run has", async () => {
+    server.jobs = [...engineRuns(), { ...done, issue: "8", workflow_id: undefined, title: "No id" }];
+    server.journal = [journalOnly];
     open();
-    await screen.findByText("wf-acme-5-abc");
-    const { fireEvent } = await import("@testing-library/react");
-    fireEvent.change(screen.getByRole("searchbox", { name: "Find a run" }), { target: { value: "needs refinement" } });
-    expect(screen.queryByText("wf-other-6")).toBeNull();
-    expect(screen.getByText("wf-acme-5-abc")).toBeTruthy();
+    await loaded("3");
+    const cells = ["3", "5", "6", "8"].map((issue) => row(issue).querySelector("button")!.children.length);
+    expect(cells).toEqual([6, 6, 6, 6]);
+  });
+
+  it("finds a run by its workflow id", async () => {
+    server.jobs = engineRuns();
+    open();
+    await loaded("5");
+    find("wf-acme-5");
+    expect(runs().queryByText("#6")).toBeNull();
+    expect(runs().getByText("#5")).toBeTruthy();
+    expect(count()).toContain("1");
+  });
+
+  it("finds a run by its state as displayed, and the count follows", async () => {
+    server.jobs = engineRuns();
+    open();
+    await loaded("5");
+    expect(count()).toContain("2");
+    find("needs refinement");
+    expect(runs().queryByText("#6")).toBeNull();
+    expect(runs().getByText("#5")).toBeTruthy();
+    expect(count()).toContain("1");
   });
 });
