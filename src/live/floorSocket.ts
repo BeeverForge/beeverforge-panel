@@ -4,6 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { token } from "../api/http";
 import { keys } from "../api/queries";
 import type { MessagesRead, ProjectRow } from "../api/types";
+import { askGate, backoff, endedOf, MAX_ATTEMPTS } from "./gate";
 import { useLive } from "./status";
 
 interface UpdateFrame {
@@ -24,6 +25,8 @@ export function startFloorSocket(client: QueryClient): FloorSocket {
   let tries = 0;
   let timer: number | undefined;
   let stopped = false;
+  // Set by a `bye` that carries `ended`: the gate said no, so the way back is to ask it.
+  let ended = false;
 
   const url = () => {
     const u = new URL("/api/stream", location.href);
@@ -40,6 +43,7 @@ export function startFloorSocket(client: QueryClient): FloorSocket {
     ws = sock;
     sock.onopen = () => {
       tries = 0;
+      ended = false;
       useLive.getState().set({ floor: "live" });
     };
     sock.onmessage = (ev) => {
@@ -55,14 +59,29 @@ export function startFloorSocket(client: QueryClient): FloorSocket {
         if (Array.isArray(f.projects)) client.setQueryData(keys.projects, f.projects);
         if (f.chat && f.project) client.setQueryData(keys.messages(f.project), f.chat);
       } else if (frame.kind === "bye") {
-        useLive.getState().set({ floor: (frame as { ended?: unknown }).ended ? "ended" : "reconnecting" });
+        ended = endedOf(frame) !== null;
+        useLive.getState().set({ floor: ended ? "ended" : "reconnecting" });
       }
     };
     sock.onclose = () => {
       if (stopped) return;
-      useLive.getState().set({ floor: "reconnecting" });
-      const wait = Math.min(30_000, 1000 * 2 ** Math.min(tries++, 5)) * (0.75 + Math.random() * 0.5);
-      timer = window.setTimeout(open, wait);
+      if (tries >= MAX_ATTEMPTS) {
+        useLive.getState().set({ floor: "offline" });
+        return;
+      }
+      const attempt = tries++;
+      const wait = backoff(attempt) * (0.75 + Math.random() * 0.5);
+      if (!ended) {
+        useLive.getState().set({ floor: "reconnecting" });
+        timer = window.setTimeout(open, wait);
+        return;
+      }
+      useLive.getState().set({ floor: "ended" });
+      timer = window.setTimeout(async () => {
+        if (stopped) return;
+        if (await askGate()) open();
+        else if (!stopped) sock.onclose?.(new CloseEvent("close"));
+      }, wait);
     };
   };
 

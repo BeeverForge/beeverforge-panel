@@ -7,6 +7,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useProductConversation } from "./productSocket";
+import { useLive } from "./status";
 
 class Socket {
   static last: Socket | null = null;
@@ -122,5 +123,56 @@ describe("what a click came to", () => {
       ["Not recorded. Nothing was written.", undefined],
       ["that proposal changed or was already answered", "Refused"],
     ]);
+  });
+});
+
+describe("after the server says bye", () => {
+  it("says ended, not reconnecting, asks the gate, and reopens once it answers", async () => {
+    vi.useFakeTimers();
+    const gate = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", gate);
+    const opened: Socket[] = [];
+    class Counting extends Socket {
+      constructor() {
+        super();
+        opened.push(this);
+      }
+    }
+    vi.stubGlobal("WebSocket", Counting);
+    renderHook(() => useProductConversation("borea", false, "s9"));
+    await act(async () => {});
+    const sock = Socket.last!;
+    act(() => sock.hear({ kind: "bye", data: { reason: "ended", ended: { why: "signed_out", status: 401, detail: "signed out" } } }));
+    act(() => sock.onclose!());
+    expect(useLive.getState().product).toBe("ended");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
+    expect(gate).toHaveBeenCalled();
+    expect(opened).toHaveLength(2);
+    vi.useRealTimers();
+  });
+
+  it("stops reconnecting after a bounded number of tries", async () => {
+    vi.useFakeTimers();
+    const opened: Socket[] = [];
+    // A socket that never opens: each one closes at once.
+    class Refused {
+      readyState = 3;
+      onclose: (() => void) | null = null;
+      constructor() {
+        opened.push(this as unknown as Socket);
+      }
+      close() {}
+    }
+    vi.stubGlobal("WebSocket", Refused);
+    renderHook(() => useProductConversation("borea", false, "s10"));
+    for (let i = 0; i < 30; i++) {
+      await act(async () => {
+        opened.at(-1)!.onclose?.();
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+    }
+    expect(opened.length).toBeLessThanOrEqual(10);
+    expect(useLive.getState().product).toBe("offline");
+    vi.useRealTimers();
   });
 });

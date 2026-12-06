@@ -5,6 +5,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { JournalEvent } from "../api/types";
 import { seg } from "../api/http";
 import { useWords } from "../api/words";
+import { askGate, backoff, MAX_ATTEMPTS } from "./gate";
 
 export type LogLink = "connecting" | "live" | "reconnecting" | "ended";
 
@@ -17,6 +18,7 @@ interface Feed {
   listeners: Set<() => void>;
   snapshot: { events: JournalEvent[]; link: LogLink; dropped: number };
   closeTimer?: number;
+  tries: number;
 }
 
 const feeds = new Map<string, Feed>();
@@ -26,7 +28,7 @@ function feedFor(project: string, issue: string): Feed {
   const key = `${project}#${issue}`;
   let feed = feeds.get(key);
   if (!feed) {
-    feed = { events: [], dropped: 0, link: "connecting", source: null, users: 0, listeners: new Set(), snapshot: { events: [], link: "connecting", dropped: 0 } };
+    feed = { events: [], dropped: 0, link: "connecting", source: null, users: 0, tries: 0, listeners: new Set(), snapshot: { events: [], link: "connecting", dropped: 0 } };
     feeds.set(key, feed);
   }
   return feed;
@@ -41,6 +43,7 @@ function open(project: string, issue: string, feed: Feed, ended: string) {
   const es = new EventSource(`/api/jobs/${seg(project)}/${seg(issue)}/stream`);
   feed.source = es;
   es.onopen = () => {
+    feed.tries = 0;
     feed.link = "live";
     publish(feed);
   };
@@ -59,23 +62,40 @@ function open(project: string, issue: string, feed: Feed, ended: string) {
     }
   };
   es.onerror = () => {
-    feed.link = es.readyState === EventSource.CLOSED ? "ended" : "reconnecting";
-    publish(feed);
+    if (es.readyState !== EventSource.CLOSED) {
+      feed.link = "reconnecting";
+      publish(feed);
+      return;
+    }
+    // Refused or given up on: the browser will not try again, so the gate is asked.
+    endedBy(es);
   };
   // Ended by the server: a fresh source replays the journal from its first line, so the feed is
   // emptied first rather than written under itself.
   es.addEventListener(ended, () => {
     es.close();
+    endedBy(es);
+  });
+
+  function endedBy(source: EventSource) {
+    source.close();
     feed.link = "ended";
     publish(feed);
-    window.setTimeout(() => {
-      if (feed.users > 0 && feed.source === es) {
+    if (feed.tries >= MAX_ATTEMPTS) return;
+    const wait = backoff(feed.tries++, 2000);
+    window.setTimeout(async () => {
+      if (feed.users <= 0 || feed.source !== source) return;
+      if (!(await askGate())) {
+        if (feed.users > 0 && feed.source === source) endedBy(source);
+        return;
+      }
+      if (feed.users > 0 && feed.source === source) {
         feed.events = [];
         feed.dropped = 0;
         open(project, issue, feed, ended);
       }
-    }, 10_000);
-  });
+    }, wait);
+  }
 }
 
 const EMPTY = { events: [] as JournalEvent[], link: "connecting" as LogLink, dropped: 0 };
@@ -103,6 +123,7 @@ export function useJobLog(project: string, issue: string, enabled = true) {
           f.events = [];
           f.dropped = 0;
           f.link = "connecting";
+          f.tries = 0;
           feeds.delete(`${project}#${issue}`);
         }
       }, 4000);
