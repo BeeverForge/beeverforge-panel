@@ -32,6 +32,14 @@ export function clearToken() {
   document.cookie = `${tokenCookie()}=; path=/; max-age=0`;
 }
 
+/** Streams carry only the cookie, reads may carry storage: on load, a stored token with no cookie is
+ *  written back so both use the one credential. */
+export function adoptStoredToken() {
+  if (cookieToken()) return;
+  const stored = localStorage.getItem(TOKEN_KEY);
+  if (stored) setToken(stored);
+}
+
 /** A browser nobody identified still gets its own product conversation, keyed by this cookie. */
 export function ensureVisitor() {
   if (/(?:^|;\s*)beeverforge_visitor=/.test(document.cookie)) return;
@@ -106,6 +114,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   }
   if (res.status === 401) {
     const login = (body as { login?: string } | null)?.login;
+    if (login) clearToken();
     for (const fn of authListeners) fn(login ? { kind: "login", url: login } : { kind: "needs-token" });
   }
   if (res.status === 403) for (const fn of authListeners) fn({ kind: "forbidden" });

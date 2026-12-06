@@ -9,11 +9,12 @@ import "./styles/tokens.css";
 import { queryClient } from "./app/queryClient";
 import { router } from "./app/router";
 import { LiveProvider } from "./live/LiveProvider";
-import { ensureVisitor } from "./api/http";
+import { adoptStoredToken, ensureVisitor } from "./api/http";
 import { AuthGate } from "./app/AuthGate";
 import { WordsGate } from "./app/WordsGate";
 import { adoptPageNonce } from "./app/nonce";
 
+adoptStoredToken();
 ensureVisitor();
 const nonce = adoptPageNonce();
 
