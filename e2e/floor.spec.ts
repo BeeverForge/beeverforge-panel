@@ -248,5 +248,8 @@ test.describe("the pull request from the merge gate", () => {
     const ask = column(page).getByRole("listitem").filter({ hasText: project });
     await expect(ask.getByText(/could not be read, so it cannot be opened from here/)).toBeVisible();
     await expect(ask.getByRole("link", { name: /Open the pull request/ })).toHaveCount(0);
+    // The page reads the inbox again on a timer: let a read still in the handler finish before the
+    // page closes, or its response is disposed under `.json()` and the test fails after it passed (#198).
+    await page.unrouteAll({ behavior: "wait" });
   });
 });
