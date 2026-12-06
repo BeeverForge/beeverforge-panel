@@ -45,7 +45,8 @@ const mint = () => {
 
 function fromTurn(t: Record<string, unknown>): Turn {
   return {
-    id: String(t.id || mint()),
+    // A turn with no id is told by its time, author and words, so the same one read twice is one.
+    id: String(t.id || `${String(t.ts ?? "")}|${String(t.actor ?? "")}|${String(t.text ?? "")}`),
     who: t.role === "agent" || t.role === "assistant" ? "agent" : "person",
     speaker: String(t.actor ?? ""),
     text: String(t.text ?? ""),
@@ -136,7 +137,13 @@ export function useProductConversation(project: string, room: boolean, session: 
             break;
           }
           case "earlier":
-            setTurns((t) => [...((m.turns as Record<string, unknown>[]) ?? []).map(fromTurn), ...t]);
+            setTurns((t) => {
+              // Pages can overlap: a message already drawn is never drawn again.
+              // Nor twice inside one page.
+              const have = new Set(t.map((x) => x.id));
+              const page = ((m.turns as Record<string, unknown>[]) ?? []).map(fromTurn).filter((x) => !have.has(x.id) && have.add(x.id));
+              return [...page, ...t];
+            });
             setEarlier(String(m.earlier ?? ""));
             break;
           case "said": {
