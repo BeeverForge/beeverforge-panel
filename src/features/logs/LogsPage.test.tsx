@@ -11,14 +11,15 @@ import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { LogsPage } from "./LogsPage";
 
-const server = vi.hoisted(() => ({ logs: {} as Record<string, unknown[]>, params: { project: "acme", issue: "7" }, running: false, fail: false }));
+const server = vi.hoisted(() => ({ logs: {} as Record<string, unknown[]>, params: { project: "acme", issue: "7" }, running: false, fail: false, failEvents: "" }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
     const m = /\/api\/jobs\/acme\/(\d+)\/events/.exec(path);
     if (m && server.fail) throw new Error("boom");
+    if (m && server.failEvents) throw new Error(server.failEvents);
     if (m) return server.logs[m[1]!] ?? [];
-    if (path === "/api/v1/temporal/jobs") return { connected: true, jobs: server.running ? [{ project: "acme", issue: "7", status: "running" }] : [] };
+    if (path === "/api/v1/temporal/jobs") return { connected: true, jobs: server.running ? [{ project: "acme", issue: server.params.issue, status: "running" }] : [] };
     return [];
   },
 }));
@@ -53,6 +54,7 @@ afterEach(() => {
   server.params = { project: "acme", issue: "7" };
   server.running = false;
   server.fail = false;
+  server.failEvents = "";
   vi.unstubAllGlobals();
 });
 
@@ -138,5 +140,49 @@ describe("a running log that dropped lines", () => {
     fireEvent.change(screen.getByLabelText("Find in this log"), { target: { value: "line 3004" } });
     expect(await screen.findByText(/1 of the last 3000 lines match; 5 earlier lines were dropped/)).toBeTruthy();
     expect(screen.getByText(/The first 5 lines of this running log were dropped/)).toBeTruthy();
+  });
+});
+
+const ISSUE = { n: 100, next() { return String(this.n++); } };
+describe("a running log that is not streaming", () => {
+  function stubSource() {
+    class Source {
+      readyState = 0;
+      addEventListener() {}
+      close() {}
+    }
+    vi.stubGlobal("EventSource", Object.assign(Source, { CLOSED: 2 }));
+  }
+  it("says it is connecting, not that there is no journal", async () => {
+    stubSource();
+    server.running = true;
+    server.params = { project: "acme", issue: ISSUE.next() };
+    
+    page();
+    expect(await screen.findByText("Connecting to this run's log…")).toBeTruthy();
+    expect(screen.queryByText(/No journal for this run/)).toBeNull();
+  });
+  it("shows the server's sentence when the log cannot be read", async () => {
+    stubSource();
+    server.running = true;
+    server.params = { project: "acme", issue: ISSUE.next() };
+    server.failEvents = "The journal is locked.";
+    page();
+    expect(await screen.findByText(/could not be read — The journal is locked\./)).toBeTruthy();
+  });
+});
+
+describe("an empty log and the Logs page", () => {
+  it("names where the rest of the worker's output is", async () => {
+    server.logs["7"] = [];
+    page();
+    expect(await screen.findByText(/docker compose logs -f worker/)).toBeTruthy();
+    expect(screen.getByText(/one journal per job/i)).toBeTruthy();
+  });
+  it("says an empty line has no runs and how a run starts", async () => {
+    server.params = { project: "acme", issue: "" };
+    page();
+    expect(await screen.findByText(/No run of acme has written a journal yet/)).toBeTruthy();
+    expect(screen.getByText(/Move a card to TO-DO/)).toBeTruthy();
   });
 });
