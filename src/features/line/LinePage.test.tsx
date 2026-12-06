@@ -73,7 +73,8 @@ let client: QueryClient;
 function open() {
   const root = createRootRoute({ component: Outlet });
   const line = createRoute({ getParentRoute: () => root, path: "/p/$project", component: LinePage });
-  const router = createRouter({ routeTree: root.addChildren([line]), history: createMemoryHistory({ initialEntries: ["/p/acme"] }) });
+  const log = createRoute({ getParentRoute: () => root, path: "/p/$project/logs/$issue", component: () => <p>the log of the run</p> });
+  const router = createRouter({ routeTree: root.addChildren([line, log]), history: createMemoryHistory({ initialEntries: ["/p/acme"] }) });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -440,5 +441,24 @@ describe("a line's runs list (#207)", () => {
     expect(runs().queryByText("#6")).toBeNull();
     expect(runs().getByText("#5")).toBeTruthy();
     expect(count()).toContain("1");
+  });
+});
+
+describe("a run the engine forgot", () => {
+  const forgotten = { project: "acme", issue: "41", state: "done", updated: "2026-01-02T03:04:05Z", events: 12, cost_usd: 1.5 };
+
+  it("says on its row that it is past retention", async () => {
+    server.journal = [forgotten];
+    open();
+    const row = (await screen.findByRole("button", { name: /#41/ })).closest("li")!;
+    expect(row.textContent).toMatch(/past retention/i);
+  });
+
+  it("opens its log, not the engine's briefing", async () => {
+    server.journal = [forgotten];
+    open();
+    (await screen.findByRole("button", { name: /#41/ })).click();
+    expect(await screen.findByText("the log of the run")).toBeTruthy();
+    expect(screen.queryByText(/job not found/i)).toBeNull();
   });
 });
