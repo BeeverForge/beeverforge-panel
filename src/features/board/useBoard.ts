@@ -2,6 +2,7 @@
 // drawn at once and put back if the server refuses it.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { act } from "../../api/actions";
+import { isGatewayFailure, Unreachable } from "../../api/http";
 import { keys } from "../../api/queries";
 import type { BoardRead } from "../../api/types";
 import { toast } from "../../ui/toast";
@@ -36,8 +37,8 @@ export function useBoardWrites(project: string) {
     onSettled: refresh,
   });
 
-  const create = useMutationFor("card_create", "Card created", project, refresh);
-  const edit = useMutationFor("card_edit", "Card saved", project, refresh);
+  const create = useMutationFor("card_create", "Card created", project, refresh, true);
+  const edit = useMutationFor("card_edit", "Card saved", project, refresh, true);
   const close = useMutationFor("card_close", "Card closed", project, refresh);
   const remove = useMutationFor("card_remove", "Card removed", project, refresh);
   const reopen = useMutationFor("card_reopen", "Card reopened", project, refresh);
@@ -47,11 +48,18 @@ export function useBoardWrites(project: string) {
   return { move, create, edit, close, remove, reopen, comment, mergePr };
 }
 
-function useMutationFor(name: string, done: string, project: string, refresh: () => void) {
+/** A write whose answer never came back (no connection, a timeout, a gateway answering for the API):
+ *  the server may have done it, so it is neither done nor refused. */
+export const isUnconfirmed = (e: unknown) => e instanceof Unreachable || isGatewayFailure(e) || (e instanceof Error && e.name === "AbortError");
+
+function useMutationFor(name: string, done: string, project: string, refresh: () => void, saves = false) {
   return useMutation({
     mutationFn: (params: Record<string, unknown>) => act(name, { project, ...params }),
     onSuccess: (out) => toast.ok(done, out.message),
-    onError: (e) => toast.alarm(`${done.replace(/ed$/, "")} — not done`, said(e)),
+    onError: (e) =>
+      saves && isUnconfirmed(e)
+        ? toast.alarm(`${done.replace(/ed$/, "")} — unconfirmed`, "The answer was lost, so the card may have been saved. Check the board before saving again.")
+        : toast.alarm(`${done.replace(/ed$/, "")} — not done`, said(e)),
     // READ AGAIN WHATEVER IT CAME TO: a refused write can leave words on what it was about (a
     // refused merge leaves the forge's own on the pull request), and the page shows them only once
     // it reads them.

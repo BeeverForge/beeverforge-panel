@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Button, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
-import { checkCard, readCard, useBoardWrites } from "./useBoard";
+import { checkCard, isUnconfirmed, readCard, useBoardWrites } from "./useBoard";
 import { compose, draftFrom, EMPTY, holds, SCENARIO, sameDraft, type Draft } from "./cardBody";
 import { queueOf } from "./columns";
 import type { BoardRead } from "../../api/types";
@@ -95,6 +95,13 @@ export function CardForm({ project, board, editing, onClose }: { project: string
     if (editing) writes.edit.mutate({ issue: editing.ref, title: title.trim(), body }, { onSuccess: onClose });
     else writes.create.mutate({ title: title.trim(), body, column: queued ? queue : (backlog ?? "") }, { onSuccess: onClose });
   };
+
+  // A save whose answer was lost may have landed: the draft stays as it is, and the cards already
+  // carrying this title are shown so that saving again is a choice and not a duplicate by accident.
+  const lost = isUnconfirmed(writes.create.error) || isUnconfirmed(writes.edit.error);
+  // Unread is not empty: with no list of cards, the board could not be checked.
+  const checked = Array.isArray(board?.cards);
+  const same = lost && checked ? (board?.cards ?? []).filter((c) => c.title?.trim() === title.trim() && c.ref !== editing?.ref) : [];
 
   const set = (k: keyof Draft, v: string) => setDraft((d) => ({ ...d, [k]: v }));
 
@@ -239,6 +246,31 @@ export function CardForm({ project, board, editing, onClose }: { project: string
               </label>
             )}
           </fieldset>
+        )}
+
+        {lost && (
+          <div role="alert" className={s.gate} data-state="refused">
+            <p>
+              <Icon name="alert" size={14} /> Save unconfirmed — the answer was lost, so the card may or may not have been saved. Your draft is kept.
+            </p>
+            {!checked ? (
+              <p>The board could not be checked for cards with this title, so look before saving again.</p>
+            ) : same.length > 0 ? (
+              <>
+                <p>Cards with this title already on the board:</p>
+                <ul>
+                  {same.map((c) => (
+                    <li key={c.ref}>
+                      #{c.ref}
+                      {c.column ? ` — ${c.column}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p>No card with this title is on the board yet.</p>
+            )}
+          </div>
         )}
 
         <DialogActions>

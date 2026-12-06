@@ -17,6 +17,8 @@ const server = vi.hoisted(() => ({
   reads: new Map<string, unknown>(),
   /** A body the server cannot be asked about: `card_check` fails. */
   down: false,
+  /** A write whose answer never came back. */
+  lose: null as Error | null,
 }));
 
 vi.mock("../../api/actions", () => ({
@@ -26,6 +28,7 @@ vi.mock("../../api/actions", () => ({
       if (server.down) throw new Error("the board could not be reached");
       return { ok: true, message: "", data: { refusal: "", fields: server.reads.get(params.body as string) ?? null } };
     }
+    if (server.lose) throw server.lose;
     return { ok: true, message: "done", data: {} };
   },
 }));
@@ -49,6 +52,7 @@ beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   server.acts.length = 0;
   server.down = false;
+  server.lose = null;
   server.reads = new Map(Object.values(CARDS).map((c) => [c.body, c.fields]));
 });
 afterEach(() => {
@@ -203,5 +207,66 @@ describe("a new card", () => {
     expect(first.rows).toBe(2);
     await create();
     expect(created()).toBe("## Acceptance criteria\n- the file is created\n  and never executed");
+  });
+});
+
+describe("a save whose answer was lost", () => {
+  it("says it is unconfirmed, keeps the draft and lists cards with the same title", async () => {
+    const { Unreachable } = await import("../../api/http");
+    server.lose = new Unreachable(new Error("network"));
+    const board = { cards: [{ ref: "3", title: "Export the report", column: "Backlog" }, { ref: "4", title: "Other", column: "Backlog" }] };
+    render(<CardForm project="acme" board={board} onClose={() => {}} />, { wrapper: within });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Export the report" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create card" }));
+    const notice = await screen.findByRole("alert");
+    expect(notice.textContent).toMatch(/unconfirmed/i);
+    expect(notice.textContent).not.toMatch(/not done/i);
+    expect(notice.textContent).toContain("#3");
+    expect(notice.textContent).not.toContain("#4");
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Export the report");
+  });
+
+  it("lists same-title cards when an edit's answer is lost", async () => {
+    const { Unreachable } = await import("../../api/http");
+    server.lose = new Unreachable(new Error("network"));
+    const board = { cards: [{ ref: "3", title: "Renamed", column: "Backlog" }, { ref: "5", title: "Old", column: "Backlog" }] };
+    render(<CardForm project="acme" board={board} editing={{ ref: "5", title: "Old", body: "" }} onClose={() => {}} />, { wrapper: within });
+    const title = await screen.findByLabelText("Title");
+    fireEvent.change(title, { target: { value: "Renamed" } });
+    fireEvent.click(await screen.findByRole("button", { name: /save/i }));
+    const notice = await screen.findByRole("alert");
+    expect(notice.textContent).toMatch(/unconfirmed/i);
+    expect(notice.textContent).toContain("#3");
+    expect(notice.textContent).not.toContain("#5");
+  });
+
+  it("says the board could not be checked when its cards were not read", async () => {
+    const { Unreachable } = await import("../../api/http");
+    server.lose = new Unreachable(new Error("network"));
+    render(<CardForm project="acme" onClose={() => {}} />, { wrapper: within });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "X" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create card" }));
+    const notice = await screen.findByRole("alert");
+    expect(notice.textContent).toMatch(/could not be checked/i);
+    expect(notice.textContent).not.toMatch(/no card with this title/i);
+  });
+
+  it.each(["502", "504", "abort"])("treats %s as a lost response", async (kind) => {
+    const { Refusal } = await import("../../api/http");
+    server.lose = kind === "abort" ? Object.assign(new Error("aborted"), { name: "AbortError" }) : new Refusal(Number(kind), "gateway");
+    render(<CardForm project="acme" board={{ cards: [] }} onClose={() => {}} />, { wrapper: within });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "X" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create card" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/unconfirmed/i);
+  });
+
+  it("keeps a real refusal as not done", async () => {
+    const { Refusal } = await import("../../api/http");
+    server.lose = new Refusal(422, { detail: "title too long" });
+    render(<CardForm project="acme" board={{ cards: [] }} onClose={() => {}} />, { wrapper: within });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "X" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create card" }));
+    await vi.waitFor(() => expect(server.acts.some((a) => a.name === "card_create")).toBe(true));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
