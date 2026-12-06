@@ -61,6 +61,7 @@ describe("the thread's position", () => {
   it("follows a new message when the reader was at the end", () => {
     const { view, el } = mount(["a", "b", "c"]);
     tops.set(el, 200);
+    act(() => void el.dispatchEvent(new Event("wheel", { bubbles: true })));
     act(() => void el.dispatchEvent(new Event("scroll")));
     grow(view, ["a", "b", "c", "d"]);
     expect(el.scrollTop).toBe(400);
@@ -69,6 +70,7 @@ describe("the thread's position", () => {
   it("stays where it is when the reader had scrolled up", () => {
     const { view, el } = mount(["a", "b", "c"]);
     tops.set(el, 50);
+    act(() => void el.dispatchEvent(new Event("wheel", { bubbles: true })));
     act(() => void el.dispatchEvent(new Event("scroll")));
     grow(view, ["a", "b", "c", "d"]);
     expect(el.scrollTop).toBe(50);
@@ -77,8 +79,27 @@ describe("the thread's position", () => {
   it("keeps the visible message in place when earlier ones are put before it", () => {
     const { view, el } = mount(["c", "d", "e"]);
     tops.set(el, 50);
+    act(() => void el.dispatchEvent(new Event("wheel", { bubbles: true })));
     act(() => void el.dispatchEvent(new Event("scroll")));
     grow(view, ["a", "b", "c", "d", "e"]);
     expect(el.scrollTop).toBe(250);
+  });
+
+  it("keeps following when a scroll event comes in the middle of the page's own smooth scroll", () => {
+    const { view, el } = mount(["a", "b", "c"]);
+    tops.set(el, 200);
+    act(() => void el.dispatchEvent(new Event("scroll")));
+    // The page's own scroll to the new message starts, and has not got there yet.
+    Element.prototype.scrollTo = function () {};
+    grow(view, ["a", "b", "c", "d"]);
+    tops.set(el, 250);
+    act(() => void el.dispatchEvent(new Event("scroll")));
+    // The reply arrives while that scroll is still running.
+    const moved: number[] = [];
+    Element.prototype.scrollTo = function (o: unknown) {
+      moved.push((o as { top: number }).top);
+    };
+    grow(view, ["a", "b", "c", "d", "e"]);
+    expect(moved).toEqual([500]);
   });
 });

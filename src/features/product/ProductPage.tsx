@@ -277,7 +277,10 @@ function Conversation({ project, agent, room, session, seed }: { project: string
   // THE THREAD FOLLOWS ONLY A READER WHO IS AT ITS END. Where the reader stood is noted as they
   // scroll; a new message moves the view only from the end, and earlier messages put before the
   // first one keep the message being read where it was, by the height they added.
+  // Only the reader's own scrolling clears `atEnd`: a scroll event while the page's own smooth
+  // scroll is still running (`own`, until it gets there or ends) is not the reader leaving.
   const atEnd = useRef(true);
+  const own = useRef(false);
   const seen = useRef({ first: "", height: 0 });
   useLayoutEffect(() => {
     const el = thread.current;
@@ -286,9 +289,25 @@ function Conversation({ project, agent, room, session, seed }: { project: string
     const before = seen.current;
     const prepended = before.first !== "" && first !== before.first && chat.turns.some((t) => t.id === before.first);
     if (prepended) el.scrollTop += el.scrollHeight - before.height;
-    else if (atEnd.current) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    else if (atEnd.current) {
+      own.current = true;
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    }
     seen.current = { first, height: el.scrollHeight };
   }, [chat.turns, chat.presence.state]);
+
+  useEffect(() => {
+    const el = thread.current;
+    const done = () => {
+      own.current = false;
+    };
+    // The reader's own hands end the page's scroll and take over, as does its end.
+    const kinds = ["scrollend", "wheel", "touchstart", "pointerdown", "keydown"];
+    for (const k of kinds) el?.addEventListener(k, done, { passive: true });
+    return () => {
+      for (const k of kinds) el?.removeEventListener(k, done);
+    };
+  }, []);
 
   const send = () => {
     const box = composer.current;
@@ -351,7 +370,12 @@ function Conversation({ project, agent, room, session, seed }: { project: string
         aria-live="polite"
         onScroll={(e) => {
           const el = e.currentTarget;
-          atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          const left = el.scrollHeight - el.scrollTop - el.clientHeight;
+          if (own.current) {
+            if (left < 1) own.current = false;
+            return;
+          }
+          atEnd.current = left < 40;
         }}
       >
         {chat.refusal && <Note tone="alarm">{chat.refusal}</Note>}
