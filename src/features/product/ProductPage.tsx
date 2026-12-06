@@ -21,6 +21,7 @@ import { bytes, named, useAttachments } from "./attachments";
 import { ProductCard } from "./ProductCard";
 import { SystemMap } from "./SystemMap";
 import { ProductDocuments } from "./ProductDocuments";
+import { PresenceLine } from "./PresenceLine";
 import s from "./product.module.css";
 
 interface Requirement {
@@ -350,8 +351,6 @@ function Conversation({ draftKey, project, agent, room, session, seed, seededRef
     }
   };
 
-  const thinking = chat.presence.state === "thinking" || chat.presence.state === "answering";
-
   return (
     <main
       className={s.chat}
@@ -375,9 +374,7 @@ function Conversation({ draftKey, project, agent, room, session, seed, seededRef
       <header className={s.chatHead}>
         <h1>{room ? "Project room" : "Your conversation"}</h1>
         <span className={s.scope}>{room ? "Shared" : "Private"}</span>
-        <span className={s.presence} data-state={chat.presence.state} role="status">
-          {chat.presence.state === "offline" ? "reconnecting…" : thinking ? `${agent} is ${chat.presence.stage ?? "thinking"}` : ""}
-        </span>
+        <PresenceLine presence={chat.presence} agent={agent} />
       </header>
       <div
         className={s.thread}
@@ -409,7 +406,7 @@ function Conversation({ draftKey, project, agent, room, session, seed, seededRef
         ) : (
           chat.turns.map((t) => <Bubble key={t.id} t={t} agent={agent} now={now} />)
         )}
-        {thinking && (
+        {(chat.presence.state === "thinking" || chat.presence.state === "answering") && (
           <div className={s.typing} aria-label={`${agent} is answering`}>
             <i />
             <i />

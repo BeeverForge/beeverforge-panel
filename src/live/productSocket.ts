@@ -33,7 +33,7 @@ export interface Staged {
 }
 
 export interface Presence {
-  state: "idle" | "thinking" | "answering" | "offline";
+  state: "idle" | "thinking" | "answering" | "offline" | "connecting";
   ahead: number;
   stage?: string | null;
 }
@@ -79,7 +79,7 @@ function inTime(history: Turn[], kept: Turn[]) {
 export function useProductConversation(project: string, room: boolean, session: string) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [staged, setStaged] = useState<Staged | null>(null);
-  const [presence, setPresence] = useState<Presence>({ state: "idle", ahead: 0 });
+  const [presence, setPresence] = useState<Presence>({ state: "connecting", ahead: 0 });
   const [earlier, setEarlier] = useState("");
   const [ready, setReady] = useState(false);
   const [refusal, setRefusal] = useState("");
@@ -135,6 +135,7 @@ export function useProductConversation(project: string, room: boolean, session: 
             setStaged((m.staged as Staged | null) ?? null);
             setEarlier(String(m.earlier ?? ""));
             setReady(true);
+            setPresence((p) => (p.state === "connecting" ? { state: "idle", ahead: 0 } : p));
             subscribed.current = true;
             for (const q of queued) sock.send(q.frame);
             break;
@@ -186,7 +187,7 @@ export function useProductConversation(project: string, room: boolean, session: 
         subscribed.current = false;
         if (stopped) return;
         useLive.getState().set({ product: "reconnecting" });
-        setPresence((p) => ({ ...p, state: "offline" }));
+        setPresence({ state: "connecting", ahead: 0 });
         timer = window.setTimeout(open, Math.min(30_000, 1000 * 2 ** Math.min(tries++, 5)));
       };
     };
