@@ -2,8 +2,8 @@
 // person moves between the project's room and their own conversations. Sent messages show at once
 // and are confirmed by the server's `ack`; what waits for a yes arrives as `staged`.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { backoff, type Ended, endedOf, MAX_ATTEMPTS, PRODUCT_READ, reopenAfter } from "./gate";
-import { type Link, useLive } from "./status";
+import { askGate, backoff, type Ended, endedOf, HEALTHY_AFTER_MS, MAX_ATTEMPTS, PRODUCT_READ } from "./gate";
+import { useLive } from "./status";
 
 export interface Turn {
   id: string;
@@ -93,7 +93,7 @@ export function useProductConversation(project: string, room: boolean, session: 
     let timer: number | undefined;
     let stopped = false;
     let ended: Ended | null = null;
-      const show = (e: Ended | null, plain: Link) => useLive.getState().set(e ? { product: "ended", productEnded: e } : { product: plain });
+    let healthy: number | undefined;
     subscribed.current = false;
     const subscribe = () => {
       const sock = ws.current;
@@ -109,6 +109,8 @@ export function useProductConversation(project: string, room: boolean, session: 
       sock.onopen = () => {
         ended = null;
         useLive.getState().set({ product: "live", productEnded: null });
+        window.clearTimeout(healthy);
+        healthy = window.setTimeout(() => (tries = 0), HEALTHY_AFTER_MS);
         subscribe();
       };
       sock.onmessage = (ev) => {
@@ -178,18 +180,32 @@ export function useProductConversation(project: string, room: boolean, session: 
         }
       };
       sock.onclose = () => {
+        window.clearTimeout(healthy);
         subscribed.current = false;
         if (stopped) return;
         setPresence((p) => ({ ...p, state: "offline" }));
-        const spent = tries >= MAX_ATTEMPTS;
-        // An ending the server named stays what it was, even out of attempts: never "offline".
-        show(ended, spent ? "offline" : "reconnecting");
-        if (spent) return;
+        if (tries >= MAX_ATTEMPTS) {
+          // Out of attempts: an ending the server named stays what it was, never "offline".
+          useLive.getState().set(ended ? { product: "ended", productEnded: ended } : { product: "offline" });
+          return;
+        }
         const wait = backoff(tries++);
-        // The gate ended it: come back only once it answers, by a read a product-only credential may make.
-        timer = ended
-          ? reopenAfter(PRODUCT_READ, wait, () => stopped, open, show, () => sock.onclose?.(new CloseEvent("close")))
-          : window.setTimeout(open, wait);
+        if (!ended) {
+          useLive.getState().set({ product: "reconnecting" });
+          timer = window.setTimeout(open, wait);
+          return;
+        }
+        // The gate ended it: say so, and come back only once the gate answers. A product-only
+        // credential is checked with a read it may make: the product room's.
+        useLive.getState().set({ product: "ended", productEnded: ended });
+        timer = window.setTimeout(async () => {
+          if (stopped) return;
+          const answer = await askGate(PRODUCT_READ);
+          if (stopped) return;
+          if (answer === "open") open();
+          else if (answer === "not_allowed") useLive.getState().set({ product: "ended", productEnded: { why: "not_allowed", detail: ended?.detail ?? "" } });
+          else sock.onclose?.(new CloseEvent("close"));
+        }, wait);
       };
     };
     open();

@@ -130,7 +130,7 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
       } catch {
         /* the event carried no body */
       }
-      useLive.getState().set({ engine: "ended", endedWhy: detail, engineEnded: { why } });
+      useLive.getState().set({ engine: "ended", endedWhy: detail, engineEnded: { why, detail } });
       const probe = async () => {
         if (stopped) return;
         try {
