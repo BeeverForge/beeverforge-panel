@@ -15,7 +15,7 @@ import { useBoardWrites } from "./useBoard";
 import { RereadNote } from "./RereadNote";
 import s from "./board.module.css";
 
-export function PrDrawer({ project, pr, onClose }: { project: string; pr: string; onClose: () => void }) {
+export function PrDrawer({ project, pr, onClose, readOnly = false }: { project: string; pr: string; onClose: () => void; readOnly?: boolean }) {
   const read = useQuery(q.board(project, undefined, pr.replace(/^#/, "")));
   const writes = useBoardWrites(project);
   const now = useNow();
@@ -39,7 +39,7 @@ export function PrDrawer({ project, pr, onClose }: { project: string; pr: string
             ) : (
               <span className={s.sub}>Its state could not be read.</span>
             )}
-            {p.can_merge_here && (
+            {p.can_merge_here && !readOnly && (
               <Button size="sm" tier="primary" icon="merge" busy={writes.mergePr.isPending} onClick={() => writes.mergePr.mutate({ pr: pr.replace(/^#/, "") })}>
                 Merge
               </Button>
