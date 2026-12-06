@@ -9,7 +9,6 @@ import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Button, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import {
-  checkCard,
   createdRef,
   isPartial,
   isUnconfirmed,
@@ -75,6 +74,7 @@ export function CardForm({
     for: string;
     state: "ok" | "refused" | "unread";
     said: string;
+    read?: number | null;
   } | null>(null);
 
   useEffect(() => {
@@ -132,12 +132,13 @@ export function CardForm({
   useEffect(() => {
     if (empty) return;
     const id = window.setTimeout(() => {
-      checkCard(project, title, body)
-        .then((refusal) =>
+      readCard(project, title, body)
+        .then(({ refusal, fields }) =>
           setVerdict({
             for: draftKey,
             state: refusal ? "refused" : "ok",
             said: refusal,
+            read: fields?.criteria?.length ?? null,
           }),
         )
         .catch((e: Error) =>
@@ -428,7 +429,7 @@ export function CardForm({
             "Asking pickup what it would make of this card…"}
           {gate.state === "ok" && (
             <>
-              <Icon name="check" size={14} /> Pickup would take this card.
+              <Icon name="check" size={14} /> Pickup would take this card{typeof gate.read === "number" && ` — ${gate.read} ${gate.read === 1 ? "criterion" : "criteria"} read`}.
             </>
           )}
           {gate.state === "refused" && (

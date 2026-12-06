@@ -56,6 +56,7 @@ export function useBoardWrites(project: string) {
   const create = useMutationFor(
     "card_create",
     "Card created",
+    "Creating the card",
     project,
     refresh,
     true,
@@ -67,33 +68,12 @@ export function useBoardWrites(project: string) {
       else toast.ok("Card created", out.message);
     },
   );
-  const edit = useMutationFor(
-    "card_edit",
-    "Card saved",
-    project,
-    refresh,
-    true,
-  );
-  const close = useMutationFor("card_close", "Card closed", project, refresh);
-  const remove = useMutationFor(
-    "card_remove",
-    "Card removed",
-    project,
-    refresh,
-  );
-  const reopen = useMutationFor(
-    "card_reopen",
-    "Card reopened",
-    project,
-    refresh,
-  );
-  const comment = useMutationFor(
-    "card_comment",
-    "Comment posted",
-    project,
-    refresh,
-  );
-  const mergePr = useMutationFor("pr_merge", "Merged", project, refresh);
+  const edit = useMutationFor("card_edit", "Card saved", "Saving the card", project, refresh, true);
+  const close = useMutationFor("card_close", "Card closed", "Closing the card", project, refresh);
+  const remove = useMutationFor("card_remove", "Card removed", "Removing the card", project, refresh);
+  const reopen = useMutationFor("card_reopen", "Card reopened", "Reopening the card", project, refresh);
+  const comment = useMutationFor("card_comment", "Comment posted", "Posting the comment", project, refresh);
+  const mergePr = useMutationFor("pr_merge", "Merged", "Merging", project, refresh);
 
   return { move, create, edit, close, remove, reopen, comment, mergePr };
 }
@@ -116,9 +96,12 @@ export const isPartial = (e: unknown) => {
   return body?.code === "unavailable" && typeof body.data?.changed === "string" && body.data.changed.trim() !== "";
 };
 
+/** `done` titles the success; `doing` titles a failure, so no title is made by cutting `done` short.
+ *  `announce`, when given, says the success instead of the plain `done` toast. */
 function useMutationFor(
   name: string,
   done: string,
+  doing: string,
   project: string,
   refresh: () => void,
   saves = false,
@@ -135,10 +118,10 @@ function useMutationFor(
         ? undefined
         : saves && isUnconfirmed(e)
           ? toast.alarm(
-              `${done.replace(/ed$/, "")} — unconfirmed`,
+              `${doing} — unconfirmed`,
               "The answer was lost, so the card may have been saved. Check the board before saving again.",
             )
-          : toast.alarm(`${done.replace(/ed$/, "")} — not done`, said(e)),
+          : toast.alarm(`${doing} — not done`, said(e)),
     // READ AGAIN WHATEVER IT CAME TO: a refused write can leave words on what it was about (a
     // refused merge leaves the forge's own on the pull request), and the page shows them only once
     // it reads them.
