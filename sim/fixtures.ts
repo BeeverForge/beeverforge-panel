@@ -28,6 +28,9 @@ const shipped = (card: Omit<SeedCard, "column" | "shipped">): SeedCard => ({
   shipped: true,
 });
 
+/** A card whose title is long and holds a word no line break can find: the floor must show it whole. */
+export const LONG_TITLE = "Search every guide for WeeklyReconciliationSummaryExports";
+
 export const PROJECTS: SeedProject[] = [
   {
     name: "harbour-ledger",
@@ -116,7 +119,7 @@ export const PROJECTS: SeedProject[] = [
     name: "atlas-docs",
     pickup: true,
     cards: [
-      { title: "Search across every guide", column: "TO-DO",
+      { title: LONG_TITLE, column: "TO-DO",
         objective: "Readers cannot find a topic unless they know which guide it is in.",
         criteria: ["one search box on every page", "results show the guide and section"] },
       { title: "Versioned docs for the 2.x and 3.x APIs", column: "Backlog",

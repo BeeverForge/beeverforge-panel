@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { seriousViolations } from "./a11y";
+import { LONG_TITLE } from "../sim/fixtures";
 import { simLive, simSpeed, simStage } from "./sim";
 
 test("the floor shows every line, and its sentence is the server's", async ({ page }) => {
@@ -82,9 +83,38 @@ for (const width of [320, 375, 414]) {
 }
 
 // BeeverForge/beeverforge-panel#31. At an intermediate width a live card's title is read whole beside
-// its station, not broken into fragments, and no width makes the page scroll sideways.
-for (const width of [930, 1100, 375]) {
-  test(`a live card's title reads whole beside its station at ${width}px`, async ({ page }) => {
+// its station, not broken into fragments or cut off, and no width makes the page scroll sideways. The
+// fold follows the cabinet's own width, so 1200 and 1300 (where the Needs-you column is back) count.
+const LONG = LONG_TITLE;
+type Page = import("@playwright/test").Page;
+
+/** The element holding `LONG` is drawn whole: nothing hidden by its own box or by the card around it. */
+async function expectWhole(page: Page, scope: import("@playwright/test").Locator) {
+  const text = scope.getByText(LONG).first();
+  await expect(text).toBeVisible();
+  const fits = await text.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    let clipped = el.scrollHeight - el.clientHeight > 1 || el.scrollWidth - el.clientWidth > 1;
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const o = getComputedStyle(p).overflow;
+      if (o === "visible") continue;
+      const pr = p.getBoundingClientRect();
+      if (r.left < pr.left - 1 || r.right > pr.right + 1 || r.bottom > pr.bottom + 1 || r.top < pr.top - 1) clipped = true;
+    }
+    return { clipped, width: r.width, right: r.right };
+  });
+  expect(fits.clipped, "the title is cut off by its own box or a box around it").toBe(false);
+  expect(fits.right).toBeLessThanOrEqual(page.viewportSize()!.width);
+  expect(fits.width).toBeGreaterThanOrEqual(150);
+}
+
+async function noSidewaysScroll(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+for (const width of [930, 1100, 1200, 1300, 375]) {
+  test(`a live card's long title reads whole beside its station at ${width}px`, async ({ page }) => {
     const project = "atlas-docs";
     const speed = await simSpeed();
     try {
@@ -94,17 +124,39 @@ for (const width of [930, 1100, 375]) {
       expect(live, "the staged line must be running").toBeDefined();
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/");
-      const card = page.getByRole("region", { name: "Production lines" }).locator(`[aria-label^="#${live!.issue} "]`).first();
+      const cabinet = page.getByRole("region", { name: "Production lines" });
+      const card = cabinet.locator(`[aria-label^="#${live!.issue} "][aria-label*="${LONG.slice(0, 30)}"]`).first();
       await expect(card).toBeVisible();
-      const title = card.locator("p").first();
-      const box = (await title.boundingBox())!;
-      // A legible measure: wide enough for words, not one or two characters a line.
-      expect(box.width).toBeGreaterThanOrEqual(150);
-      // The title is not cut off: its text fits the box it is drawn in.
-      expect(await title.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+      await expectWhole(page, card);
       await expect(card).toHaveAttribute("aria-label", /(held|at) \S/);
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      expect(overflow).toBeLessThanOrEqual(0);
+      await expect(card).toHaveAttribute("aria-label", new RegExp(LONG.slice(0, 30)));
+      await noSidewaysScroll(page);
+    } finally {
+      await simSpeed(speed);
+    }
+  });
+}
+
+// The ask a held line shows carries the card's title, whole, because its own card is folded away:
+// the full plate for the oldest ask, a strip for each other one.
+for (const width of [930, 1200, 1300, 375]) {
+  test(`a held line's plate and strip carry the whole title at ${width}px`, async ({ page }) => {
+    const speed = await simSpeed();
+    try {
+      await simSpeed(20);
+      for (const project of ["harbour-ledger", "atlas-docs"]) {
+        await simStage(project, "merge_human");
+        await expect.poll(async () => (await simLive()).find((j) => j.project === project)?.state, { timeout: 30_000 }).toBe("awaiting_your_merge");
+      }
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/");
+      const cabinet = page.getByRole("region", { name: "Production lines" });
+      // atlas-docs was held second, so its ask is a strip.
+      const strip = cabinet.getByRole("article", { name: new RegExp(`^#\\S+ needs you: .*${LONG.slice(0, 30)}`) });
+      await expect(strip).toBeVisible();
+      await expectWhole(page, strip);
+      await expect(strip).toHaveAccessibleName(new RegExp(LONG.slice(0, 30)));
+      await noSidewaysScroll(page);
     } finally {
       await simSpeed(speed);
     }
