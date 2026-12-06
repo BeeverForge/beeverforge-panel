@@ -1,6 +1,6 @@
 // The product owner's room: talk to the product role in plain words, see what was written down,
 // what waits on you, the documents it reads, the cards being built, and the system it knows.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Tabs from "@radix-ui/react-tabs";
@@ -288,9 +288,40 @@ function Conversation({ draftKey, project, agent, room, session, seed, seededRef
     },
   });
 
+  // THE THREAD FOLLOWS ONLY A READER WHO IS AT ITS END. Where the reader stood is noted as they
+  // scroll; a new message moves the view only from the end, and earlier messages put before the
+  // first one keep the message being read where it was, by the height they added.
+  // Only the reader's own scrolling clears `atEnd`: a scroll event while the page's own smooth
+  // scroll is still running (`own`, until it gets there or ends) is not the reader leaving.
+  const atEnd = useRef(true);
+  const own = useRef(false);
+  const seen = useRef({ first: "", height: 0 });
+  useLayoutEffect(() => {
+    const el = thread.current;
+    if (!el) return;
+    const first = chat.turns[0]?.id ?? "";
+    const before = seen.current;
+    const prepended = before.first !== "" && first !== before.first && chat.turns.some((t) => t.id === before.first);
+    if (prepended) el.scrollTop += el.scrollHeight - before.height;
+    else if (atEnd.current) {
+      own.current = true;
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    }
+    seen.current = { first, height: el.scrollHeight };
+  }, [chat.turns, chat.presence.state]);
+
   useEffect(() => {
-    thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: "smooth" });
-  }, [chat.turns.length, chat.presence.state]);
+    const el = thread.current;
+    const done = () => {
+      own.current = false;
+    };
+    // The reader's own hands end the page's scroll and take over, as does its end.
+    const kinds = ["scrollend", "wheel", "touchstart", "pointerdown", "keydown"];
+    for (const k of kinds) el?.addEventListener(k, done, { passive: true });
+    return () => {
+      for (const k of kinds) el?.removeEventListener(k, done);
+    };
+  }, []);
 
   const send = () => {
     const box = composer.current;
@@ -348,7 +379,20 @@ function Conversation({ draftKey, project, agent, room, session, seed, seededRef
           {chat.presence.state === "offline" ? "reconnecting…" : thinking ? `${agent} is ${chat.presence.stage ?? "thinking"}` : ""}
         </span>
       </header>
-      <div className={s.thread} ref={thread} aria-live="polite">
+      <div
+        className={s.thread}
+        ref={thread}
+        aria-live="polite"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          const left = el.scrollHeight - el.scrollTop - el.clientHeight;
+          if (own.current) {
+            if (left < 1) own.current = false;
+            return;
+          }
+          atEnd.current = left < 40;
+        }}
+      >
         {chat.refusal && <Note tone="alarm">{chat.refusal}</Note>}
         {chat.earlier && (
           <button type="button" className={s.earlier} onClick={chat.loadEarlier}>

@@ -157,3 +157,26 @@ describe("what a click came to", () => {
     ]);
   });
 });
+
+// Loading earlier messages: a page that overlaps what is drawn never draws a message twice.
+describe("earlier messages", () => {
+  it("are put before the thread, and one already drawn is not drawn again", async () => {
+    const { result } = await open();
+    act(() => Socket.last!.hear({ kind: "earlier", turns: [turn("person", "first", "m0"), turn("person", "I need an export", "m1")], earlier: "" }));
+    expect(result.current.turns.map((t) => t.id)).toEqual(["m0", "m1", "r1"]);
+  });
+
+  const bare = (text: string, ts: string) => ({ role: "person", text, actor: "you", ts, mine: true });
+  it("are not drawn twice when a turn has no id and the pages overlap", async () => {
+    const { result } = await open();
+    act(() => Socket.last!.hear({ kind: "earlier", turns: [bare("old", "2026-12-03T10:00:00Z"), bare("older", "2026-12-02T10:00:00Z")], earlier: "x" }));
+    act(() => Socket.last!.hear({ kind: "earlier", turns: [bare("older", "2026-12-02T10:00:00Z"), bare("oldest", "2026-12-01T10:00:00Z")], earlier: "" }));
+    expect(result.current.turns.map((t) => t.text)).toEqual(["oldest", "old", "older", "I need an export", "Shall I record it?"]);
+  });
+
+  it("are not drawn twice inside one page", async () => {
+    const { result } = await open();
+    act(() => Socket.last!.hear({ kind: "earlier", turns: [turn("person", "first", "m0"), turn("person", "first", "m0")], earlier: "" }));
+    expect(result.current.turns.map((t) => t.id)).toEqual(["m0", "m1", "r1"]);
+  });
+});

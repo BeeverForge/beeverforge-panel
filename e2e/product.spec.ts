@@ -130,3 +130,40 @@ test("at 1440px there is no view switch and both sides show", async ({ page }) =
   await expect(page.getByLabel(/^Message /)).toBeVisible();
   await expect(page.getByRole("tab", { name: "Requirements" })).toBeVisible();
 });
+
+// Earlier messages put above the one being read leave it where it was: the page adds the height
+// by hand, and the browser's own scroll anchoring is off so it does not add it again.
+test("loading earlier messages keeps the message being read where it was", async ({ page }) => {
+  await page.goto("/p/harbour-ledger/product");
+  await page.evaluate(
+    (n) =>
+      new Promise<void>((done) => {
+        const u = new URL("/api/product/stream", location.href);
+        u.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(u);
+        ws.onopen = () => {
+          ws.send(JSON.stringify({ kind: "subscribe", project: "harbour-ledger", room: true }));
+          for (let i = 0; i < n; i++) ws.send(JSON.stringify({ kind: "say", id: `scroll-${i}`, text: `scrolling line ${i}` }));
+          setTimeout(() => (ws.close(), done()), 4500);
+        };
+      }),
+    24,
+  );
+  await page.reload();
+  const thread = page.locator('div[aria-live="polite"]');
+  const earlier = page.getByRole("button", { name: "Earlier messages" });
+  await expect(earlier).toBeVisible();
+  await thread.evaluate((el) => (el.scrollTop = 0));
+  const read = page.getByRole("main").getByText(/^scrolling line \d+$/).first();
+  const text = (await read.textContent())!;
+  const top = async () => (await page.getByRole("main").getByText(text, { exact: true }).first().boundingBox())!.y;
+  const before = await top();
+  const lines$ = page.getByRole("main").getByText(/^scrolling line \d+$/);
+  const drawn = await lines$.count();
+  await earlier.click();
+  await expect.poll(() => lines$.count()).toBeGreaterThan(drawn);
+  await expect.poll(async () => Math.abs((await top()) - before), { timeout: 3000 }).toBeLessThan(3);
+  // No message is drawn twice.
+  const lines = await lines$.allTextContents();
+  expect(new Set(lines).size).toBe(lines.length);
+});
