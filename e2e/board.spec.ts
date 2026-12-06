@@ -114,7 +114,9 @@ test("a drawer and a dialog by keyboard give focus back to what opened them", as
 
 test("a real dialog opened from the drawer, and the palette, give focus back by keyboard", async ({ page }) => {
   await page.goto("/p/atlas-docs/board");
-  await page.locator("[data-card]").first().focus();
+  const ref = await page.locator("[data-card]").first().getAttribute("data-card");
+  const card = page.locator(`[data-card="${ref}"]`);
+  await card.focus();
   await page.keyboard.press("Enter");
   const drawer = page.getByRole("dialog");
   await expect(drawer).toBeVisible();
@@ -131,11 +133,16 @@ test("a real dialog opened from the drawer, and the palette, give focus back by 
   await expect(closeCard).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Radix hands focus back a task after the drawer has left the page: wait for it to land on the
+  // card, or it can land after Find is focused below and take Enter, or the palette's opener (#183).
+  await expect(card).toBeFocused();
 
   const find = page.getByRole("button", { name: /^Find/ });
   await find.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog", { name: "Find" })).toBeVisible();
+  const palette = page.getByRole("dialog", { name: "Find" });
+  await expect(palette).toBeVisible();
+  await expect(palette.locator(":focus")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(find).toBeFocused();
