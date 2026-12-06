@@ -80,7 +80,7 @@ export function CardDrawer({ project, cardRef, preview, onClose }: { project: st
     if (focusPlaced && queue && column === queue) placed.current?.focus();
   }, [focusPlaced, column, queue]);
 
-  if (editing && c) return <CardForm key={ref} project={project} editing={{ ref, title: c.title ?? "", body: c.body ?? "" }} onClose={() => setEditing(false)} />;
+  if (editing && c) return <CardForm key={ref} project={project} board={board.data} editing={{ ref, title: c.title ?? "", body: c.body ?? "" }} onClose={() => setEditing(false)} />;
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={c?.title ? `#${ref} — ${c.title}` : `#${ref}`}>
