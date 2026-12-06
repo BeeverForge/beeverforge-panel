@@ -51,7 +51,7 @@ function LiveState() {
   const engineEnded = useLive((st) => st.engineEnded);
   const floorEnded = useLive((st) => st.floorEnded);
   // What the server said of the ending, not a guess: "signed out" only when it was.
-  const endedAs = engineEnded ?? (floor === "ended" ? floorEnded : null);
+  const endedAs = engineEnded ?? floorEnded;
   const word =
     engine === "live" ? "live" : engine === "ended" ? endedWord(endedAs) : engine === "offline" ? "offline — reading every 20s" : engine === "connecting" ? "connecting" : "reconnecting";
   const tone = engine === "live" ? "ok" : engine === "connecting" ? "idle" : "alarm";
