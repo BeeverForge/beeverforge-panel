@@ -2,8 +2,6 @@
 // A message is drawn as its author wrote it: line breaks kept, markup shown as text, receipt shown.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProductPage } from "./ProductPage";
@@ -43,9 +41,7 @@ describe("a message in the thread", () => {
     const { container } = show({ text: "one\ntwo" });
     const p = [...container.querySelectorAll("p")].find((x) => x.textContent === "one\ntwo")!;
     expect(p.textContent).toBe("one\ntwo");
-    // The text keeps its newline; the stylesheet draws it, for either side of the conversation.
-    const css = readFileSync(resolve(process.cwd(), "src/features/product/product.module.css"), "utf8");
-    for (const who of ["me", "person"]) expect(css).toMatch(new RegExp(`\\.bubble\\[data-who="${who}"\\] p \\{[^}]*white-space: pre-wrap`));
+    // The text keeps its newline; that the browser draws it as a line is checked in e2e/product.spec.ts.
   });
 
   it("shows markup in it as text", () => {

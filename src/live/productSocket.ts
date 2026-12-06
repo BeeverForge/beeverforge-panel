@@ -170,7 +170,11 @@ export function useProductConversation(project: string, room: boolean, session: 
             setPresence({ state: (m.state as Presence["state"]) ?? "idle", ahead: Number(m.ahead ?? 0), stage: (m.stage as string) ?? null });
             break;
           case "ack":
-            setTurns((t) => t.map((x) => (x.id === m.id ? { ...x, sending: false, refused: m.ok === false ? String(m.text ?? "refused") : undefined, receipt: m.ok !== false && m.text ? String(m.text) : undefined } : x)));
+            // The core builds this frame flat, {kind, id, ok, text, state, ahead, product}
+            // (beeverforge/api/product_chat.py at a855d23, L635-637) and sends it as it is
+            // (ws.send_json(frame), L701); contract/events.schema.json nests these under `data`,
+            // which the core does not do. A later ack with no text keeps the receipt already shown.
+            setTurns((t) => t.map((x) => (x.id === m.id ? { ...x, sending: false, refused: m.ok === false ? String(m.text ?? "refused") : undefined, receipt: m.ok === false ? undefined : m.text ? String(m.text) : x.receipt } : x)));
             break;
           case "refused":
             if (m.id) setTurns((t) => t.map((x) => (x.id === m.id ? { ...x, sending: false, refused: String(m.why ?? "refused") } : x)));

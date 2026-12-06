@@ -94,6 +94,15 @@ describe("a line the server has not stored yet", () => {
     expect(result.current.turns.at(-1)).toMatchObject({ sending: false, receipt: "Received — 2 ahead of it" });
     expect(result.current.turns.at(-1)?.refused).toBeUndefined();
   });
+
+  it("keeps the receipt already shown when a later ack carries no text", async () => {
+    const { result } = await open();
+    act(() => void result.current.say("Are you there?"));
+    const sent = JSON.parse(Socket.last!.sent.at(-1)!).id;
+    act(() => Socket.last!.hear({ kind: "ack", id: sent, ok: true, text: "Received — 2 ahead of it" }));
+    act(() => Socket.last!.hear({ kind: "ack", id: sent, ok: true }));
+    expect(result.current.turns.at(-1)?.receipt).toBe("Received — 2 ahead of it");
+  });
 });
 
 describe("what a click came to", () => {
