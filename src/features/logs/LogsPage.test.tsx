@@ -3,7 +3,7 @@
 // as displayed; says "no line matches" on no hit; the header counts; a switch of run resets the
 // search and "Show all"; a cut log says "last N of M".
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { JournalEvent } from "../../api/types";
@@ -11,7 +11,7 @@ import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { LogsPage } from "./LogsPage";
 
-const server = vi.hoisted(() => ({ logs: {} as Record<string, unknown[]>, params: { project: "acme", issue: "7" }, running: false, fail: false, failEvents: "" }));
+const server = vi.hoisted(() => ({ logs: {} as Record<string, unknown[]>, params: { project: "acme", issue: "7" }, running: false, fail: false, failEvents: "", pickup: "" }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
@@ -19,6 +19,7 @@ vi.mock("../../api/http", async (original) => ({
     if (m && server.fail) throw new Error("boom");
     if (m && server.failEvents) throw new Error(server.failEvents);
     if (m) return server.logs[m[1]!] ?? [];
+    if (path.startsWith("/api/v1/board/")) return { pickup_column: server.pickup || null };
     if (path === "/api/v1/temporal/jobs") return { connected: true, jobs: server.running ? [{ project: "acme", issue: server.params.issue, status: "running" }] : [] };
     return [];
   },
@@ -55,6 +56,7 @@ afterEach(() => {
   server.running = false;
   server.fail = false;
   server.failEvents = "";
+  server.pickup = "";
   vi.unstubAllGlobals();
 });
 
@@ -145,25 +147,44 @@ describe("a running log that dropped lines", () => {
 
 const ISSUE = { n: 100, next() { return String(this.n++); } };
 describe("a running log that is not streaming", () => {
-  function stubSource() {
+  function stubSource(readyState: number) {
     class Source {
-      readyState = 0;
+      readyState = readyState;
       addEventListener() {}
       close() {}
     }
     vi.stubGlobal("EventSource", Object.assign(Source, { CLOSED: 2 }));
   }
   it("says it is connecting, not that there is no journal", async () => {
-    stubSource();
+    stubSource(0);
     server.running = true;
     server.params = { project: "acme", issue: ISSUE.next() };
-    
     page();
-    expect(await screen.findByText("Connecting to this run's log…")).toBeTruthy();
+    expect(await screen.findByText(/Running — connecting to its log/)).toBeTruthy();
+    expect(await screen.findByText(/Waiting for this run's first line/)).toBeTruthy();
+    expect(screen.queryByText(/No journal for this run/)).toBeNull();
+  });
+  it("says it is reading the journal while the fallback read is pending", async () => {
+    stubSource(0);
+    server.running = true;
+    server.params = { project: "acme", issue: ISSUE.next() };
+    page();
+    expect(await screen.findByText("Reading the journal…")).toBeTruthy();
+    expect(screen.queryByText(/No journal for this run/)).toBeNull();
+  });
+  it.each([
+    ["reconnecting", 0],
+    ["ended", 2],
+  ])("never says there is no journal when the link is %s", async (_name, state) => {
+    stubSource(state);
+    server.running = true;
+    server.params = { project: "acme", issue: ISSUE.next() };
+    page();
+    expect(await screen.findByText(/Waiting for this run's first line/)).toBeTruthy();
     expect(screen.queryByText(/No journal for this run/)).toBeNull();
   });
   it("shows the server's sentence when the log cannot be read", async () => {
-    stubSource();
+    stubSource(0);
     server.running = true;
     server.params = { project: "acme", issue: ISSUE.next() };
     server.failEvents = "The journal is locked.";
@@ -173,16 +194,26 @@ describe("a running log that is not streaming", () => {
 });
 
 describe("an empty log and the Logs page", () => {
-  it("names where the rest of the worker's output is", async () => {
+  it("names the worker's output as code inside the log's empty box", async () => {
     server.logs["7"] = [];
     page();
-    expect(await screen.findByText(/docker compose logs -f worker/)).toBeTruthy();
-    expect(screen.getByText(/one journal per job/i)).toBeTruthy();
+    const box = (await screen.findByText(/No journal for this run on this machine/)).closest("div")!;
+    const code = within(box).getByText("docker compose logs -f worker");
+    expect(code.tagName).toBe("CODE");
+    expect(box.textContent).not.toContain("`");
   });
-  it("says an empty line has no runs and how a run starts", async () => {
+  it("names the Logs page's own pointer to the worker's output", async () => {
+    server.logs["7"] = [];
+    page();
+    expect(await screen.findByText(/one journal per job/i)).toBeTruthy();
+  });
+  it("says an empty line has no runs and how a run starts, in the board's own column name", async () => {
     server.params = { project: "acme", issue: "" };
+    server.pickup = "Ready for Work";
     page();
     expect(await screen.findByText(/No run of acme has written a journal yet/)).toBeTruthy();
-    expect(screen.getByText(/Move a card to TO-DO/)).toBeTruthy();
+    expect(await screen.findByText(/Move a card to “Ready for Work”/)).toBeTruthy();
+    expect(screen.queryByText(/TO-DO/)).toBeNull();
+    expect(screen.queryByText(/no account/i)).toBeNull();
   });
 });
