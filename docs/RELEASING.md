@@ -47,9 +47,17 @@ A maintainer starts the same release now from **Actions → nightly release → 
 again, has the go of whoever may tag:
 
 - an admin's start is a go, because the admin role may create the tag by hand;
-- anybody else's waits, before anything is written, in the job `go`: its environment
-  `release-by-hand` asks the team `release-managers` for a review, and the run goes on once one
-  of them approves it on the run's page. Being able to write here is not being allowed to tag.
+- anybody else's waits in the job `go`, before the release writes anything (its tracking issue, a
+  pull request, a tag): its environment `release-by-hand` asks the team `release-managers` for a
+  review, and the run goes on once one of them approves it on the run's page. Being able to write
+  here is not being allowed to tag. A go refused is said in the issue `The nightly release did not
+  start`.
+
+**Re-running failed jobs does not ask for the go again**: GitHub reuses the outputs of `plan` and
+`go`, which passed. So each job that writes as the App first asks whether its attempt has a go of
+its own (`node scripts/nightly-release.ts rerun`). An attempt that re-ran failed jobs goes on only
+when an admin started it; anybody else's stops before its first token, and says to **re-run all
+jobs** instead, so that `go` asks a release manager again.
 
 What a run does:
 
@@ -59,8 +67,10 @@ What a run does:
    - `main` declares a final version that has no tag, which a release stopped after its version
      pull request merged leaves: it stops, and says so ([By hand](#by-hand) finishes it).
    - Otherwise the version is the next patch of the last final tag, and `main`'s CI has to be
-     green on the commit the release starts from.
-   - A run a person started waits for its go here.
+     green on the commit the release starts from. CI never cancels a run of `main`, so a merge
+     while the night waits does not take that result away.
+   - A run a person started waits for its go here. Then the release opens its tracking issue,
+     `Release x.y.z`.
 2. **The version pull request**, `The package declares x.y.z`, from `version/x.y.z` to `main`, as
    the release App: `package.json` and `package-lock.json`, the version alone. Its description
    names [#218](https://github.com/BeeverForge/beeverforge-panel/issues/218), what a release's pull
@@ -90,8 +100,8 @@ branch and of the tag, and the script's reads of GitHub run up to four times, 15
 apart. A step that writes is never run twice: a comment, a pull request, a merge, a rerun.
 
 **A night that cannot release says why in an issue**, and takes no further step: before the
-release has a tracking issue (a red CI on `main`, a release left half made), in the issue `The
-nightly release did not start`, one comment a night; after that, in the tracking issue, which then
+release has a tracking issue (a red CI on `main`, a release left half made, a go refused), in the
+issue `The nightly release did not start`, one comment a night; after that, in the tracking issue, which then
 stays open.
 
 **It does not lock `main`.** A pull request that merges after the version pull request is not in

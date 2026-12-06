@@ -41,6 +41,7 @@ import {
   open,
   plan,
   published,
+  rerunGo,
   verdict,
   waitGreen,
   wentPast,
@@ -202,6 +203,34 @@ describe("the go", () => {
     ]);
     expect(() => go("workflow_dispatch", 1, "bo", { repo: REPO, run })).toThrow(Stop);
     expect(() => go("workflow_dispatch", 1, "bo", { repo: REPO, run })).toThrow(said);
+  });
+});
+
+describe("an attempt that re-runs failed jobs", () => {
+  it("has the go of its own attempt, which asks nothing", () => {
+    const { run, calls } = scripted([]);
+    expect(rerunGo(1, 1, "anybody", { repo: REPO, run })).toContain("from the job `go` of the same attempt");
+    expect(rerunGo(3, 3, "anybody", { repo: REPO, run })).toContain("attempt 3");
+    expect(calls).toEqual([]);
+  });
+
+  it("goes on for an admin, whose start is a go", () => {
+    const { run } = scripted([[`gh api repos/${REPO}/collaborators/ana/permission`, json({ permission: "admin" })]]);
+    expect(rerunGo(2, 1, "ana", { repo: REPO, run })).toContain("ana, an admin");
+  });
+
+  it.each([
+    ["a writer", json({ permission: "write" })],
+    ["somebody whose role cannot be read", new Stop("404")],
+  ])("stops for %s, and says to re-run every job so a release manager is asked", (_, answer) => {
+    const { run } = scripted([[`gh api repos/${REPO}/collaborators/bo/permission`, answer]]);
+    expect(() => rerunGo(2, 1, "bo", { repo: REPO, run })).toThrow(Stop);
+    expect(() => rerunGo(2, 1, "bo", { repo: REPO, run })).toThrow(/gave its go in attempt 1.*Re-run all jobs instead/);
+  });
+
+  it("is no go when the job `go` said no attempt", () => {
+    const { run } = scripted([[`gh api repos/${REPO}/collaborators/bo/permission`, json({ permission: "write" })]]);
+    expect(() => rerunGo(1, Number(""), "bo", { repo: REPO, run })).toThrow(/attempt none/);
   });
 });
 
@@ -605,8 +634,10 @@ interface Job {
   needs?: string | string[];
   environment?: string;
   permissions?: Record<string, string>;
+  outputs?: Record<string, string>;
   steps: Step[];
 }
+const needs = (job: Job) => [job.needs ?? []].flat();
 const nightly = parse(readFileSync(new URL(`../.github/workflows/${WORKFLOW_FILE}`, import.meta.url), "utf8")) as {
   on: { schedule: { cron: string }[]; workflow_dispatch: unknown };
   permissions: Record<string, string>;
@@ -646,7 +677,41 @@ describe("the workflow", () => {
   it("lets only a night and an admin's start through without a release manager", () => {
     expect(nightly.jobs.go!.environment).toBe(`\${{ needs.plan.outputs.go == '${ENVIRONMENT}' && '${ENVIRONMENT}' || '${BY_HAND}' }}`);
     expect(nightly.jobs.go!.steps.some((step) => step.uses)).toBe(false);
-    expect(nightly.jobs.version!.needs).toEqual(["plan", "go"]);
+    expect(nightly.jobs.version!.needs).toEqual(["plan", "go", "track"]);
+  });
+
+  it("asks every job that holds the key whether its attempt has a go, before its first token", () => {
+    // The job `go` says the attempt it ran in; a re-run of failed jobs reuses that output.
+    const given = nightly.jobs.go!.outputs?.attempt?.match(/^\$\{\{ steps\.([\w-]+)\.outputs\.attempt \}\}$/)?.[1];
+    expect(nightly.jobs.go!.steps.find((step) => step.id === given)?.run).toContain('echo "attempt=$GITHUB_RUN_ATTEMPT"');
+    for (const [name, job] of Object.entries(nightly.jobs).filter(([, one]) => JSON.stringify(one).includes("RELEASE_APP_PRIVATE_KEY"))) {
+      expect(needs(job), name).toContain("go");
+      const asked = job.steps.findIndex((step) => /node scripts\/nightly-release\.ts rerun\b/.test(step.run ?? ""));
+      const token = job.steps.findIndex((step) => step.uses?.startsWith(APP));
+      expect(asked, name).toBeGreaterThanOrEqual(0);
+      expect(asked, name).toBeLessThan(token);
+      const step = job.steps[asked]!;
+      expect(step.run).toBe('node scripts/nightly-release.ts rerun --attempt "$GITHUB_RUN_ATTEMPT" --given "$GIVEN" --actor "$GITHUB_TRIGGERING_ACTOR"');
+      expect(step.env?.GIVEN, name).toBe("${{ needs.go.outputs.attempt }}");
+      expect(step.if, name).toBeUndefined();
+    }
+  });
+
+  it("opens the tracking issue only once the release has its go", () => {
+    const opens = Object.entries(nightly.jobs).filter(([, job]) => job.steps.some((step) => /gh issue create[^\n]*--title "Release \$VERSION"/.test(step.run ?? "")));
+    expect(opens.map(([name]) => name)).toEqual(["track"]);
+    expect(needs(opens[0]![1])).toContain("go");
+    // and a go refused, or a tracking issue that could not be opened, is said where a night that
+    // could not start is
+    expect(needs(nightly.jobs["not-started"]!)).toEqual(["plan", "go", "track"]);
+    expect(nightly.jobs["not-started"]!.if).toBe("failure()");
+  });
+
+  it("starts only from a CI that a later merge to main cannot cancel", () => {
+    const ci = parse(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8")) as { concurrency: { group: string; "cancel-in-progress": string } };
+    // a push's run has a group of its own; a pull request's newer push replaces its run
+    expect(ci.concurrency.group).toBe("ci-${{ github.event.pull_request.number || github.run_id }}");
+    expect(ci.concurrency["cancel-in-progress"]).toBe("${{ github.event_name == 'pull_request' }}");
   });
 
   it("opens and merges with a token made just before, and waits with the workflow's own", () => {

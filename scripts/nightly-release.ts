@@ -8,6 +8,7 @@
 //   due        does this scheduled run take tonight: the first to start after 02:00 in Lisbon
 //   plan       is there a release, which version, and since which release
 //   go         whose go the run has: the night's, an admin's, or a release manager's to wait for
+//   rerun      a job that holds the App's key has a go in this attempt of the run
 //   ci         `main`'s CI is green on the commit the release starts from
 //   open       one of the release's own pull requests, opened or brought up to date
 //   wait       every check of its head passed, and the review did
@@ -265,6 +266,31 @@ export function go(event: string, attempt: number, actor: string, { repo, run = 
     throw new Stop(`${cannot}asks ${asked.join(", ")} for a review, and not the team \`${MANAGERS}\` alone${setup}`);
   }
   return { go: BY_HAND, started: `by hand, by ${actor}: a release manager lets it through, in the environment \`${BY_HAND}\`` };
+}
+
+/** Whether a job that holds the App's key has a go in this attempt of the run: what it says in the
+ *  log, or a `Stop`. `given` is the attempt the job `go` ran in, its output.
+ *
+ *  RE-RUNNING FAILED JOBS DOES NOT ASK FOR THE GO AGAIN (the review of #219). GitHub runs again only
+ *  the jobs that failed and the ones after them: `plan` and `go` passed, so they are not run, and
+ *  their outputs are reused, a night's `go=release` with them. Without this, anybody who can write
+ *  here could re-run a failed night's `version` or `tag`, and the App would merge and tag for them.
+ *  So an attempt the job `go` did not run in goes on only for an admin, whom the go lets straight
+ *  through. Anybody else re-runs every job: `go` runs again, and waits for a release manager. A
+ *  missing `given` is no go. */
+export function rerunGo(attempt: number, given: number, actor: string, { repo, run = command }: { repo: string; run?: Run }): string {
+  if (attempt === given) return `attempt ${attempt} has its go from the job \`go\` of the same attempt`;
+  let admin = false;
+  try {
+    const role: { permission?: string } = JSON.parse(run(["gh", "api", `repos/${repo}/collaborators/${actor}/permission`]));
+    admin = role?.permission === "admin";
+  } catch {
+    admin = false;
+  }
+  if (admin) return `attempt ${attempt} was started again by ${actor}, an admin of this repository, whose start is a go`;
+  throw new Stop(
+    `${actor} started attempt ${attempt} of this run again, and is not an admin of this repository; the job \`go\` gave its go in attempt ${given || "none"}, and re-running failed jobs does not ask for it again. Nothing is written. Re-run all jobs instead, so a release manager is asked for the go (docs/RELEASING.md, "The night, by itself")`,
+  );
 }
 
 // ── the plan ─────────────────────────────────────────────────────────────────────────────────────
@@ -690,12 +716,13 @@ function positional(args: string[], index: number, what: string): string {
 }
 
 /** The commands the workflow may name: a test holds every one it names to this list. */
-export const COMMANDS: readonly string[] = ["due", "plan", "go", "ci", "open", "wait", "merge", "push", "published", "next-dev", "declare"];
+export const COMMANDS: readonly string[] = ["due", "plan", "go", "rerun", "ci", "open", "wait", "merge", "push", "published", "next-dev", "declare"];
 
 const USAGE = `usage: node scripts/nightly-release.ts <command>
   due --schedule <cron> --run <id>     does this scheduled run take tonight
   plan                                 what tonight releases, as key=value lines
   go --event <e> --attempt <n> --actor <login>
+  rerun --attempt <n> --given <n> --actor <login>   a job holding the App's key has a go in this attempt
   ci <sha>                             main's CI is green on a commit
   open <version> [--issue <n>] [--as <app slug>]
   wait <pr> <head>                     every check of the head passed, and the review
@@ -714,7 +741,7 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): numb
     return 2;
   }
   try {
-    if (["due", "go", "ci", "open", "wait", "merge", "published"].includes(name) && !repo) {
+    if (["due", "go", "rerun", "ci", "open", "wait", "merge", "published"].includes(name) && !repo) {
       throw new Stop("GITHUB_REPOSITORY is not set, so there is no repository to ask");
     }
     switch (name) {
@@ -742,6 +769,9 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): numb
         print(`go=${found.go}\nstarted=${found.started}`);
         break;
       }
+      case "rerun":
+        print(rerunGo(Number(option(args, "--attempt")), Number(option(args, "--given")), option(args, "--actor"), { repo }));
+        break;
       case "ci":
         print(ciGreen(positional(args, 0, "the commit"), { repo }));
         break;
