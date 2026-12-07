@@ -1,7 +1,7 @@
 {
   "name": "beeverforge-panel",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The BeeverForge panel, rebuilt in React on the public front-end API only. Development-only until the API serves it.",
   "type": "module",
   "engines": {
