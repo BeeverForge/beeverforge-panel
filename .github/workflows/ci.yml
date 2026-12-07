@@ -10,9 +10,14 @@ on:
 permissions:
   contents: read
 
+# A PULL REQUEST'S NEWER PUSH REPLACES ITS RUN; `main`'s RUNS ARE NEVER CANCELLED (the review of
+# #219). The nightly release starts only from a commit of `main` whose CI is green: a merge that
+# cancelled the run of the commit before would stop that night's release, and leave that commit
+# with no result at all. So a push has a group of its own, the run: a shared group would still
+# cancel a run that waits in it when a newer one arrives, whatever `cancel-in-progress` says.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   platform:

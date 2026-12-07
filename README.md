@@ -13,9 +13,11 @@ two sockets. The core is headless; this panel replaces the page it still serves 
 
 **Released, not yet started by the core.** The panel reaches a deployment as an
 [image of its own](#the-image), serving the built files and passing everything else to the core on
-the same origin. A [release](docs/RELEASING.md) publishes it: the first is
-[`v0.1.0`](https://github.com/BeeverForge/beeverforge-panel/releases/tag/v0.1.0),
-`ghcr.io/beeverforge/beeverforge-panel:v0.1.0`. The core's compose file does not start it yet
+the same origin. A [release](docs/RELEASING.md) publishes it, and `main` is released every night
+once anything merged: the first was
+[`v0.1.0`](https://github.com/BeeverForge/beeverforge-panel/releases/tag/v0.1.0), and the newest is
+[Latest](https://github.com/BeeverForge/beeverforge-panel/releases/latest), whose page names its
+image by digest. The core's compose file does not start it yet
 ([#9](https://github.com/BeeverForge/beeverforge-panel/issues/9)), so a deployment still serves the
 core's `panel.html` until the switch
 ([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)). The work is tracked in
@@ -218,7 +220,7 @@ cursor and captions are drawn into the recording only.
 - **Not at parity.** [docs/PARITY.md](docs/PARITY.md) lists what the default panel does and this one
   does not yet, with the issue for each.
 - **Not started by the core.** The image is released
-  ([`v0.1.0`](https://github.com/BeeverForge/beeverforge-panel/releases/tag/v0.1.0)), and the core's
+  ([Latest](https://github.com/BeeverForge/beeverforge-panel/releases/latest)), and the core's
   compose file does not start it yet ([#9](https://github.com/BeeverForge/beeverforge-panel/issues/9)),
   so a deployment still serves `panel.html` until the switch
   ([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)).

@@ -1,12 +1,119 @@
 # Releasing the panel
 
 A release publishes the panel's image, `ghcr.io/beeverforge/beeverforge-panel`, for `linux/amd64`
-and `linux/arm64`, with an SBOM and a build-provenance attestation. Nothing else publishes it: not
-a merge, not a pull request. The core's compose file is to name a release by its tag and digest, and
-the core's maintainers decide which (the core's ADR-0059 D4).
+and `linux/arm64`, with an SBOM and a build-provenance attestation, and writes the release's page
+on GitHub. Nothing else publishes it: not a merge, not a pull request. The core's compose file is
+to name a release by its tag and digest, and the core's maintainers decide which (the core's
+ADR-0059 D4).
 
-Only an admin of this repository can create a `v*` tag, and nobody can move or delete one. **A
-mistake uses up the version**, and the fix is the next one.
+**`main` is released every night**, as the core's is, by
+[`.github/workflows/nightly-release.yml`](../.github/workflows/nightly-release.yml): the next patch
+of the last release, when anything merged since it ([The night, by itself](#the-night-by-itself)).
+A minor, a candidate, and a night the workflow could not finish are released
+[by hand](#by-hand).
+
+Only an admin of this repository, the team `release-managers` and the release App can create a
+`v*` tag, and nobody can move or delete one. **A mistake uses up the version**, and the fix is the
+next one.
+
+## Versions
+
+- **`x.y.z`, pre-1.0 semver.** The nightly release is the next patch of the last final tag
+  (`0.1.1` after `0.1.0`), whatever `main` carries: below 1.0 the patch is the counter of the
+  nights. A minor (`0.2.0`) is a release made by hand, when a maintainer decides the line moves.
+- **The package declares exactly the tag without its `v`.** `package.json` and
+  `package-lock.json` say `0.1.1` for the tag `v0.1.1`. The release workflow refuses a tag whose
+  version the package does not declare.
+- **Between releases, `main` declares the next night's patch as a development version**,
+  `x.y.(z+1)-dev.0` after `vx.y.z`, so a build of `main` never claims to be a release it is not. A
+  development version can never be tagged: a tag is `vX.Y.Z` or `vX.Y.Z-rc.N`.
+- **A candidate (`-rc.N`) is optional**, for a change worth trying before everybody gets it. While
+  `main` declares a candidate, the night releases nothing and waits for its final.
+
+## The night, by itself
+
+`.github/workflows/nightly-release.yml` releases every night at 02:00 in Lisbon, or as soon after
+as GitHub starts it. GitHub's scheduler starts a run late when it is busy and drops some, so the
+workflow asks for a run at minute 17 of every hour from 01:00 to 09:00 UTC (`17 1-9 * * *`; 02:00 in
+Lisbon is among those hours in summer and in winter). `node scripts/nightly-release.ts due` lets
+through the first run that starts after 02:00 in Lisbon, however late, and stops every later run
+of that night. The run that takes a night also looks at the night before: when no run went past
+`due` then, it says so in the issue `The nightly release did not start`.
+
+A maintainer starts the same release now from **Actions → nightly release → Run workflow**, on
+`main`.
+
+**Whose go a run has.** The night needs none. A run a person starts, or a night a person starts
+again, has the go of whoever may tag:
+
+- an admin's start is a go, because the admin role may create the tag by hand;
+- anybody else's waits in the job `go`, before the release writes anything (its tracking issue, a
+  pull request, a tag): its environment `release-by-hand` asks the team `release-managers` for a
+  review, and the run goes on once one of them approves it on the run's page. Being able to write
+  here is not being allowed to tag. A go refused is said in the issue `The nightly release did not
+  start`.
+
+**Re-running some of the jobs does not ask for the go again**: GitHub reuses the outputs of the
+jobs it does not run again, `plan`'s go with them, and the job `go` run again alone passes on that
+reused answer. So `plan` says the attempt it decided the go in, and each job that writes (the
+tracking issue, and every job that writes as the App) first asks whether its own attempt is that
+one (`node scripts/nightly-release.ts rerun`). An attempt that re-ran failed jobs, or a job
+picked by hand, goes on only when an admin started it; anybody else's stops before it writes, and
+says to **re-run all jobs** instead, so that `plan` reads who started it and `go` asks a release
+manager again.
+
+What a run does:
+
+1. **It plans.**
+   - Nothing merged since the last release but the release's own pull requests: the run ends
+     green and says so. A candidate declared on `main`: it waits for the final.
+   - `main` declares a final version that has no tag, which a release stopped after its version
+     pull request merged leaves: it stops, and says so ([By hand](#by-hand) finishes it).
+   - Otherwise the version is the next patch of the last final tag, and `main`'s CI has to be
+     green on the commit the release starts from. CI never cancels a run of `main`, so a merge
+     while the night waits does not take that result away.
+   - A run a person started waits for its go here. Then the release opens its tracking issue,
+     `Release x.y.z`.
+2. **The version pull request**, `The package declares x.y.z`, from `version/x.y.z` to `main`, as
+   the release App: `package.json` and `package-lock.json`, the version alone. Its description
+   names [#218](https://github.com/BeeverForge/beeverforge-panel/issues/218), what a release's pull
+   request may contain, with a closing word: that is the scope the review reads it against. It
+   merges when every check of its head passed and the review passed, and never otherwise:
+   - a check that fails is run again once, and a second failure stops the release;
+   - the review not passing stops the release;
+   - `main` moving while it is checked stops the merge, so the commit tagged is the tree every
+     check ran on. The pull request is built again from `main`, once.
+3. **The tag** on the merge commit, pushed by the App once `scripts/release-version.mjs` accepts
+   it. [`release.yml`](../.github/workflows/release.yml) publishes it as it does a tag pushed by
+   hand, and the run waits for it and checks that the release is **Latest**.
+4. **`main` declares the next development version**, in a second pull request of the App, merged
+   the same way, and the tracking issue is closed.
+
+Every result is written in the release's tracking issue, `Release x.y.z`.
+
+**Why three steps for each pull request.** The App's token lasts one hour, and a pull request's
+checks here can last longer: CI runs the browser suite on Windows, and the review starts when CI
+ends. So an App token is made just before the pull request is opened and just before it is
+merged, and the wait between them reads with the workflow's own token. Neither of those two can be
+the workflow's own token: a pull request it opens starts no CI, and a merge it makes starts no CI
+on `main`, which the next night's plan would then find missing.
+
+**What the network drops is tried again, and nothing else.** `git fetch`, the push of the version
+branch and of the tag, and the script's reads of GitHub run up to four times, 15, 30 and 60 seconds
+apart. A step that writes is never run twice: a comment, a pull request, a merge, a rerun.
+
+**A night that cannot release says why in an issue**, and takes no further step: before the
+release has a tracking issue (a red CI on `main`, a release left half made, a go refused), in the
+issue `The nightly release did not start`, one comment a night; after that, in the tracking issue, which then
+stays open.
+
+**It does not lock `main`.** A pull request that merges after the version pull request is not in
+that night's release. Which release the core's compose file names stays the core's maintainers'
+decision.
+
+## By hand
+
+For a minor, a candidate, or a night the workflow could not finish:
 
 1. Choose the version: `X.Y.Z`, or `X.Y.Z-rc.N` for a candidate.
 2. Declare it, in a pull request of its own:
@@ -15,6 +122,7 @@ mistake uses up the version**, and the fix is the next one.
    npm version <version> --no-git-tag-version
    ```
 
+   A release the night left half made has declared it already: start from step 3.
 3. When it has merged and the checks of the merged commit have passed, ask whether the tag you are
    about to create would be accepted:
 
@@ -33,20 +141,57 @@ mistake uses up the version**, and the fix is the next one.
 
 5. Watch the [`release` workflow](../.github/workflows/release.yml) to the end. It publishes nothing
    unless the tag matches the package and the image's tests pass.
-6. A new package may be private, and then the last job fails: the first release is when that shows.
-   In the organisation's packages, open `beeverforge-panel`, **Package settings**, **Change
-   visibility**, **Public**, and re-run that job.
-7. The run's summary has the reference for the core's compose file,
-   `ghcr.io/beeverforge/beeverforge-panel:v<version>@sha256:<digest>`. To check the attestation:
+6. A new package may be private, and then the `pullable` job fails: the first release is when that
+   shows. In the organisation's packages, open `beeverforge-panel`, **Package settings**, **Change
+   visibility**, **Public**, and re-run the failed jobs.
+7. Declare the next development version, `x.y.(z+1)-dev.0` after a final, in a pull request of its
+   own, as step 2 does.
 
-   ```bash
-   gh attestation verify oci://ghcr.io/beeverforge/beeverforge-panel:v<version> \
-     --repo BeeverForge/beeverforge-panel
-   ```
+## What a release publishes
 
-The image is tagged with the release's own tag. A final release also moves `X.Y` and `X`; a
-candidate moves neither. Nothing is tagged `latest`.
+- **The image**, tagged with the release's own tag. A final release also moves `X.Y` and `X`; a
+  candidate moves neither. Nothing is tagged `latest`.
+- **The release's page**, written by the last job of `release.yml`: the reference for the core's
+  compose file, `ghcr.io/beeverforge/beeverforge-panel:v<version>@sha256:<digest>`, the core's API
+  the panel was built against (`contract/core-ref`), then GitHub's generated notes, which list the
+  pull requests merged since the release before. A final is Latest by GitHub's own rule (the newest
+  and highest version); a candidate is a pre-release, and never Latest. A page that exists already
+  is left as it is.
+
+To check the attestation:
+
+```bash
+gh attestation verify oci://ghcr.io/beeverforge/beeverforge-panel:v<version> \
+  --repo BeeverForge/beeverforge-panel
+```
 
 **What a release does not check.** The tests run on an `amd64` image built before publishing, and
 the published images are built again: the base images are named by version line, not by digest, so
 the two builds can differ. The `arm64` image is not tested.
+
+### When a release goes wrong
+
+- **A tag whose run failed half way**: the version is used up. Never re-push the tag or publish
+  under it again. Fix on `main`, and the next release carries it.
+- **A release that ships a defect**: the next night's release fixes it.
+
+## One-time setup (done once, by an admin)
+
+- **Two tag rulesets on `v*`:**
+  - `release tag creation` forbids creating a tag, and lets three actors through: the admin role,
+    the team `release-managers`, and the release App.
+  - `release tags are frozen` forbids updating and deleting one, with no bypass at all.
+- **The release App**, `beeverforge-release`, installed on this repository as well as on the core's
+  (an organisation owner installs it). It is the actor the nightly workflow writes as, with
+  `contents: write`, `pull requests: write`, `actions: write`, and `checks` and `commit statuses`
+  read. It is a bypass actor of `release tag creation` and of no other ruleset: its pull requests
+  merge under `main`'s rules like anybody's.
+- **The environment `release`**, deployed from `main` only, holds the App's id as the variable
+  `RELEASE_APP_ID` and its private key as the secret `RELEASE_APP_PRIVATE_KEY`. A workflow on
+  another branch cannot read the key.
+- **The environment `release-by-hand`**, deployed from `main` only, where a release a person
+  started waits for its go. Its one rule is a required review by the team `release-managers`, and
+  nobody else. It holds no secret. `node scripts/nightly-release.ts go` reads it before the job
+  names it, and stops the release when it asks nobody or anybody besides that team: GitHub would
+  create an environment a job names and nobody made, with no rule, and let the run straight
+  through.

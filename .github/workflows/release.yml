@@ -1,7 +1,8 @@
 # Publishes the panel's image, and nothing else does (the core's ADR-0059 D4): only a version tag,
-# which only this repository's admins may create and nobody may move or delete. A mistake in a
-# release uses up its version, so everything that can refuse one runs before anything is published.
-# How to cut a release: docs/RELEASING.md. scripts/release-workflow.test.ts holds this file to it.
+# which only this repository's admins, its release managers and the nightly release's App may
+# create, and nobody may move or delete. A mistake in a release uses up its version, so everything
+# that can refuse one runs before anything is published; the release's page is written last.
+# How a release is made: docs/RELEASING.md. scripts/release-workflow.test.ts holds this file to it.
 name: release
 
 on:
@@ -107,3 +108,62 @@ jobs:
             echo "::error title=The image cannot be pulled without signing in::A new package may be private. In the organisation's packages, open beeverforge-panel, Package settings, Change visibility, Public; then re-run this job."
             exit 1
           fi
+
+  # THE RELEASE'S PAGE, once its image can be pulled (#217): v0.1.0's was written by hand, and a tag
+  # the nightly release pushes has nobody to write one, so `releases/latest` would stay behind. The
+  # page names the image by digest, then GitHub's generated notes list what merged since the release
+  # before. A candidate is a pre-release, and never Latest. A final is Latest by GitHub's own rule
+  # (`legacy`: the newest and highest version), so a patch tagged on an older line does not take
+  # Latest from a newer one.
+  page:
+    name: the release's page
+    needs: [publish, pullable]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Write the page, naming the image by its digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REFERENCE: ${{ env.IMAGE }}:${{ github.ref_name }}@${{ needs.publish.outputs.digest }}
+        run: |
+          set -euo pipefail
+          # A page written already, by hand or by an earlier attempt of this job, is left as it is.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::notice title=The release has its page already::$TAG's page is left as it is."
+            exit 0
+          fi
+          case "$TAG" in
+            *-*) candidate=true latest=false kind="A candidate: a pre-release, installed only by naming it. It moves neither \`X.Y\` nor \`X\`." ;;
+            *) candidate=false latest=legacy kind="A final release: the image is also tagged \`X.Y\` and \`X\`. Nothing is tagged \`latest\`." ;;
+          esac
+          core=$(cat contract/core-ref)
+          body=$(printf '%s\n' \
+            "## The image" \
+            "" \
+            "The reference for the core's compose file:" \
+            "" \
+            '```' \
+            "$REFERENCE" \
+            '```' \
+            "" \
+            "- \`linux/amd64\` and \`linux/arm64\`, with an SBOM and a build-provenance attestation." \
+            "- $kind" \
+            "" \
+            "To check where it was built:" \
+            "" \
+            '```bash' \
+            "gh attestation verify oci://${REFERENCE%@*} --repo $GITHUB_REPOSITORY" \
+            '```' \
+            "" \
+            "## Built against" \
+            "" \
+            "The core's API at [\`${core:0:8}\`](https://github.com/BeeverForge/beeverforge-oss/commit/$core) (\`contract/core-ref\`).")
+          gh api "repos/$GITHUB_REPOSITORY/releases" --jq .html_url \
+            -f tag_name="$TAG" -f name="$TAG" -f body="$body" \
+            -F generate_release_notes=true -F prerelease="$candidate" -f make_latest="$latest"
