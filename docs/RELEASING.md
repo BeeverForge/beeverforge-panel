@@ -53,11 +53,14 @@ again, has the go of whoever may tag:
   here is not being allowed to tag. A go refused is said in the issue `The nightly release did not
   start`.
 
-**Re-running failed jobs does not ask for the go again**: GitHub reuses the outputs of `plan` and
-`go`, which passed. So each job that writes as the App first asks whether its attempt has a go of
-its own (`node scripts/nightly-release.ts rerun`). An attempt that re-ran failed jobs goes on only
-when an admin started it; anybody else's stops before its first token, and says to **re-run all
-jobs** instead, so that `go` asks a release manager again.
+**Re-running some of the jobs does not ask for the go again**: GitHub reuses the outputs of the
+jobs it does not run again, `plan`'s go with them, and the job `go` run again alone passes on that
+reused answer. So `plan` says the attempt it decided the go in, and each job that writes (the
+tracking issue, and every job that writes as the App) first asks whether its own attempt is that
+one (`node scripts/nightly-release.ts rerun`). An attempt that re-ran failed jobs, or a job
+picked by hand, goes on only when an admin started it; anybody else's stops before it writes, and
+says to **re-run all jobs** instead, so that `plan` reads who started it and `go` asks a release
+manager again.
 
 What a run does:
 

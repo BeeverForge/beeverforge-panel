@@ -25,11 +25,13 @@
 # `release-managers` for a review. `scripts/nightly-release.ts go` says which, and stops when that
 # environment would let anybody through.
 #
-# RE-RUNNING FAILED JOBS DOES NOT ASK FOR THE GO AGAIN (the review of #219): `plan` and `go` passed,
-# so GitHub reuses their outputs, a night's go with them. So `go` says the attempt it gave its go
-# in, and each job that holds the App's key checks it before its first token
-# (`scripts/nightly-release.ts rerun`): an attempt with no go of its own goes on only for an admin.
-# Anybody else re-runs all jobs, and `go` asks a release manager again.
+# A RE-RUN DOES NOT ASK FOR THE GO AGAIN (the reviews of #219). GitHub re-runs only the jobs a
+# person picks, or the failed ones, and the jobs after them, and reuses the outputs of the jobs
+# before, a night's `go=release` with them: re-running failed jobs, or the job `go` alone, would
+# let the App write for anybody. So `plan`'s step `go`, which decides the go, says the attempt it
+# decided it in, and every job that writes checks its own attempt against that one before it
+# writes anything (`scripts/nightly-release.ts rerun`). An attempt that did not decide its own go
+# goes on only for an admin; anybody else re-runs all jobs, and the go is asked for again.
 #
 # A NIGHT THAT CANNOT RELEASE WRITES WHY IN AN ISSUE: the release's tracking issue once it exists,
 # and before that the issue `The nightly release did not start`. A red run alone tells nobody why.
@@ -102,6 +104,8 @@ jobs:
       sha: ${{ steps.plan.outputs.sha }}
       go: ${{ steps.go.outputs.go }}
       started: ${{ steps.go.outputs.started }}
+      # The attempt the go was decided in: every job that writes holds its own attempt to it.
+      attempt: ${{ steps.go.outputs.attempt }}
       stopped: ${{ steps.due.outputs.stopped || steps.plan.outputs.stopped || steps.ci.outputs.stopped || steps.go.outputs.stopped }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -187,17 +191,14 @@ jobs:
     timeout-minutes: 5
     environment: ${{ needs.plan.outputs.go == 'release' && 'release' || 'release-by-hand' }}
     permissions: {}
-    outputs:
-      # The attempt this go was given in: a re-run of failed jobs reuses it (`rerun`).
-      attempt: ${{ steps.given.outputs.attempt }}
+    # NOT A PROOF OF THE GO BY ITSELF: run again alone, this job goes straight through on the
+    # answer `plan` gave in an earlier attempt. The jobs after it check the attempt (`rerun`).
     steps:
-      - id: given
-        name: who let it through
+      - name: who let it through
         env:
           STARTED: ${{ needs.plan.outputs.started }}
         run: |
           echo "Started $STARTED. The run's page names who approved it, when a release manager had to (Actions → this run → approvals)."
-          echo "attempt=$GITHUB_RUN_ATTEMPT" | tee -a "$GITHUB_OUTPUT"
 
   track:
     name: the release's tracking issue
@@ -205,12 +206,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      contents: read
       issues: write
     outputs:
       issue: ${{ steps.track.outputs.issue }}
+      stopped: ${{ steps.rerun.outputs.stopped }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - id: rerun
+        name: this attempt decided its go
+        env:
+          GIVEN: ${{ needs.plan.outputs.attempt }}
+        run: node scripts/nightly-release.ts rerun --attempt "$GITHUB_RUN_ATTEMPT" --given "$GIVEN" --actor "$GITHUB_TRIGGERING_ACTOR"
       - id: track
         name: open it, or find the one a stopped run left
         env:
@@ -269,10 +284,10 @@ jobs:
         with:
           node-version-file: .nvmrc
       - id: rerun
-        name: this attempt has its go
+        name: this attempt decided its go
         env:
           GH_TOKEN: ${{ github.token }}
-          GIVEN: ${{ needs.go.outputs.attempt }}
+          GIVEN: ${{ needs.plan.outputs.attempt }}
         run: node scripts/nightly-release.ts rerun --attempt "$GITHUB_RUN_ATTEMPT" --given "$GIVEN" --actor "$GITHUB_TRIGGERING_ACTOR"
 
       - id: open-token
@@ -404,10 +419,10 @@ jobs:
         with:
           node-version-file: .nvmrc
       - id: rerun
-        name: this attempt has its go
+        name: this attempt decided its go
         env:
           GH_TOKEN: ${{ github.token }}
-          GIVEN: ${{ needs.go.outputs.attempt }}
+          GIVEN: ${{ needs.plan.outputs.attempt }}
         run: node scripts/nightly-release.ts rerun --attempt "$GITHUB_RUN_ATTEMPT" --given "$GIVEN" --actor "$GITHUB_TRIGGERING_ACTOR"
       - id: tag-token
         uses: actions/create-github-app-token@v2
@@ -477,10 +492,10 @@ jobs:
         with:
           node-version-file: .nvmrc
       - id: rerun
-        name: this attempt has its go
+        name: this attempt decided its go
         env:
           GH_TOKEN: ${{ github.token }}
-          GIVEN: ${{ needs.go.outputs.attempt }}
+          GIVEN: ${{ needs.plan.outputs.attempt }}
         run: node scripts/nightly-release.ts rerun --attempt "$GITHUB_RUN_ATTEMPT" --given "$GIVEN" --actor "$GITHUB_TRIGGERING_ACTOR"
       - id: open-token
         uses: actions/create-github-app-token@v2
@@ -553,6 +568,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       STOPPED: ${{ needs.plan.outputs.stopped }}
+      TRACK_STOPPED: ${{ needs.track.outputs.stopped }}
       PLAN: ${{ needs.plan.result }}
       GO: ${{ needs.go.result }}
       STARTED: ${{ needs.plan.outputs.started }}
@@ -566,7 +582,7 @@ jobs:
           elif [ "$GO" = "failure" ]; then
             why="The release was started $STARTED, and did not get its go: a release manager refused it in the environment \`release-by-hand\`. Nothing was written."
           else
-            why="The release's tracking issue could not be opened, so nothing was written: the log of the job \`track\` says why."
+            why="${TRACK_STOPPED:-The tracking issue of the release could not be opened, so nothing was written: the log of the job \`track\` says why.}"
           fi
           {
             echo "**$(TZ=Europe/Lisbon date +%F): nothing was released.**"

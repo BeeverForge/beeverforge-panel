@@ -5,7 +5,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import {
   BY_HAND,
@@ -206,10 +206,10 @@ describe("the go", () => {
   });
 });
 
-describe("an attempt that re-runs failed jobs", () => {
-  it("has the go of its own attempt, which asks nothing", () => {
+describe("an attempt that re-runs some of the jobs", () => {
+  it("has the go its own attempt decided, which asks nothing", () => {
     const { run, calls } = scripted([]);
-    expect(rerunGo(1, 1, "anybody", { repo: REPO, run })).toContain("from the job `go` of the same attempt");
+    expect(rerunGo(1, 1, "anybody", { repo: REPO, run })).toContain("decided its own go");
     expect(rerunGo(3, 3, "anybody", { repo: REPO, run })).toContain("attempt 3");
     expect(calls).toEqual([]);
   });
@@ -225,10 +225,10 @@ describe("an attempt that re-runs failed jobs", () => {
   ])("stops for %s, and says to re-run every job so a release manager is asked", (_, answer) => {
     const { run } = scripted([[`gh api repos/${REPO}/collaborators/bo/permission`, answer]]);
     expect(() => rerunGo(2, 1, "bo", { repo: REPO, run })).toThrow(Stop);
-    expect(() => rerunGo(2, 1, "bo", { repo: REPO, run })).toThrow(/gave its go in attempt 1.*Re-run all jobs instead/);
+    expect(() => rerunGo(2, 1, "bo", { repo: REPO, run })).toThrow(/decided in attempt 1.*Re-run all jobs instead/);
   });
 
-  it("is no go when the job `go` said no attempt", () => {
+  it("is no go when the plan said no attempt", () => {
     const { run } = scripted([[`gh api repos/${REPO}/collaborators/bo/permission`, json({ permission: "write" })]]);
     expect(() => rerunGo(1, Number(""), "bo", { repo: REPO, run })).toThrow(/attempt none/);
   });
@@ -615,6 +615,18 @@ describe("the command line", () => {
   it("knows no command it does not list", () => {
     expect(main(["release-everything"], {})).toBe(2);
   });
+
+  it("says the attempt a go was decided in, beside the go", () => {
+    const said: string[] = [];
+    const write = vi.spyOn(process.stdout, "write").mockImplementation((text) => (said.push(String(text)), true));
+    try {
+      // the first attempt of a scheduled run asks GitHub nothing
+      expect(main(["go", "--event", "schedule", "--attempt", "1", "--actor", "x"], { GITHUB_REPOSITORY: REPO })).toBe(0);
+    } finally {
+      write.mockRestore();
+    }
+    expect(said.join("")).toBe(`go=${ENVIRONMENT}\nstarted=by itself\nattempt=1\n`);
+  });
 });
 
 // ── the workflow ─────────────────────────────────────────────────────────────────────────────────
@@ -680,19 +692,27 @@ describe("the workflow", () => {
     expect(nightly.jobs.version!.needs).toEqual(["plan", "go", "track"]);
   });
 
-  it("asks every job that holds the key whether its attempt has a go, before its first token", () => {
-    // The job `go` says the attempt it ran in; a re-run of failed jobs reuses that output.
-    const given = nightly.jobs.go!.outputs?.attempt?.match(/^\$\{\{ steps\.([\w-]+)\.outputs\.attempt \}\}$/)?.[1];
-    expect(nightly.jobs.go!.steps.find((step) => step.id === given)?.run).toContain('echo "attempt=$GITHUB_RUN_ATTEMPT"');
-    for (const [name, job] of Object.entries(nightly.jobs).filter(([, one]) => JSON.stringify(one).includes("RELEASE_APP_PRIVATE_KEY"))) {
-      expect(needs(job), name).toContain("go");
+  it("holds every job that writes to the attempt its go was decided in, before it writes", () => {
+    // The go is decided by `plan`'s step `go`, which reads who started the run, and it says the
+    // attempt it decided in. The job `go` is no proof: re-run alone, it passes on `plan`'s reused
+    // answer, so nothing may take the attempt from it.
+    const decided = nightly.jobs.plan!.outputs?.attempt?.match(/^\$\{\{ steps\.([\w-]+)\.outputs\.attempt \}\}$/)?.[1];
+    expect(nightly.jobs.plan!.steps.find((step) => step.id === decided)?.run).toContain(
+      'node scripts/nightly-release.ts go --event "$GITHUB_EVENT_NAME" --attempt "$GITHUB_RUN_ATTEMPT" --actor "$GITHUB_TRIGGERING_ACTOR" | tee -a "$GITHUB_OUTPUT"',
+    );
+    expect(nightly.jobs.go!.outputs).toBeUndefined();
+    const writers = Object.entries(nightly.jobs).filter(([name, job]) => name === "track" || JSON.stringify(job).includes("RELEASE_APP_PRIVATE_KEY"));
+    expect(writers.map(([name]) => name)).toEqual(["track", "version", "tag", "after"]);
+    for (const [name, job] of writers) {
+      expect(needs(job), name).toEqual(expect.arrayContaining(["plan", "go"]));
       const asked = job.steps.findIndex((step) => /node scripts\/nightly-release\.ts rerun\b/.test(step.run ?? ""));
-      const token = job.steps.findIndex((step) => step.uses?.startsWith(APP));
+      // the first step that writes: an App token, or the tracking issue
+      const writes = job.steps.findIndex((step) => step.uses?.startsWith(APP) || /gh issue (create|comment)/.test(step.run ?? ""));
       expect(asked, name).toBeGreaterThanOrEqual(0);
-      expect(asked, name).toBeLessThan(token);
+      expect(asked, name).toBeLessThan(writes);
       const step = job.steps[asked]!;
       expect(step.run).toBe('node scripts/nightly-release.ts rerun --attempt "$GITHUB_RUN_ATTEMPT" --given "$GIVEN" --actor "$GITHUB_TRIGGERING_ACTOR"');
-      expect(step.env?.GIVEN, name).toBe("${{ needs.go.outputs.attempt }}");
+      expect(step.env?.GIVEN, name).toBe("${{ needs.plan.outputs.attempt }}");
       expect(step.if, name).toBeUndefined();
     }
   });
