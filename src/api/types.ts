@@ -499,26 +499,6 @@ export interface MetricsRead {
   autonomy?: N<Autonomy>;
 }
 
-export interface PreviewService {
-  name?: string;
-  url?: string;
-  health?: string;
-  from_change?: boolean;
-}
-
-export interface PreviewRead {
-  unit?: string;
-  live?: boolean;
-  state?: string;
-  starting?: string;
-  headline?: string;
-  why?: string;
-  services?: PreviewService[];
-  can_start?: boolean;
-  expires_at?: number;
-  started_at?: number;
-  started_by?: string;
-  stale?: string[];
-  missing?: string[];
-  notes?: string[];
-}
+/** `/api/v1/preview/{project}/{unit}` (`api/app.py::preview_link`). The contract types every field
+ *  of it, its dicts included, so it is read as the contract has it rather than restated. */
+export type PreviewRead = Schemas["PreviewRead"];

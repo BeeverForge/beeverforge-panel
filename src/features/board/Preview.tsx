@@ -1,10 +1,15 @@
 // A change running before it goes in (ADR-0050): start it, try it, take it down. Read again while
-// it starts, and only then.
+// it starts, and only then. Everything else it says is the server's and is drawn when it is there:
+// who started it, the images it runs, what it no longer shows or left out, which shape it ran,
+// where its logs are, and what would make a change previewable at all.
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { q, keys } from "../../api/queries";
 import { previewVerb } from "../../api/actions";
 import { ago, useNow } from "../../live/clock";
-import { Button, Dot } from "../../ui/Button";
+import { Button, Dot, Note } from "../../ui/Button";
+import { Dialog, DialogActions } from "../../ui/Dialog";
+import { capitalise, Said } from "../../ui/text";
 import { toast } from "../../ui/toast";
 import { safeHref } from "../../ui/safeHref";
 import s from "./board.module.css";
@@ -12,23 +17,53 @@ import s from "./board.module.css";
 export function Preview({ project, unit, autoOpen }: { project: string; unit: string; autoOpen?: boolean }) {
   const client = useQueryClient();
   const now = useNow();
+  const [askingShape, setAskingShape] = useState(false);
   const read = useQuery({
     ...q.preview(project, unit),
     refetchInterval: (query) => (query.state.data?.state === "starting" ? 3000 : false),
   });
   const verb = useMutation({
-    mutationFn: (v: "start" | "stop" | "rebuild") => previewVerb(project, unit, v),
+    mutationFn: (v: "start" | "stop" | "rebuild" | "own_shape") => previewVerb(project, unit, v),
     onSuccess: (out) => {
       toast.ok("Preview", out.message);
       void client.invalidateQueries({ queryKey: keys.preview(project, unit) });
     },
     onError: (e) => toast.alarm("Preview — not done", (e as Error).message),
   });
+  // A read that failed is said, never drawn as no preview at all: a run's briefing and a card both
+  // rely on this section to say whether the change can be tried.
+  if (read.isError && !read.data) {
+    return (
+      <section className={s.preview} aria-labelledby={`pv-${unit}`}>
+        <h3 id={`pv-${unit}`} className={s.h3}>
+          Preview
+        </h3>
+        <Note tone="alarm">The preview could not be read — {read.error.message}</Note>
+      </section>
+    );
+  }
   const p = read.data;
   if (!p) return null;
   // "Try it" opens the first service the change runs that has a web address to open.
   const web = p.services?.map((x) => (x.from_change ? safeHref(x.url) : null)).find(Boolean);
   const starting = p.state === "starting";
+  // What to know before trying it, each kind under its own name so none reads as another: what is
+  // up that no longer shows the pull request's head, what was left out, a base that moved since the
+  // change branched from it, and the notes its start wrote. The sentences are the server's.
+  const warnings: { kind: string; name: string; said: string; repo?: string }[] = [
+    ...(p.stale ?? []).map((said) => ({ kind: "stale", name: "Stale", said })),
+    ...(p.missing ?? []).map((said) => ({ kind: "missing", name: "Missing", said })),
+    ...Object.entries(p.base_moved ?? {}).map(([repo, said]) => ({ kind: "base-moved", name: "Base moved", said, repo })),
+    ...(p.notes ?? []).map((said) => ({ kind: "note", name: "Note", said })),
+  ];
+  const images = Object.entries(p.images ?? {});
+  // `shape_from` says which shape ran; `own_shape` is the digest of the change's own when the change
+  // edits it, so with none there is only the base's and nothing to tell apart.
+  const ranOwn = p.shape_from === "change";
+  // A card of a requirement is previewed as the requirement: the server says which unit it is.
+  const previewed = p.unit || unit;
+  // The proposal is a pull request on the forge: followed only at a web address (#228).
+  const proposal = safeHref(p.proposal_url, { rooted: false });
   return (
     <section className={s.preview} data-state={p.state} aria-labelledby={`pv-${unit}`}>
       <h3 id={`pv-${unit}`} className={s.h3}>
@@ -38,6 +73,12 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
         <Dot tone={p.live ? "ok" : starting ? "run" : "idle"} pulse={starting} /> {p.headline}
       </p>
       {p.why && <p className={s.sub}>{p.why}</p>}
+      {/* Who started it, in the project's language, while it starts as much as once it is up. */}
+      {(p.live || starting) && p.who && (
+        <p className={s.sub} data-part="who">
+          {capitalise(p.who)}
+        </p>
+      )}
       {!!p.services?.length && (
         <ul className={s.services}>
           {p.services.map((svc) => {
@@ -60,6 +101,36 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
               </li>
             );
           })}
+        </ul>
+      )}
+
+      {images.length > 0 && (
+        <div className={s.previewPart}>
+          <span className={s.partName} id={`pv-${unit}-images`}>
+            Images
+          </span>
+          <dl className={s.images} aria-labelledby={`pv-${unit}-images`}>
+            {images.map(([service, image]) => (
+              <div key={service}>
+                <dt>{service}</dt>
+                <dd>
+                  <code>{image}</code>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+      {warnings.length > 0 && (
+        <ul className={s.warnings} aria-label="What to know before trying it">
+          {warnings.map((w, i) => (
+            <li key={`${w.kind}-${i}`} data-warn={w.kind}>
+              <b>{w.name}</b>
+              <span>
+                {w.repo && <code>{w.repo}</code>} <Said text={w.said} />
+              </span>
+            </li>
+          ))}
         </ul>
       )}
       <div className={s.controls}>
@@ -85,6 +156,79 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
         )}
         {p.live && (p.expires_at ?? 0) > 0 && <span className={s.sub}>up until {new Date((p.expires_at ?? 0) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · started {ago(p.started_at ? new Date(p.started_at * 1000).toISOString() : undefined, now)}</span>}
       </div>
+
+      {(p.own_shape || p.can_allow_shape) && (
+        <div className={s.previewPart} data-part="shape">
+          <p className={s.sub}>
+            {ranOwn ? "Shape: this change's own" : "Shape: the base's, though this change edits it"}
+            {p.own_shape && (
+              <>
+                {" "}
+                (<code>{p.own_shape}</code>)
+              </>
+            )}
+            .
+          </p>
+          {/* Offered only when the server says this viewer may: a product admin, while the base's
+              shape is the one running (#348). The panel never works that out for itself. */}
+          {p.can_allow_shape && (
+            <div className={s.controls}>
+              <Button size="sm" busy={verb.isPending && verb.variables === "own_shape"} onClick={() => setAskingShape(true)}>
+                Run this change's own shape
+              </Button>
+              <span className={s.sub}>
+                Only after reading the compose files and the <code>preview:</code> block it changes, on its pull request.
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+      {p.log_dir && (
+        <p className={s.sub} data-part="logs">
+          {/* The core's own command for them (`beeverforge preview logs`, its docs/reference/cli.md):
+              they are kept before every stop, so a failed preview still says why. */}
+          Its logs are kept in <code>{p.log_dir}</code>; <code>{`beeverforge preview logs ${project} ${previewed}`}</code> reads them.
+        </p>
+      )}
+      {p.proposal_url &&
+        (proposal ? (
+          <a className={s.proposal} href={proposal} target="_blank" rel="noreferrer">
+            What would make this previewable
+          </a>
+        ) : (
+          // An address that is not a web one is said, never followed (#228).
+          <span className={s.sub}>What would make this previewable is proposed at an address that could not be read, so it cannot be opened from here.</span>
+        ))}
+
+      {askingShape && (
+        <Dialog
+          open
+          onOpenChange={(o) => !o && setAskingShape(false)}
+          title="Run this change's own shape?"
+          description={
+            <>
+              The preview will run the services, builds and settings that this pull request's compose files and <code>preview:</code> block declare
+              {p.own_shape && (
+                <>
+                  , at shape <code>{p.own_shape}</code>
+                </>
+              )}
+              , admitted key by key as the base's are, and is built again now. Read them on the pull request first: a push that changes them goes back to the base's shape.
+            </>
+          }
+        >
+          <DialogActions>
+            <Button tier="quiet" onClick={() => setAskingShape(false)}>
+              Cancel
+            </Button>
+            {/* The button names the digest it allows: the core allows exactly the one the last start
+                read, never one the request names, so this is what a person agrees to. */}
+            <Button tier="primary" busy={verb.isPending && verb.variables === "own_shape"} onClick={() => verb.mutate("own_shape", { onSettled: () => setAskingShape(false) })}>
+              {p.own_shape ? `Run shape ${p.own_shape}` : "Run this change's own shape"}
+            </Button>
+          </DialogActions>
+        </Dialog>
+      )}
     </section>
   );
 }

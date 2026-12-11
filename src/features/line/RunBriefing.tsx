@@ -1,5 +1,6 @@
 // One run, explained: how long, how much, why it is where it is, what the review found, every
-// gate and check, and its log. Opened beside the floor, never instead of it.
+// gate and check, its preview when it has a pull request, and its log. Opened beside the floor,
+// never instead of it.
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { q } from "../../api/queries";
@@ -12,6 +13,8 @@ import { EngineLink } from "../../ui/EngineLink";
 import { safeHref } from "../../ui/safeHref";
 import { useEngine } from "../../live/useLiveQueries";
 import { LogFeed } from "../logs/LogFeed";
+import { Preview } from "../board/Preview";
+import { previewUnit } from "../board/previewUnit";
 import s from "./line.module.css";
 
 // A check's state, in words. The core sends one of four buckets (`contracts/checks.py`: pass,
@@ -166,6 +169,9 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
             </Link>
             <EngineLink href={d.temporal_url} hint={engine.data?.ui_hint} what={`run #${issue}`} label="Open in the engine" iconAfter size={12} className={s.briefEngine} offClassName={s.briefEngineOff} />
           </div>
+          {/* A run with a pull request has a change to try: its preview is offered here as on its
+              card, so the change can be tried where its review and checks are read. */}
+          {d.pr_url && <Preview project={project} unit={previewUnit(issue)} />}
           <section>
             <h3 className={s.h3}>Log</h3>
             {events.isError ? (
