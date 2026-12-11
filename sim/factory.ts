@@ -80,7 +80,8 @@ export class Factory extends EventEmitter {
   private forced = new Map<string, Outcome>();
   private cooldown = new Map<string, number>();
   private lastPickup = 0;
-  private coordinatorSeq = 1;
+  /** The last narration id of each project: the core's coordinators number their own (#263). */
+  private coordinatorSeq = new Map<string, number>();
   private booted = false;
 
   constructor(backend: string, speed: number) {
@@ -618,9 +619,15 @@ export class Factory extends EventEmitter {
 
   // ── the tech-lead ─────────────────────────────────────────────────────────────────────────
 
+  /** As the core's `CoordinatorWorkflow.say`: one coordinator per project numbers its narration from
+   *  1 and keeps its newest 50, so two projects use the same ids. Numbered across every project,
+   *  the simulator could not show a panel that took one project's id for another's (#263). */
   narrate(project: string, text: string, kind: string) {
-    this.coordinator.push({ project, id: this.coordinatorSeq++, text, kind });
-    if (this.coordinator.length > 60) this.coordinator.shift();
+    const id = (this.coordinatorSeq.get(project) ?? 0) + 1;
+    this.coordinatorSeq.set(project, id);
+    this.coordinator.push({ project, id, text, kind });
+    const own = this.coordinator.filter((m) => m.project === project);
+    if (own.length > 50) this.coordinator.splice(this.coordinator.indexOf(own[0]!), 1);
     this.emit("coordinator");
   }
 

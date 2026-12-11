@@ -107,7 +107,8 @@ read("jobs", (_q, res) => send(res, 200, journalJobs(factory)));
 read("jobs/{project}/{issue}/detail", (_q, res, m) => send(res, 200, jobDetail(factory, dec(m[1]), dec(m[2]))));
 on("GET", "/api/jobs/{project}/{issue}/events", (_q, res, m) => send(res, 200, journal(dec(m[1]), dec(m[2]))));
 read("metrics", (_q, res, _m, url) => send(res, 200, metrics(factory, url.searchParams.get("project"))));
-read("coordinator/messages", (_q, res) => send(res, 200, factory.coordinator));
+// By project, then id, as the core's `coordinator_messages` lists every coordinator's narration.
+read("coordinator/messages", (_q, res) => send(res, 200, [...factory.coordinator].sort((a, b) => (a.project < b.project ? -1 : a.project > b.project ? 1 : a.id - b.id))));
 read("loops/{project}", (_q, res, m) => send(res, 200, { project: dec(m[1]), waiting: [] }));
 read("promote/{project}/{issue}", (_q, res) =>
   send(res, 200, { latest_tag: "v2.7.3", suggestions: { patch: "v2.7.4", minor: "v2.8.0", major: "v3.0.0" }, approvers: ["release-captain"], tag_prefix: "v" }),
