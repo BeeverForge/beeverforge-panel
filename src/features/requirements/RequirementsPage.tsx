@@ -70,9 +70,13 @@ export function RequirementsPage() {
   );
 }
 
+/** Shapes of what will land, and the same said in words for whoever does not see them. */
 function Loading() {
   return (
-    <div className={s.loading} aria-hidden="true">
+    <div className={s.loading}>
+      <span className="sr-only" role="status">
+        Reading the requirements…
+      </span>
       <Skeleton w={260} h={30} />
       {[0, 1, 2, 3].map((i) => (
         <Skeleton key={i} w="100%" h={58} />
@@ -104,8 +108,11 @@ function List({ project, rows, search, set }: { project: string; rows: Requireme
   const half = rows.filter((r) => isArchived(r) === archived);
   const archivedCount = rows.filter(isArchived).length;
   const narrowing = { archived, state: search.state ?? "", by: search.by ?? "", text: search.q ?? "" };
-  // The opened one stays in view even when a filter would hide it: it is the one being read.
-  const shown = half.filter((r) => shows(r, narrowing) || r.number === search.open);
+  const matching = half.filter((r) => shows(r, narrowing));
+  // The opened one stays in view even when a filter would hide it: it is the one being read. The
+  // count is of what matches, and says the opened one apart.
+  const kept = opened && !matching.includes(opened) ? opened : undefined;
+  const shown = kept ? half.filter((r) => matching.includes(r) || r === kept) : matching;
   const narrowed = Boolean(narrowing.state || narrowing.by || narrowing.text.trim());
   const halfName = archived ? "archived" : "valid today";
 
@@ -163,7 +170,8 @@ function List({ project, rows, search, set }: { project: string; rows: Requireme
         )}
       </div>
       <p className={s.count} role="status">
-        {narrowed ? `Showing ${shown.length} of ${half.length} ${halfName}` : `${half.length} ${halfName}`}
+        {narrowed ? `Showing ${matching.length} of ${half.length} ${halfName}` : `${half.length} ${halfName}`}
+        {kept ? `, and ${reqName(kept.number)}, open, which the filters would hide` : ""}
       </p>
       {archived && <p className={s.lede}>Replaced and dropped requirements are kept as their history, read-only: nothing is accepted, dropped or broken down from here.</p>}
       {!half.length ? (
@@ -215,15 +223,16 @@ function Row({ project, r, rows, open, onToggle, onGo }: { project: string; r: R
 function Fate({ r, rows, onGo }: { r: Requirement; rows: Requirement[]; onGo: (n: number) => void }) {
   if (r.superseded_by != null) {
     const next = rows.find((x) => x.number === r.superseded_by);
-    return (
+    // A replacement the list does not hold is named, not offered: there is nothing to open.
+    return next ? (
       <p className={s.fate}>
         Replaced by{" "}
-        <button type="button" className={s.go} onClick={() => onGo(r.superseded_by!)}>
-          {reqName(r.superseded_by)}
-          {next ? ` — ${next.title}` : ""}
+        <button type="button" className={s.go} onClick={() => onGo(next.number)}>
+          {reqName(next.number)} — {next.title}
         </button>
-        {next ? "" : " (not in this product's list)"}
       </p>
+    ) : (
+      <p className={s.fate}>Replaced by {reqName(r.superseded_by)}, which is not in this product's list.</p>
     );
   }
   if (r.status !== "dropped") return <p className={s.fate}>Replaced; its file does not name the requirement that replaced it.</p>;

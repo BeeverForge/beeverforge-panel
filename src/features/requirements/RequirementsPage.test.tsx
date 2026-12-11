@@ -13,11 +13,13 @@ import { WORDS } from "../../testing/words";
 import { requirementsSearch, type Requirement } from "./requirements";
 import { RequirementsPage } from "./RequirementsPage";
 
-const server = vi.hoisted(() => ({ rows: [] as unknown[] | null, fail: null as Error | null, asked: 0 }));
+const server = vi.hoisted(() => ({ rows: [] as unknown[] | null, fail: null as Error | null, asked: 0, hold: false }));
 vi.mock("../../api/actions", () => ({
   act: async (name: string, params: Record<string, unknown>) => {
     if (name !== "product_requirements") throw new Error(`the page asked for ${name}`);
     server.asked += 1;
+    // a read that has not answered yet
+    if (server.hold) return new Promise(() => {});
     if (server.fail) throw server.fail;
     return { ok: true, message: "", data: { project: params.project, requirements: server.rows } };
   },
@@ -83,6 +85,7 @@ beforeEach(() => {
   server.rows = ROWS;
   server.fail = null;
   server.asked = 0;
+  server.hold = false;
 });
 afterEach(cleanup);
 
@@ -136,6 +139,24 @@ describe("the requirements page", () => {
     await screen.findByRole("region", { name: "REQ-0005 in detail" });
     expect(list().getAttribute("aria-label")).toBe("Archived requirements");
     expect(listed()).toEqual(["REQ-0005"]);
+    // the count is of what matches, and says the opened one apart
+    expect(count()).toBe("Showing 0 of 3 archived, and REQ-0005, open, which the filters would hide");
+  });
+
+  it("names a replacement the list does not hold, and offers nothing to open", async () => {
+    server.rows = ROWS.map((r) => (r.number === 5 ? { ...r, superseded_by: 99 } : r));
+    await open("/p/harbour-ledger/product/requirements?view=archived");
+    await waitFor(() => expect(listed()).toEqual(["REQ-0005", "REQ-0007", "REQ-0008"]));
+    const item = within(list()).getAllByRole("listitem")[0]!;
+    expect(item.textContent).toContain("Replaced by REQ-0099, which is not in this product's list.");
+    expect(within(item).queryAllByRole("button", { name: /REQ-0099/ })).toEqual([]);
+  });
+
+  it("says it is reading while the read is on its way", async () => {
+    server.hold = true;
+    await open();
+    expect((await screen.findByRole("status")).textContent).toBe("Reading the requirements…");
+    expect(screen.queryByRole("list")).toBeNull();
   });
 
   it("narrows by state, by who asked and by words, says how many it shows, and keeps them in the address", async () => {

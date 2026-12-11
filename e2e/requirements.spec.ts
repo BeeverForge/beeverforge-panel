@@ -27,6 +27,16 @@ test("the product room's Requirements tab opens their own page, under the produc
   expect(width).toBeGreaterThan(1000);
 });
 
+test("the find palette opens a product's requirements by name", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("region", { name: "Production lines" }).waitFor();
+  await page.keyboard.press("Control+K");
+  await page.getByPlaceholder(/Find a card/).fill("tide requirements");
+  await page.getByRole("option", { name: "tidepool-mobile · Requirements" }).click();
+  await expect(page).toHaveURL(/\/p\/tidepool-mobile\/product\/requirements$/);
+  await expect.poll(() => listed(page)).toEqual(["REQ-0001", "REQ-0002", "REQ-0003"]);
+});
+
 test("lists what is valid today with a count, and keeps the replaced and dropped ones behind their view, read-only", async ({ page }) => {
   await page.goto(PAGE("harbour-ledger"));
   await expect.poll(() => listed(page)).toEqual(["REQ-0001", "REQ-0002", "REQ-0003", "REQ-0004", "REQ-0006"]);
