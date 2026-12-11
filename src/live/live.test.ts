@@ -30,6 +30,16 @@ describe("an engine frame", () => {
     expect(merged.jobs).toHaveLength(1);
   });
 
+  // The core's tests/test_a_frame_does_not_erase_what_it_omits.py (#14): an error is the frame's that
+  // carried it. Kept, the first blip would stay on screen under an engine long since healthy.
+  it("keeps no error the newest frame did not carry", () => {
+    const blip = mergeEngineFrame({ connected: true, jobs: [job()] }, { connected: false, jobs: null, error: "connection refused" });
+    expect(blip.error).toBe("connection refused");
+    const back = mergeEngineFrame(blip, { connected: true, jobs: [], address: "1.2.3.4:7233" });
+    expect(back.error).toBeUndefined();
+    expect(back.jobs_unread).toBeNull();
+  });
+
   it("names exactly the cards whose job changed", () => {
     const a = job();
     const b = job({ run_id: "r2", project: "q", issue: "7" });
@@ -103,5 +113,12 @@ describe("a run's colour", () => {
     expect(toneOf(WORDS, "skipped", "run")).toBe("idle");
     expect(toneOf(WORDS, "implementing", "run")).toBe("run");
     expect(toneOf(WORDS, "implementing", "idle")).toBe("idle");
+  });
+
+  // The core's tests/test_a_hostile_value_stays_data.py (#14): an open pull request has not shipped,
+  // so it is drawn as work still going, never in the colour of a merge.
+  it("of an open pull request is not the colour of one merged", () => {
+    expect(toneOf(WORDS, "pr_open", "run")).not.toBe(toneOf(WORDS, "merged", "run"));
+    expect(toneOf(WORDS, "pr_open", "run")).toBe("run");
   });
 });

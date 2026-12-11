@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { adoptStoredToken, onAuth, request, token } from "./http";
+import { Refusal, adoptStoredToken, onAuth, request, token } from "./http";
 
 const cookies = () => document.cookie;
 
@@ -59,5 +59,30 @@ describe("a 401 that names a login page", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ detail: "no" }), { status: 401 })));
     await expect(request("/api/x")).rejects.toThrow();
     expect(localStorage.getItem("beeverforge_token")).toBe("old");
+  });
+});
+
+// The core's tests/test_a_refusal_is_not_an_answer.py, its first section (#14): the one door to the
+// API never hands a refusal over as the payload. A caller that drew `body.detail` as data drew the
+// server's "no" as a floor, a board or a list.
+describe("a refusal", () => {
+  const answering = (status: number, body: unknown) =>
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(typeof body === "string" ? body : JSON.stringify(body), { status })));
+
+  it.each([400, 403, 404, 409, 422, 500, 503])("%i rejects, carrying the server's sentence, its status and its body", async (status) => {
+    answering(status, { detail: "this credential is scoped to product" });
+    const got = await request("/api/x").catch((e: unknown) => e);
+    expect(got).toBeInstanceOf(Refusal);
+    expect(got).toMatchObject({ message: "this credential is scoped to product", status, body: { detail: "this credential is scoped to product" } });
+  });
+
+  it("whose body is not a sentence still says its status", async () => {
+    answering(418, ["not", "a", "sentence"]);
+    await expect(request("/api/x")).rejects.toMatchObject({ message: "the API answered 418", status: 418 });
+  });
+
+  it("is never the answer, while a 2xx still is", async () => {
+    answering(200, { word: "Armed" });
+    await expect(request("/api/x")).resolves.toEqual({ word: "Armed" });
   });
 });
