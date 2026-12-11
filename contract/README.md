@@ -24,6 +24,7 @@ To move to a newer core:
 ```bash
 npm run contract:pull -- <commit, tag or branch of the core>   # rewrites the files and core-ref
 npm run gen:types
+npm run rig:install     # the rig's core, at the new core-ref
 npm run typecheck
 ```
 

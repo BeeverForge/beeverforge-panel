@@ -6,8 +6,9 @@ to the panel's own tools and tests.
 
 ## Setting up: from a clone to a green suite
 
-Use Node 24, npm 11.17 or later, and Git. Install dependencies from the lockfile using the
-reviewed install scripts, then run the local checks:
+Use Node 24 LTS, npm 11.17 or later, and Git. `.nvmrc` names the Node version, and npm refuses
+another major (`engines` in `package.json`, with `engine-strict` in `.npmrc`). Install dependencies
+from the lockfile using the reviewed install scripts, then run the local checks:
 
 ```bash
 git clone https://github.com/BeeverForge/beeverforge-panel.git
@@ -40,7 +41,38 @@ On Windows the rig runs the core API in WSL; Node, the panel and the browser run
 On Linux and macOS the rig runs directly. The rig needs Python with `venv`, pip and Git; installing
 the core also needs access to its Python dependencies. Playwright may need additional system
 dependencies on Linux. The rig uses synthetic data and its own registry and home directory; see
-the [test bed](README.md#the-test-bed) for what it does.
+the [test bed](README.md#the-test-bed) for what it does. The rig, the seed and the factory
+simulator are how the panel is worked on and tested until its browser tests run against the real
+API and a real engine ([#22](https://github.com/BeeverForge/beeverforge-panel/issues/22)); they are
+removed with the core's `panel.html` ([#21](https://github.com/BeeverForge/beeverforge-panel/issues/21)),
+as the core's ADR-0059 D8 decided.
+
+`npm run dev:live` serves the panel in front of a real deployment instead of the simulator: the
+address is `PANEL_API` in `.env.live` (`http://127.0.0.1:8787`), and the environment's `PANEL_API`
+wins over it.
+
+## The contract
+
+The panel is a client of the core's public front-end API
+([`the-front-end-api.md`](https://github.com/BeeverForge/beeverforge-oss/blob/main/docs/reference/the-front-end-api.md))
+and reads nothing else. `contract/` holds that API's description as one commit of the core has it,
+the commit named in `contract/core-ref`; the generated types in `src/api/generated/` and the rig's
+core come from the same commit. [contract/README.md](contract/README.md) lists the files.
+
+- **A read, a field or a word the panel needs and the core does not publish is added in the core
+  first**, as a contract any front end may read, in a pull request there. Then it is pulled here:
+
+  ```bash
+  npm run contract:pull -- <commit, tag or branch of the core>   # the files and core-ref
+  npm run gen:types
+  npm run rig:install     # the rig's core, at the new core-ref
+  npm run typecheck
+  ```
+
+- **Nothing in `contract/` or `src/api/generated/` is edited by hand**: the commands above write
+  both. `contract/README.md` is the one file there written by a person.
+- **To try a core change before it merges**, install the rig from a checkout of it:
+  `BEEVERFORGE_CORE=../beeverforge-oss npm run rig:install`.
 
 On Linux, `bash scripts/box-e2e.bash` does all of the above in one command, as CI's `e2e` job does,
 with a rig in a temporary directory, and stops everything it started when it ends. Arguments go to
@@ -63,10 +95,11 @@ relevant source and these maps:
 
 | Document | What it covers |
 |---|---|
-| [README.md](README.md) | Setup, the test bed, live updates and source layout |
+| [README.md](README.md) | Setup, the image, the test bed, live updates, source layout, and the measurements beside the core's page |
 | [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md) | Product intent and design direction |
-| [COMPARISON.md](COMPARISON.md) | Comparison with the default panel |
-| [docs/](docs/) | Panel-specific documentation |
+| [contract/README.md](contract/README.md) | The core's contract the panel is built against, and how to move it |
+| [docs/PARITY.md](docs/PARITY.md) | Every capability of the core's `panel.html`, where it is here, and the issue for each gap |
+| [docs/RELEASING.md](docs/RELEASING.md) | How the panel and its image are released |
 
 ## The house rules, short
 

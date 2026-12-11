@@ -11,28 +11,41 @@ two sockets. The core is headless; this panel replaces the page it still serves 
 (`beeverforge/api/panel.html`), as the core's ADR-0059 records
 ([BeeverForge/beeverforge-oss#590](https://github.com/BeeverForge/beeverforge-oss/pull/590)).
 
-**Released, not yet started by the core.** The panel reaches a deployment as an
+**Released, and a deployment turns it on.** The panel reaches a deployment as an
 [image of its own](#the-image), serving the built files and passing everything else to the core on
 the same origin. A [release](docs/RELEASING.md) publishes it, and `main` is released every night
 once anything merged: the first was
 [`v0.1.0`](https://github.com/BeeverForge/beeverforge-panel/releases/tag/v0.1.0), and the newest is
 [Latest](https://github.com/BeeverForge/beeverforge-panel/releases/latest), whose page names its
-image by digest. The core's compose file does not start it yet
-([#9](https://github.com/BeeverForge/beeverforge-panel/issues/9)), so a deployment still serves the
-core's `panel.html` until the switch
-([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)). The work is tracked in
+image by digest. The core's compose file names one release of it, pinned by digest, as the service
+`panel` ([#9](https://github.com/BeeverForge/beeverforge-panel/issues/9)). It is off until three
+rows of the deployment's `.env.compose` turn it on, and the core's `docker-compose.yml` and
+`.env.compose.example` say which. A deployment that writes none of them still serves the core's
+`panel.html` until the switch ([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)).
+The work is tracked in
 [epic #2](https://github.com/BeeverForge/beeverforge-panel/issues/2), and each issue's priority
 label says how soon ([CONTRIBUTING.md](CONTRIBUTING.md#issues-and-their-priority)).
 
 What it is for: the operator who keeps the floor open all day. Every production line is on one
 screen, each live card sits at the station it has reached and moves when the server says it moved,
-and what needs a person is answered on the card itself. See [COMPARISON.md](COMPARISON.md) for the
-side-by-side with the default panel, measured on the same live floor.
+and what needs a person is answered on the card itself. Nothing opens by itself: the oldest ask is
+the screen's one red plate, with its answers, and every other ask is flagged on its card and listed
+in Needs you with the same answers. The floor says how current it is where it is drawn: "Last
+change 12 s ago" while the streams are live, "Not live — last read 1 min ago" when they are down.
+
+| the floor | one line | a phone, 390 px |
+|---|---|---|
+| ![The floor: every production line with its live card and the station it has reached, the oldest ask a red plate with its answers, and Needs you beside them](docs/screens/floor.png) | ![One line's page: its stations with the time each took, the merge gate with the review's findings, its live log, the tech lead and how the line runs](docs/screens/line.png) | ![The floor on a phone: what needs you first, then the lines](docs/screens/phone.png) |
+
+[Beside the core's page](#beside-the-cores-page) measures it against `panel.html` on the same live
+floor, and [docs/PARITY.md](docs/PARITY.md) lists what that page does and this one does not yet.
 
 ## Run it
 
-Node 24 LTS, npm 11.17 or later, and Python 3.12 or later for the rig. The rig's API runs in WSL
-on Windows, or directly on Linux and macOS (its registry takes a POSIX file lock).
+Node 24 LTS (`.nvmrc` names it, and npm refuses another major), npm 11.17 or later, and Python 3.12
+or later for the rig. The rig's API runs in WSL on Windows, or directly on Linux and macOS (its
+registry takes a POSIX file lock). [CONTRIBUTING.md](CONTRIBUTING.md) has the checks to run before a
+pull request.
 
 ```bash
 npm run setup           # npm ci, then only the reviewed install scripts
@@ -42,8 +55,11 @@ npm run rig:seed        # once — 4 synthetic projects, 25 cards, 7 requirement
 npm start               # terminal 2 — the factory simulator on :8790 and the panel on :5173
 ```
 
-Open <http://127.0.0.1:5173/>. The default panel reads the same live floor at
-<http://127.0.0.1:8790/>, so the two can be compared side by side.
+Open <http://localhost:5173/>. The dev server listens on `localhost`, which can be `::1` alone (it
+is on Windows 11 with Node 24), and then `127.0.0.1:5173` is refused
+([#235](https://github.com/BeeverForge/beeverforge-panel/issues/235)). The core's own page,
+`panel.html`, reads the same live floor at <http://127.0.0.1:8790/>, so the two can be compared
+side by side.
 
 To try the panel against a change to the core before it is merged, point the rig at a checkout:
 `BEEVERFORGE_CORE=../beeverforge-oss npm run rig:install`.
@@ -52,7 +68,11 @@ Against a real deployment instead (for example `docker compose up` on :8787):
 
 ```bash
 npm run dev:live        # the panel on :5173, every /api call to :8787 (.env.live)
+PANEL_API=http://127.0.0.1:9000 npm run dev:live   # a deployment on another address
 ```
+
+The dev server passes `/api`, `/auth`, `/healthz` and `/readyz` to that address, the sockets
+included, so the browser talks to one origin as it does through [the image](#the-image).
 
 ## The image
 
@@ -131,6 +151,12 @@ panel's screens, the Portuguese words the core's guard refuses in `panel.html`, 
 
 Everything in the seed is invented: no customer, no real code.
 
+The test bed is tooling for now, as the core's ADR-0059 D8 decided: once the browser tests run
+against the real API and a real engine in CI ([#22](https://github.com/BeeverForge/beeverforge-panel/issues/22)),
+the rig, the seed and the simulator are removed with `panel.html`
+([#21](https://github.com/BeeverForge/beeverforge-panel/issues/21)). Until then they are how the
+panel is worked on and tested, and `scripts/compare.mjs`, which needs both pages, goes with them.
+
 The simulator's controls, for a demo or a test:
 
 ```bash
@@ -166,10 +192,42 @@ where the board holds them.
 /api/product/stream (WS) ───┘  the product conversation, one socket per conversation on screen
 ```
 
-Polling only runs while a stream is down (20 s for the jobs and the floor, 15 s for what needs
-you, 30 s for the tech lead's narration). While the streams are up, a quiet floor makes no
-requests at all. What this browser asked of a job shows on its card at once and clears the moment
-the engine's next frame for that job lands.
+Polling only runs while a stream is down: 20 s for the jobs and the floor and 15 s for what needs
+you while the engine stream is down, 30 s for the projects and 15 s for a line's messages while
+the floor socket is. Two reads run on a timer whatever the streams do: the tech lead's narration, which has no
+stream of its own, every 30 s, and the jobs, once the engine stream has been silent for 60 s, to
+check that it missed nothing. So a quiet floor asks three times a minute
+([measured](#beside-the-cores-page)). What this browser asked of a job shows on its card at once
+and clears the moment the engine's next frame for that job lands.
+
+## Beside the core's page
+
+Until the core's `panel.html` is retired ([#21](https://github.com/BeeverForge/beeverforge-panel/issues/21)),
+the test bed serves both on one live floor: the core's page through the simulator at
+<http://127.0.0.1:8790/>, as the rig's core (`contract/core-ref`) serves it, and this panel at
+<http://localhost:5173/>. With `npm start` running, `node scripts/compare.mjs` watches each page
+for 60 s after it settles, the floor and then a line's page, and reports the API requests it made
+and axe's serious and critical findings (`PANEL_URL=http://localhost:5173` where `127.0.0.1:5173`
+is refused, [#235](https://github.com/BeeverForge/beeverforge-panel/issues/235)).
+
+Measured on 11 December 2026, this panel at `bbe5b20` and the core's page at `a855d238`, in two
+runs: a quiet floor (three lines waiting on a person, the fourth with nothing to pick up), and a
+working one (two lines moving through their stations, the other two waiting):
+
+| | the core's page | this panel |
+|---|---|---|
+| API requests in a minute, quiet floor | **51**: `/api/floor` 33, the narration 10, what needs you 4, jobs 3, budget 1 | **3**: the narration 2, jobs 1 |
+| … a line's page, quiet floor | **22**: the narration 10, what needs you 4, jobs 3, the line's floor 3, its messages 1, budget 1 | **3**: the narration 2, jobs 1 |
+| … working floor | **57**: `/api/floor` 39, and the same 18 others | **39**: the floor, what needs you, jobs and the narration 9 each, once per burst of engine frames; a preview 2, a run's log 1 |
+| why | fixed timers (6 s, 15 s, 20 s, 60 s) run whatever the streams do, and every engine frame reads the floor again | the streams write into the cache, the reads derived from the jobs are asked once per burst, and only the two reads above run on a timer |
+| axe, serious and critical, the floor and a line's page | none | none |
+| what loads first | one file of 427 KB (139 KB gzip) with every page's code and styles | 147.5 KiB gzip of JavaScript (`npm run budget`; the budget is 165 KiB), then the floor's own 12 KB of JavaScript and 3 KB of CSS, and the bundled font (88 KB, Latin): more than the core's page on a first visit, cached after it. Every other page loads when it is opened |
+| requests to another host | Chart.js from a CDN, when the cost page opens | none: the font is served with the page, and charts are drawn in SVG |
+
+In November axe found serious problems on both of the core's pages, mostly colour contrast, which
+BeeverForge/beeverforge-oss#583 has fixed since; this run found none. Phones are the browser
+suite's (`e2e/`): it asks the floor, a line's pages, the board and the product room at widths from
+320 to 414 px, and holds that the floor fits them without scrolling sideways.
 
 ## Layout of the source
 
@@ -196,7 +254,7 @@ panel run natively and the core API runs in WSL. Shellcheck runs on Linux. On Li
 the [image](#the-image), tests a container of it and runs the Playwright suite through it. The
 required `check` passes only if both platforms, both browser runs and the image succeed. The initial
 JavaScript budget includes the entry and all its static imports, separately gzipped: 165 KiB maximum
-(about 160 KiB today).
+(147.5 KiB at `bbe5b20`).
 
 ```bash
 npm run typecheck && npm run lint
@@ -222,12 +280,11 @@ cursor and captions are drawn into the recording only.
 
 ## Known gaps
 
-- **Not at parity.** [docs/PARITY.md](docs/PARITY.md) lists what the default panel does and this one
-  does not yet, with the issue for each.
-- **Not started by the core.** The image is released
-  ([Latest](https://github.com/BeeverForge/beeverforge-panel/releases/latest)), and the core's
-  compose file does not start it yet ([#9](https://github.com/BeeverForge/beeverforge-panel/issues/9)),
-  so a deployment still serves `panel.html` until the switch
+- **Not at parity.** [docs/PARITY.md](docs/PARITY.md) lists what the core's `panel.html` does and
+  this one does not yet, with the issue for each.
+- **Not the default yet.** The core's compose file starts the image only when `.env.compose` turns
+  it on ([#9](https://github.com/BeeverForge/beeverforge-panel/issues/9)), so a deployment that does
+  not ask still serves `panel.html` until the switch
   ([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)).
 - **The image has only met the simulator** and a stand-in for the core, not a real deployment.
 - **The product role's replies are the simulator's**, a few fixed patterns; a real deployment's

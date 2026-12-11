@@ -1,6 +1,7 @@
-// Measures the default panel and this one on the same live floor, for COMPARISON.md:
-// the page's size, the API requests each makes in a minute of steady state, and axe's serious and
-// critical findings. Needs the rig, the simulator and the panel running (npm start).
+// Measures the core's page (panel.html) and this panel on the same live floor, for the README's
+// "Beside the core's page": the page's size, the API requests each makes in a minute of steady state,
+// and axe's serious and critical findings. Needs the rig, the simulator and the panel running
+// (npm start). It goes with panel.html, the rig and the simulator (#21).
 //
 //   node scripts/compare.mjs
 import { chromium } from "playwright";
@@ -11,19 +12,19 @@ const OLD = process.env.OLD_URL ?? "http://127.0.0.1:8790";
 const NEW = process.env.PANEL_URL ?? "http://127.0.0.1:5173";
 const WINDOW_MS = Number(process.env.WINDOW_MS ?? 60_000);
 
-// The default panel's page as the rig's API serves it, so the size is the one a browser downloads.
+// The core's page as the rig's API serves it, so the size is the one a browser downloads.
 const html = Buffer.from(await (await fetch(`${OLD}/`)).arrayBuffer());
-console.log(`default panel page: ${(html.length / 1024).toFixed(0)} KB, ${(gzipSync(html).length / 1024).toFixed(0)} KB gzip`);
+console.log(`the core's page: ${(html.length / 1024).toFixed(0)} KB, ${(gzipSync(html).length / 1024).toFixed(0)} KB gzip`);
 
 const browser = await chromium.launch();
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 const page = await context.newPage();
 
 for (const [label, url] of [
-  ["default floor", `${OLD}/`],
-  ["new floor", `${NEW}/`],
-  ["default line", `${OLD}/p/tidepool-mobile`],
-  ["new line", `${NEW}/p/tidepool-mobile`],
+  ["the core's floor", `${OLD}/`],
+  ["this panel's floor", `${NEW}/`],
+  ["the core's line", `${OLD}/p/tidepool-mobile`],
+  ["this panel's line", `${NEW}/p/tidepool-mobile`],
 ]) {
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(5000);
