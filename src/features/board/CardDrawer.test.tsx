@@ -237,6 +237,25 @@ describe("a card's waiting job is answered from its drawer", () => {
     expect(screen.queryByRole("button", { name: "Merge" })).toBeNull();
   });
 
+  // #77: a decision is answered from the drawer on what the server sent about it.
+  it("shows a decision's context, what each answer does and the tech lead's take", async () => {
+    const decision = {
+      question: "Which rounding is right?",
+      context: "The criteria can be met two ways.",
+      default: "A",
+      options: [
+        { key: "A", label: "Per line", consequence: "matches the criteria as written" },
+        { key: "B", label: "Total only", consequence: "keeps the old report's totals" },
+      ],
+      advice: { summary: "The rule reads two ways.", recommend: "B", rationale: "Finance signed the totals.", watch_outs: "" },
+    };
+    server.inbox = [{ project: "acme", issue: "7", title: "Card", kind: "decision", decision }];
+    await openCard("7");
+    expect(await screen.findByText("The criteria can be met two ways.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^B · Total only/, description: "keeps the old report's totals" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "The tech lead's take" }).textContent).toContain("Recommends B · Total only — Finance signed the totals.");
+  });
+
   it("shows an item with no kind as an impediment, with Retry from the top and Skip", async () => {
     server.inbox = [{ project: "acme", issue: "7", title: "Card", options: [] }];
     await openCard("7");

@@ -35,7 +35,7 @@ export function DecisionFacts({ need, job, ground = "page", folded = false }: Pr
               <dt>
                 {o.key} · {o.label}
               </dt>
-              <dd>{o.consequence}</dd>
+              <dd>{o.consequence!.trim()}</dd>
             </div>
           ))}
         </dl>

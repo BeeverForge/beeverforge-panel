@@ -180,6 +180,15 @@ test.describe("on a phone's touch screen", () => {
     for (const o of consequences) await expect(strip.getByText(o.consequence!, { exact: true })).toBeVisible();
     await expect(strip.getByRole("group", { name: "The tech lead's take" })).toBeVisible();
     await noSidewaysScroll(page);
+    // The cabinet clips what overflows it, so the page does not scroll and an answer past its edge
+    // is simply gone. Every answer on the strip ends inside the cabinet, where a tap reaches it.
+    const cabinet = (await page.getByRole("region", { name: "Production lines" }).boundingBox())!;
+    const answers = await strip.getByRole("button").filter({ hasText: / · |^Skip$/ }).all();
+    expect(answers.length, "the strip's options and Skip").toBe((sent.options?.length ?? 0) + 1);
+    for (const answer of answers) {
+      const box = (await answer.boundingBox())!;
+      expect(box.x + box.width, `"${await answer.textContent()}" ends inside the cabinet`).toBeLessThanOrEqual(cabinet.x + cabinet.width + 0.5);
+    }
   });
 });
 

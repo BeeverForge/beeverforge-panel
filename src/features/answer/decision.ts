@@ -14,15 +14,25 @@ export function adviceOf(d: Decision | null | undefined): DecisionAdvice | null 
 
 /** The decision a person reads: the inbox's item, or the job's own row while the inbox is not read.
  *  The take is attached to a parked decision after it parks, and the job's row reaches the page on
- *  the engine's stream before the inbox is read again. When both copies name the same question,
- *  a take only the row carries is shown at once rather than after that read. Two different
- *  questions are two parks, and one is never shown with the other's take. */
+ *  the engine's stream before the inbox is read again. When both copies are the same park, a take
+ *  only the row carries is shown at once rather than after that read. A park is named by its
+ *  question and by when it parked. The inbox copies `parked_at` from the job's action
+ *  (`api/app.py`), so a second park that asks the same question again is still another park. One
+ *  park is never shown with another's take. */
 export function decisionOf(need: InboxItem | undefined, job: EngineJob | undefined): Decision | null {
   const asked = need?.decision ?? null;
   const parked = job?.action?.decision ?? null;
   if (!asked) return parked;
-  if (parked && !adviceOf(asked) && adviceOf(parked) && parked.question === asked.question) return { ...asked, advice: parked.advice };
+  if (parked && !adviceOf(asked) && adviceOf(parked) && samePark(need, job)) return { ...asked, advice: parked.advice };
   return asked;
+}
+
+function samePark(need: InboxItem | undefined, job: EngineJob | undefined): boolean {
+  if (need?.decision?.question !== job?.action?.decision?.question) return false;
+  const a = need?.parked_at;
+  const b = job?.action?.parked_at;
+  // A copy that does not say when it parked cannot tell the two apart; the question then decides.
+  return a == null || b == null || String(a) === String(b);
 }
 
 /** A context longer than this is folded until the person asks for the rest. The core sends up to

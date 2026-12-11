@@ -115,11 +115,25 @@ describe("the tech lead's take", () => {
     expect(take()).toBeNull();
     expect(screen.getByText(NOT_YET)).toBeTruthy();
   });
+
+  // The inbox copies `parked_at` from the job's action, so one park has one time on both copies.
+  it("of a later park that asks the same question again is not drawn on the earlier one", () => {
+    const at = (when: string, decision: Decision) => ({ need: { ...of(decision), parked_at: when }, job: { ...row(decision), action: { ...row(decision).action, parked_at: when } } });
+    const earlier = at("2026-12-11T10:00:00Z", ASKED);
+    const later = at("2026-12-11T10:20:00Z", { ...ASKED, advice: TAKE });
+    const { rerender } = draw(earlier.need, later.job);
+    expect(take()).toBeNull();
+    const same = at("2026-12-11T10:20:00Z", { ...ASKED, advice: TAKE });
+    rerender(<DecisionFacts need={later.need} job={same.job} />);
+    expect(take()?.textContent).toContain(TAKE.summary);
+  });
 });
 
 describe("on a strip", () => {
   it("is folded behind a summary, and lists what each answer does beside the context and the take", () => {
-    draw(of({ ...ASKED, advice: TAKE }), undefined, true);
+    // Sent with the space a model may leave around it: it is printed as the buttons print it.
+    const options = OPTIONS.map((o) => (o.key === "B" ? { ...o, consequence: `  ${o.consequence}\n` } : o));
+    draw(of({ ...ASKED, options, advice: TAKE }), undefined, true);
     const details = document.querySelector("details")!;
     expect(details.open).toBe(false);
     expect(details.querySelector(":scope > summary")?.textContent).toBe("Why it asks, and what each answer does");

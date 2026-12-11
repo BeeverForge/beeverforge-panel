@@ -303,6 +303,46 @@ describe("a merge gate on a line's page", () => {
   });
 });
 
+// BeeverForge/beeverforge-panel#77. A decision on a line's page shows what the floor shows: the
+// context, what each answer does, and the tech lead's take once it arrives. The take reaches the
+// job's row on the engine's next read, before the inbox is read again.
+describe("a decision on a line's page", () => {
+  const decision = {
+    stage: "implementing",
+    question: "Which rounding is right?",
+    context: "The criteria can be met two ways.",
+    default: "A",
+    options: [
+      { key: "A", label: "Per line", consequence: "matches the criteria as written" },
+      { key: "B", label: "Total only", consequence: "keeps the old report's totals" },
+    ],
+    advice: null as null | Record<string, string>,
+  };
+  const take = { summary: "The rule reads two ways.", recommend: "B", rationale: "Finance signed the totals.", watch_outs: "" };
+  const parked = (advice: typeof decision.advice) => ({
+    ...running,
+    state: "on_hold",
+    need: "decision",
+    attention: true,
+    action: { kind: "decision", state: "on_hold", parked_at: "2026-12-03T09:00:00Z", decision: { ...decision, advice } },
+  });
+  const ask = { project: "acme", issue: "7", title: "Add a login", kind: "decision", parked_at: "2026-12-03T09:00:00Z", decision };
+
+  it("shows the context and what each answer does, and the take once the job's row carries it", async () => {
+    server.jobs = [parked(null)];
+    server.inbox = [ask];
+    open();
+    expect(await screen.findByText("The criteria can be met two ways.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^A · Per line/, description: "matches the criteria as written" })).toBeTruthy();
+    expect(screen.getByText(/The tech lead's take has not arrived/)).toBeTruthy();
+    server.jobs = [parked(take)];
+    await askAgain(keys.engine);
+    const drawn = await screen.findByRole("group", { name: "The tech lead's take" });
+    expect(drawn.textContent).toContain("Recommends B · Total only — Finance signed the totals.");
+    expect(screen.queryByText(/The tech lead's take has not arrived/)).toBeNull();
+  });
+});
+
 describe("a pull request the platform is landing, or an agent is rewriting", () => {
   const watching = (action: Record<string, unknown>) => atGate({ need: null, state: "merge_wait", options: null, action: { kind: "merge_wait", pr_url: "https://forge.example/acme/pull/12", ...action } });
 
