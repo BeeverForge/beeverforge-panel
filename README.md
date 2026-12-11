@@ -187,8 +187,9 @@ where the board holds them.
 /api/product/stream (WS) ───┘  the product conversation, one socket per conversation on screen
 ```
 
-Polling only runs while a stream is down (20 s for the jobs and the floor, 15 s for what needs
-you). Two reads run on a timer whatever the streams do: the tech lead's narration, which has no
+Polling only runs while a stream is down: 20 s for the jobs and the floor and 15 s for what needs
+you while the engine stream is down, 30 s for the projects and 15 s for a line's messages while
+the floor socket is. Two reads run on a timer whatever the streams do: the tech lead's narration, which has no
 stream of its own, every 30 s, and the jobs, once the engine stream has been silent for 60 s, to
 check that it missed nothing. So a quiet floor asks three times a minute
 ([measured](#beside-the-cores-page)). What this browser asked of a job shows on its card at once
