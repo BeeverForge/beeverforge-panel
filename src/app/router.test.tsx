@@ -575,6 +575,29 @@ describe("the narrow bar's More", () => {
   });
 });
 
+// BeeverForge/beeverforge-panel#228. The server's sign-out page is followed only at a web address
+// or on this deployment.
+describe("signing out", () => {
+  it("links to the server's page on this deployment", async () => {
+    server.logout = "/auth/logout";
+    await open("/");
+    await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
+    expect((await screen.findAllByRole("link", { name: "Sign out" })).map((a) => a.getAttribute("href"))).toEqual([`${window.location.origin}/auth/logout`]);
+  });
+
+  it.each(["javascript:alert(1)", "data:text/html,x", "//evil.example/logout"])("is not offered at %s", async (address) => {
+    server.logout = address;
+    await open("/");
+    await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
+    const menu = await (async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "More" }));
+      return screen.findByRole("dialog", { name: "More" });
+    })();
+    expect(within(menu).queryByRole("link", { name: "Sign out" })).toBeNull();
+    expect(screen.queryAllByRole("link", { name: "Sign out" })).toEqual([]);
+  });
+});
+
 describe("who is signed in", () => {
   it("is named in the bar with a narrowed credential's scopes", async () => {
     server.scopes = ["product"];

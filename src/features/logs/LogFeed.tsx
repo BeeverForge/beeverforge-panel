@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { JournalEvent } from "../../api/types";
+import { safeHref } from "../../ui/safeHref";
 import s from "./log.module.css";
 
 // Every kind of line the contract lists: a kind the core adds fails the typecheck until it is named.
@@ -41,11 +42,13 @@ export function findIn(events: JournalEvent[], find?: string): JournalEvent[] {
 export function Line({ e, find }: { e: JournalEvent; find?: string }) {
   const label = labelOf(e);
   const msg = e.message ?? "";
+  // A pull request's line links to it only at a web address; any other stays the line's text (#228).
+  const pr = e.kind === "pr" ? safeHref(e.data?.url) : null;
   const body =
     e.kind === "state" ? (
       <b>{msg.replaceAll("_", " ")}</b>
-    ) : e.kind === "pr" && e.data?.url ? (
-      <a href={e.data.url}>{msg}</a>
+    ) : pr ? (
+      <a href={pr}>{msg}</a>
     ) : (
       highlight(msg, find)
     );

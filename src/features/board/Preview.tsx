@@ -6,6 +6,7 @@ import { previewVerb } from "../../api/actions";
 import { ago, useNow } from "../../live/clock";
 import { Button, Dot } from "../../ui/Button";
 import { toast } from "../../ui/toast";
+import { safeHref } from "../../ui/safeHref";
 import s from "./board.module.css";
 
 export function Preview({ project, unit, autoOpen }: { project: string; unit: string; autoOpen?: boolean }) {
@@ -25,7 +26,8 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
   });
   const p = read.data;
   if (!p) return null;
-  const web = p.services?.find((x) => x.url && x.from_change);
+  // "Try it" opens the first service the change runs that has a web address to open.
+  const web = p.services?.map((x) => (x.from_change ? safeHref(x.url) : null)).find(Boolean);
   const starting = p.state === "starting";
   return (
     <section className={s.preview} data-state={p.state} aria-labelledby={`pv-${unit}`}>
@@ -38,20 +40,26 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
       {p.why && <p className={s.sub}>{p.why}</p>}
       {!!p.services?.length && (
         <ul className={s.services}>
-          {p.services.map((svc) => (
-            <li key={svc.name}>
-              <Dot tone={svc.health === "healthy" ? "ok" : "alarm"} />
-              <b>{svc.name}</b>
-              {svc.url ? (
-                <a href={svc.url} target="_blank" rel="noreferrer">
-                  {svc.url.replace(/^https?:\/\//, "")}
-                </a>
-              ) : (
-                <span className={s.sub}>internal</span>
-              )}
-              {!svc.from_change && <span className={s.sub}>as it is on the base</span>}
-            </li>
-          ))}
+          {p.services.map((svc) => {
+            const href = safeHref(svc.url);
+            return (
+              <li key={svc.name}>
+                <Dot tone={svc.health === "healthy" ? "ok" : "alarm"} />
+                <b>{svc.name}</b>
+                {href && svc.url ? (
+                  <a href={href} target="_blank" rel="noreferrer">
+                    {svc.url.replace(/^https?:\/\//, "")}
+                  </a>
+                ) : svc.url ? (
+                  // An address that is not a web one is said, never followed (#228).
+                  <span className={s.sub}>its address could not be read, so it cannot be opened from here</span>
+                ) : (
+                  <span className={s.sub}>internal</span>
+                )}
+                {!svc.from_change && <span className={s.sub}>as it is on the base</span>}
+              </li>
+            );
+          })}
         </ul>
       )}
       <div className={s.controls}>
@@ -60,8 +68,8 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
             {p.state === "ended" ? "Start it again" : "Start a preview"}
           </Button>
         )}
-        {p.live && web?.url && (
-          <a className={s.open} href={web.url} target="_blank" rel="noreferrer">
+        {p.live && web && (
+          <a className={s.open} href={web} target="_blank" rel="noreferrer">
             Try it
           </a>
         )}

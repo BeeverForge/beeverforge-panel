@@ -14,6 +14,7 @@ import { ago, useNow } from "../live/clock";
 import { Chip, Dot, Skeleton } from "../ui/Button";
 import { Icon, Mark } from "../ui/Icon";
 import { Said } from "../ui/text";
+import { safeHref } from "../ui/safeHref";
 import { Toaster } from "../ui/toast";
 import { usePickup } from "../features/answer/useAnswer";
 // Loaded the first time somebody opens it: most visits never do.
@@ -85,7 +86,8 @@ export function Shell() {
   const path = useRouterState({ select: (st) => st.location.pathname });
   const line = useMatch({ from: "/p/$project", shouldThrow: false, select: (m) => m.params.project });
   const me = useQuery(q.whoami());
-  const logout = (me.data?.logout as string | null | undefined) || undefined;
+  // The server's sign-out page, offered only at a web address or a path on this deployment (#228).
+  const logout = safeHref(me.data?.logout) ?? undefined;
   const themeLabel = theme === "light" ? "Switch to the dark theme" : "Switch to the light theme";
   const scopes = me.data?.scopes as string[] | null | undefined;
   // A credential for the product area alone has no floor to show: its page is the product room.

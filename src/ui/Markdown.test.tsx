@@ -51,7 +51,66 @@ describe("an image in Markdown", () => {
   });
 
   it("inside a link is its name, in that link and no other", () => {
-    expect(links(shown(`[![a badge](${CHART})](https://ci.example.com)`))).toEqual([["Image: a badge", "https://ci.example.com", "_blank"]]);
+    expect(links(shown(`[![a badge](${CHART})](https://ci.example.com)`))).toEqual([["Image: a badge", "https://ci.example.com/", "_blank"]]);
+  });
+
+  it("inside a link that is not followed is a link of its own, at a web address", () => {
+    const page = shown(`[![a badge](${CHART})](javascript:alert(1))`);
+    expect(links(page)).toEqual([["Image: a badge", CHART, "_blank"]]);
+  });
+});
+
+// BeeverForge/beeverforge-panel#228, row X5 of docs/PARITY.md. As on the core's page, only an
+// absolute http(s) address is a link; any other is text, and says where it pointed if it is kept.
+describe("a link in Markdown", () => {
+  it.each([
+    ["[the spec](https://docs.example.com/spec)", "the spec", "https://docs.example.com/spec"],
+    ["[the spec](HTTP://docs.example.com/spec)", "the spec", "http://docs.example.com/spec"],
+    ["see https://docs.example.com/spec", "https://docs.example.com/spec", "https://docs.example.com/spec"],
+    ["see www.example.com", "www.example.com", "http://www.example.com/"],
+    ["[the spec][s]\n\n[s]: https://docs.example.com/spec", "the spec", "https://docs.example.com/spec"],
+  ])("at a web address is a link, in a new tab: %s", (text, words, href) => {
+    expect(links(shown(text))).toEqual([[words, href, "_blank"]]);
+  });
+
+  it.each([
+    ["[run me](javascript:alert(1))", "run me"],
+    ["[run me](JaVaScRiPt:alert(1))", "run me"],
+    ["[run me](java&#x09;script:alert(1))", "run me"],
+    ["[run me][x]\n\n[x]: javascript:alert(1)", "run me"],
+    ["<javascript:alert(1)>", "javascript:alert(1)"],
+    ["[a page](data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==)", "a page"],
+    ["[old](vbscript:msgbox(1))", "old"],
+    ["[write to us](mailto:ops@example.com)", "write to us (mailto:ops@example.com)"],
+    ["ops@example.com", "ops@example.com"],
+    ["[the spec](docs/spec.md)", "the spec (docs/spec.md)"],
+    ["[docs/spec.md](docs/spec.md)", "docs/spec.md"],
+    ["[a log](/p/acme/logs/7)", "a log (/p/acme/logs/7)"],
+    ["[elsewhere](//evil.example/x)", "elsewhere (//evil.example/x)"],
+    ["| cell |\n|---|\n| [run me](javascript:alert(1)) |", "cellrun me"],
+  ])("anywhere else is text, never a link: %s", (text, words) => {
+    const page = shown(text);
+    expect(links(page)).toEqual([]);
+    expect(page.textContent).toBe(words);
+  });
+
+  it("to a footnote is its mark, with no address said", () => {
+    const page = shown("a claim[^1]\n\n[^1]: its source");
+    expect(links(page)).toEqual([]);
+    expect(page.textContent).not.toContain("#");
+    expect(page.textContent).toContain("its source");
+  });
+
+  it("leaves no address in the page that is not a web one, whatever the text holds", () => {
+    const page = shown(
+      [
+        "[a](javascript:alert(1)) [b](data:text/html,x) [c](vbscript:x) [d](mailto:a@b.example) [e](file:///etc/passwd)",
+        "[f](relative/x) [g](/rooted/x) [h](//host.example/x) <javascript:alert(2)> a@b.example",
+        "![i](javascript:alert(3)) [j](https://ok.example/)",
+      ].join("\n\n"),
+    );
+    const addresses = [...page.querySelectorAll("[href], [src], [action], [formaction]")].map((el) => el.getAttribute("href") ?? el.getAttribute("src") ?? el.getAttribute("action") ?? el.getAttribute("formaction"));
+    expect(addresses).toEqual(["https://ok.example/"]);
   });
 });
 
