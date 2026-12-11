@@ -169,7 +169,12 @@ export class ProductRoom {
         current = this.conversation(this.key(project, room, session));
         current.sockets.add(ws);
         const s = current.staged;
-        send({ kind: "subscribed", project, product: project, private: !room, room, session });
+        // WHO READS IT, as the core's `product.shared.audience` says it for the room and for a
+        // person's own conversation: the frame carries it since the core's 0.3.9 (#1044).
+        const audience = room
+          ? { audience: "project", kind: "room", readers: "Everybody in the project can read this conversation and write in it." }
+          : { audience: "owner", kind: "private", readers: "Only you can read this conversation. Nobody else in the project sees it unless you share it." };
+        send({ kind: "subscribed", project, product: project, private: !room, room, session, audience });
         send({ kind: "history", product: project, turns: current.turns.slice(-40), staged: s ? { token: s.token, approve: s.approve, reject: s.reject } : null, earlier: current.turns.length > 40 ? "40" : "" });
         return;
       }

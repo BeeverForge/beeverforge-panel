@@ -14,6 +14,10 @@ export interface SeedCard {
   column: SeedColumn;
   shipped?: boolean;
   comment?: string;
+  /** The requirement the card executes, under `sim/requirements/<project>/`: its body then cites it
+   *  in a `## Source` section, as the core's own breakdown writes one (`authoring.issue_body`), and
+   *  the core lists the card under that requirement. */
+  executes?: { number: number; file: string };
 }
 
 export interface SeedProject {
@@ -38,7 +42,8 @@ export const PROJECTS: SeedProject[] = [
     cards: [
       { title: "Weekly reconciliation export", column: "TO-DO",
         objective: "Let the finance team download the week's reconciled ledger lines as a CSV file.",
-        criteria: ["the export holds one row per reconciled line, with date, account, amount and counterparty", "an empty week downloads a file with the header row only", "a test covers both cases"] },
+        criteria: ["the export holds one row per reconciled line, with date, account, amount and counterparty", "an empty week downloads a file with the header row only", "a test covers both cases"],
+        executes: { number: 1, file: "0001-weekly-reconciliation-export.md" } },
       { title: "Flag duplicate supplier invoices", column: "TO-DO",
         objective: "Warn the clerk when an incoming invoice matches one already booked for the same supplier.",
         criteria: ["an invoice with the same supplier, number and amount is flagged as a likely duplicate", "the clerk can dismiss the flag with a reason", "dismissed flags stay in the audit log"],
@@ -54,7 +59,8 @@ export const PROJECTS: SeedProject[] = [
         criteria: ["posting into a locked period is refused with the period named", "only the controller role can unlock a period", "unlocking is written to the audit log"] },
       { title: "Bank statement import for CAMT.053 files", column: "Backlog",
         objective: "Import end-of-day bank statements in the CAMT.053 format.",
-        criteria: ["a valid CAMT.053 file creates one statement line per entry", "a file already imported is refused by its message id"] },
+        criteria: ["a valid CAMT.053 file creates one statement line per entry", "a file already imported is refused by its message id"],
+        executes: { number: 6, file: "0006-camt-statement-import.md" } },
       shipped({ title: "Add VAT number validation for EU customers",
         objective: "Catch malformed VAT numbers when a customer is created.",
         criteria: ["the number is checked against the country's format", "a malformed number is refused with an example of the right shape"] }),
@@ -133,12 +139,14 @@ export const PROJECTS: SeedProject[] = [
 ];
 
 export function cardBody(card: SeedCard): string {
+  const req = card.executes;
   return [
     "## Objective",
     card.objective,
     "",
     "## Acceptance criteria",
     ...card.criteria.map((c) => `- ${c}`),
+    ...(req ? ["", "## Source", "", `Executes **REQ-${String(req.number).padStart(4, "0")}** — \`requirements/${req.file}\`.`] : []),
   ].join("\n");
 }
 

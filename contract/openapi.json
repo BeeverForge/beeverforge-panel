@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "BeeverForge",
-    "version": "0.3.1.dev0"
+    "version": "0.3.9.dev0"
   },
   "paths": {
     "/api/v1/preview/{project}/{unit}": {
@@ -401,6 +401,174 @@
                   "additionalProperties": true,
                   "title": "Response Set Enabled Api Projects  Name  Enabled Post"
                 }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{name}/rounds": {
+      "post": {
+        "summary": "Set Rounds",
+        "description": "Turn a project's scheduled rounds on or off, leaving its pickup as it is.\n\nA mapping onto the `project_set_rounds` action (C-23).",
+        "operationId": "set_rounds_api_projects__name__rounds_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoundsToggle"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Set Rounds Api Projects  Name  Rounds Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{name}/memory": {
+      "get": {
+        "summary": "Export Memory",
+        "description": "What the product role remembers about a project, as one archive streamed to the caller —\nthe `project_memory_export` row's archive, deleted here once it is sent: the copy that leaves\nis the caller's, and none is left behind on the server.",
+        "operationId": "export_memory_api_projects__name__memory_get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/gzip": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Import Memory",
+        "description": "An archive `GET /api/projects/{name}/memory` streamed, sent back as this request's body and\nrestored by the `project_memory_import` row — kept in the deployment's import folder only\nwhile the row reads it.",
+        "operationId": "import_memory_api_projects__name__memory_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "replace",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Replace"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -4941,11 +5109,45 @@
               }
             ],
             "title": "Updated At"
+          },
+          "requester": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requester"
+          },
+          "requester_forge": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requester Forge"
+          },
+          "requester_read": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requester Read"
           }
         },
         "additionalProperties": true,
         "type": "object",
-        "title": "BoardCard"
+        "title": "BoardCard",
+        "description": "One card of a board read.\n\n`requester` is who asked for the card, as the platform names people, and `requester_forge` the\nsame person as the tracker names them. Both are read from the card's text: its front matter,\nelse the labelled line an older card carries. `null` means the text names nobody, never an\nempty string. `requester_read` is `false` when there was no text to read them from, so who asked\ncannot be told, which is not the same as nobody.\n\nTHESE ARE THE CARD'S OWN TEXT: anybody who can write the card can change them. A rule about who\nmay do what holds them no higher than the card's body."
       },
       "BoardRead": {
         "properties": {
@@ -8278,6 +8480,17 @@
             ],
             "title": "Enabled"
           },
+          "rounds": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rounds"
+          },
           "box": {
             "anyOf": [
               {
@@ -8303,6 +8516,20 @@
               }
             ],
             "title": "Pickup Priority"
+          },
+          "pickup_requires_any": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pickup Requires Any"
           }
         },
         "additionalProperties": true,
@@ -8527,6 +8754,19 @@
         "type": "object",
         "title": "Refusal",
         "description": "What a read answers when it refuses: ONE SENTENCE in `detail` — the shape every refusal of\nthis API has (`docs/reference/the-front-end-api.md`, *Refusals*), declared for the statuses a\nread names (`app._read`'s `refusals`) so its description says them beside the body."
+      },
+      "RoundsToggle": {
+        "properties": {
+          "rounds": {
+            "type": "string",
+            "title": "Rounds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rounds"
+        ],
+        "title": "RoundsToggle"
       },
       "ScanResult": {
         "properties": {

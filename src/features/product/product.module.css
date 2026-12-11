@@ -569,6 +569,11 @@
     font-size: var(--t-12);
     margin-left: auto;
   }
+  /* The requirements' own page, at the head of their tab. */
+  .allReqs {
+    align-self: flex-end;
+    font-size: var(--t-12);
+  }
   .refresh {
     align-self: flex-start;
     border: 0;

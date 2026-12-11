@@ -1,7 +1,7 @@
 // Card bodies and what the core's parser reads of each, as `card_check` answers it (`fields`).
 // NOT WRITTEN BY HAND: every `fields` below is what `form_fields` in
 // beeverforge/adapters/tracker/parse.py returned for its body, run at the core commit pinned in
-// contract/core-ref (a855d238). The form's own reading of a card is the server's, never the
+// contract/core-ref (e49cd2e4). The form's own reading of a card is the server's, never the
 // panel's, so a test that needs one stands on these. Read them again when the pin moves.
 
 export interface CardFields {

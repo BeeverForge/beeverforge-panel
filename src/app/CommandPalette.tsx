@@ -92,6 +92,13 @@ export function CommandPalette({ open, onOpenChange, productOnly }: { open: bool
                       <Icon name="product" size={14} /> {n} · Product
                     </Command.Item>
                   ))}
+                {/* The product's requirements, a page of the product's own, wherever its room is offered. */}
+                {term.trim() &&
+                  (productOnly ? (products.names ?? []) : names.filter((n) => mayHaveProduct(n, products.names))).map((n) => (
+                    <Command.Item key={`${n} requirements`} className={s.item} value={`${n} Requirements`} onSelect={() => at(n, "/product/requirements")}>
+                      <Icon name="product" size={14} /> {n} · Requirements
+                    </Command.Item>
+                  ))}
               </Command.Group>
               <Command.Group heading="Cards" className={s.group}>
                 {boards.flatMap((b, i) =>

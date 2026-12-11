@@ -100,7 +100,7 @@ server {
     location ~ ^/product/[^/]+/?$ {
         include panel/page.conf;
     }
-    location ~ ^/p/[^/]+(?:/board|/costs|/product|/logs(?:/[^/]+)?|/pr/[^/]+)?/?$ {
+    location ~ ^/p/[^/]+(?:/board|/costs|/product(?:/requirements)?|/logs(?:/[^/]+)?|/pr/[^/]+)?/?$ {
         include panel/page.conf;
     }
     # A card's reference may hold slashes.

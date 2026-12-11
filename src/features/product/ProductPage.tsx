@@ -165,6 +165,10 @@ export function ProductPage() {
             </Tabs.Trigger>
           </Tabs.List>
           <Tabs.Content value="reqs" className={s.pane}>
+            {/* Offered whatever the read below came to: the page says why it cannot list them. */}
+            <Link to="/p/$project/product/requirements" params={{ project }} className={s.allReqs}>
+              All requirements, with filters
+            </Link>
             <Requirements project={project} onAsk={(n, t) => prefill(`About requirement ${n} (${t}): `)} />
           </Tabs.Content>
           <Tabs.Content value="agenda" className={s.pane}>
