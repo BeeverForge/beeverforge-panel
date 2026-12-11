@@ -178,6 +178,7 @@ the engine's next frame for that job lands.
 | `src/features/line/` | one line in depth: the live station strip, its log, the tech lead, how it runs, its runs |
 | `src/features/board/` | the board, the card drawer, the card form with pickup's live verdict, pull requests, previews |
 | `src/features/logs/`, `costs/`, `product/` | every run's log; spend, autonomy and the knowledge-map A/B; the product owner's room |
+| `src/features/requirements/` | a product's requirements on a page of their own: what is valid today, filtered and counted, their history, where their cards are |
 | `src/features/answer/` | every answer a person gives the floor, drawn the same wherever it is asked |
 | `src/styles/tokens.css` | the design tokens, both themes |
 | `docker/`, `image/` | the panel's image, and the tests that ask a container of it |
