@@ -41,6 +41,12 @@ describe("a line's costs", () => {
     expect(screen.queryByText(/no longer registered/)).toBeNull();
   });
 
+  // BeeverForge/beeverforge-panel#264. The tech lead is a button away from a line's costs.
+  it("offer the line's tech lead", async () => {
+    await open();
+    expect(await screen.findByRole("button", { name: /^Tech lead/ })).toBeTruthy();
+  });
+
   it("link the spend kept for a line that was removed", async () => {
     server.spent = ["acme", "borea", "gone"];
     await open();

@@ -200,3 +200,21 @@ describe("a board read by a credential for the product area alone", () => {
     expect(await screen.findByRole("button", { name: "New card" })).toBeTruthy();
   });
 });
+
+// BeeverForge/beeverforge-panel#264. The tech lead is a button away from a line's board, for a
+// credential the floor is open to.
+describe("the line's tech lead from its board", () => {
+  it("is offered to a credential that reads the floor", async () => {
+    server.scopes = ["floor"];
+    await open(BOARD);
+    expect(await screen.findByRole("button", { name: /^Tech lead/ })).toBeTruthy();
+  });
+
+  it("is not offered to a credential for the product area alone", async () => {
+    server.scopes = ["product"];
+    await open(BOARD);
+    await waitFor(() => expect(server.whoamis).toBeGreaterThan(0));
+    await inAct(() => new Promise((r) => setTimeout(r, 20)));
+    expect(screen.queryByRole("button", { name: /^Tech lead/ })).toBeNull();
+  });
+});

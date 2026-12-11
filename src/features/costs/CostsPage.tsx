@@ -9,6 +9,7 @@ import type { Autonomy, MetricsProduct, MetricsRun, MetricsTask } from "../../ap
 import { useProjects } from "../../live/useLiveQueries";
 import { duration, money } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
+import { TechLeadDoor } from "../line/TechLeadDoor";
 import { ArmBars, Bars, DayChart } from "./Charts";
 import s from "./costs.module.css";
 
@@ -88,7 +89,10 @@ export function CostsPage() {
   return (
     <div className={s.page}>
       <header className={s.head}>
-        <h1>Costs</h1>
+        <div className={s.headRow}>
+          <h1>Costs</h1>
+          <TechLeadDoor project={project} />
+        </div>
         {!!removed.length && (
           // The picker offers the registered lines; spend outlives a line that was removed.
           <p className={s.removed}>
