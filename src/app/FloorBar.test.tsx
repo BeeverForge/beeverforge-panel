@@ -23,6 +23,7 @@ const server = vi.hoisted(() => ({
   budget: {} as Record<string, unknown> | number,
   build: null as Record<string, unknown> | null,
   floorFails: false,
+  scopes: null as string[] | null,
 }));
 
 vi.mock("../live/engine", () => ({ startEngineStream: () => () => {} }));
@@ -32,7 +33,7 @@ vi.mock("../api/http", async (original) => {
   return {
     ...http,
     get: async (path: string) => {
-      if (path === "/api/v1/whoami") return { id: "tester", scopes: null, logout: null };
+      if (path === "/api/v1/whoami") return { id: "tester", scopes: server.scopes, logout: null };
       if (path === "/api/v1/projects") return [{ name: "acme", enabled: true }];
       if (path === "/api/v1/temporal/jobs") return { connected: true, jobs: [], build: server.build };
       if (path === "/api/v1/floor") {
@@ -88,6 +89,7 @@ beforeEach(() => {
   server.budget = { summary: { state: "not_reported", kind: "local" }, rows: [] };
   server.build = { agree: true, stamp: "abc123", others: {} };
   server.floorFails = false;
+  server.scopes = null;
 });
 afterEach(cleanup);
 
@@ -150,6 +152,7 @@ describe("the trackers' budget on the floor", () => {
 
   it.each([
     ["refused to this session", 403, "Tracker budget not shown — this session may not read it"],
+    ["refused for want of a sign-in", 401, "Tracker budget not shown — this session may not read it"],
     ["not answered", 500, "Tracker budget not known — this page could not read it (the budget store is locked)"],
   ])("says a read %s as that, not as anything about the trackers", async (_how, status, said) => {
     server.budget = status;
@@ -244,6 +247,18 @@ describe("a deployment whose halves run different builds", () => {
     await waitFor(() => expect(banner().textContent).toContain("The floor's verdict, which names the commands that bring the halves together, could not be read."));
     expect(within(banner()).queryByText(PULL)).toBeNull();
   });
+
+  it("tells a product credential why it gets no commands, and does not ask for a floor it may not read", async () => {
+    server.scopes = ["product"];
+    server.build = split;
+    server.floor = verdict;
+    open("/product");
+    // The product room's module is the heaviest page to import (see router.test.tsx), so allow it time.
+    await waitFor(() => expect(banner().textContent).toContain("This session may not read the floor's verdict, which names the commands that bring the halves together."), { timeout: 8000 });
+    expect(banner().textContent).toContain("the worker runs def456");
+    expect(within(banner()).queryByText(PULL)).toBeNull();
+    expect(client.getQueryState(keys.floor(""))?.dataUpdatedAt ?? 0).toBe(0);
+  }, 15_000);
 
   it.each([
     ["agree", true],

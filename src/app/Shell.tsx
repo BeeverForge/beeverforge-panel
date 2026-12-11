@@ -234,6 +234,9 @@ function BuildSplit({ productOnly }: { productOnly: boolean }) {
               </p>
             )}
           </>
+        ) : productOnly ? (
+          // A product credential may not read the floor, so the server's commands cannot reach it.
+          <p>This session may not read the floor's verdict, which names the commands that bring the halves together.</p>
         ) : floor.isError ? (
           <p>The floor's verdict, which names the commands that bring the halves together, could not be read.</p>
         ) : (
