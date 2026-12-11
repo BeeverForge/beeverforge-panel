@@ -5,7 +5,9 @@
 // what holds it now, against `contract/openapi.json` as `contract/core-ref` has it.
 //
 // The reads go through `get<T>(path)` with a string, so the compiler does not hold the path to the
-// contract the way a typed client would: this reads the strings themselves.
+// contract the way a typed client would: this reads the strings themselves. What it reads is an
+// address that starts with `/api/` where it is written: a string, a template, or a string something
+// is added to. One built from a base kept elsewhere (`${API}/v1/…`) is not read; the panel writes none.
 import ts from "typescript";
 
 /** The two WebSocket routes. OpenAPI describes HTTP only, so `openapi.json` cannot list them; the
@@ -59,7 +61,9 @@ export function called(fileName: string, source: string): Called[] {
     out.push({ line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1, written: address.replaceAll(FILLED, "{}"), segments: segmentsOf(address) });
   };
   const visit = (node: ts.Node) => {
-    if (ts.isStringLiteralLike(node) && !ts.isImportDeclaration(node.parent)) add(node, node.text);
+    // `"/api/v1/floor/" + name`: what is added to the string fills the segment it opens.
+    const added = (n: ts.Node) => ts.isBinaryExpression(n.parent) && n.parent.operatorToken.kind === ts.SyntaxKind.PlusToken && n.parent.left === n;
+    if (ts.isStringLiteralLike(node) && !ts.isImportDeclaration(node.parent)) add(node, added(node) ? node.text + FILLED : node.text);
     else if (ts.isTemplateExpression(node)) {
       add(node, node.head.text + node.templateSpans.map((span) => FILLED + span.literal.text).join(""));
       // A template inside a filled part is a piece of this address (`?project=${p}`), not another.

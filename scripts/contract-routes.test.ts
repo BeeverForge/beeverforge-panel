@@ -45,6 +45,8 @@ describe("the check", () => {
     ["a segment past a route", "get(`/api/v1/floor/${p}/more`)", ["/api/v1/floor/{}/more"]],
     ["a route one segment short", "post(`/api/temporal/act/${p}`)", ["/api/temporal/act/{}"]],
     ["a fixed segment the code fills only part of", "get(`/api/v1/flo${p}or`)", ["/api/v1/flo{}or"]],
+    ["a segment past a route, added to a string", `get("/api/v1/whoami/" + id)`, ["/api/v1/whoami/{}"]],
+    ["a route misspelt, added to", `get("/api/v1/flor" + query)`, ["/api/v1/flor{}"]],
   ])("refuses %s", (_name, source, said) => {
     expect(outside(source)).toEqual(said);
   });
@@ -55,6 +57,7 @@ describe("the check", () => {
     ["a filled segment in a fixed one's place", "post(`/api/preview/${p}/${u}/${verb}`)"],
     ["a query", "get(`/api/v1/address?${params}`)"],
     ["a query appended in a filled part", "get(`/api/v1/metrics${p ? `?project=${p}` : \"\"}`)"],
+    ["a parameter added to a string", `get("/api/v1/floor/" + name)`],
     ["a comment", "// get(\"/api/v1/flor\")\nconst a = 1;"],
     ["a socket", `new WebSocket(new URL("/api/stream", location.href))`],
     ["an address that is not the API's", `fetch("/assets/x.js")`],

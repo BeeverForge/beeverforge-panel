@@ -77,7 +77,9 @@ export function findings(path: string, source: string, words: RegExp): Finding[]
   );
 }
 
-/** The panel's shipped scripts: not its tests, their helpers, or the types generated from the contract. */
+/** The panel's shipped scripts: not its tests, their helpers, or the types generated from the contract.
+ *  `index.html` and `public/` are not read: their only words are a placeholder title the server's name
+ *  replaces at once, and comments. A screen's text is written in `src/`. */
 export function screens(): string[] {
   return readdirSync("src", { recursive: true, encoding: "utf8" })
     .map((path) => `src/${path.replaceAll("\\", "/")}`)
