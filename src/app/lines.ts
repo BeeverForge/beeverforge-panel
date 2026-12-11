@@ -39,9 +39,11 @@ export function roomLine(path: string): string | undefined {
   }
 }
 
-/** Whether an address is one a product-only credential may open: the product room, and its line's
- *  board, which it reads and does not write. */
-export const isProductAddress = (path: string) => isProductRoom(path) || /^\/p\/[^/]+\/board\/?$/.test(path);
+/** Whether an address is one a product-only credential may open: the product room, its line's
+ *  board, which it reads and does not write, and the card, pull request and preview links, which
+ *  take it to its room (`LinkLanding`, #248). */
+export const isProductAddress = (path: string) =>
+  isProductRoom(path) || /^\/p\/[^/]+\/board\/?$/.test(path) || /^\/p\/[^/]+\/(card|pr|preview)\/[^/]+\/?$/.test(path);
 
 /** A line's pages, in the order the top bar offers them. */
 export const LINE_PAGES = [

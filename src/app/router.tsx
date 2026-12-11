@@ -1,12 +1,13 @@
 // The panel's addresses. Every page of one line lives under `/p/<project>`. The default panel's
-// own paths keep working (`/p/<project>/card/<ref>` and friends redirect into the board, and the
-// earlier `/logs/<project>` and `/product/<project>` into the line), so a link anybody kept still
-// lands.
+// own paths keep working (`/p/<project>/card/<ref>` and friends open the board, or for a product
+// credential its product room, and the earlier `/logs/<project>` and `/product/<project>` redirect
+// into the line), so a link anybody kept still lands.
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from "@tanstack/react-router";
 import { Shell } from "./Shell";
 import { NotFound } from "./NotFound";
 import { LineLayout } from "./LineLayout";
 import { BoardLanding, CostsLanding } from "./LineLanding";
+import { LinkLanding } from "./LinkLanding";
 import { requirementsSearch } from "../features/requirements/requirements";
 
 const root = createRootRoute({ component: Shell, notFoundComponent: NotFound });
@@ -41,27 +42,11 @@ const projectBoard = createRoute({
   validateSearch: boardSearch,
   component: lazyRouteComponent(() => import("../features/board/BoardPage"), "BoardPage"),
 });
-const oldCard = createRoute({
-  getParentRoute: () => line,
-  path: "card/$ref",
-  beforeLoad: ({ params }) => {
-    throw redirect({ to: "/p/$project/board", params: { project: params.project }, search: { card: params.ref } });
-  },
-});
-const oldPr = createRoute({
-  getParentRoute: () => line,
-  path: "pr/$ref",
-  beforeLoad: ({ params }) => {
-    throw redirect({ to: "/p/$project/board", params: { project: params.project }, search: { pr: params.ref } });
-  },
-});
-const oldPreview = createRoute({
-  getParentRoute: () => line,
-  path: "preview/$ref",
-  beforeLoad: ({ params }) => {
-    throw redirect({ to: "/p/$project/board", params: { project: params.project }, search: { card: params.ref, preview: true } });
-  },
-});
+// Not redirected before loading, as the other old addresses are: where these open depends on who
+// follows them, which is known only once the page has asked (`LinkLanding`, #248).
+const oldCard = createRoute({ getParentRoute: () => line, path: "card/$ref", component: () => <LinkLanding kind="card" /> });
+const oldPr = createRoute({ getParentRoute: () => line, path: "pr/$ref", component: () => <LinkLanding kind="pr" /> });
+const oldPreview = createRoute({ getParentRoute: () => line, path: "preview/$ref", component: () => <LinkLanding kind="preview" /> });
 
 const lineLogs = createRoute({
   getParentRoute: () => line,
@@ -81,10 +66,18 @@ const lineCosts = createRoute({
   staticData: { outlivesItsLine: true },
   component: lazyRouteComponent(() => import("../features/costs/CostsPage"), "CostsPage"),
 });
+/** The card a link opened the room on, and whether it asked to walk into its preview (#248). */
+type ProductSearch = { card?: string; preview?: boolean };
+const productSearch = (s: Record<string, unknown>): ProductSearch => ({
+  card: typeof s.card === "string" || typeof s.card === "number" ? String(s.card) : undefined,
+  preview: s.preview === true || s.preview === "1" || s.preview === "true" ? true : undefined,
+});
+
 const lineProduct = createRoute({
   getParentRoute: () => line,
   path: "product",
-  component: lazyRouteComponent(() => import("../features/product/ProductPage"), "ProductPage"),
+  validateSearch: productSearch,
+  component: lazyRouteComponent(() => import("../features/product/ProductPage"), "ProductRoute"),
 });
 // UNDER THE PRODUCT'S ADDRESS, so the top bar marks the Product page and a product credential, which
 // may open the product's addresses only, opens it too (`isProductAddress`).
