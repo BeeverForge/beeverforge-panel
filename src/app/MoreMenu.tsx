@@ -3,12 +3,14 @@
 import { Link } from "@tanstack/react-router";
 import { Drop } from "../ui/Drop";
 import { Icon } from "../ui/Icon";
+import { SignOut } from "./SignOut";
 import s from "./linebar.module.css";
 
 interface Props {
   themeLabel: string;
   onTheme: () => void;
-  logout: string | undefined;
+  /** The sign-out address; null when the server named one that cannot be followed (#228). */
+  logout: string | null | undefined;
   /** Who is signed in and a narrowed credential's scopes; empty when not known. */
   identity?: string;
   floor: boolean;
@@ -40,11 +42,11 @@ export function MoreMenu({ themeLabel, onTheme, logout, identity, floor, classNa
             <Icon name="theme" size={15} />
             <span>{themeLabel}</span>
           </button>
-          {logout && (
-            <a className={s.menuItem} href={logout}>
+          {logout !== undefined && (
+            <SignOut href={logout} className={s.menuItem}>
               <Icon name="user" size={15} />
               <span>Sign out</span>
-            </a>
+            </SignOut>
           )}
         </div>
       )}

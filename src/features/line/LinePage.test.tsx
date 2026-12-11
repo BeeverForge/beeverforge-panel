@@ -12,6 +12,7 @@ import type { EngineJob } from "../../api/types";
 import { WordsContext } from "../../api/words";
 import { keys } from "../../api/queries";
 import { WORDS } from "../../testing/words";
+import { ENGINE_LINK_UNREADABLE } from "../../ui/EngineLink";
 import { LinePage } from "./LinePage";
 
 const DEADLINE = "the engine did not answer the job list within 3s (BEEVERFORGE_ENGINE_DEADLINE)";
@@ -29,6 +30,8 @@ const server = vi.hoisted(() => ({
   journal: [] as unknown[],
   events: [] as unknown[],
   preview: {} as Record<string, unknown>,
+  /** How the line runs (`/api/factory/<project>`). */
+  cockpit: {} as Record<string, unknown>,
 }));
 
 vi.mock("../../api/http", async (original) => {
@@ -58,7 +61,7 @@ vi.mock("../../api/http", async (original) => {
         if (!(card in server.preview)) throw new Error("the preview could not be read");
         return server.preview[card];
       }
-      if (path.startsWith("/api/factory/")) return {};
+      if (path.startsWith("/api/factory/")) return server.cockpit;
       return [];
     },
   };
@@ -101,6 +104,7 @@ beforeEach(() => {
   server.journal = [];
   server.events = [];
   server.preview = {};
+  server.cockpit = {};
   window.scrollTo = () => {};
   window.ResizeObserver ??= class {
     observe() {}
@@ -333,11 +337,12 @@ describe("a pull request the platform is landing, or an agent is rewriting", () 
     expect(await screen.findByText("A repair pass you asked for is rewriting this pull request — it will ask again when the pass ends.")).toBeTruthy();
   });
 
-  it("links only to a web address", async () => {
+  it("links only to a web address, and says it cannot open any other (#228)", async () => {
     server.jobs = [watching({ auto: true, pr_url: "javascript:alert(1)" })];
     open();
     await screen.findByText("Auto-merge is armed: nothing is asked of you.");
     expect(screen.queryByRole("link", { name: /View the pull request/ })).toBeNull();
+    expect(screen.getByText("The pull request's link could not be read, so it cannot be opened from here.")).toBeTruthy();
   });
 
   it("says nothing of a merge wait while a person is the one it waits on", async () => {
@@ -347,6 +352,30 @@ describe("a pull request the platform is landing, or an agent is rewriting", () 
     await screen.findByRole("button", { name: "Merge" });
     expect(screen.queryByText(/Auto-merge is armed/)).toBeNull();
     expect(screen.queryByText(/repair pass you asked for/)).toBeNull();
+  });
+});
+
+// BeeverForge/beeverforge-panel#228. The line's way into the engine opens only at a web address.
+describe("the line's engine link", () => {
+  const cockpit = () => screen.findByRole("region", { name: "How this line runs" });
+
+  it("opens at a web address, in the header and in how the line runs", async () => {
+    const at = "https://temporal.example/namespaces/default/workflows";
+    server.cockpit = { links: { temporal: at } };
+    open();
+    expect((await within(await cockpit()).findByRole("link", { name: "open ↗" })).getAttribute("href")).toBe(at);
+    expect(screen.getByRole("link", { name: /^Engine/ }).getAttribute("href")).toBe(at);
+  });
+
+  it("is said, never linked, at any other address", async () => {
+    server.cockpit = { links: { temporal: "javascript:alert(1)" } };
+    open();
+    const panel = await cockpit();
+    expect(await within(panel).findByText(ENGINE_LINK_UNREADABLE)).toBeTruthy();
+    expect(within(panel).queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Engine/ })).toBeNull();
+    expect(screen.getAllByTitle(ENGINE_LINK_UNREADABLE).length).toBeGreaterThan(0);
+    expect([...document.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")).filter((href) => !/^(https?:|\/)/.test(href!))).toEqual([]);
   });
 });
 

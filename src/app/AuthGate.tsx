@@ -5,6 +5,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { onAuth, setToken } from "../api/http";
 import { Dialog, DialogActions } from "../ui/Dialog";
 import { Button } from "../ui/Button";
+import { toast } from "../ui/toast";
+import { leaveFor, signInAt } from "./signIn";
 import s from "../features/answer/answers.module.css";
 
 export function AuthGate({ children }: { children: ReactNode }) {
@@ -13,9 +15,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [value, setValue] = useState("");
 
   useEffect(() => {
+    let refusedSaid = false;
     const off = onAuth((e) => {
       if (e.kind === "login") {
-        location.assign(`${e.url}?next=${encodeURIComponent(location.pathname + location.search)}`);
+        // Every read refused at once names the sign-in page again: a refusal of it is said once.
+        const login = signInAt(e.url, location.pathname + location.search);
+        if (login) leaveFor(login);
+        else if (!refusedSaid) {
+          refusedSaid = true;
+          toast.alarm("Sign-in — not opened", "The server named a sign-in page whose address could not be read, so the panel does not go there. Ask whoever runs this deployment to check its sign-in provider.");
+        }
       } else if (e.kind === "needs-token") {
         setAsking(true);
       } else {

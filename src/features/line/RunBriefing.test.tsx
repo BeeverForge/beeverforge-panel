@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CiCheck, JobDetail, JournalEvent } from "../../api/types";
 import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
+import { ENGINE_LINK_UNREADABLE } from "../../ui/EngineLink";
 import { Line } from "../logs/LogFeed";
 import { RunBriefing } from "./RunBriefing";
 
@@ -146,6 +147,35 @@ describe("the CI checks", () => {
     const rows = within(screen.getByRole("heading", { name: "CI checks (github)" }).closest("section")!).getAllByRole("listitem");
     expect(rows.map((li) => li.textContent?.trim())).toEqual(["odd neutral", "blank no state given"]);
     expect(rows.map(toneOf)).toEqual(["idle", "idle"]);
+  });
+});
+
+// BeeverForge/beeverforge-panel#228. The run's pull request and its engine open only at a web address.
+describe("the run's links", () => {
+  it("open the pull request and the engine at a web address", async () => {
+    await brief({ ...DETAIL, pr_url: "https://forge.example/acme/pull/7", temporal_url: "https://temporal.example/w/7" });
+    expect(screen.getByRole("link", { name: "Pull request" }).getAttribute("href")).toBe("https://forge.example/acme/pull/7");
+    expect(screen.getByRole("link", { name: /^Open in the engine/ }).getAttribute("href")).toBe("https://temporal.example/w/7");
+  });
+
+  it("are said, never linked, at any other address", async () => {
+    await brief({ ...DETAIL, pr_url: "javascript:alert(1)", temporal_url: "data:text/html,x" });
+    expect(screen.queryByRole("link", { name: "Pull request" })).toBeNull();
+    expect(screen.getByText("The pull request's link could not be read, so it cannot be opened from here.")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /^Open in the engine/ })).toBeNull();
+    expect(screen.getByTitle(ENGINE_LINK_UNREADABLE)).toBeTruthy();
+  });
+
+  it("in the log, a pull request's line at a web address links to it", () => {
+    const { container } = render(<Line e={{ ts: "2026-12-04T10:00:00Z", kind: "pr", message: "opened pull request #7", data: { url: "https://forge.example/acme/pull/7" } }} />);
+    expect(screen.getByRole("link", { name: "opened pull request #7" }).getAttribute("href")).toBe("https://forge.example/acme/pull/7");
+    expect(container.textContent).not.toContain("could not be read");
+  });
+
+  it.each(["javascript:alert(1)", "vbscript:msgbox(1)", "//evil.example/pull/7"])("in the log, a pull request's line at %s is no link, and says why", (url) => {
+    const { container } = render(<Line e={{ ts: "2026-12-04T10:00:00Z", kind: "pr", message: "opened pull request #7", data: { url } }} />);
+    expect(container.querySelector("a")).toBeNull();
+    expect(container.textContent).toContain("opened pull request #7 — the pull request's link could not be read, so it cannot be opened from here");
   });
 });
 

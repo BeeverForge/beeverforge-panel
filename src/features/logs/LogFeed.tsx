@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { JournalEvent } from "../../api/types";
+import { safeHref } from "../../ui/safeHref";
 import s from "./log.module.css";
 
 // Every kind of line the contract lists: a kind the core adds fails the typecheck until it is named.
@@ -17,6 +18,8 @@ const LABEL: Record<NonNullable<JournalEvent["kind"]>, string> = {
   warning: "Warning",
   error: "Error",
 };
+
+const PR_LINK_UNREADABLE = "the pull request's link could not be read, so it cannot be opened from here";
 
 const time = (ts?: string) => (ts ? new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) : "");
 
@@ -41,11 +44,19 @@ export function findIn(events: JournalEvent[], find?: string): JournalEvent[] {
 export function Line({ e, find }: { e: JournalEvent; find?: string }) {
   const label = labelOf(e);
   const msg = e.message ?? "";
+  // A pull request's line links to it only at a web address; at any other it stays the line's text
+  // and says why it is not a link (#228).
+  const pr = e.kind === "pr" ? safeHref(e.data?.url) : null;
   const body =
     e.kind === "state" ? (
       <b>{msg.replaceAll("_", " ")}</b>
+    ) : pr ? (
+      <a href={pr}>{msg}</a>
     ) : e.kind === "pr" && e.data?.url ? (
-      <a href={e.data.url}>{msg}</a>
+      <>
+        {highlight(msg, find)}
+        <span className={s.cost}> — {PR_LINK_UNREADABLE}</span>
+      </>
     ) : (
       highlight(msg, find)
     );

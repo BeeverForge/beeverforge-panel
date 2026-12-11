@@ -14,6 +14,7 @@ import { ago, useNow } from "../live/clock";
 import { Chip, Dot, Skeleton } from "../ui/Button";
 import { Icon, Mark } from "../ui/Icon";
 import { Said } from "../ui/text";
+import { safeHref } from "../ui/safeHref";
 import { Toaster } from "../ui/toast";
 import { usePickup } from "../features/answer/useAnswer";
 // Loaded the first time somebody opens it: most visits never do.
@@ -24,6 +25,7 @@ import { Narration } from "./Narration";
 import { isProductAddress } from "./lines";
 import { LineBar } from "./LineBar";
 import { MoreMenu } from "./MoreMenu";
+import { SignOut } from "./SignOut";
 import s from "./shell.module.css";
 
 function useTheme() {
@@ -85,7 +87,9 @@ export function Shell() {
   const path = useRouterState({ select: (st) => st.location.pathname });
   const line = useMatch({ from: "/p/$project", shouldThrow: false, select: (m) => m.params.project });
   const me = useQuery(q.whoami());
-  const logout = (me.data?.logout as string | null | undefined) || undefined;
+  // The server's sign-out page: undefined when it names none, null when the address it names is
+  // neither on the web nor on this deployment, and so is said rather than followed (#228).
+  const logout = me.data?.logout ? safeHref(me.data.logout) : undefined;
   const themeLabel = theme === "light" ? "Switch to the dark theme" : "Switch to the light theme";
   const scopes = me.data?.scopes as string[] | null | undefined;
   // A credential for the product area alone has no floor to show: its page is the product room.
@@ -97,7 +101,7 @@ export function Shell() {
   const identity = who ? (narrowed ? `${who} · ${narrowed.join(", ") || "no area"}` : who) : "";
   // A line's bar runs out of room sooner than the floor's, which needs "More" only on a phone: to
   // keep signing out in words, and to say who is signed in where the bar has no room for it.
-  const more = line !== undefined ? "line" : logout || identity ? "floor" : undefined;
+  const more = line !== undefined ? "line" : logout !== undefined || identity ? "floor" : undefined;
 
   // A credential replaced under this page (another tab) that moves the person says so.
   const seen = useRef<string | undefined>(undefined);
@@ -141,11 +145,11 @@ export function Shell() {
             {identity}
           </span>
         )}
-        {logout && (
-          <a className={`${s.nav} ${s.wide}`} href={logout} title={`Signed in as ${who}`}>
+        {logout !== undefined && (
+          <SignOut href={logout} className={`${s.nav} ${s.wide}`} title={`Signed in as ${who}`}>
             <Icon name="user" size={15} />
             <span>Sign out</span>
-          </a>
+          </SignOut>
         )}
         <button type="button" className={`${s.iconBtn} ${s.wide}`} onClick={toggleTheme} aria-label={themeLabel} title="Theme">
           <Icon name="theme" size={15} />
@@ -163,7 +167,7 @@ export function Shell() {
         <div className={s.split} role="alert">
           <Icon name="alert" size={15} />
           <span>This browser's session changed{moved ? ` — now ${moved}` : ""}, so this page moved to the product room.</span>
-          {logout && <a href={logout}>Sign out</a>}
+          {logout !== undefined && <SignOut href={logout}>Sign out</SignOut>}
           <button type="button" onClick={() => setMoved(undefined)}>
             Stay here
           </button>

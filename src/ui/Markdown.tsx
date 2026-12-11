@@ -1,9 +1,12 @@
 // A card's or a pull request's own text. Raw HTML is never rendered — a card is written by people
 // and agents, and what it says stays data. So is an image it names: it is never drawn, because
-// drawing it makes the reader's browser request whatever address the author chose.
-import { createContext, useContext } from "react";
+// drawing it makes the reader's browser request whatever address the author chose. And so is a
+// link anywhere but on the web: only an absolute http(s) address is followed (#228), as on the
+// core's page, where anything else stays text.
+import { createContext, useContext, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { safeHref } from "./safeHref";
 import s from "./markdown.module.css";
 
 const InLink = createContext(false);
@@ -15,9 +18,10 @@ function NamedImage({ address, alt }: { address: string; alt: string }) {
   const said = name ? `Image: ${name}` : "Image";
   // A badge inside a link is that link's name: a link cannot hold another.
   if (linked) return said;
-  if (/^https?:\/\//i.test(address)) {
+  const web = safeHref(address, { rooted: false });
+  if (web) {
     return (
-      <a href={address} target="_blank" rel="noreferrer noopener">
+      <a href={web} target="_blank" rel="noreferrer noopener">
         {said}
       </a>
     );
@@ -30,6 +34,34 @@ interface MdNode {
   type: string;
   value?: string;
   children?: MdNode[];
+}
+
+const wordsOf = (node?: MdNode): string => (!node ? "" : node.type === "text" ? (node.value ?? "") : (node.children ?? []).map(wordsOf).join(""));
+
+/** A link, followed only at a web address. Any other is its own words, with the address beside
+ *  them where Markdown kept one (it drops `javascript:`, `data:` and `vbscript:`) and the words do
+ *  not already spell it, as an image at such an address is said. A relative address would resolve
+ *  against the panel, not where its author meant; `#` points inside the text and is not said. */
+function TextLink({ href, node, children }: { href?: string; node?: MdNode; children?: ReactNode }) {
+  const web = safeHref(href, { rooted: false });
+  if (web) {
+    return (
+      <a href={web} target="_blank" rel="noreferrer noopener">
+        <InLink.Provider value={true}>{children}</InLink.Provider>
+      </a>
+    );
+  }
+  const address = href ?? "";
+  // Words that are the address already say where it points: a bare e-mail address is linked to
+  // `mailto:` itself. Words that only hold it somewhere (`[see the docs](docs)`) do not.
+  const words = wordsOf(node).trim();
+  const spelled = words === address || words === address.replace(/^[a-z][a-z\d+.-]*:/i, "");
+  return (
+    <>
+      {children}
+      {address && !address.startsWith("#") && !spelled ? ` (${address})` : null}
+    </>
+  );
 }
 
 /** Every line break written inside a paragraph is kept as one, where Markdown would join the two
@@ -137,10 +169,10 @@ export function Markdown({
       <ReactMarkdown
         remarkPlugins={breaks ? [remarkGfm, dropDisclosureTags, keepLineBreaks] : [remarkGfm, dropDisclosureTags]}
         components={{
-          a: ({ href, children: c }) => (
-            <a href={href} target="_blank" rel="noreferrer noopener">
-              <InLink.Provider value={true}>{c}</InLink.Provider>
-            </a>
+          a: ({ href, node, children: c }) => (
+            <TextLink href={href} node={node as MdNode | undefined}>
+              {c}
+            </TextLink>
           ),
           img: ({ src, alt }) => <NamedImage address={typeof src === "string" ? src : ""} alt={alt ?? ""} />,
         }}

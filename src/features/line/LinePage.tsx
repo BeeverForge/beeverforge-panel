@@ -18,7 +18,8 @@ import { nowOf, positionFromLog, stationsFor, toneOf } from "../../live/pipeline
 import { ago, duration, exactly, money, useNow } from "../../live/clock";
 import { Button, Dot, Note, Skeleton, uiStyles } from "../../ui/Button";
 import { Said } from "../../ui/text";
-import { EngineLink } from "../../ui/EngineLink";
+import { ENGINE_LINK_UNREADABLE, EngineLink } from "../../ui/EngineLink";
+import { safeHref } from "../../ui/safeHref";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
 import { WaitedFor } from "../answer/WaitedFor";
 import { waitedFrom } from "../answer/waiting";
@@ -195,8 +196,8 @@ export function LinePage() {
  *  asked for with Adjust, nothing is asked of anybody, and the page says what is being waited on,
  *  where the pull request is and why it is not Merge's to press (#65). The note is the server's. */
 function MergeWatch({ action }: { action: JobAction }) {
-  const pr = action.pr_url && /^https?:\/\//i.test(action.pr_url) ? action.pr_url : null;
-  const number = pr?.split("/").filter(Boolean).pop();
+  const pr = safeHref(action.pr_url);
+  const number = pr && new URL(pr).pathname.split("/").filter(Boolean).pop();
   // Which pass, when the job says. The engine counts a pass before it starts it, so the budget less
   // what is left is the pass that is running. A pass in flight publishes only its note today (the
   // wait is replaced with `{pr_url, auto, working, note}`), whose words say who asked and for what.
@@ -207,11 +208,14 @@ function MergeWatch({ action }: { action: JobAction }) {
     <div className={s.watch} data-working={action.working || undefined}>
       <p>{action.working ? `A repair pass you asked for${pass} is rewriting this pull request — it will ask again when the pass ends.` : "Auto-merge is armed: nothing is asked of you."}</p>
       {action.note && <p>{action.note}</p>}
-      {pr && (
+      {pr ? (
         <a className={s.prLink} href={pr} target="_blank" rel="noreferrer">
           View the pull request{number && /^\d+$/.test(number) ? ` #${number}` : ""}
         </a>
-      )}
+      ) : action.pr_url ? (
+        // An address that is not a web one is said, never followed (#228).
+        <p>The pull request's link could not be read, so it cannot be opened from here.</p>
+      ) : null}
     </div>
   );
 }
@@ -299,6 +303,7 @@ function RecentRuns({ project, onOpen }: { project: string; onOpen: (issue: stri
 function Cockpit({ project }: { project: string }) {
   const c = useQuery(q.cockpit(project));
   const d = c.data;
+  const engineAt = safeHref(d?.links?.temporal);
   return (
     <section className={s.panel} aria-labelledby="cockpit-title">
       <h2 id="cockpit-title" className={s.panelTitle}>
@@ -337,11 +342,16 @@ function Cockpit({ project }: { project: string }) {
           {d.links?.temporal ? (
             <div>
               <dt>Engine</dt>
-              <dd>
-                <a href={d.links.temporal} target="_blank" rel="noreferrer">
-                  open ↗
-                </a>
-              </dd>
+              {engineAt ? (
+                <dd>
+                  <a href={engineAt} target="_blank" rel="noreferrer">
+                    open ↗
+                  </a>
+                </dd>
+              ) : (
+                // An address that is not a web one is said, never followed (#228).
+                <dd className={s.sub}>{ENGINE_LINK_UNREADABLE}</dd>
+              )}
             </div>
           ) : d.engine_ui_hint ? (
             <div>

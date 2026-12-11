@@ -7,6 +7,7 @@
 import { Link } from "@tanstack/react-router";
 import type { EngineJob, InboxItem } from "../../api/types";
 import { Icon } from "../../ui/Icon";
+import { safeHref } from "../../ui/safeHref";
 import { acceptedOf, usePreviewAtGate, type Ground } from "./gate";
 import s from "./gateFacts.module.css";
 
@@ -25,14 +26,9 @@ interface Props {
 function prOf(need?: InboxItem, job?: EngineJob): { href: string } | { unreadable: true } | null {
   const sent = need?.pr_url || job?.action?.pr_url;
   if (!sent) return null;
-  try {
-    // An address on the forge, or a path on this origin (the pull request's own page).
-    const rooted = sent.startsWith("/") && !sent.startsWith("//") && !sent.includes("\\");
-    const url = new URL(sent, window.location.origin);
-    return (rooted || /^https?:\/\//i.test(sent)) && (url.protocol === "https:" || url.protocol === "http:") ? { href: url.href } : { unreadable: true };
-  } catch {
-    return { unreadable: true };
-  }
+  // An address on the forge, or a path on this origin (the pull request's own page).
+  const href = safeHref(sent);
+  return href ? { href } : { unreadable: true };
 }
 
 export function GateFacts({ project, issue, need, job, atMerge, ground = "page" }: Props) {

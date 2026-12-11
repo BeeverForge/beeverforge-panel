@@ -80,6 +80,31 @@ it("shows no stray 0 when a live preview has no expiry time", async () => {
   expect(screen.queryByText(/up until/)).toBeNull();
 });
 
+// BeeverForge/beeverforge-panel#228. A service opens only at a web address; any other is said.
+it.each(["javascript:alert(1)", "data:text/html,x", "//evil.example/"])("links no service at %s, says why, and offers no Try it", async (url) => {
+  fixture.data = {
+    state: "live", live: true, starting: "", headline: "The change is running",
+    services: [{ name: "web", url, from_change: true }],
+  };
+  const { container } = render(<QueryClientProvider client={client}><Preview project="p" unit="1" /></QueryClientProvider>);
+  expect(await screen.findByText("its address could not be read, so it cannot be opened from here")).toBeTruthy();
+  expect(container.querySelectorAll("a")).toHaveLength(0);
+});
+
+it("tries the first service of the change that has a web address", async () => {
+  fixture.data = {
+    state: "live", live: true, starting: "", headline: "The change is running",
+    services: [
+      { name: "db", url: "https://db.preview.example/", from_change: false },
+      { name: "bad", url: "javascript:alert(1)", from_change: true },
+      { name: "web", url: "https://web.preview.example/", from_change: true },
+    ],
+  };
+  render(<QueryClientProvider client={client}><Preview project="p" unit="1" /></QueryClientProvider>);
+  expect((await screen.findByRole("link", { name: "Try it" })).getAttribute("href")).toBe("https://web.preview.example/");
+  expect(screen.getByRole("link", { name: "web.preview.example/" })).toBeTruthy();
+});
+
 it("shows no up-until line when a preview is not live", async () => {
   fixture.data = {
     state: "ended", live: false, starting: "", headline: "The preview ended",

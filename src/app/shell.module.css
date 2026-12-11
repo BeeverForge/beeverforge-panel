@@ -101,6 +101,15 @@
     text-decoration: none;
     background: color-mix(in srgb, var(--text) 6%, transparent);
   }
+  /* A way that cannot be followed (src/app/SignOut.tsx): faded, as anything disabled is. */
+  .nav[aria-disabled="true"] {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .nav[aria-disabled="true"]:hover {
+    color: var(--text-2);
+    background: none;
+  }
   .iconBtn {
     display: grid;
     flex: none;

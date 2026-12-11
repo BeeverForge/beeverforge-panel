@@ -9,6 +9,7 @@ import { duration, money } from "../../live/clock";
 import { Dialog } from "../../ui/Dialog";
 import { Dot, Note, Skeleton, type Tone } from "../../ui/Button";
 import { EngineLink } from "../../ui/EngineLink";
+import { safeHref } from "../../ui/safeHref";
 import { useEngine } from "../../live/useLiveQueries";
 import { LogFeed } from "../logs/LogFeed";
 import s from "./line.module.css";
@@ -42,6 +43,7 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
   const events = useQuery(q.jobEvents(project, issue));
   const words = useWords();
   const d = detail.data;
+  const pr = safeHref(d?.pr_url);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={`${project} #${issue}${d?.title ? ` — ${d.title}` : ""}`}>
       {detail.isPending ? (
@@ -150,11 +152,15 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
             </section>
           )}
           <div className={s.briefLinks}>
-            {d.pr_url && (
-              <a href={d.pr_url} onClick={onClose}>
-                Pull request
-              </a>
-            )}
+            {d.pr_url &&
+              (pr ? (
+                <a href={pr} onClick={onClose}>
+                  Pull request
+                </a>
+              ) : (
+                // An address that is not a web one is said, never followed (#228).
+                <span className={s.sub}>The pull request's link could not be read, so it cannot be opened from here.</span>
+              ))}
             <Link to="/p/$project/logs/$issue" params={{ project, issue }} onClick={onClose}>
               The full log
             </Link>
