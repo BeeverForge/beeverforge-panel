@@ -116,12 +116,12 @@ describe("the settings", () => {
   });
 
   it.each([
-    ["BEEVERFORGE_CORE_URL", "https://panel:8787"],
-    ["BEEVERFORGE_CORE_URL", "panel:8787"],
+    ["BEEVERFORGE_CORE_URL", "https://core:8787"],
+    ["BEEVERFORGE_CORE_URL", "core:8787"],
     ["BEEVERFORGE_CORE_URL", ""],
-    ["BEEVERFORGE_CORE_URL", "http://panel:8787/api"],
-    ["BEEVERFORGE_CORE_URL", "http://panel:8787; return 200"],
-    ["BEEVERFORGE_CORE_URL", "http://panel\n}"],
+    ["BEEVERFORGE_CORE_URL", "http://core:8787/api"],
+    ["BEEVERFORGE_CORE_URL", "http://core:8787; return 200"],
+    ["BEEVERFORGE_CORE_URL", "http://core\n}"],
     ["BEEVERFORGE_CORE_URL", "http://localhost:8787"],
     ["BEEVERFORGE_PREVIEW_DOMAIN", "preview localhost"],
     ["BEEVERFORGE_PREVIEW_DOMAIN", 'preview.localhost"; }'],

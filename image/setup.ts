@@ -29,7 +29,8 @@ export default async function setup(project: TestProject) {
   try {
     docker("network", "create", names.network);
     startCore(names.core, names.network);
-    // No setting of the image is given: the tests meet its defaults, which name the core's compose service.
+    // No setting of the image is given: the tests meet its defaults, which name the core's compose
+    // service, `core`. A default that names anything else stops here, before any test runs.
     const port = startPanel(names.panel, image, "--network", names.network);
     await until("the panel reaching the core", async () => (await ask(port, "/api/ready")).status === 200).catch((error) => {
       throw new Error(`${(error as Error).message}\n${logsOf(names.panel)}\n${logsOf(names.core)}`);

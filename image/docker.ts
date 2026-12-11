@@ -15,10 +15,11 @@ export function dockerSays(...args: string[]) {
 
 export const logsOf = (container: string) => dockerSays("logs", container).said;
 
-/** A stand-in for the core, answering on the network under the core's compose service name. */
+/** A stand-in for the core, answering on the network under the core's compose service name, `core`:
+ *  a panel started with the image's defaults finds it only if they name that service. */
 export function startCore(name: string, network: string) {
   const source = readFileSync(new URL("./stand-in-core.mjs", import.meta.url), "utf8");
-  docker("run", "-d", "--name", name, "--network", network, "--network-alias", "panel", "node:24-alpine", "node", "--input-type=module", "-e", source);
+  docker("run", "-d", "--name", name, "--network", network, "--network-alias", "core", "node:24-alpine", "node", "--input-type=module", "-e", source);
 }
 
 /** A panel container with a port of this machine's; returns the port. */

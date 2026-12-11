@@ -74,7 +74,7 @@ describe("a path that is not a page's", () => {
   });
 
   it("gets the core's redirect and its large sign-in cookie back", async () => {
-    expect((await ask(port, "/auth/elsewhere")).headers.location).toBe("http://panel:8787/next?a=1");
+    expect((await ask(port, "/auth/elsewhere")).headers.location).toBe("http://core:8787/next?a=1");
     const login = await ask(port, "/auth/big-cookie");
     expect(login.status).toBe(303);
     expect(login.headers["set-cookie"]?.[0]).toContain("t".repeat(12000));

@@ -25,7 +25,8 @@ const server = http.createServer({ maxHeaderSize: 64 * 1024 }, (req, res) => {
     } else if (req.url.startsWith("/auth/big-cookie")) {
       answer(303, { location: "/", "set-cookie": `__Host-beeverforge_token=${"t".repeat(12000)}; Path=/; Secure` }, "");
     } else if (req.url.startsWith("/auth/elsewhere")) {
-      answer(302, { location: "http://panel:8787/next?a=1" }, "");
+      // The core's own address, the one the image passes to: the Location a rewrite would touch.
+      answer(302, { location: "http://core:8787/next?a=1" }, "");
     } else if (req.url.startsWith("/api/accel")) {
       answer(200, { "x-accel-redirect": "/index.html", "content-type": "text/plain" }, "the core's own");
     } else if (req.url.startsWith("/api/bad-gateway")) {
