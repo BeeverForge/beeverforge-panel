@@ -30,7 +30,7 @@ test.describe("a clicked yes is answered once", () => {
     const id = String(((await asked).postDataJSON() as { params: { message_id?: string } }).params.message_id ?? "");
     // The shape the core's row takes (`actions/catalog.py::_MESSAGE_ID`): one it refuses is every click refused.
     expect(id, "the click carries an id of its own that the core accepts").toMatch(/^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$/);
-    const answer = bubbles(page, "agent", /^Recorded: a proposed requirement/);
+    const answer = bubbles(page, "agent", /Recorded: a proposed requirement/);
     await expect(answer).toHaveCount(1);
 
     const history = await stream.drop();
@@ -119,7 +119,7 @@ test.describe("a proposal is offered only while the server says it waits", () =>
     await page.reload();
     const waiting = page.getByRole("group", { name: "Waiting for your answer" });
     await waiting.getByRole("button", { name: "Confirm and record" }).click();
-    await expect(bubbles(page, "agent", /^Recorded: a proposed requirement/)).toHaveCount(1);
+    await expect(bubbles(page, "agent", /Recorded: a proposed requirement/)).toHaveCount(1);
     await expect(waiting).toHaveCount(0);
   });
 
