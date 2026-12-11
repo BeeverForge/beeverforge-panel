@@ -9,6 +9,7 @@ const pages = [
   { name: "logs", url: "/logs", ready: "Find a run", role: "searchbox" },
   { name: "costs", url: "/p/quarry-api/costs", ready: "Filters", role: "group" },
   { name: "product room", url: "/p/harbour-ledger/product", ready: "Finance can download the week's reconciled lines", role: "text" },
+  { name: "requirements", url: "/p/harbour-ledger/product/requirements?open=1", ready: "REQ-0001 in detail", role: "region" },
 ] as const;
 
 for (const theme of ["dark", "light"] as const) {
