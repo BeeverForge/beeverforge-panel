@@ -133,3 +133,37 @@ describe("the product role's calls", () => {
     expect(within(screen.getByRole("region", { name: said.labels.product })).getByText("chamadas", { selector: "dt" }).nextElementSibling?.textContent).toBe("2");
   });
 });
+
+// The core's `test_the_panel_speaks_one_language.py` (#14): the map filter is one place a change of
+// wording could break behaviour, since it compares the option's value, not its label. Each choice
+// keeps the tasks of the arm the server writes (`injected`), or every other one.
+describe("the map filter", () => {
+  const run = (ticket: string) => ({ ticket, kind: "board", date: "2026-05-01", model: "m", harness: "h", role: "executor", cost_usd: 1 });
+  const seed = () => {
+    server.tasks = [
+      { ticket: "7", date: "2026-05-01", cost_usd: 1, knowledge: "injected" },
+      { ticket: "8", date: "2026-05-01", cost_usd: 1, knowledge: "off" },
+      { ticket: "9", date: "2026-05-01", cost_usd: 1 },
+    ];
+    server.runs = ["7", "8", "9"].map(run);
+    server.product = undefined;
+  };
+  const figure = (name: string) => screen.getByText(name, { selector: "dt" }).nextElementSibling?.textContent;
+  const tickets = () =>
+    within(screen.getByRole("heading", { name: /^Tasks — / }).closest("section")!)
+      .getAllByRole("row")
+      .slice(1)
+      .map((r) => r.querySelector("td")?.textContent);
+
+  it.each([
+    ["with", "1", ["7"]],
+    ["without", "2", ["8", "9"]],
+  ])("keeps, for %s the map, the tasks of that arm", async (value, count, kept) => {
+    seed();
+    await open();
+    expect(figure("tasks")).toBe("3");
+    fireEvent.change(screen.getByLabelText("Map"), { target: { value } });
+    expect(figure("tasks")).toBe(count);
+    expect(tickets().map((t) => t?.replace(/^#/, "")).sort()).toEqual(kept);
+  });
+});

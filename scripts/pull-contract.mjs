@@ -22,6 +22,9 @@ const FILES = {
   "names/test_public_core_names_no_forge.py": "tests/test_public_core_names_no_forge.py",
   "names/test_a_local_deployment_names_no_vendor.py": "tests/test_a_local_deployment_names_no_vendor.py",
   "names/deprecations.py": "beeverforge/deprecations.py",
+  // The core's guard that the page speaks English, whose Portuguese words `scripts/one-language.ts`
+  // holds this repository's screens to (#14).
+  "names/test_the_panel_speaks_one_language.py": "tests/test_the_panel_speaks_one_language.py",
 };
 
 const here = dirname(fileURLToPath(import.meta.url));

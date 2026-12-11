@@ -69,7 +69,7 @@ export interface CoreNames {
 /** The value assigned to `name` at the start of a line: to the end of that line, or, when a bracket
  *  opens on it, to the bracket that closes it. Strings are stepped over, so a bracket in a pattern
  *  is not counted. */
-function definition(source: string, name: string, file: string): string {
+export function definition(source: string, name: string, file: string): string {
   const at = new RegExp(`^${name}\\s*(?::[^=\\n]*)?=[ \\t]*`, "m").exec(source);
   if (!at) throw new Error(`${file} no longer defines ${name}: the rule read from it would hold nothing`);
   const start = at.index + at[0].length;
@@ -88,7 +88,7 @@ function definition(source: string, name: string, file: string): string {
 }
 
 /** The Python string literals in `value`, in order, raw ones kept as written. */
-function strings(value: string): string[] {
+export function strings(value: string): string[] {
   return [...value.matchAll(/(?<!\w)([rRuU]?)(["'])((?:\\.|(?!\2)[^\\])*)\2/g)].map(([, prefix, , body]) =>
     /r/i.test(prefix) ? body : body.replace(/\\(.)/g, "$1"),
   );
