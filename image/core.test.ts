@@ -69,6 +69,18 @@ describe("a path that is not a page's", () => {
     expect(received((await said("/api/v1/whoami", { headers: sent })).headers)).toEqual(sent);
   });
 
+  // A request line may name a host of its own (absolute form, as one sends to a proxy). nginx picks a
+  // server by it, but the only place this image sends a request is the core: the address is never
+  // the request's to choose (#13).
+  it.each(["http://elsewhere.example/api/v1/whoami", "http://169.254.169.254/latest/meta-data/", "http://web--acme--12.preview.localhost/api/v1/whoami"])(
+    "reaches only the core when its request line names %s",
+    async (target) => {
+      const answer = await ask(port, target, { headers: { host: "localhost:8787" } });
+      expect(answer.headers["x-stand-in"], "answered by something other than the core").toBe("core");
+      expect((JSON.parse(answer.text) as Said).url).toBe(new URL(target).pathname);
+    },
+  );
+
   it("adds no scheme where none was said", async () => {
     expect(received((await said("/api/v1/whoami", { headers: { host: "localhost:8787" } })).headers)).toEqual({ host: "localhost:8787" });
   });

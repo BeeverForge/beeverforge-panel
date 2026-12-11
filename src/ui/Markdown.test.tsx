@@ -200,3 +200,32 @@ describe("Slack's *bold*", () => {
     expect([...page.querySelectorAll("strong")].map((b) => b.textContent)).toEqual(["real"]);
   });
 });
+
+// BeeverForge/beeverforge-panel#13. What a card, a pull request or an agent writes is never markup:
+// HTML in it, inline or as a block, with line breaks kept or not, adds no element and no handler.
+describe("raw HTML in the text", () => {
+  // Addresses with no scheme, so that GFM does not make a web link of them as text: any element
+  // found below came from the HTML.
+  const HOSTILE = [
+    "<script>window.ran = true</script>",
+    '<img src="x" onerror="window.ran = true">',
+    '<iframe src="//evil.example/"></iframe>',
+    '<a href="javascript:window.ran = true">click</a>',
+    '<div onclick="window.ran = true" style="position:fixed">over everything</div>',
+    "<svg><script>window.ran = true</script></svg>",
+    '<form action="//evil.example/"><button>go</button></form>',
+    "<style>body { display: none }</style>",
+    '<meta http-equiv="refresh" content="0;url=//evil.example/">',
+  ];
+  const ELEMENTS = "script, img, iframe, a, div, span, svg, form, button, input, style, meta, object, embed, link, [onerror], [onclick], [style]";
+
+  it.each(HOSTILE.flatMap((html) => [[`${html}`], [`text before ${html} and after`], [`- ${html}`]]))("adds no element: %s", (text) => {
+    for (const breaks of [false, true]) {
+      // Inside the component's own wrapper, which is the one element it always draws.
+      const drawn = render(<Markdown breaks={breaks}>{text}</Markdown>).container.firstElementChild!;
+      const added = [...drawn.querySelectorAll(ELEMENTS)].map((el) => el.outerHTML);
+      expect(added, `breaks=${breaks}`).toEqual([]);
+      cleanup();
+    }
+  });
+});
