@@ -243,7 +243,7 @@ describe("the knowledge-map A/B", () => {
     // Each arm on screen is explained in the text, not only in a tooltip.
     const meanings = [...section().querySelectorAll("dt")].map((dt) => `${dt.textContent}: ${dt.nextElementSibling?.textContent}`);
     expect(meanings).toEqual(["with map: the agent was given the module map", "without map: this project did not opt into the map"]);
-    expect(s.getByText(/same platform version/)).toBeTruthy();
+    expect(s.getByText(/the arm is chosen ticket by ticket, so the arms run on the same platform version/)).toBeTruthy();
     expect(s.getByText(/Compare medians, not only means/)).toBeTruthy();
   });
 

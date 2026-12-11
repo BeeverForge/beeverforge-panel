@@ -477,7 +477,9 @@ function KnowledgeAB({ tasks }: { tasks: MetricsTask[] }) {
             </Fragment>
           ))}
         </dl>
-        <p>The arm is chosen ticket by ticket, so the arms run on the same platform version, in the same weeks and on the same codebase: what difference is left is the map, not the calendar.</p>
+        {/* The core chooses the arm per ticket only while a project runs its experiment
+            (`knowledge/experiment.py`, `arm_for`); otherwise the arm is the project's setting. */}
+        <p>While the project runs the experiment, the arm is chosen ticket by ticket, so the arms run on the same platform version, in the same weeks and on the same codebase: what difference is left is the map, not the calendar. Without it, an arm is what the project was set to at the time, and the calendar is in the difference too.</p>
         <p>Compare medians, not only means: ticket size varies widely, and one large ticket in a small arm moves its mean without proving anything.</p>
         <p>A difference is arithmetic, not a verdict: it holds only if the mix of tickets in the arms is similar, and nothing here knows whether it is.</p>
       </div>
