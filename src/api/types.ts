@@ -428,10 +428,17 @@ export interface Cockpit {
   tokens?: { count?: number; source?: string; ids?: string[] };
   models?: Record<string, string>;
   harness?: string;
+  /** The auth route the project declares (`declared_route`), else the token pool's format; "" when
+   *  neither could be read. */
   auth_format?: string;
+  /** Which credential the harness presents: `subscription`, `api key`, or "" when the API cannot see
+   *  either from where it runs (`app._auth_credential`). */
   auth_credential?: string;
   review_mode?: string;
+  /** "" on a deployment with no cloud: it has no region, and none is to be shown (`app.factory`). */
   region?: string;
+  /** What `project set-box-image` wrote; "" while the deployment's default image is in force. */
+  box_image?: string;
   links?: Record<string, string>;
   engine_ui_hint?: string;
   hosted_boards?: string[];
