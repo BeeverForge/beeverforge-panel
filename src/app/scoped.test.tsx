@@ -8,15 +8,29 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { WordsContext } from "../api/words";
 import { LiveProvider } from "../live/LiveProvider";
 import { isFloorRoute } from "../testing/floorRoute";
 import { WORDS } from "../testing/words";
 import { routeTree } from "./router";
 
-// The first test imports the real router, shell and product room, the heaviest pages there are:
-// measured on Windows in a full parallel run, it took 6.3 s and missed the default 5 s; alone, 1.5 s.
+// The pages are the real ones, loaded on demand, and the product room is the heaviest there is. On
+// a loaded Windows machine the first test to open them waited more than 10 s for the import alone
+// (full parallel runs of 84 to 89 s; alone the file takes 15 s). They are imported once, before
+// any test, so each test waits only for what it asks.
+beforeAll(async () => {
+  await Promise.all([
+    import("../features/product/ProductPage"),
+    import("../features/board/BoardPage"),
+    import("../features/floor/FloorPage"),
+    import("../features/line/LinePage"),
+    import("../features/logs/LogsPage"),
+    import("../features/costs/CostsPage"),
+    import("./CommandPalette"),
+    import("./LinePicker"),
+  ]);
+}, 120_000);
 vi.setConfig({ testTimeout: 20_000 });
 
 /** Every address the page asked for, in order: reads, writes, streams and sockets alike. */
