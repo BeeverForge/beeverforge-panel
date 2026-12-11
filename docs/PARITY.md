@@ -41,10 +41,10 @@ Rows marked `post-pin` or `needs newer contract` also need `contract/core-ref` t
 | A. Shell, sign-in and the floor | 64 | 24 | 8 | 23 | 8 | 1 |
 | B. A line's page and the tech lead | 70 | 31 | 3 | 23 | 13 | 0 |
 | C. The board, cards, previews and pull requests | 73 | 34 | 3 | 24 | 12 | 0 |
-| D. Logs and costs | 59 | 28 | 7 | 16 | 8 | 0 |
+| D. Logs and costs | 59 | 31 | 9 | 13 | 6 | 0 |
 | E. The product room and its chat | 88 | 24 | 5 | 29 | 30 | 0 |
-| X. Found through the core's guard tests | 5 | 1 | 0 | 3 | 1 | 0 |
-| **All** | **359** | **142** | **26** | **118** | **72** | **1** |
+| X. Found through the core's guard tests | 5 | 2 | 0 | 2 | 1 | 0 |
+| **All** | **359** | **146** | **28** | **114** | **70** | **1** |
 
 ## Gaps and the issues that close them
 
@@ -91,7 +91,6 @@ Every `partial` and `missing` row is in exactly one issue.
 | [#105](https://github.com/BeeverForge/beeverforge-panel/issues/105) | Medium | A dialog or drawer does not return focus to what opened it | B70 |
 | [#99](https://github.com/BeeverForge/beeverforge-panel/issues/99) | Low | A person cannot see who they are signed in as, or why the page changed under them | A13, A15, E9, E10 |
 | [#100](https://github.com/BeeverForge/beeverforge-panel/issues/100) | Low | A line's page lost the links to its board, logs, parameters and tasks, and how to change its settings | B36, B38, B39, B40, B42, B43, B44 |
-| [#101](https://github.com/BeeverForge/beeverforge-panel/issues/101) | Low | The knowledge-map comparison lost figures and the notes on how to read them | D53, D54, D55, D56, D57, X2 |
 | [#102](https://github.com/BeeverForge/beeverforge-panel/issues/102) | Low | Conversations and requirements lost search, counts, findings and what accepting will do | E13, E14, E20, E24, E54, E56, E57, E59, E60 |
 | [#103](https://github.com/BeeverForge/beeverforge-panel/issues/103) | Low | The pages have no maximum width | X1 |
 
@@ -419,11 +418,11 @@ New paths are under `src/` unless they start with `docker/` or are root document
 | D50 | Unreadable card record said, not drawn as empty | 4809-4812 | CostsPage.tsx:234-241 | same |  | AUTO |
 | D51 | Map A/B shown with one arm or more, recomputed from filtered tasks | 4941-4963 | CostsPage.tsx:152, 296-302 | same | Heading drops "(OKF) ADR-0017". | LANG |
 | D52 | A/B per arm: tasks, median tokens, median cost, median time, mean turns | 4965-4972 | CostsPage.tsx:303-351 | same |  | LANG |
-| D53 | A/B per arm: mean tokens, median input / output tokens | 4770-4771, 4968-4969 | - | missing | Columns absent (CostsPage.tsx:324-348). Searched src for input_tokens: only a type (src/api/types.ts:397). | LANG |
-| D54 | A/B chart: median cost and median tokens per arm, n in tooltip | 4767, 4976-4998 | - | missing | No chart in KnowledgeAB. Same figures are in the table. |  |
-| D55 | Treatment vs control deltas: tokens, cost, time, turns; coloured; control named; n vs n | 5011-5030 | CostsPage.tsx:311-321, 361 | partial | No turns delta, no n=X vs Y, no better/worse colour; whole percent (old one decimal). |  |
-| D56 | A/B reading notes: tokens are primary and why; what each arm means; assignment on one platform version; compare medians not means; delta caveat | 4776-4788 | CostsPage.tsx:15-20, 319 | partial | Only the delta caveat (only when a delta exists) and arm hover titles. The rest is gone; searched src for "primary", "medians". |  |
-| D57 | Pre-A/B baseline: count, median tokens, median cost, and why it is not comparable | 4999-5009 | CostsPage.tsx:352-356 | partial | Numbers there. Lost: "order-of-magnitude", and that they predate counting review repairs so look cheaper. |  |
+| D53 | A/B per arm: mean tokens, median input / output tokens | 4770-4771, 4968-4969 | CostsPage.tsx:381-396, 434-435, 451-454 | same | Since #101. Counted as the old page and the core's readout count them: tokens and their split only over the tasks that recorded tokens. Input and output share one column, as on the old page. | LANG |
+| D54 | A/B chart: median cost and median tokens per arm, n in tooltip | 4767, 4976-4998 | Charts.tsx:63-85; CostsPage.tsx:421-426 | changed | Since #101: two bar lists, median tokens and median cost per arm, each on its own scale from zero, drawn without a library, with n beside each figure rather than in a tooltip. Not one chart on two axes, where bars side by side invite comparing heights across units (CostsPage.tsx:421-422). |  |
+| D55 | Treatment vs control deltas: tokens, cost, time, turns; coloured; control named; n vs n | 5011-5030 | CostsPage.tsx:420, 488-519 | changed | Since #101: tokens, cost, time and turns on medians, one decimal, the control named, n of each arm. Lower and higher are said in words, not green and red: the page colours a state, and a difference between arms is not one (CostsPage.tsx:495-497). |  |
+| D56 | A/B reading notes: tokens are primary and why; what each arm means; assignment on one platform version; compare medians not means; delta caveat | 4776-4788 | CostsPage.tsx:468-483 | same | Since #101, under the table and always on the page, with one arm or more: the caveat no longer waits for a difference. Each arm shown is explained in text; the words are still the page's own (#41). |  |
+| D57 | Pre-A/B baseline: count, median tokens, median cost, and why it is not comparable | 4999-5009 | CostsPage.tsx:463-467 | same | Since #101 it says "order-of-magnitude" and that these tickets predate counting review repairs, so they look cheaper. |  |
 | D58 | Task table: #, title, date, model, harness, map arm (with meaning on hover), turns, time, cost | 4790-4795, 4911-4915, 4921-4938 | CostsPage.tsx:154-196 | same | Adds sorting (# sorts as text, so 100 before 99). An unknown arm key renders blank (old showed the key). | LANG |
 | D59 | "No tasks match this filter" | 4916 | CostsPage.tsx:156-157 | same |  | LANG |
 
@@ -546,7 +545,7 @@ New paths are under `src/` unless they start with `docker/` or are root document
 | ID | Capability | Old (`panel.html` lines) | New (file:line, or -) | Outcome | Note | Core guard tests |
 |---|---|---|---|---|---|---|
 | X1 | Pages have a maximum width | - | - | partial | `app/shell.module.css` `.main` and `features/floor/page.module.css` set none (searched `--max`, `max-width`). | test_the_panel_reads_as_a_control_room.py |
-| X2 | Autonomy tiles use the server's words only | - | - | partial | `features/costs/CostsPage.tsx:249-252` falls back to "merged untouched" and "before the record". | test_autonomy_is_read_from_the_record.py |
+| X2 | Autonomy tiles use the server's words only | - | `features/costs/CostsPage.tsx:328-333` | same | Since #101 a label the server does not send is left empty, as on the old page, instead of the page's English. Held by `src/features/costs/CostsPage.test.tsx` ("the autonomy tiles"). | test_autonomy_is_read_from_the_record.py |
 | X3 | A login redirect drops the stored token | - | - | partial | The redirect and cookie order work (`app/AuthGate.tsx:17-18`, `api/http.ts:20-22`); the stored token stays. | test_sso_is_a_row_the_core_ships.py |
 | X4 | A sent message shows its files at once | - | - | missing | The sender's own bubble never gets its files, so a message of files alone is blank, or just `@po` in the room, until the conversation is subscribed again (`live/productSocket.ts:110-115,162`). | test_the_product_owner_s_page.py |
 | X5 | Only web addresses become links in rendered text | - | `ui/Markdown.tsx` (`TextLink`), `ui/safeHref.ts` | same | Since #228: only an absolute http(s) address is a link. Any other is the link's words, with the address beside them where Markdown kept one (`mailto:`, relative); `javascript:`, `data:` and `vbscript:` leave the words alone. A footnote's mark is text. Held by `src/ui/Markdown.test.tsx` and `e2e/links.spec.ts`. | test_the_pr_drawer_renders_the_description_as_markdown.py, test_the_product_owner_s_page.py |
@@ -605,7 +604,7 @@ The core's tests that hold promises about `panel.html` at the baseline. The issu
 | test_a_yes_or_a_no_is_read_without_the_mention_that_addressed_it.py | A room message gets `@po ` unless it already names a handle the server reads | E | #16 | no test | present | `ProductPage.tsx:241-242`. Nothing holds the handles to the core's |
 | test_accepting_what_the_code_already_does_files_nothing.py | The accept confirmation says whether work is filed, from `came_from_the_code` | E | #16 | no test | absent | One sentence for both (`ProductPage.tsx:469`); the flag only labels the row (`:454`) |
 | test_an_installation_is_never_told_to_build.py | Build banner and prompts note tell an installation `pull` + `up -d`, a checkout to rebuild | A | #14, added by this audit | no test | absent | Searched `compose`, `up -d`, `pull`. post-pin (core #57) |
-| test_autonomy_is_read_from_the_record.py | Autonomy tiles use the server's words only; an unreadable store is not an empty record | D | #14 | no test | partly absent | Unreadable OK (`CostsPage.tsx:234-241`). English fallbacks "merged untouched", "before the record" (`:249-252`) |
+| test_autonomy_is_read_from_the_record.py | Autonomy tiles use the server's words only; an unreadable store is not an empty record | D | #14 | partial: src/features/costs/CostsPage.test.tsx ("the autonomy tiles") | present | Unreadable OK (`CostsPage.tsx:313-320`). The tiles keep no English of their own since #101 (X2); the test holds the tiles, not the unreadable store |
 | test_events_and_the_agenda.py | Agenda drawn; it and the board re-read when the role speaks and when the tab opens, never on a clock | E | #16 | no test | partly absent | No clock; tab remount reads if older than 10 s. A reply re-reads nothing (`live/productSocket.ts:119-121`) |
 | test_new_code_says_no_openfactory_name.py | No new OpenFactory 0.7 name in shipped files | N | #17 | scripts/names.test.ts | present | The guard's `NAME` and `PROSE`, read from it. `scripts/rig.bash` unsets 0.7's environment names on purpose, allowed while the core's register still reads them |
 | test_public_core_names_no_forge.py | The header shows the API budget from `/api/budget` in four states | N | #14, #81 | partial: scripts/names.test.ts | absent | `api/queries.ts` declares the read; nothing calls it. The four states are the gap of A29, in #81. That no route the panel calls names a vendor is held by `scripts/names.ts` (#17) |

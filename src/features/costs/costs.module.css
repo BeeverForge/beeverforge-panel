@@ -276,6 +276,49 @@
   .none {
     color: var(--text-3);
   }
+  /* The A/B's difference: one sentence with both counts, then each measure, lower or higher, in
+     words; the figure is set in the text colour, never in a state's. */
+  .delta {
+    color: var(--text-2);
+    line-height: 1.5;
+  }
+  .delta ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 18px;
+  }
+  .delta b {
+    font-weight: 600;
+    color: var(--text);
+  }
+  /* How to read the A/B, always on the page: none of it waits behind a hover. */
+  .notes {
+    display: grid;
+    gap: 6px;
+    max-width: 90ch;
+    padding-top: 10px;
+    border-top: 1px solid var(--rule);
+    font-size: var(--t-12);
+    line-height: 1.5;
+    color: var(--text-2);
+  }
+  .notes b {
+    font-weight: 600;
+    color: var(--text);
+  }
+  .armNotes {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 2px 12px;
+    margin: 0;
+  }
+  .armNotes dt {
+    font-weight: 600;
+    color: var(--text);
+  }
+  .armNotes dd {
+    margin: 0;
+  }
   @media (max-width: 900px) {
     .figures,
     .facts {
