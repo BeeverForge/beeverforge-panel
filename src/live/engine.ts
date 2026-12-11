@@ -58,6 +58,9 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
     window.clearTimeout(nudgeTimer);
     nudgeTimer = window.setTimeout(() => {
       void client.invalidateQueries({ queryKey: ["floor"] });
+      // The floor's verdict reads the trackers' budget, so the budget beside it is asked with it,
+      // but only once its last answer is older than its minute: the server keeps it that long.
+      void client.refetchQueries({ queryKey: keys.budget, type: "active", stale: true });
       void client.invalidateQueries({ queryKey: keys.inbox });
       void client.invalidateQueries({ queryKey: keys.journal });
       void client.invalidateQueries({ queryKey: keys.coordinator });

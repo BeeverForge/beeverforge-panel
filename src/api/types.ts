@@ -174,7 +174,9 @@ export interface EngineRead {
   ui_hint?: N<string>;
   error?: N<string>;
   intake?: N<Record<string, unknown>>;
-  build?: N<{ agree?: boolean; stamp?: string; built_at?: N<string>; others?: Record<string, { stamp?: string }> }>;
+  /** Which code each half runs (`namespace.build_agreement`): `agree` is null when it cannot be
+   *  established, and `others` lists every half that announced, matching or not, by role. */
+  build?: N<{ role?: string; agree?: N<boolean>; stamp?: string; built_at?: N<string>; others?: Record<string, { stamp?: string; built_at?: N<string> }> }>;
   /** When the list in `jobs` was read (ms epoch), or null when none ever was. The page's, written
    *  on every frame and read; the server never sends it. */
   jobs_read_at?: N<number>;

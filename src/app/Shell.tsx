@@ -10,13 +10,15 @@ import { endedWord } from "../live/gate";
 import { useLive, STALE_AFTER_MS } from "../live/status";
 import { useFloorHeard } from "../live/heard";
 import { useEngine, useFloor } from "../live/useLiveQueries";
-import { ago, useNow } from "../live/clock";
+import { ago, exactly, useNow } from "../live/clock";
 import { Chip, Dot, Skeleton } from "../ui/Button";
 import { Icon, Mark } from "../ui/Icon";
 import { Said } from "../ui/text";
 import { safeHref } from "../ui/safeHref";
 import { Toaster } from "../ui/toast";
 import { usePickup } from "../features/answer/useAnswer";
+import { Budget } from "../features/floor/Budget";
+import { AlsoCauses, Command, commandBeside, Meta } from "../features/floor/Verdict";
 // Loaded the first time somebody opens it: most visits never do.
 const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ default: m.CommandPalette })));
 import type { FloorRead } from "../api/types";
@@ -162,7 +164,7 @@ export function Shell() {
         {more && <MoreMenu themeLabel={themeLabel} onTheme={toggleTheme} logout={logout} identity={identity} floor={more === "line" && !productOnly} className={s.moreBtn} />}
       </header>
       {onFloor && <FloorBar project="" />}
-      <BuildSplit />
+      <BuildSplit productOnly={productOnly} />
       {moved !== undefined && (
         <div className={s.split} role="alert">
           <Icon name="alert" size={15} />
@@ -188,20 +190,67 @@ export function Shell() {
   );
 }
 
-function BuildSplit() {
+/** The halves of the deployment run different code, so nothing on any page can be trusted (the
+ *  core's #135). Said only when the server proved it (`agree: false`); it cannot always tell, and a
+ *  banner on a working stack teaches people to scroll past banners. Every half that differs is
+ *  named with when it was built, never one that matches, and the way out is the server's: the
+ *  commands its verdict sends with the split (`builds_disagree`), in the core's current wording. */
+function BuildSplit({ productOnly }: { productOnly: boolean }) {
   const engine = useEngine();
   const build = engine.data?.build;
-  if (build?.agree !== false) return null;
-  const other = Object.entries(build.others ?? {})[0];
+  const split = build?.agree === false;
+  // The floor bar and the line bar read the same entry; elsewhere it is read only while split.
+  const floor = useFloor("", split && !productOnly);
+  if (!build || !split) return null;
+  const built = (at: string | null | undefined) => (at ? `, built ${exactly(at)}` : "");
+  const differing = Object.entries(build.others ?? {}).filter(([, half]) => half?.stamp && half.stamp !== build.stamp);
+  // The newest read of the floor failed: what it said before is not repeated (#64).
+  const f = floor.isError ? undefined : floor.data;
+  const fix = f?.cause === "builds_disagree" ? f : f?.also?.find((c) => c.cause === "builds_disagree");
+  const detail = fix && "detail" in fix ? fix.detail : "";
   return (
-    <div className={s.split} role="alert">
+    <div className={`${s.split} ${s.buildSplit}`} role="alert">
       <Icon name="alert" size={15} />
-      This page was served by build {build.stamp ?? "?"}; the {other?.[0] ?? "other half"} runs {other?.[1]?.stamp ?? "a different one"}, so nothing here can be trusted until they match.
+      <div className={s.splitSaid}>
+        <p>
+          <b>This deployment runs more than one build</b>, so nothing on this screen can be trusted until they match. The API this page reads runs <code>{build.stamp || "?"}</code>
+          {built(build.built_at)}
+          {differing.length
+            ? differing.map(([role, half]) => (
+                <span key={role}>
+                  ; the <b>{role}</b> runs <code>{half.stamp}</code>
+                  {built(half.built_at)}
+                </span>
+              ))
+            : "; another half runs a different one"}
+          .
+        </p>
+        {fix?.cmd ? (
+          <>
+            <Command cmd={fix.cmd} />
+            {detail && (
+              <p>
+                <Said text={detail} />
+              </p>
+            )}
+          </>
+        ) : floor.isError ? (
+          <p>The floor's verdict, which names the commands that bring the halves together, could not be read.</p>
+        ) : (
+          // A verdict read a moment before the split was: the next read names them.
+          f && <p>The floor's verdict does not name the commands that bring the halves together yet.</p>
+        )}
+      </div>
+      <button type="button" className={s.splitReload} onClick={() => window.location.reload()}>
+        Reload
+      </button>
     </div>
   );
 }
 
-/** The factory's verdict, as the server words it, and how fresh this page's view of it is. */
+/** The factory's verdict, as the server words it: the sentence, the command that fixes what it
+ *  names, what the poller last did and the causes it demoted (#81); how fresh this page's view of it
+ *  is, and the trackers' budget, which can hold a card in TO-DO when nothing else does. */
 function FloorBar({ project }: { project: string }) {
   const floor = useFloor(project);
   const engineAt = useLive((st) => st.engineAt);
@@ -219,27 +268,36 @@ function FloorBar({ project }: { project: string }) {
   const census = f?.census;
   const level = heard ? heard.level : (f?.level ?? "unknown");
 
+  // The command that fixes what the verdict names, written once: not again where the sentence or
+  // its detail already carries it.
+  const cmd = commandBeside(f?.cmd, f?.clause, f?.detail);
+
   return (
     <section className={s.floor} aria-label="The floor" data-level={level}>
-      <div className={s.sentence} aria-live="polite">
-        {floor.isPending ? (
-          <Skeleton w={420} h={22} />
-        ) : heard ? (
-          <h1>
-            <span className={s.word}>{heard.word}</span> — {heard.clause}
-          </h1>
-        ) : !f ? (
-          <h1>Unknown — this page could not read the floor.</h1>
-        ) : (
-          <h1>
-            <span className={s.word}>{f.word}</span> — {f.clause}
-          </h1>
-        )}
-        {(heard?.detail ?? f?.detail) && (
-          <p className={s.detail}>
-            <Said text={(heard?.detail ?? f?.detail)!} />
-          </p>
-        )}
+      <div className={s.said}>
+        <div className={s.sentence} aria-live="polite">
+          {floor.isPending ? (
+            <Skeleton w={420} h={22} />
+          ) : heard ? (
+            <h1>
+              <span className={s.word}>{heard.word}</span> — {heard.clause}
+            </h1>
+          ) : !f ? (
+            <h1>Unknown — this page could not read the floor.</h1>
+          ) : (
+            <h1>
+              <span className={s.word}>{f.word}</span> — <Said text={f.clause ?? ""} />
+            </h1>
+          )}
+          {cmd && <Command cmd={cmd} />}
+          {(heard?.detail ?? f?.detail) && (
+            <p className={s.detail}>
+              <Said text={(heard?.detail ?? f?.detail)!} />
+            </p>
+          )}
+        </div>
+        {/* Outside the live region: it changes with every read, and is evidence, not news. */}
+        <Meta meta={f?.meta} />
       </div>
       {census && !project && (
         <div className={s.chips}>
@@ -253,16 +311,19 @@ function FloorBar({ project }: { project: string }) {
             ))}
         </div>
       )}
-      <div className={s.fresh} data-stale={stale || undefined}>
-        {stale
-          ? `Not live — last read ${ago(new Date(lastRead).toISOString(), now)}`
-          : link === "live"
-            ? engineAt
-              ? `Last change ${ago(new Date(engineAt).toISOString(), now)}`
-              : "Live"
-            : lastRead
-              ? `Read ${ago(new Date(lastRead).toISOString(), now)} · reconnecting`
-              : ""}
+      <div className={s.status}>
+        <div className={s.fresh} data-stale={stale || undefined}>
+          {stale
+            ? `Not live — last read ${ago(new Date(lastRead).toISOString(), now)}`
+            : link === "live"
+              ? engineAt
+                ? `Last change ${ago(new Date(engineAt).toISOString(), now)}`
+                : "Live"
+              : lastRead
+                ? `Read ${ago(new Date(lastRead).toISOString(), now)} · reconnecting`
+                : ""}
+        </div>
+        <Budget />
       </div>
       {f?.actions?.some((a) => a.key === "enable") && (
         <div className={s.floorActions}>
@@ -275,18 +336,7 @@ function FloorBar({ project }: { project: string }) {
             ))}
         </div>
       )}
-      {f?.also && f.also.length > 0 && (
-        <ul className={s.also}>
-          {f.also.map((c) => (
-            <li key={`${c.cause}${c.project}${c.clause}`} data-level={c.level}>
-              <Dot tone={c.level === "err" || c.level === "warn" ? "alarm" : c.level === "clock" ? "clock" : "idle"} />
-              Also — {c.clause}
-              {c.cmd && <code>{c.cmd}</code>}
-            </li>
-          ))}
-          {(f.also_more ?? 0) > 0 && <li className={s.more}>and {f.also_more} more</li>}
-        </ul>
-      )}
+      <AlsoCauses also={f?.also} more={f?.also_more} className={s.also} />
     </section>
   );
 }

@@ -1,0 +1,71 @@
+@layer components {
+  /* A command is copied, so it is set apart as one: on its own line, selectable whole, wrapping
+     where a phone has no room for it rather than pushing the page sideways. */
+  .cmd {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-top: 6px;
+    min-width: 0;
+    font-size: var(--t-13);
+    color: var(--text-2);
+  }
+  .run {
+    flex: none;
+    font-size: var(--t-12);
+    font-weight: 600;
+  }
+  .cmd code {
+    min-width: 0;
+    padding: 2px 8px;
+    border-radius: var(--r-1);
+    background: var(--cabinet);
+    border: 1px solid var(--rule);
+    color: var(--text);
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+  .meta {
+    margin-top: 4px;
+    font-size: var(--t-12);
+    color: var(--text-3);
+  }
+  /* Nothing shouts when it is fine: a budget in hand is a quiet fact, and a spent one is a wait on a
+     clock, in the clock's colour, as the floor words that wait. */
+  .budget {
+    font-size: var(--t-12);
+    color: var(--text-3);
+  }
+  .budget[data-state="low"] {
+    color: var(--clock);
+    font-weight: 600;
+  }
+  .budget:is([data-state="unread"], [data-state="unasked"], [data-state="refused"]) {
+    color: var(--text-2);
+  }
+  .also {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 6px;
+    font-size: var(--t-12);
+    color: var(--text-2);
+  }
+  .also li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .also li > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .also code {
+    color: var(--text);
+  }
+  .more {
+    color: var(--text-3);
+    padding-left: 15px;
+  }
+}
