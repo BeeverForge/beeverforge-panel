@@ -334,10 +334,7 @@ on("POST", "/api/act/{name}", async (req, res, m) => {
   try {
     if (GATE.has(name)) return ok(res, factory.gate(project, issue, name, String(params.instruction ?? "")), { project, issue });
     if (name === "stop") return ok(res, factory.stop(project, issue, String(params.reason ?? "")), { project, issue });
-    if (name === "ask") {
-      factory.askTechLead(project, String(params.question ?? ""));
-      return ok(res, "asked — the tech-lead answers in this project's chat", { project });
-    }
+    if (name === "ask") return ok(res, await factory.askTechLead(project, String(params.question ?? "")), { project });
     if (name.startsWith("product_") && product.handles(name)) return ok(res, ...(await product.act(name, params)));
     if (name === "product_board") {
       // The role reads the rig's board; the columns a job sets are the simulator's, as on the board.

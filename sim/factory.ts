@@ -690,13 +690,22 @@ export class Factory extends EventEmitter {
     return { message, token: s.token, action: s.action, issue: s.issue, params: s.params };
   }
 
-  askTechLead(project: string, question: string) {
+  /** As the core's `ask` row does (`actions/catalog.py` `_ask`): the question is written down before
+   *  the work, the answer once it is done, and the answer is what the action returns. It answered at
+   *  once and posted the answer later, so a panel that drew the action's answer drew the
+   *  acknowledgement as one (#262). */
+  askTechLead(project: string, question: string): Promise<string> {
     this.say(project, { kind: "told", text: question, by: "you" });
-    const live = this.live(project);
-    const reply = live
-      ? `#${live.issue} (${live.title}) is at ${live.state.replaceAll("_", " ")}; it has cost $${live.cost.toFixed(2)} so far.${live.action?.kind === "merge_wait" && !live.action.auto ? " Its pull request waits for your review." : ""}`
-      : `Nothing is running on ${project}. The next card in TO-DO starts at the next pickup.`;
-    setTimeout(() => this.say(project, { kind: "said", text: reply }), this.ms(4));
+    return new Promise((resolve) =>
+      setTimeout(() => {
+        const live = this.live(project);
+        const reply = live
+          ? `#${live.issue} (${live.title}) is at ${live.state.replaceAll("_", " ")}; it has cost $${live.cost.toFixed(2)} so far.${live.action?.kind === "merge_wait" && !live.action.auto ? " Its pull request waits for your review." : ""}`
+          : `Nothing is running on ${project}. The next card in TO-DO starts at the next pickup.`;
+        this.say(project, { kind: "said", text: reply });
+        resolve(reply);
+      }, this.ms(4)),
+    );
   }
 }
 

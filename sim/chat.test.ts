@@ -20,11 +20,24 @@ afterEach(() => vi.useRealTimers());
 
 describe("what a person says to the tech lead", () => {
   it("is written as `told`, by them, and the answer to it as `said`", () => {
-    factory.askTechLead(project, "How is it going?");
+    void factory.askTechLead(project, "How is it going?");
     expect(rows().map((m) => [m.kind, m.text, m.by])).toEqual([["told", "How is it going?", "you"]]);
     vi.advanceTimersByTime(10_000);
     expect(rows().map((m) => m.kind)).toEqual(["told", "said"]);
     expect(rows()[1]!.by).toBeUndefined();
+  });
+
+  // BeeverForge/beeverforge-panel#262. The core's `ask` returns the answer it wrote down, once the
+  // work is done; the panel draws it from there when the conversation cannot be read again.
+  it("is answered by the action itself, once the answer is written down, in the same words", async () => {
+    let answered: string | undefined;
+    void factory.askTechLead(project, "How is it going?").then((text) => (answered = text));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(answered).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(answered).toBeTruthy();
+    expect(answered).toBe(rows().at(-1)!.text);
+    expect(rows().at(-1)!.kind).toBe("said");
   });
 });
 
