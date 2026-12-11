@@ -6,6 +6,7 @@ import { needLabel, useWords } from "../../api/words";
 import { duration, useNow } from "../../live/clock";
 import { Dot, Note, Skeleton } from "../../ui/Button";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
+import { DecisionFacts } from "../answer/DecisionFacts";
 import { GateFacts } from "../answer/GateFacts";
 import { WaitedFor } from "../answer/WaitedFor";
 import { useWaited } from "../answer/waiting";
@@ -73,6 +74,7 @@ function Item({ it, job }: { it: InboxItem; job?: EngineJob }) {
       </div>
       {it.title && <p className={s.cardTitle}>{it.title}</p>}
       <p className={s.q}>{questionOf(kind, it, job)}</p>
+      {kind === "decision" && <DecisionFacts need={it} job={job} />}
       <GateFacts project={it.project ?? ""} issue={it.issue ?? ""} need={it} job={job} atMerge={kind === "merge"} />
       <Answers project={it.project ?? ""} issue={it.issue ?? ""} kind={kind} need={it} job={job} />
     </li>

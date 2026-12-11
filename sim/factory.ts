@@ -4,9 +4,9 @@
 // set (In progress, In review, Needs Review, Needs Action, Done) are this simulator's overlay.
 import { EventEmitter } from "node:events";
 import { randomUUID } from "node:crypto";
-import { decisionFor, passSteps, pickOutcome, random, reviewFor, stepsFor } from "./scenarios.ts";
+import { adviceFor, decisionFor, passSteps, pickOutcome, random, reviewFor, stepsFor } from "./scenarios.ts";
 import { isShipped } from "./fixtures.ts";
-import type { Action, ChatMessage, Job, JournalEvent, Outcome, PendingQuestion, Step } from "./types.ts";
+import type { Action, ChatMessage, Decision, Job, JournalEvent, Outcome, PendingQuestion, Step } from "./types.ts";
 
 export interface BoardCard {
   ref: string;
@@ -640,11 +640,24 @@ export class Factory extends EventEmitter {
   }
 
   // A decision is answered from the inbox (`/api/temporal/act`), as in the core; the tech-lead only
-  // says what it makes of it.
+  // says what it makes of it. Its take reaches the parked job after the park, as the core's
+  // coordinator signals it back (`advise_decision`): the job's row carries the decision without
+  // the take first, and with it from the next frame on.
   private ask(job: Job) {
     const d = job.action?.decision;
     if (!d) return;
-    this.say(job.project, { kind: "said", text: `#${job.issue} stopped on a decision. My read: ${d.advice?.take} — ${d.advice?.why}` });
+    setTimeout(() => this.advise(job, d), this.ms(8));
+  }
+
+  /** Attach the tech lead's take and say it, unless the job no longer waits on this decision: the
+   *  core drops a take that arrives for a park that has ended. */
+  private advise(job: Job, d: Decision) {
+    if (job.status !== "running" || job.action?.decision !== d) return;
+    const take = adviceFor(job.project);
+    d.advice = take;
+    const rec = d.options.find((o) => o.key === take.recommend);
+    this.say(job.project, { kind: "said", text: `#${job.issue} stopped on a decision. My read: ${take.recommend}${rec ? ` · ${rec.label}` : ""} — ${take.rationale}` });
+    this.emit("engine");
   }
 
   /** Post a yes/no confirmation, as the core's panel channel `ask_to_confirm` does. */

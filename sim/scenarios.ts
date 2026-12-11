@@ -1,7 +1,7 @@
 // The scripts a simulated job follows. Each one walks the real stations in the real order and
 // writes the journal lines a real run writes (`observability/events.py` kinds), at a pace a person
 // can watch. Durations are seconds at speed 1; the factory divides them by its speed.
-import type { Decision, Outcome, Review, Step } from "./types.ts";
+import type { Advice, Decision, Outcome, Review, Step } from "./types.ts";
 
 interface Stack {
   lang: string;
@@ -106,14 +106,43 @@ export function decisionFor(title: string, project: string): Decision {
         : stack.lang === "kotlin"
           ? "How long should the downloaded data stay on the visitor's phone?"
           : "Two readings of the rounding rule disagree on existing data. Which one is right?",
+    // One context long enough that the panel folds it, as a real agent's often is (the core keeps
+    // up to 4000 characters of it).
     context:
-      "The acceptance criteria can be met two ways and they lead to different behaviour for data that already exists. The executor stopped instead of choosing.",
+      stack.lang === "go"
+        ? "The card asks for a new field on the order response. v1 and v2 are generated from one serializer in internal/orders/serialize.go, and v1's schema is frozen: its contract tests compare the response byte for byte against fixtures a partner validates.\nAdding the field to the serializer changes both versions at once; keeping v1 as it is means splitting the serializer, which the card did not ask for. The executor stopped instead of choosing."
+        : "The acceptance criteria can be met two ways and they lead to different behaviour for data that already exists. The executor stopped instead of choosing.",
     options: options.map((o) => ({ recommended: false, ...o })),
     default: "A",
-    advice: {
-      take: "A",
-      why: "It meets every criterion on the card without touching anything the card did not ask for.",
-    },
+    // The core parks the decision first and the tech lead's take arrives later (`adviceFor`).
+    advice: null,
+  };
+}
+
+/** The tech lead's take on `decisionFor`'s decision, as `coordinator_advise` returns it: every
+ *  field, "" where it has nothing to add. On one line it recommends another option than the one the
+ *  executor marked, which a real take can do. */
+export function adviceFor(project: string): Advice {
+  const stack = stackOf(project);
+  if (stack.lang === "go")
+    return {
+      summary: "The executor found that v1 and v2 share a serializer, and v1's schema is frozen for a partner.",
+      recommend: "A",
+      rationale: "It ships the field this pass without touching the frozen v1 contract.",
+      watch_outs: "Check that the v2 fixtures are regenerated in the same pull request.",
+    };
+  if (stack.lang === "kotlin")
+    return {
+      summary: "Both answers meet the card; they differ in how much space the app keeps on the phone.",
+      recommend: "B",
+      rationale: "The card is about a first visit without signal, and a visit-long cache covers it with a much smaller footprint.",
+      watch_outs: "",
+    };
+  return {
+    summary: "The rounding rule reads two ways, and existing reports change under one of them.",
+    recommend: "A",
+    rationale: "It meets every criterion on the card without touching anything the card did not ask for.",
+    watch_outs: "Finance may compare this month's totals with last month's report and see a one-cent difference.",
   };
 }
 

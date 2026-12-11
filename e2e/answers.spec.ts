@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { seriousViolations } from "./a11y";
 import { simLive, simSpeed, simStage } from "./sim";
 
 const project = "quarry-api";
@@ -21,12 +22,12 @@ test.afterAll(async () => {
   await pickup(true);
 });
 
-async function stage(outcome: string, state: string) {
+async function stage(outcome: string, state: string, on = project) {
   const speed = await simSpeed();
   await simSpeed(20);
   try {
-    await simStage(project, outcome);
-    await expect.poll(async () => (await simLive()).find((job) => job.project === project)?.state, { timeout: 30_000 }).toBe(state);
+    await simStage(on, outcome);
+    await expect.poll(async () => (await simLive()).find((job) => job.project === on)?.state, { timeout: 30_000 }).toBe(state);
   } finally {
     await simSpeed(speed);
   }
@@ -90,6 +91,96 @@ test("a person can answer a decision", async ({ page }) => {
   const choice = item.getByRole("button").filter({ hasText: / · / }).first();
   const key = (await choice.textContent())!.split(" · ")[0];
   await answer(page, /\/api\/temporal\/act\//, () => choice.click(), { action: "resume", choice: key });
+});
+
+// BeeverForge/beeverforge-panel#77. A parked decision is answered on what the server sent about it:
+// the context, what each option does and the tech lead's take, read on the ask with no hover. What
+// is expected is read from the server's own inbox, not restated here.
+interface SentDecision {
+  context?: string;
+  options?: { key: string; label: string; consequence?: string }[];
+  advice?: { summary?: string; recommend?: string; rationale?: string; watch_outs?: string } | null;
+}
+
+/** The decision the inbox gives for the staged line, once the tech lead's take is on it. */
+async function decisionWithTake(page: Page): Promise<SentDecision> {
+  let sent: SentDecision | undefined;
+  await expect
+    .poll(async () => {
+      const items = (await (await page.request.get("/api/v1/inbox")).json()) as { project?: string; decision?: SentDecision }[];
+      sent = items.find((it) => it.project === project)?.decision;
+      return Boolean(sent?.advice);
+    }, { timeout: 30_000, message: "the tech lead's take must reach the parked decision" })
+    .toBe(true);
+  return sent!;
+}
+
+/** Every option's consequence is printed in `scope`, and the take is drawn part by part. */
+async function expectReadable(scope: Locator, sent: SentDecision) {
+  for (const o of sent.options ?? []) if (o.consequence) await expect(scope.getByText(o.consequence, { exact: true })).toBeVisible();
+  const take = scope.getByRole("group", { name: "The tech lead's take" });
+  const a = sent.advice!;
+  const rec = sent.options?.find((o) => o.key.toLowerCase() === a.recommend?.toLowerCase());
+  if (a.summary) await expect(take).toContainText(a.summary);
+  if (a.recommend) await expect(take).toContainText(`Recommends ${rec ? `${rec.key} · ${rec.label}` : a.recommend}`);
+  if (a.rationale) await expect(take).toContainText(a.rationale);
+  if (a.watch_outs) await expect(take).toContainText(`Watch out: ${a.watch_outs}`);
+}
+
+/** The end of a context the panel folds is hidden until the person asks for it. */
+async function expectContextOpens(scope: Locator, sent: SentDecision, press: (button: Locator) => Promise<void>) {
+  const tail = sent.context!.trim().split(/\s+/).slice(-5).join(" ");
+  const context = scope.locator("[data-context]");
+  await expect(context).not.toContainText(tail);
+  await press(scope.getByRole("button", { name: "Show the whole context" }));
+  await expect(context).toContainText(tail);
+}
+
+async function noSidewaysScroll(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+}
+
+const needsItem = (page: Page) => page.getByRole("complementary", { name: "Needs you" }).locator("li").filter({ has: page.getByRole("link", { name: new RegExp(`^${project} #`) }) });
+
+for (const theme of ["dark", "light"] as const) {
+  test(`a decision's context, what each answer does and the tech lead's take are on the ask, the take arriving without a reload, in the ${theme} theme`, async ({ page }) => {
+    if (theme === "light") await page.addInitScript(() => localStorage.setItem("bf_theme", "light"));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    // Opened before the decision parks: everything about it, the take included, has to arrive live.
+    await page.goto("/");
+    await page.getByRole("region", { name: "Production lines" }).waitFor();
+    await stage("decision", "on_hold");
+    const sent = await decisionWithTake(page);
+    const item = needsItem(page);
+    await expectReadable(item, sent);
+    await expectContextOpens(item, sent, (button) => button.click());
+    expect(await seriousViolations(page)).toEqual([]);
+  });
+}
+
+test.describe("on a phone's touch screen", () => {
+  test.use({ viewport: { width: 375, height: 800 }, hasTouch: true, isMobile: true });
+
+  test("a decision's facts open with a tap, in Needs you and on its strip", async ({ page }) => {
+    // Another line's ask first, so this one is not the oldest and is drawn as a strip.
+    await stage("merge_human", "awaiting_your_merge", "harbour-ledger");
+    await stage("decision", "on_hold");
+    const issue = (await simLive()).find((job) => job.project === project)!.issue;
+    await page.goto("/");
+    const sent = await decisionWithTake(page);
+    const item = needsItem(page);
+    await expectReadable(item, sent);
+    await expectContextOpens(item, sent, (button) => button.tap());
+
+    const strip = page.getByRole("region", { name: "Production lines" }).getByRole("article", { name: new RegExp(`^#${issue} needs you: `) });
+    await expect(strip).toBeVisible();
+    const consequences = (sent.options ?? []).filter((o) => o.consequence);
+    await expect(strip.getByText(consequences[0]!.consequence!, { exact: true })).toBeHidden();
+    await strip.getByText("Why it asks, and what each answer does").tap();
+    for (const o of consequences) await expect(strip.getByText(o.consequence!, { exact: true })).toBeVisible();
+    await expect(strip.getByRole("group", { name: "The tech lead's take" })).toBeVisible();
+    await noSidewaysScroll(page);
+  });
 });
 
 test("a person can retry a held card", async ({ page }) => {

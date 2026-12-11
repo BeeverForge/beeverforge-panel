@@ -38,13 +38,13 @@ Rows marked `post-pin` or `needs newer contract` also need `contract/core-ref` t
 
 | area | rows | same | changed | partial | missing | unclear |
 |---|---|---|---|---|---|---|
-| A. Shell, sign-in and the floor | 64 | 24 | 8 | 23 | 8 | 1 |
-| B. A line's page and the tech lead | 70 | 31 | 3 | 23 | 13 | 0 |
+| A. Shell, sign-in and the floor | 64 | 25 | 8 | 23 | 7 | 1 |
+| B. A line's page and the tech lead | 70 | 32 | 3 | 23 | 12 | 0 |
 | C. The board, cards, previews and pull requests | 73 | 34 | 3 | 24 | 12 | 0 |
 | D. Logs and costs | 59 | 31 | 9 | 13 | 6 | 0 |
 | E. The product room and its chat | 88 | 24 | 5 | 29 | 30 | 0 |
 | X. Found through the core's guard tests | 5 | 2 | 0 | 2 | 1 | 0 |
-| **All** | **359** | **146** | **28** | **114** | **70** | **1** |
+| **All** | **359** | **148** | **28** | **114** | **68** | **1** |
 
 ## Gaps and the issues that close them
 
@@ -67,7 +67,6 @@ Every `partial` and `missing` row is in exactly one issue.
 | [#75](https://github.com/BeeverForge/beeverforge-panel/issues/75) | High | A file attached outside the room and the first conversation gets the message refused | E77, E78, E79, E80, X4 |
 | [#76](https://github.com/BeeverForge/beeverforge-panel/issues/76) | High | Confirming or rejecting a staged proposal shows no outcome | E76 |
 | [#11](https://github.com/BeeverForge/beeverforge-panel/issues/11) | Medium | A product-only credential gets the product room where it should get a read-only board | A18, C13, E5 |
-| [#77](https://github.com/BeeverForge/beeverforge-panel/issues/77) | Medium | A parked decision does not show its context, the tech lead's advice or each option's consequence | A37, B18 |
 | [#78](https://github.com/BeeverForge/beeverforge-panel/issues/78) | Medium | A card's waiting job cannot be answered from its drawer | C44 |
 | [#79](https://github.com/BeeverForge/beeverforge-panel/issues/79) | Medium | Live updates and the session can end without the page saying so or recovering | A10, A24, A25, E71, X3 |
 | [#80](https://github.com/BeeverForge/beeverforge-panel/issues/80) | Medium | A product-only or board-only credential meets failing reads and loses the link it was sent | A16, A17, A19, C66, E4, E6, E7, E8 |
@@ -145,7 +144,7 @@ New paths are under `src/` unless they start with `docker/` or are root document
 | A34 | Count of lines working, needing you, waiting, armed, stopped | 1694 | app/Shell.tsx:196-207 | same | Old reads `censusLine`, server sends `census_line`, so old never rendered it (COMPARISON.md:67-68). |  |
 | A35 | Banner when halves run different builds, with the fix | 888-891, 1708-1736 | app/Shell.tsx:149-160 | partial | No build times, no commands. Takes the first of `others` (core sorts by role and includes matching ones), so it can name a matching half and omit stale ones; old lists each differing one. Command wording is post-pin (core #57, core #58). | test_the_two_halves_agree_on_which_code_they_run.py |
 | A36 | A new decision opens a dialog by itself | 1773-1813 | features/floor/NeedsYou.tsx:14-45 | changed | Nothing opens by itself (COMPARISON.md:37). |  |
-| A37 | Decision's context, tech-lead advice and recommendation, option consequences as text, stage | 1792-1810 | - | missing | Only the question and `key · label` buttons; consequence is a hover title. `context` and `advice` are never drawn (searched `advice`, `.context`). `Decision.advice` is typed `{take, why}` (api/types.ts:108); core sends `summary, recommend, rationale, watch_outs`. |  |
+| A37 | Decision's context, tech-lead advice and recommendation, option consequences as text, stage | 1792-1810 | features/answer/DecisionFacts.tsx:22-114; features/answer/Answers.tsx:118-166; features/floor/Cabinet.tsx:350,385; features/floor/NeedsYou.tsx:77 | same | Since #77. On the plate, Needs you, the line page and the card drawer: the context (past 240 characters folded at a word behind "Show the whole context"), the tech lead's `summary`, `recommend` (named by its option), `rationale` and `watch_outs`, each when sent, and each option's consequence as text beside its button. On a strip all of it sits behind a summary that opens with a tap or a key. Until the take arrives, a sentence says so; the take is drawn from the next stream frame. `Decision.advice` is the core's `CoordinatorAdvice` (api/types.ts:104-121). The stage is drawn as the station the card is held at (live/pipeline.ts:30). |  |
 | A38 | Answer a decision; recommended option marked | 1814-1817, 1867-1868 | features/answer/Answers.tsx:91-115 | same | Also offers Skip. |  |
 | A39 | State colours (open PR not green) and deploy outcome | 1819-1834 | live/pipeline.ts:63-69; features/floor/Shipped.tsx:44-63; features/line/LinePage.tsx:218-221 | same |  |  |
 | A40 | "Needs you": every waiting job with kind, project, card, title, question, count | 1835-1863, 1908-1932 | features/floor/NeedsYou.tsx:14-73; features/answer/Answers.tsx:20-36 | same | Adds time waited. | test_the_floor_and_the_inbox_agree.py |
@@ -208,7 +207,7 @@ New paths are under `src/` unless they start with `docker/` or are root document
 | B15 | At the merge gate: the requester's acceptance, and whether the preview is up or stale | 4209-4211, 4232, 6357-6379 | line/LinePage.tsx:132-145; src/features/floor/NeedsYou.tsx:70 | partial | `accepted.said` only in the floor's Needs you, not on the line page or plate; the amber "accepted another head" state is nowhere. No "preview up / preview stale" at any gate. Searched `accepted`, `preview`, `stale`. | test_the_requesters_yes_feeds_the_merge.py |
 | B16 | While auto-merge waits or a requested repair pass runs: say which, why, link the PR | 4169-4179, 4196-4212 | line/LinePage.tsx:101-112; src/features/floor/Cabinet.tsx:260,292 | partial | Line page shows only the state sentence ("Merging…" or "Repairing — fixing what a gate found"): no merge-watch note, no PR link, nothing saying it is the pass a person asked for (only the floor card does). | test_the_panel_says_a_pass_is_running.py |
 | B17 | Answer a parked decision: options, consequence, recommended, Skip | 4235-4243 | answer/Answers.tsx:91-116 | same |  | test_the_action_layer.py |
-| B18 | Read a decision's context (and the tech lead's advice) | 4242; 1799-1809 | - | missing | `decision.context` and `advice` are typed (src/api/types.ts:105-108) and never drawn. Searched `context`, `advice`. The ticket thread on the board may repeat it. Advice and the modal sit outside this range. |  |
+| B18 | Read a decision's context (and the tech lead's advice) | 4242; 1799-1809 | line/LinePage.tsx:155; answer/DecisionFacts.tsx:22-114 | same | Since #77: drawn above the answers on the line page, as on the floor (A37). |  |
 | B19 | Held or rate-limited job: reason, Resume / Retry now, Skip | 4187-4193, 4244-4250 | answer/Answers.tsx:28-34,147-172 | same | Full note shown. |  |
 | B20 | Confirmation before Skip or Discard | 5179, 5207 | answer/Answers.tsx:39-58,112,124-125 | changed | Inline second click, disarms after 4 s (DESIGN.md:382). The consequence ("card goes to Backlog", "branch stays") is no longer in the confirmation. |  |
 | B21 | Wedged job: warning and Stop, confirmed, with optional reason | 4253-4284 | answer/Answers.tsx:31-32,157-163,232-264 | same |  | test_a_wedged_job_has_an_exit.py |

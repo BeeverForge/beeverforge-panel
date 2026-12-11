@@ -80,3 +80,50 @@ describe("a merge gate", () => {
     expect(server.answered).toEqual(["merge"]);
   });
 });
+
+// BeeverForge/beeverforge-panel#77. What an option does is the reason to pick it. A hover title is
+// read by neither a touch screen nor a keyboard, so it is printed beside the option's button and
+// read with it.
+describe("a decision", () => {
+  const decision = {
+    question: "Which rounding is right?",
+    default: "A",
+    options: [
+      { key: "A", label: "Round half-even per line", consequence: "matches the criteria as written" },
+      { key: "B", label: "Round only the total", consequence: "keeps the old report's totals" },
+      { key: "C", label: "Leave it to finance" },
+    ],
+  };
+  // Another card than #7: the merge above leaves #7's answer travelling, and a card whose answer
+  // travels draws that instead of its answers.
+  const ask = (compact?: boolean) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <WordsContext.Provider value={WORDS}>
+          <Answers project="acme" issue="8" kind="decision" need={{ kind: "decision", decision }} compact={compact} />
+        </WordsContext.Provider>
+      </QueryClientProvider>,
+    );
+
+  it("prints what each option does beside its button, and the button is described by it", () => {
+    ask();
+    const items = screen.getAllByRole("listitem");
+    expect(items.map((li) => li.textContent)).toEqual([
+      "A · Round half-even per line (recommended)matches the criteria as written",
+      "B · Round only the totalkeeps the old report's totals",
+      "C · Leave it to finance",
+    ]);
+    expect(screen.getByRole("button", { name: /^A · Round half-even per line/, description: "matches the criteria as written" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^B · Round only the total/, description: "keeps the old report's totals" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^C · Leave it to finance/ }).getAttribute("aria-describedby")).toBeNull();
+    expect(document.querySelectorAll("button[title]")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Skip" })).toBeTruthy();
+  });
+
+  it("keeps its options one row on a strip, where the strip's folded facts list what each does", () => {
+    ask(true);
+    expect(screen.queryByRole("list")).toBeNull();
+    expect(screen.queryByText("matches the criteria as written")).toBeNull();
+    expect(buttons()).toEqual(["A · Round half-even per line (recommended)", "B · Round only the total", "C · Leave it to finance", "Skip"]);
+  });
+});

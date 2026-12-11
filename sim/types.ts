@@ -19,13 +19,23 @@ export interface DecisionOption {
   recommended: boolean;
 }
 
+/** The tech lead's take (`contracts/decision.py::CoordinatorAdvice`): every field sent, "" where it
+ *  said nothing. */
+export interface Advice {
+  summary: string;
+  recommend: string;
+  rationale: string;
+  watch_outs: string;
+}
+
 export interface Decision {
   stage: string;
   question: string;
   context: string;
   options: DecisionOption[];
   default: string;
-  advice: { take: string; why: string } | null;
+  /** Null when it parks; the take is attached later, as `JobWorkflow.advise_decision` does. */
+  advice: Advice | null;
 }
 
 /** What a live job is parked on, in the engine's own shape (`awaiting_action` / `awaiting_merge`). */
