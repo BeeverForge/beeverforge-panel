@@ -1,17 +1,19 @@
 // @vitest-environment jsdom
-// BeeverForge/beeverforge-panel#247 (rows A16 and E4). A credential for the product area alone is
-// asked nothing the core keeps for the floor: no read, no stream, no socket, on any page it may
-// open, nor before the server has said who it is, and the header says nothing about the floor's
-// streams. The router, the shell, the live provider with both streams, the product room, the board
-// and its drawers and the find box are the real ones; what they ask is recorded at the browser's
-// own doors (fetch, EventSource, WebSocket) and read against the core's gate (`isFloorRoute`).
+// What a scoped credential is asked and shown. BeeverForge/beeverforge-panel#247 (rows A16 and
+// E4): a credential for the product area alone is asked nothing the core keeps for the floor: no
+// read, no stream, no socket, on any page it may open, nor before the server has said who it is,
+// and the header says nothing about the floor's streams. #249 (rows A19 and E8): a credential
+// without the product area is refused the product room by name and asked nothing of that area.
+// The router, the shell, the live provider with both streams, the product room, the board and its
+// drawers and the find box are the real ones; what they ask is recorded at the browser's own doors
+// (fetch, EventSource, WebSocket) and read against the core's gate (`src/testing/floorRoute.ts`).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { WordsContext } from "../api/words";
 import { LiveProvider } from "../live/LiveProvider";
-import { isFloorRoute } from "../testing/floorRoute";
+import { isFloorRoute, isProductRoute } from "../testing/floorRoute";
 import { WORDS } from "../testing/words";
 import { routeTree } from "./router";
 
@@ -101,8 +103,9 @@ async function answer(address: string, init?: RequestInit): Promise<Response> {
     await server.whoami;
     return json({ id: "ana", display: "Ana", scopes: server.scopes, logout: null });
   }
-  // The core's answer to a floor route for this credential.
+  // The core's answer to a route outside this credential's areas.
   if (isFloorRoute(address) && productOnly()) return json({ detail: "this credential may not read the floor" }, 403);
+  if (isProductRoute(address) && Array.isArray(server.scopes) && !server.scopes.includes("product")) return json({ detail: "this credential may not reach the product owner's area" }, 403);
   if (path === "/api/v1/product/projects") return json(server.products.map((name) => ({ name })));
   if (path === "/api/act/product_board") {
     const { params } = JSON.parse(String(init?.body ?? "{}")) as { params: { card?: string } };
@@ -113,7 +116,7 @@ async function answer(address: string, init?: RequestInit): Promise<Response> {
     if (url.searchParams.get("card")) return json({ board: true, card: { ...CARD, readable: true, state: "open", open: true, started: true, comments: [], words: {} } });
     return json({ board: true, columns: ["To Do", "Ready for Work"], column_keys: ["backlog", "todo"], backlog_column: "To Do", pickup_column: "Ready for Work", cards: [CARD] });
   }
-  if (path === "/api/v1/projects") return json([{ name: "borea", enabled: true }]);
+  if (path === "/api/v1/projects") return json([{ name: "borea", enabled: true }, { name: "ceres", enabled: true }]);
   if (path === "/api/v1/temporal/jobs") return json({ connected: true, jobs: [] });
   if (path === "/api/v1/floor") return json({ word: "Armed", clause: "nothing is running", level: "ok", per_project: {} });
   if (["/api/v1/inbox", "/api/v1/coordinator/messages", "/api/v1/jobs"].includes(path)) return json([]);
@@ -288,5 +291,79 @@ describe("a credential that may read the floor", () => {
     expect(floorAsked()).toEqual([]);
     // Kept, so not asked again.
     expect(asked.filter((a) => a.startsWith("/api/v1/board/"))).toEqual([]);
+  });
+});
+
+// BeeverForge/beeverforge-panel#249 (rows A19 and E8). A credential refused the product owner's
+// area meets one refusal that names it at a product address, with its board where it has one, and
+// is asked nothing of that area; the product room is offered to it nowhere.
+describe.each([
+  ["a board credential", ["floor"], "is for the board", true],
+  ["a credential scoped to no area", [] as string[], "is scoped to no area", false],
+])("%s", (_, scopes, said, board) => {
+  const refusal = () =>
+    screen.findByText(new RegExp(`^This credential ${said}, and the product owner's page is refused to it: it needs a product credential, or the administrator's\\.`), undefined, { timeout: 5000 });
+
+  beforeEach(() => {
+    server.scopes = scopes;
+  });
+
+  it("is refused a line's product room by name, and asked nothing of the product area", async () => {
+    const router = await open("/p/borea/product");
+    await refusal();
+    await act(() => new Promise((r) => setTimeout(r, 80)));
+    expect(asked.filter(isProductRoute)).toEqual([]);
+    const link = screen.queryByRole("link", { name: "Open the board of borea" });
+    expect(link?.getAttribute("href") ?? null).toBe(board ? "/p/borea/board" : null);
+    if (!link) return;
+    fireEvent.click(link);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/p/borea/board"));
+    await settled((a) => a === "/api/v1/board/borea");
+    expect(asked.filter(isProductRoute)).toEqual([]);
+  });
+
+  // The requirements are the product owner's too, at an address under the room's.
+  it("is refused the product's requirements by name, and asked nothing of the product area", async () => {
+    await open("/p/borea/product/requirements");
+    await refusal();
+    await act(() => new Promise((r) => setTimeout(r, 80)));
+    expect(asked.filter(isProductRoute)).toEqual([]);
+    expect(screen.queryByRole("link", { name: "Open the board of borea" })?.getAttribute("href") ?? null).toBe(board ? "/p/borea/board" : null);
+  });
+
+  it("is refused the product room an address names no line of", async () => {
+    await open("/product");
+    await refusal();
+    await act(() => new Promise((r) => setTimeout(r, 80)));
+    expect(asked.filter(isProductRoute)).toEqual([]);
+    expect(screen.queryByRole("link", { name: "Choose a board on the floor" })?.getAttribute("href") ?? null).toBe(board ? "/" : null);
+  });
+
+  it("is offered the product room in neither the top bar, nor the list of a line's pages, nor the find box", async () => {
+    await open("/p/borea/board");
+    await settled((a) => a === "/api/v1/board/borea");
+    const bar = screen.getAllByRole("banner")[0]!;
+    expect(within(within(bar).getByRole("navigation", { name: "Pages of borea" })).getAllByRole("link").map((a) => a.textContent)).toEqual(["Line", "Board", "Logs", "Costs"]);
+    fireEvent.click(within(bar).getByRole("button", { name: "Board — choose another page" }));
+    const list = await screen.findByRole("dialog", { name: "Pages of borea" });
+    expect(within(list).getAllByRole("link").map((a) => a.textContent)).toEqual(["Line", "Board", "Logs", "Costs"]);
+    fireEvent.keyDown(list, { key: "Escape" });
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.change(await screen.findByPlaceholderText(/Find a card/, undefined, { timeout: 5000 }), { target: { value: "borea" } });
+    const offered = () => screen.queryAllByRole("option").map((o) => o.textContent?.trim());
+    // A board credential reads the lines and is offered their pages; one scoped to no area reads none.
+    if (board) await waitFor(() => expect(offered()).toContain("borea · Board"), { timeout: 5000 });
+    else await act(() => new Promise((r) => setTimeout(r, 80)));
+    expect(offered()).not.toContain("borea · Product");
+    expect(asked.filter(isProductRoute)).toEqual([]);
+  });
+
+  it.runIf(board)("goes from the refusal to another line's own page, not to another refusal", async () => {
+    const router = await open("/p/borea/product");
+    await refusal();
+    fireEvent.click(await screen.findByRole("button", { name: "borea — choose another line" }, { timeout: 5000 }));
+    fireEvent.click(await screen.findByRole("option", { name: /^ceres/ }, { timeout: 5000 }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/p/ceres"));
+    expect(asked.filter(isProductRoute)).toEqual([]);
   });
 });

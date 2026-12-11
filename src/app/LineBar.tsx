@@ -16,13 +16,18 @@ const LinePicker = lazy(() => import("./LinePicker"));
 
 export function LineBar({ line, path, productOnly }: { line: string; path: string; productOnly: boolean }) {
   const page = linePageOf(path);
-  const products = useProducts();
+  const scope = useScope();
+  // A credential refused the product area is offered no product room, and the list of the lines
+  // that have one is not asked for it, nor before the credential is known (#249).
+  const products = useProducts(scope.known && !scope.noProduct);
   // A product credential is refused the floor, so its lines carry no word and are its products;
   // neither the floor nor its list is asked for it, nor before the credential is known (#247).
-  const asked = useScope().floor;
+  const asked = scope.floor;
   const floor = useFloor("", asked);
   const offered = LINE_PAGES.filter((p) =>
-    p.page === "product" ? productOnly || page === "product" || mayHaveProduct(line, products.names) : !productOnly || p.page === "board",
+    p.page === "product"
+      ? !scope.noProduct && (productOnly || page === "product" || mayHaveProduct(line, products.names))
+      : !productOnly || p.page === "board",
   );
   const current = page ? linePage(page) : undefined;
   const projects = useProjects(asked);
@@ -96,9 +101,10 @@ function PageLink({ line, page, className, onClick }: { line: string; page: Line
 /** The picker's list: the floor's lines, or the product's for a credential that may read only those. */
 function Lines({ current, page, productOnly, close }: { current: string; page: LinePage | undefined; productOnly: boolean; close: () => void }) {
   const navigate = useNavigate();
-  const asked = useScope().floor;
+  const scope = useScope();
+  const asked = scope.floor;
   const projects = useProjects(asked);
-  const products = useProducts();
+  const products = useProducts(scope.known && !scope.noProduct);
   const floor = useFloor("", asked);
   const read = productOnly ? products.read : projects;
   const names = productOnly ? products.names : projects.data?.map((p) => p.name ?? "").filter(Boolean);
@@ -114,7 +120,8 @@ function Lines({ current, page, productOnly, close }: { current: string; page: L
   const pick = (line: string) => {
     close();
     if (line === current) return;
-    void navigate({ to: linePage(samePageOn(page, line, products.names)).to, params: { project: line } });
+    // From the refusal of a product room, the next line opens on its own page, not on another refusal.
+    void navigate({ to: linePage(scope.noProduct && page === "product" ? "line" : samePageOn(page, line, products.names)).to, params: { project: line } });
   };
   return (
     <Suspense fallback={<Reading />}>

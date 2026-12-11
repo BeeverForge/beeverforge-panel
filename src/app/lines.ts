@@ -25,9 +25,23 @@ export function landingLine(names: string[]): string | undefined {
   return names.includes(last) ? last : names[0];
 }
 
+/** Whether an address is the product owner's room: `/product`, or a line's product page. */
+export const isProductRoom = (path: string) => /^\/(p\/[^/]+\/)?product(\/|$)/.test(path);
+
+/** The line a product room's address names; none for `/product`. */
+export function roomLine(path: string): string | undefined {
+  const found = /^\/p\/([^/]+)\/product(\/|$)/.exec(path)?.[1];
+  if (found === undefined) return undefined;
+  try {
+    return decodeURIComponent(found);
+  } catch {
+    return found;
+  }
+}
+
 /** Whether an address is one a product-only credential may open: the product room, and its line's
  *  board, which it reads and does not write. */
-export const isProductAddress = (path: string) => /^\/(p\/[^/]+\/)?product(\/|$)/.test(path) || /^\/p\/[^/]+\/board\/?$/.test(path);
+export const isProductAddress = (path: string) => isProductRoom(path) || /^\/p\/[^/]+\/board\/?$/.test(path);
 
 /** A line's pages, in the order the top bar offers them. */
 export const LINE_PAGES = [

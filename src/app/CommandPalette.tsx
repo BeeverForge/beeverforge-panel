@@ -20,9 +20,11 @@ export function CommandPalette({ open, onOpenChange, productOnly }: { open: bool
   const navigate = useNavigate();
   // The lines and the jobs are the floor's: a product credential is offered its products alone,
   // and neither is asked for it (#247).
-  const asked = useScope().floor;
+  const scope = useScope();
+  const asked = scope.floor;
   const projects = useProjects(asked);
-  const products = useProducts(open);
+  // A credential refused the product area is offered no product room, and its list is not asked (#249).
+  const products = useProducts(open && scope.known && !scope.noProduct);
   const names = productOnly ? [] : (projects.data ?? []).map((p) => p.name ?? "").filter(Boolean);
   const boards = useQueries({ queries: names.map((n) => ({ ...q.board(n), enabled: open, staleTime: 15_000 })) });
   const scan = useScan();
@@ -86,7 +88,7 @@ export function CommandPalette({ open, onOpenChange, productOnly }: { open: bool
                 {/* A line's other pages are offered once something is typed: unasked, they would bury the lines. */}
                 {term.trim() &&
                   names.flatMap((n) =>
-                    LINE_PAGES.filter((p) => p.page !== "line" && (p.page !== "product" || mayHaveProduct(n, products.names))).map((p) => (
+                    LINE_PAGES.filter((p) => p.page !== "line" && (p.page !== "product" || (!scope.noProduct && mayHaveProduct(n, products.names)))).map((p) => (
                       <Command.Item key={`${n} ${p.page}`} className={s.item} value={`${n} ${p.label}`} onSelect={() => at(n, `/${p.page}`)}>
                         <Icon name={p.icon} size={14} /> {n} · {p.label}
                       </Command.Item>
