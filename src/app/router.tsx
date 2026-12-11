@@ -7,6 +7,7 @@ import { Shell } from "./Shell";
 import { NotFound } from "./NotFound";
 import { LineLayout } from "./LineLayout";
 import { BoardLanding, CostsLanding } from "./LineLanding";
+import { requirementsSearch } from "../features/requirements/requirements";
 
 const root = createRootRoute({ component: Shell, notFoundComponent: NotFound });
 
@@ -85,6 +86,14 @@ const lineProduct = createRoute({
   path: "product",
   component: lazyRouteComponent(() => import("../features/product/ProductPage"), "ProductPage"),
 });
+// UNDER THE PRODUCT'S ADDRESS, so the top bar marks the Product page and a product credential, which
+// may open the product's addresses only, opens it too (`isProductAddress`).
+const lineRequirements = createRoute({
+  getParentRoute: () => line,
+  path: "product/requirements",
+  validateSearch: requirementsSearch,
+  component: lazyRouteComponent(() => import("../features/requirements/RequirementsPage"), "RequirementsPage"),
+});
 
 const board = createRoute({ getParentRoute: () => root, path: "/board", component: BoardLanding });
 
@@ -133,7 +142,7 @@ const oldProduct = createRoute({
 
 export const routeTree = root.addChildren([
   floor,
-  line.addChildren([lineHome, projectBoard, oldCard, oldPr, oldPreview, lineLogs, lineRun, lineCosts, lineProduct]),
+  line.addChildren([lineHome, projectBoard, oldCard, oldPr, oldPreview, lineLogs, lineRun, lineCosts, lineProduct, lineRequirements]),
   board,
   logs,
   oldLogs,
