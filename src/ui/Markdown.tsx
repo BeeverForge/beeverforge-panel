@@ -52,8 +52,10 @@ function TextLink({ href, node, children }: { href?: string; node?: MdNode; chil
     );
   }
   const address = href ?? "";
-  // A bare e-mail address is linked to `mailto:` itself: its words already say where it points.
-  const spelled = wordsOf(node).includes(address.replace(/^[a-z][a-z\d+.-]*:/i, ""));
+  // Words that are the address already say where it points: a bare e-mail address is linked to
+  // `mailto:` itself. Words that only hold it somewhere (`[see the docs](docs)`) do not.
+  const words = wordsOf(node).trim();
+  const spelled = words === address || words === address.replace(/^[a-z][a-z\d+.-]*:/i, "");
   return (
     <>
       {children}

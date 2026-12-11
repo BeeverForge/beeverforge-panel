@@ -85,6 +85,8 @@ describe("a link in Markdown", () => {
     ["ops@example.com", "ops@example.com"],
     ["[the spec](docs/spec.md)", "the spec (docs/spec.md)"],
     ["[docs/spec.md](docs/spec.md)", "docs/spec.md"],
+    ["[see the docs](docs)", "see the docs (docs)"],
+    ["[mail ops@example.com](mailto:ops@example.com)", "mail ops@example.com (mailto:ops@example.com)"],
     ["[a log](/p/acme/logs/7)", "a log (/p/acme/logs/7)"],
     ["[elsewhere](//evil.example/x)", "elsewhere (//evil.example/x)"],
     ["| cell |\n|---|\n| [run me](javascript:alert(1)) |", "cellrun me"],
