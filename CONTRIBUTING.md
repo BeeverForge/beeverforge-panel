@@ -19,10 +19,16 @@ npm run lint
 npm test
 npm run build
 npm run audit:policy
+npm run licences
 ```
 
 `npm run setup` runs `npm ci`, checks the install-script policy, and runs the scripts explicitly
 approved in `package.json`. Do not bypass that policy to make an installation work.
+
+`npm run licences` fails when a package in the tree is under a licence that is not compatible with
+Apache-2.0, or states none. A weak copyleft (MPL, OFL, EPL, CDDL) passes only for a package used as
+published, named in `licence-reviews.json` with its licence, its tree and the reason; a dependency
+that needs one says so in its pull request. `scripts/licences.ts` lists what passes as it is.
 
 The browser suite also needs Chromium, Python 3.12 or later and the BeeverForge core API. The
 rig installs the core at the revision pinned in `contract/core-ref`; a separate core checkout

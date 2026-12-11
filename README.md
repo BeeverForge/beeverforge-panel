@@ -249,9 +249,10 @@ suite's (`e2e/`): it asks the floor, a line's pages, the board and the product r
 
 ## Checks
 
-CI runs installation, typecheck, lint, unit tests, the production build, the dependency policy and
-the Playwright suite on both Linux and Windows for each pull request. On Windows, the browser and
-panel run natively and the core API runs in WSL. Shellcheck runs on Linux. On Linux it also builds
+CI runs installation, typecheck, lint, unit tests, the production build, the dependency policy
+(install scripts, advisories and every package's licence) and the Playwright suite on both Linux and
+Windows for each pull request. On Windows, the browser and panel run natively and the core API runs
+in WSL. Shellcheck runs on Linux. On Linux it also builds
 the [image](#the-image), tests a container of it and runs the Playwright suite through it. The
 required `check` passes only if both platforms, both browser runs and the image succeed. The initial
 JavaScript budget includes the entry and all its static imports, separately gzipped: 165 KiB maximum
@@ -266,6 +267,8 @@ npm run test:image      # needs Docker: builds the image and asks a container of
 npm run build           # the production bundle in dist/
 npm run budget          # check the initial JavaScript after building
 npm run names           # no name the core's guards refuse, the built files included, after building
+npm run audit:policy    # no high or critical advisory without a reviewed exception
+npm run licences        # every package's licence is compatible with Apache-2.0 (licence-reviews.json)
 ```
 
 `PANEL_IMAGE=<tag> node scripts/ci-e2e.mjs` runs the whole browser suite through an image, with the

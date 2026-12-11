@@ -1,0 +1,94 @@
+{
+  "reviews": [
+    {
+      "package": "@fontsource-variable/archivo",
+      "licence": "OFL-1.1",
+      "tree": "runtime",
+      "reason": "Archivo, the panel's one typeface (DESIGN.md): its published font files are bundled into the build, and so into the image. OFL-1.1 lets a font be bundled and redistributed with software, unmodified, if its copyright notice and licence go with every copy; the image does not carry them yet (#275)."
+    },
+    {
+      "package": "@axe-core/playwright",
+      "licence": "MPL-2.0",
+      "tree": "development",
+      "reason": "Runs axe-core from Playwright in the browser suite's accessibility checks (e2e/a11y.ts). Used as published, never in the bundle or the image."
+    },
+    {
+      "package": "axe-core",
+      "licence": "MPL-2.0",
+      "tree": "development",
+      "reason": "The accessibility engine the browser suite injects into the page under test, and the rules eslint-plugin-jsx-a11y reads. Used as published, never in the bundle or the image."
+    },
+    {
+      "package": "lightningcss",
+      "licence": "MPL-2.0",
+      "tree": "development",
+      "reason": "Vite's CSS transformer, run at build time; the CSS it writes is the panel's, not a copy of it. Used as published, never in the bundle or the image."
+    },
+    {
+      "package": "lightningcss-android-arm64",
+      "licence": "MPL-2.0",
+      "tree": "development",
+      "reason": "lightningcss for one platform, installed only there, and reviewed as lightningcss is."
+    },
+    {
+      "package": "lightningcss-darwin-arm64",
+      "licence": "MPL-2.0",
+      "tree": "development",
+      "reason": "lightningcss for one platform, installed only there, and reviewed as lightningcss is."
+    },
+    {
+      "package": "lightningcss-darwin-x64",
+      "licence": "MPL-2.0",
+      "tree": "development",
+      "reason": "lightningcss for one platform, installed only there, and reviewed as lightningcss is."
+    },
+    {
+      "package": "lightningcss-freebsd-x64",
+      "licence": "MPL-2.0",
+      "tree": "development",
+      "reason": "lightningcss for one platform, installed only there, and reviewed as lightningcss is."
+    },
+    {
+      "package": "lightningcss-linux-arm-gnueabihf",
+      "licence": "MPL-2.0",
+      "tree": "development",
+      "reason": "lightningcss for one platform, installed only there, and reviewed as lightningcss is."
+    },
+    {
+      "package": "lightningcss-linux-arm64-gnu",
+      "licence": "MPL-2.0",
+      "tree": "development",
+      "reason": "lightningcss for one platform, installed only there, and reviewed as lightningcss is."
+    },
+    {
+      "package": "lightningcss-linux-arm64-musl",
+      "licence": "MPL-2.0",
+      "tree": "development",
+      "reason": "lightningcss for one platform, installed only there, and reviewed as lightningcss is."
+    },
+    {
+      "package": "lightningcss-linux-x64-gnu",
+      "licence": "MPL-2.0",
+      "tree": "development",
+      "reason": "lightningcss for one platform, installed only there, and reviewed as lightningcss is."
+    },
+    {
+      "package": "lightningcss-linux-x64-musl",
+      "licence": "MPL-2.0",
+      "tree": "development",
+      "reason": "lightningcss for one platform, installed only there, and reviewed as lightningcss is."
+    },
+    {
+      "package": "lightningcss-win32-arm64-msvc",
+      "licence": "MPL-2.0",
+      "tree": "development",
+      "reason": "lightningcss for one platform, installed only there, and reviewed as lightningcss is."
+    },
+    {
+      "package": "lightningcss-win32-x64-msvc",
+      "licence": "MPL-2.0",
+      "tree": "development",
+      "reason": "lightningcss for one platform, installed only there, and reviewed as lightningcss is."
+    }
+  ]
+}
