@@ -1,0 +1,258 @@
+// @vitest-environment jsdom
+// BeeverForge/beeverforge-panel#247 (rows A16 and E4). A credential for the product area alone is
+// asked nothing the core keeps for the floor: no read, no stream, no socket, on any page it may
+// open, nor before the server has said who it is, and the header says nothing about the floor's
+// streams. The router, the shell, the live provider with both streams, the product room, the board
+// and its drawers and the find box are the real ones; what they ask is recorded at the browser's
+// own doors (fetch, EventSource, WebSocket) and read against the core's gate (`isFloorRoute`).
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WordsContext } from "../api/words";
+import { LiveProvider } from "../live/LiveProvider";
+import { isFloorRoute } from "../testing/floorRoute";
+import { WORDS } from "../testing/words";
+import { routeTree } from "./router";
+
+// The first test imports the real router, shell and product room, the heaviest pages there are:
+// measured on Windows in a full parallel run, it took 6.3 s and missed the default 5 s; alone, 1.5 s.
+vi.setConfig({ testTimeout: 20_000 });
+
+/** Every address the page asked for, in order: reads, writes, streams and sockets alike. */
+const asked: string[] = [];
+const server = {
+  scopes: ["product"] as string[] | null,
+  products: ["borea"],
+  /** Held until a test lets `whoami` answer. */
+  whoami: null as Promise<void> | null,
+};
+
+class Source {
+  static CONNECTING = 0;
+  static OPEN = 1;
+  static CLOSED = 2;
+  static all: Source[] = [];
+  readyState = 0;
+  closed = false;
+  url: string;
+  onopen: (() => void) | null = null;
+  onmessage: ((ev: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor(url: string | URL) {
+    this.url = String(url);
+    asked.push(this.url);
+    Source.all.push(this);
+  }
+  addEventListener() {}
+  close() {
+    this.closed = true;
+    this.readyState = 2;
+  }
+}
+
+class Socket {
+  static CONNECTING = 0;
+  static OPEN = 1;
+  static CLOSING = 2;
+  static CLOSED = 3;
+  static all: Socket[] = [];
+  readyState = 0;
+  closed = false;
+  url: string;
+  onopen: (() => void) | null = null;
+  onmessage: ((ev: { data: string }) => void) | null = null;
+  onclose: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor(url: string | URL) {
+    this.url = String(url);
+    asked.push(this.url);
+    Socket.all.push(this);
+  }
+  send() {}
+  close() {
+    this.closed = true;
+    this.readyState = 3;
+  }
+}
+
+const productOnly = () => Array.isArray(server.scopes) && server.scopes.includes("product") && !server.scopes.includes("floor");
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const CARD = { ref: "7", title: "Export the ledger", column: "Ready for Work" };
+
+async function answer(address: string, init?: RequestInit): Promise<Response> {
+  const url = new URL(address, "http://panel.invalid");
+  const path = url.pathname;
+  if (path === "/api/v1/whoami") {
+    await server.whoami;
+    return json({ id: "ana", display: "Ana", scopes: server.scopes, logout: null });
+  }
+  // The core's answer to a floor route for this credential.
+  if (isFloorRoute(address) && productOnly()) return json({ detail: "this credential may not read the floor" }, 403);
+  if (path === "/api/v1/product/projects") return json(server.products.map((name) => ({ name })));
+  if (path === "/api/act/product_board") {
+    const { params } = JSON.parse(String(init?.body ?? "{}")) as { params: { card?: string } };
+    return json({ ok: true, message: "", data: params.card ? { card: { ...CARD, readable: true, body: "", open: true } } : { cards: [CARD] } });
+  }
+  if (path.startsWith("/api/act/")) return json({ ok: true, message: "", data: {} });
+  if (path === "/api/v1/board/borea") {
+    if (url.searchParams.get("card")) return json({ board: true, card: { ...CARD, readable: true, state: "open", open: true, started: true, comments: [], words: {} } });
+    return json({ board: true, columns: ["To Do", "Ready for Work"], column_keys: ["backlog", "todo"], backlog_column: "To Do", pickup_column: "Ready for Work", cards: [CARD] });
+  }
+  if (path === "/api/v1/projects") return json([{ name: "borea", enabled: true }]);
+  if (path === "/api/v1/temporal/jobs") return json({ connected: true, jobs: [] });
+  if (path === "/api/v1/floor") return json({ word: "Armed", clause: "nothing is running", level: "ok", per_project: {} });
+  if (["/api/v1/inbox", "/api/v1/coordinator/messages", "/api/v1/jobs"].includes(path)) return json([]);
+  return json({});
+}
+
+let client: QueryClient;
+
+async function open(address: string) {
+  const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [address] }) });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <WordsContext.Provider value={WORDS}>
+        <LiveProvider>
+          <RouterProvider router={router} />
+        </LiveProvider>
+      </WordsContext.Provider>
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+/** Waits until the page has asked for `what`, then a moment more for anything asked after it. */
+async function settled(what: (address: string) => boolean) {
+  await waitFor(() => expect(asked.some(what)).toBe(true), { timeout: 5000 });
+  await act(() => new Promise((r) => setTimeout(r, 80)));
+}
+
+const floorAsked = () => asked.filter(isFloorRoute);
+/** The shell's own header, the first banner: a drawer's header is one too, and comes after it. */
+const headerState = () => within(screen.getAllByRole("banner")[0]!).queryByRole("status");
+
+beforeEach(() => {
+  asked.length = 0;
+  Source.all = [];
+  Socket.all = [];
+  server.scopes = ["product"];
+  server.products = ["borea"];
+  server.whoami = null;
+  localStorage.clear();
+  // The product room opens on its Cards tab, the one that could ask which card a job holds.
+  localStorage.setItem("bf.prod.tab", "board");
+  vi.stubGlobal("fetch", vi.fn((address: string, init?: RequestInit) => (asked.push(address), answer(address, init))));
+  vi.stubGlobal("EventSource", Source);
+  vi.stubGlobal("WebSocket", Socket);
+  window.scrollTo = () => {};
+  Element.prototype.scrollTo = () => {};
+  Element.prototype.scrollIntoView = () => {};
+  window.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("a credential for the product area alone", () => {
+  it.each([
+    ["/", (a: string) => a === "/api/act/product_board"],
+    ["/p/borea/product", (a: string) => a === "/api/act/product_board"],
+    ["/p/borea/logs", (a: string) => a === "/api/act/product_board"],
+    ["/costs", (a: string) => a === "/api/act/product_board"],
+    ["/p/borea/board", (a: string) => a === "/api/v1/board/borea"],
+    ["/p/borea/board?card=7", (a: string) => a === "/api/v1/board/borea?card=7"],
+  ])("at %s asks nothing of the floor and shows no floor connection", async (address, until) => {
+    await open(address);
+    await settled(until);
+    expect(floorAsked()).toEqual([]);
+    expect(headerState()).toBeNull();
+  });
+
+  it("is not asked for a pull request on the board, and is told why", async () => {
+    await open("/p/borea/board?pr=12");
+    expect(await screen.findByText(/a pull request is the floor's/, undefined, { timeout: 5000 })).toBeTruthy();
+    await settled((a) => a === "/api/v1/board/borea");
+    expect(floorAsked()).toEqual([]);
+  });
+
+  it("is asked nothing of the floor by the line picker, which offers its products", async () => {
+    server.products = ["borea", "ceres"];
+    await open("/p/borea/product");
+    await settled((a) => a === "/api/act/product_board");
+    fireEvent.click(await screen.findByRole("button", { name: "borea — choose another line" }, { timeout: 5000 }));
+    await waitFor(() => expect(screen.getAllByRole("option").map((o) => o.getAttribute("data-value"))).toEqual(["borea", "ceres"]), { timeout: 5000 });
+    await act(() => new Promise((r) => setTimeout(r, 80)));
+    expect(floorAsked()).toEqual([]);
+  });
+
+  it("is not told the floor could not be read, nor which card is being built", async () => {
+    await open("/p/borea/product");
+    await screen.findByRole("button", { name: /#7 / }, { timeout: 5000 });
+    await settled((a) => a === "/api/act/product_board");
+    expect(screen.queryByText(/could not be read/)).toBeNull();
+    expect(screen.getByRole("button", { name: /#7 / }).textContent).not.toMatch(/being built|no work running/);
+  });
+
+  it("is asked nothing of the floor by the find box", async () => {
+    await open("/p/borea/product");
+    await settled((a) => a === "/api/act/product_board");
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    await screen.findByPlaceholderText(/Find a card/, undefined, { timeout: 5000 });
+    await waitFor(() => expect(screen.getAllByRole("option").map((o) => o.textContent?.trim())).toEqual(["borea · Product"]), { timeout: 5000 });
+    await act(() => new Promise((r) => setTimeout(r, 80)));
+    expect(floorAsked()).toEqual([]);
+  });
+
+  it("is asked nothing of the floor before the server has said who it is", async () => {
+    let release = () => {};
+    server.whoami = new Promise((r) => (release = r));
+    await open("/");
+    // The frame is drawn, and says the page is still opening, while the server has not answered.
+    await waitFor(() => expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("true"), { timeout: 5000 });
+    await act(() => new Promise((r) => setTimeout(r, 150)));
+    expect(asked).toEqual(["/api/v1/whoami"]);
+    expect(floorAsked()).toEqual([]);
+    expect(Source.all).toEqual([]);
+    expect(Socket.all).toEqual([]);
+    expect(headerState()).toBeNull();
+    release();
+    await settled((a) => a === "/api/act/product_board");
+    expect(floorAsked()).toEqual([]);
+  });
+});
+
+describe("a credential that may read the floor", () => {
+  beforeEach(() => {
+    server.scopes = ["floor", "product"];
+  });
+
+  it("opens both floor streams and reads the floor once the server has said who it is", async () => {
+    await open("/p/borea/board");
+    await settled((a) => a === "/api/v1/projects");
+    expect(Source.all.map((s) => new URL(s.url, "http://panel.invalid").pathname)).toEqual(["/api/temporal/stream"]);
+    expect(Socket.all.map((s) => new URL(s.url).pathname)).toEqual(["/api/stream"]);
+    expect(headerState()).toBeTruthy();
+  });
+
+  it("closes both when the credential under the page becomes a product one, and opens them again when it is not", async () => {
+    await open("/p/borea/board");
+    await waitFor(() => expect(Socket.all).toHaveLength(1), { timeout: 5000 });
+    const [engine, floor] = [Source.all[0]!, Socket.all[0]!];
+    server.scopes = ["product"];
+    await act(() => client.invalidateQueries({ queryKey: ["whoami"] }));
+    await waitFor(() => expect([engine.closed, floor.closed]).toEqual([true, true]));
+    expect(headerState()).toBeNull();
+    server.scopes = null;
+    await act(() => client.invalidateQueries({ queryKey: ["whoami"] }));
+    await waitFor(() => expect(Socket.all).toHaveLength(2));
+    expect(Source.all).toHaveLength(2);
+    expect([Source.all[1]!.closed, Socket.all[1]!.closed]).toEqual([false, false]);
+  });
+});

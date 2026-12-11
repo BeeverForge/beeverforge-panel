@@ -10,13 +10,16 @@ class Socket {
   static OPEN = 1;
   static all: Socket[] = [];
   readyState = 1;
+  sent: string[] = [];
   onopen: (() => void) | null = null;
   onmessage: ((ev: { data: string }) => void) | null = null;
   onclose: (() => void) | null = null;
   constructor(readonly url = "") {
     Socket.all.push(this);
   }
-  send() {}
+  send(frame: string) {
+    this.sent.push(frame);
+  }
   close() {}
 }
 
@@ -58,6 +61,38 @@ describe("the floor socket", () => {
     await vi.advanceTimersByTimeAsync(2500);
     expect(Socket.all).toHaveLength(2);
     expect(gate).not.toHaveBeenCalled();
+    floor.close();
+  });
+});
+
+// The page can ask to follow a project before the socket has opened: since #247 the socket opens
+// once the server has said who this is, in the same moment as the page on screen. The address was
+// already written then, so the project is said as soon as the socket opens, once.
+describe("a project followed while the socket opens", () => {
+  it("is told to the server once it opens, and not again", () => {
+    const floor = startFloorSocket(new QueryClient());
+    const sock = Socket.all[0]!;
+    sock.readyState = 0;
+    floor.follow("borea");
+    expect(new URL(sock.url).searchParams.get("project")).toBeNull();
+    expect(sock.sent).toEqual([]);
+    sock.readyState = 1;
+    sock.onopen!();
+    expect(sock.sent).toEqual([JSON.stringify({ project: "borea" })]);
+    floor.follow("borea");
+    expect(sock.sent).toHaveLength(1);
+    floor.close();
+  });
+
+  it("is not told again when the address already carried it", () => {
+    const floor = startFloorSocket(new QueryClient());
+    floor.follow("borea");
+    Socket.all[0]!.onclose!();
+    vi.advanceTimersByTime(60_000);
+    const again = Socket.all[1]!;
+    expect(new URL(again.url).searchParams.get("project")).toBe("borea");
+    again.onopen!();
+    expect(again.sent).toEqual([]);
     floor.close();
   });
 });

@@ -31,6 +31,9 @@ export function startFloorSocket(client: QueryClient): FloorSocket {
   // frame: a server that sends an `update` and then ends the socket would otherwise never run out
   // of attempts.
   let healthy: number | undefined;
+  // The project the server was told of: the one in the address the socket was opened with, or the
+  // last one sent. One followed while the socket was still opening was in neither.
+  let told = "";
 
   const url = () => {
     const u = new URL("/api/stream", location.href);
@@ -38,7 +41,13 @@ export function startFloorSocket(client: QueryClient): FloorSocket {
     const t = token();
     if (t) u.searchParams.set("token", t);
     if (project) u.searchParams.set("project", project);
+    told = project;
     return u.toString();
+  };
+
+  const tell = (sock: WebSocket) => {
+    sock.send(JSON.stringify({ project }));
+    told = project;
   };
 
   const open = () => {
@@ -46,6 +55,7 @@ export function startFloorSocket(client: QueryClient): FloorSocket {
     const sock = new WebSocket(url());
     ws = sock;
     sock.onopen = () => {
+      if (project !== told) tell(sock);
       ended = null;
       useLive.getState().set({ floor: "live", floorEnded: null });
       window.clearTimeout(healthy);
@@ -100,7 +110,7 @@ export function startFloorSocket(client: QueryClient): FloorSocket {
     follow(next) {
       if (next === project) return;
       project = next;
-      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ project: next }));
+      if (ws?.readyState === WebSocket.OPEN) tell(ws);
     },
     close() {
       stopped = true;

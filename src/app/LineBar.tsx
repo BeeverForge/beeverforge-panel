@@ -2,6 +2,7 @@
 // pages. Where they do not fit side by side, the pages are a list under the current one's name.
 import { lazy, Suspense } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { useScope } from "../api/scope";
 import { useFloor, useProjects } from "../live/useLiveQueries";
 import { Dot, Note, Skeleton } from "../ui/Button";
 import { Drop } from "../ui/Drop";
@@ -16,13 +17,15 @@ const LinePicker = lazy(() => import("./LinePicker"));
 export function LineBar({ line, path, productOnly }: { line: string; path: string; productOnly: boolean }) {
   const page = linePageOf(path);
   const products = useProducts();
-  // A product credential is refused the floor, so its lines carry no word.
-  const floor = useFloor("", !productOnly);
+  // A product credential is refused the floor, so its lines carry no word and are its products;
+  // neither the floor nor its list is asked for it, nor before the credential is known (#247).
+  const asked = useScope().floor;
+  const floor = useFloor("", asked);
   const offered = LINE_PAGES.filter((p) =>
     p.page === "product" ? productOnly || page === "product" || mayHaveProduct(line, products.names) : !productOnly || p.page === "board",
   );
   const current = page ? linePage(page) : undefined;
-  const projects = useProjects();
+  const projects = useProjects(asked);
   const lines = productOnly ? products.names : projects.data?.map((p) => p.name ?? "").filter(Boolean);
   // With nowhere else to go there is nothing to choose: the name alone says where this is.
   const alone = lines?.length === 1 && lines[0] === line;
@@ -93,9 +96,10 @@ function PageLink({ line, page, className, onClick }: { line: string; page: Line
 /** The picker's list: the floor's lines, or the product's for a credential that may read only those. */
 function Lines({ current, page, productOnly, close }: { current: string; page: LinePage | undefined; productOnly: boolean; close: () => void }) {
   const navigate = useNavigate();
-  const projects = useProjects();
+  const asked = useScope().floor;
+  const projects = useProjects(asked);
   const products = useProducts();
-  const floor = useFloor("", !productOnly);
+  const floor = useFloor("", asked);
   const read = productOnly ? products.read : projects;
   const names = productOnly ? products.names : projects.data?.map((p) => p.name ?? "").filter(Boolean);
   if (!names) {

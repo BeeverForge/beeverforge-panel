@@ -4,6 +4,7 @@
 import { Link, Navigate, Outlet, useMatch, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../api/queries";
+import { useScope } from "../api/scope";
 import { useWords } from "../api/words";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { endedWord } from "../live/gate";
@@ -94,10 +95,16 @@ export function Shell() {
   const logout = me.data?.logout ? safeHref(me.data.logout) : undefined;
   const themeLabel = theme === "light" ? "Switch to the dark theme" : "Switch to the light theme";
   const scopes = me.data?.scopes as string[] | null | undefined;
-  // A credential for the product area alone has no floor to show: its page is the product room.
-  const productOnly = Array.isArray(scopes) && scopes.includes("product") && !scopes.includes("floor");
+  // A credential for the product area alone has no floor to show: its page is the product room, and
+  // nothing in this frame asks the floor for it or says how the floor's streams are (#247).
+  const scope = useScope();
+  const productOnly = scope.productOnly;
+  // The address the page on screen was opened for. While a move is loading the next page the router
+  // has the new address and still draws the page it leaves: sent from the floor to the product
+  // room, the floor drew once more and asked for everything it shows (#247).
+  const shown = useRouterState({ select: (st) => st.matches.at(-1)?.pathname ?? st.location.pathname });
   // The line page states its own line's verdict in its header; the bar is the whole floor's.
-  const onFloor = path === "/" && !productOnly;
+  const onFloor = path === "/" && scope.floor;
   const who = me.data ? String(me.data.display ?? me.data.id ?? "") : "";
   const narrowed = Array.isArray(scopes) ? scopes : undefined;
   const identity = who ? (narrowed ? `${who} · ${narrowed.join(", ") || "no area"}` : who) : "";
@@ -141,7 +148,7 @@ export function Shell() {
           {line === undefined ? <span>{brand}</span> : !productOnly && <span className={s.floorWord}>Floor</span>}
         </Link>
         {line === undefined ? <span className={s.spacer} /> : <LineBar line={line} path={path} productOnly={productOnly} />}
-        <LiveState />
+        {scope.floor && <LiveState />}
         {identity && (
           <span className={`${s.who} ${s.wide}`} data-testid="signed-in-as">
             {identity}
@@ -164,7 +171,7 @@ export function Shell() {
         {more && <MoreMenu themeLabel={themeLabel} onTheme={toggleTheme} logout={logout} identity={identity} floor={more === "line" && !productOnly} className={s.moreBtn} />}
       </header>
       {onFloor && <FloorBar project="" />}
-      <BuildSplit productOnly={productOnly} />
+      {scope.floor && <BuildSplit productOnly={productOnly} />}
       {moved !== undefined && (
         <div className={s.split} role="alert">
           <Icon name="alert" size={15} />
@@ -176,15 +183,25 @@ export function Shell() {
         </div>
       )}
       <AskingAgain />
-      <main id="main" className={s.main}>
-        {productOnly && !isProductAddress(path) ? <Navigate to="/product" replace /> : <Outlet />}
+      <main id="main" className={s.main} aria-busy={!scope.known || undefined}>
+        {/* NO PAGE BEFORE THE SERVER SAYS WHO THIS IS: a page opened first asks for what it shows,
+            and for a product credential on the floor's address that was a column of 403s before
+            the move to the product room. `whoami` is asked beside the words (main.tsx), so this
+            is seldom seen. */}
+        {!scope.known || (productOnly && isProductAddress(path) && !isProductAddress(shown)) ? (
+          <Skeleton w="100%" h={300} />
+        ) : productOnly && !isProductAddress(path) ? (
+          <Navigate to="/product" replace />
+        ) : (
+          <Outlet />
+        )}
       </main>
       {paletteUsed && (
         <Suspense fallback={null}>
           <CommandPalette open={palette} onOpenChange={setPalette} productOnly={productOnly} />
         </Suspense>
       )}
-      <Narration />
+      {scope.floor && <Narration />}
       <Toaster />
     </div>
   );

@@ -6,6 +6,7 @@
 // hide the others.
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
+import { useScope } from "../../api/scope";
 import type { PullRequestEvent } from "../../api/types";
 import { ago, exactly, useNow } from "../../live/clock";
 import { Dialog } from "../../ui/Dialog";
@@ -16,14 +17,19 @@ import { RereadNote } from "./RereadNote";
 import s from "./board.module.css";
 
 export function PrDrawer({ project, pr, onClose, readOnly = false }: { project: string; pr: string; onClose: () => void; readOnly?: boolean }) {
-  const read = useQuery(q.board(project, undefined, pr.replace(/^#/, "")));
+  // A pull request is code, and the core keeps it on the floor even where a product credential may
+  // read the board (`app._the_product_owners_board` refuses `?pr=`): it is not asked for one (#247).
+  const scope = useScope();
+  const read = useQuery({ ...q.board(project, undefined, pr.replace(/^#/, "")), enabled: scope.floor });
   const writes = useBoardWrites(project);
   const now = useNow();
   const p = read.data?.pr;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={`Pull request ${p?.ref ?? `#${pr}`}`} width={720}>
       <RereadNote read={read} what="pull request" />
-      {read.isPending ? (
+      {scope.productOnly ? (
+        <Note icon="alert">This credential is for the product area, and a pull request is the floor's: it can be read with a floor credential, or the administrator's.</Note>
+      ) : read.isPending ? (
         <Skeleton w="100%" h={200} />
       ) : !p ? (
         <Note tone="alarm" icon="alert">
