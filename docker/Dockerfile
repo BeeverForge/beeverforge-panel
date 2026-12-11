@@ -38,10 +38,12 @@ COPY docker/panel.conf.template /etc/nginx/templates/default.conf.template
 COPY docker/nginx/ /etc/nginx/panel/
 COPY --chmod=0755 docker/panel-settings.envsh /docker-entrypoint.d/18-panel-settings.envsh
 
-# BEEVERFORGE_CORE_URL: where the core is. The default is the core's compose service and its port.
+# BEEVERFORGE_CORE_URL: where the core is. The default is the core's compose service, `core`, and
+# its port. Not `panel`: the core had that name until BeeverForge/beeverforge-oss#1117 gave it to
+# this image's own service, so an image on the core's network asking for it reaches itself.
 # BEEVERFORGE_PREVIEW_DOMAIN: the core's own setting, with the default its compose file gives it;
 # every request under it goes to the core whole. Empty turns that routing off.
-ENV BEEVERFORGE_CORE_URL=http://panel:8787 \
+ENV BEEVERFORGE_CORE_URL=http://core:8787 \
     BEEVERFORGE_PREVIEW_DOMAIN=preview.localhost \
     NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 \
     NGINX_ENVSUBST_FILTER=^PANEL_

@@ -67,7 +67,7 @@ docker run --network <the core's> -p 127.0.0.1:8787:8080 beeverforge-panel
 
 | setting | what it is | default |
 |---|---|---|
-| `BEEVERFORGE_CORE_URL` | where the core is: `http://<host>[:<port>]`, a name the container's DNS answers with an IPv4 address (a compose service), or an address | `http://panel:8787`, the core's compose service |
+| `BEEVERFORGE_CORE_URL` | where the core is: `http://<host>[:<port>]`, a name the container's DNS answers with an IPv4 address (a compose service), or an address | `http://core:8787`, the core's compose service |
 | `BEEVERFORGE_PREVIEW_DOMAIN` | the core's own setting, and it must be the same value: every request under it goes to the core whole. Empty turns that off | `preview.localhost` |
 
 A setting it cannot read stops the container with a sentence naming it.
