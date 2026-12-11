@@ -35,8 +35,10 @@ async function engine(page: Page, first: Frame[], again: () => Frame[], read: ()
 
 const scanButton = (page: Page) => page.getByRole("button", { name: "Pick up the next card now" });
 
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /** The engine's read as the simulator answers it, with a card of `project` staged on its line. */
-async function staged(page: Page, project: string): Promise<{ frame: Frame; issue: string }> {
+async function staged(page: Page, project: string): Promise<{ frame: Frame; issue: string; title: string }> {
   const speed = await simSpeed();
   try {
     await simSpeed(1);
@@ -44,8 +46,9 @@ async function staged(page: Page, project: string): Promise<{ frame: Frame; issu
     const live = (await simLive()).find((j) => j.project === project);
     expect(live, "the staged line must be running").toBeDefined();
     const frame = (await (await page.request.get("/api/v1/temporal/jobs")).json()) as Frame;
-    expect((frame.jobs as { project: string; issue: string }[]).some((j) => j.project === project && j.issue === live!.issue), "the read holds the staged job").toBe(true);
-    return { frame, issue: live!.issue };
+    const job = (frame.jobs as { project: string; issue: string; title?: string }[]).find((j) => j.project === project && j.issue === live!.issue);
+    expect(job, "the read holds the staged job").toBeDefined();
+    return { frame, issue: live!.issue, title: job!.title ?? "" };
   } finally {
     await simSpeed(speed);
   }
@@ -54,14 +57,15 @@ async function staged(page: Page, project: string): Promise<{ frame: Frame; issu
 // The core's tests/test_a_read_that_failed_is_not_an_empty_floor.py, its section 6: the route's own
 // degraded body, after a read with a job on the line, neither clears the floor nor hides why.
 test("a job list the engine could not read keeps the job on the floor and says why", async ({ page }) => {
-  const { frame: good, issue } = await staged(page, "atlas-docs");
+  const { frame: good, issue, title } = await staged(page, "atlas-docs");
   await engine(page, [good, BLIP], () => [BLIP], () => BLIP);
   await page.goto("/");
   const cabinet = page.getByRole("region", { name: "Production lines" });
   await expect(page.getByText(`(${DEADLINE})`)).toBeVisible();
   await expect(page.getByText(/^The job list could not be read just now — what is shown is what the engine said /)).toBeVisible();
   // The job the engine last gave is still on its line: a read that failed is not an empty floor.
-  await expect(cabinet.getByRole("article", { name: new RegExp(`^#${issue} `) })).toBeVisible();
+  // Named by its number and title: other lines have a card of the same number.
+  await expect(cabinet.getByRole("article", { name: new RegExp(`^#${issue} ${escaped(title)}, (held|at) `) })).toBeVisible();
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
@@ -135,7 +139,10 @@ test("a page whose stream dropped says so, in words that are not the factory's",
 test("a line whose pickup is switched off says what the server says of it, and stops promising", async ({ page }) => {
   const project = "quarry-api";
   const verdict = async () => (await (await page.request.get(`/api/v1/floor/${project}`)).json()) as { word: string; clause: string; cause?: string };
+  const enable = () => page.request.post(`/api/projects/${project}/enabled`, { data: { enabled: true } });
   try {
+    // Whatever another test left, the line starts switched on.
+    await enable();
     await page.goto(`/p/${project}`);
     const sentence = page.locator("main header p").first();
     const pickup = page.getByRole("switch", { name: `Pickup for ${project}` });
@@ -148,7 +155,7 @@ test("a line whose pickup is switched off says what the server says of it, and s
     await expect(sentence).toHaveText(`${off.word} — ${off.clause}`);
     await expect(sentence).not.toHaveText(/will be picked up/);
   } finally {
-    await page.request.post(`/api/projects/${project}/enabled`, { data: { enabled: true } });
+    await enable();
   }
   await expect.poll(async () => (await verdict()).cause, { timeout: 30_000 }).not.toBe("pickup_off");
 });
