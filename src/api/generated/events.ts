@@ -23,10 +23,12 @@ export type Forge = (string | null)
 export type Ci = (string | null)
 export type Board = (string | number | null)
 export type Enabled = (boolean | null)
+export type Rounds = (string | null)
 export type Box = ({
 [k: string]: unknown
 } | null)
 export type PickupPriority = (string[] | null)
+export type PickupRequiresAny = (string[] | null)
 export type Project2 = (string | null)
 export type Messages = (ChannelMessage[] | null)
 export type Kind2 = (string | null)
@@ -77,7 +79,13 @@ export type Project5 = string
 export type Private = boolean
 export type Room = boolean
 export type Session = string
-export type Kind5 = "history"
+export type Audience1 = string
+export type Kind5 = string
+export type Readers = string
+export type Name1 = (string | null)
+export type SharedBy = (string | null)
+export type SharedAt = (string | null)
+export type Kind6 = "history"
 export type Id4 = string
 export type At4 = string
 export type Project6 = (string | null)
@@ -98,14 +106,14 @@ export type Token3 = string
 export type Approve = string
 export type Reject = string
 export type Earlier = string
-export type Kind6 = "earlier"
+export type Kind7 = "earlier"
 export type Id6 = string
 export type At5 = string
 export type Project7 = (string | null)
 export type Product5 = string
 export type Turns1 = Turn[]
 export type Earlier1 = string
-export type Kind7 = "said"
+export type Kind8 = "said"
 export type Id7 = string
 export type At6 = string
 export type Project8 = (string | null)
@@ -119,7 +127,7 @@ export type Overheard1 = boolean
 export type Attachments1 = ({
 [k: string]: unknown
 }[] | null)
-export type Kind8 = "reply"
+export type Kind9 = "reply"
 export type Id9 = string
 export type At7 = string
 export type Project9 = (string | null)
@@ -134,12 +142,12 @@ export type Approve1 = string
 export type Reject1 = string
 export type Typed = string
 export type Final = boolean
-export type Kind9 = "staged"
+export type Kind10 = "staged"
 export type Id11 = string
 export type At8 = string
 export type Project10 = (string | null)
 export type Product8 = string
-export type Kind10 = "presence"
+export type Kind11 = "presence"
 export type Id12 = string
 export type At9 = string
 export type Project11 = (string | null)
@@ -147,7 +155,7 @@ export type Product9 = string
 export type State = ("idle" | "thinking" | "answering" | "offline")
 export type Ahead = number
 export type Stage = (string | null)
-export type Kind11 = "ack"
+export type Kind12 = "ack"
 export type Id13 = string
 export type At10 = string
 export type Project12 = (string | null)
@@ -157,19 +165,19 @@ export type Ok = boolean
 export type Text5 = string
 export type State1 = (string | null)
 export type Ahead1 = (number | null)
-export type Kind12 = "refused"
+export type Kind13 = "refused"
 export type Id15 = string
 export type At11 = string
 export type Project13 = (string | null)
 export type Product11 = (string | null)
 export type Why1 = string
 export type Id16 = (string | null)
-export type Kind13 = "resync"
+export type Kind14 = "resync"
 export type Id17 = string
 export type At12 = string
 export type Project14 = (string | null)
 export type Product12 = string
-export type Kind14 = "jobs"
+export type Kind15 = "jobs"
 export type Id18 = string
 export type At13 = string
 export type Project15 = (string | null)
@@ -200,7 +208,7 @@ export type Intake = ({
 export type Build = ({
 [k: string]: unknown
 } | null)
-export type Kind15 = "log"
+export type Kind16 = "log"
 export type Id19 = string
 export type At14 = string
 export type Project17 = (string | null)
@@ -208,9 +216,9 @@ export type Product14 = null
 export type Ts4 = string
 export type JobId = string
 export type TicketId = string
-export type Kind16 = ("state" | "agent_action" | "validation" | "review" | "pr" | "note" | "warning" | "error")
+export type Kind17 = ("state" | "agent_action" | "validation" | "review" | "pr" | "note" | "warning" | "error")
 export type Message = string
-export type Kind17 = "ended"
+export type Kind18 = "ended"
 export type Id20 = string
 export type At15 = string
 export type Project18 = (string | null)
@@ -266,8 +274,10 @@ forge?: Forge
 ci?: Ci
 board?: Board
 enabled?: Enabled
+rounds?: Rounds
 box?: Box
 pickup_priority?: PickupPriority
+pickup_requires_any?: PickupRequiresAny
 [k: string]: unknown
 }
 /**
@@ -365,17 +375,34 @@ data: SubscribedData
 [k: string]: unknown
 }
 /**
- * The socket follows a conversation now: the room, or one of the person's own.
+ * The socket follows a conversation now: the room, or one of the person's own. Its own
+ * `kind` is `subscribed`; who reads the conversation is `audience`, nested.
  */
 export interface SubscribedData {
 project: Project5
 private: Private
 room: Room
 session: Session
+audience: Audience
+[k: string]: unknown
+}
+/**
+ * WHO WILL READ A CONVERSATION, read before a person writes: what
+ * `product.shared.audience` says. `audience` is `project`, `owner` or `unknown`; `kind` is
+ * `room`, `shared` or `private`; `readers` is one plain sentence for the page's header; the
+ * rest only for a shared conversation.
+ */
+export interface Audience {
+audience: Audience1
+kind: Kind5
+readers: Readers
+name?: Name1
+shared_by?: SharedBy
+shared_at?: SharedAt
 [k: string]: unknown
 }
 export interface HistoryEvent {
-kind: Kind5
+kind: Kind6
 id: Id4
 at: At4
 project?: Project6
@@ -421,7 +448,7 @@ reject: Reject
 [k: string]: unknown
 }
 export interface EarlierEvent {
-kind: Kind6
+kind: Kind7
 id: Id6
 at: At5
 project?: Project7
@@ -438,7 +465,7 @@ earlier: Earlier1
 [k: string]: unknown
 }
 export interface SaidEvent {
-kind: Kind7
+kind: Kind8
 id: Id7
 at: At6
 project?: Project8
@@ -460,7 +487,7 @@ attachments?: Attachments1
 [k: string]: unknown
 }
 export interface ReplyEvent {
-kind: Kind8
+kind: Kind9
 id: Id9
 at: At7
 project?: Project9
@@ -492,7 +519,7 @@ typed: Typed
 [k: string]: unknown
 }
 export interface StagedEvent {
-kind: Kind9
+kind: Kind10
 id: Id11
 at: At8
 project?: Project10
@@ -508,7 +535,7 @@ staged: (Staged | null)
 [k: string]: unknown
 }
 export interface PresenceEvent {
-kind: Kind10
+kind: Kind11
 id: Id12
 at: At9
 project?: Project11
@@ -527,7 +554,7 @@ stage?: Stage
 [k: string]: unknown
 }
 export interface AckEvent {
-kind: Kind11
+kind: Kind12
 id: Id13
 at: At10
 project?: Project12
@@ -547,7 +574,7 @@ ahead?: Ahead1
 [k: string]: unknown
 }
 export interface RefusedEvent {
-kind: Kind12
+kind: Kind13
 id: Id15
 at: At11
 project?: Project13
@@ -564,7 +591,7 @@ id?: Id16
 [k: string]: unknown
 }
 export interface ResyncEvent {
-kind: Kind13
+kind: Kind14
 id: Id17
 at: At12
 project?: Project14
@@ -579,7 +606,7 @@ export interface ResyncData {
 [k: string]: unknown
 }
 export interface JobsEvent {
-kind: Kind14
+kind: Kind15
 id: Id18
 at: At13
 project?: Project15
@@ -628,7 +655,7 @@ options?: Options1
 [k: string]: unknown
 }
 export interface LogEvent {
-kind: Kind15
+kind: Kind16
 id: Id19
 at: At14
 project?: Project17
@@ -643,7 +670,7 @@ export interface LogData {
 ts: Ts4
 job_id: JobId
 ticket_id: TicketId
-kind: Kind16
+kind: Kind17
 message: Message
 data?: Data
 [k: string]: unknown
@@ -652,7 +679,7 @@ export interface Data {
 [k: string]: unknown
 }
 export interface EndedEvent {
-kind: Kind17
+kind: Kind18
 id: Id20
 at: At15
 project?: Project18

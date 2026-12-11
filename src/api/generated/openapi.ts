@@ -269,6 +269,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{name}/rounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Rounds
+         * @description Turn a project's scheduled rounds on or off, leaving its pickup as it is.
+         *
+         *     A mapping onto the `project_set_rounds` action (C-23).
+         */
+        post: operations["set_rounds_api_projects__name__rounds_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/memory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Memory
+         * @description What the product role remembers about a project, as one archive streamed to the caller —
+         *     the `project_memory_export` row's archive, deleted here once it is sent: the copy that leaves
+         *     is the caller's, and none is left behind on the server.
+         */
+        get: operations["export_memory_api_projects__name__memory_get"];
+        put?: never;
+        /**
+         * Import Memory
+         * @description An archive `GET /api/projects/{name}/memory` streamed, sent back as this request's body and
+         *     restored by the `project_memory_import` row — kept in the deployment's import folder only
+         *     while the row reads it.
+         */
+        post: operations["import_memory_api_projects__name__memory_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/address": {
         parameters: {
             query?: never;
@@ -2540,7 +2590,19 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** BoardCard */
+        /**
+         * BoardCard
+         * @description One card of a board read.
+         *
+         *     `requester` is who asked for the card, as the platform names people, and `requester_forge` the
+         *     same person as the tracker names them. Both are read from the card's text: its front matter,
+         *     else the labelled line an older card carries. `null` means the text names nobody, never an
+         *     empty string. `requester_read` is `false` when there was no text to read them from, so who asked
+         *     cannot be told, which is not the same as nobody.
+         *
+         *     THESE ARE THE CARD'S OWN TEXT: anybody who can write the card can change them. A rule about who
+         *     may do what holds them no higher than the card's body.
+         */
         BoardCard: {
             /** Ref */
             ref?: string | null;
@@ -2552,6 +2614,12 @@ export interface components {
             labels?: string[] | null;
             /** Updated At */
             updated_at?: string | null;
+            /** Requester */
+            requester?: string | null;
+            /** Requester Forge */
+            requester_forge?: string | null;
+            /** Requester Read */
+            requester_read?: boolean | null;
         } & {
             [key: string]: unknown;
         };
@@ -3546,12 +3614,16 @@ export interface components {
             board?: string | number | null;
             /** Enabled */
             enabled?: boolean | null;
+            /** Rounds */
+            rounds?: string | null;
             /** Box */
             box?: {
                 [key: string]: unknown;
             } | null;
             /** Pickup Priority */
             pickup_priority?: string[] | null;
+            /** Pickup Requires Any */
+            pickup_requires_any?: string[] | null;
         } & {
             [key: string]: unknown;
         };
@@ -3630,6 +3702,11 @@ export interface components {
             detail?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        /** RoundsToggle */
+        RoundsToggle: {
+            /** Rounds */
+            rounds: string;
         };
         /**
          * ScanResult
@@ -4585,6 +4662,113 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_rounds_api_projects__name__rounds_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string;
+            };
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoundsToggle"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_memory_api_projects__name__memory_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string;
+            };
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/gzip": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_memory_api_projects__name__memory_post: {
+        parameters: {
+            query?: {
+                replace?: boolean;
+            };
+            header?: {
+                authorization?: string;
+            };
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
