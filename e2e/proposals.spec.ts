@@ -218,7 +218,7 @@ test.describe("the tech lead's proposal", () => {
     await expect(what, "the instruction is not drawn whole").toBeVisible();
     const button = techLead(page).getByRole("button", { name: "Do it" });
     const [text, press] = [(await what.boundingBox())!, (await button.boundingBox())!];
-    expect(text.y + text.height, "the instruction is below the button that carries it out").toBeLessThanOrEqual(press.y);
+    expect(text.y + text.height, "the instruction is not above the button that carries it out").toBeLessThanOrEqual(press.y);
     // The press names the proposal; what it does is the server's, so the page adds nothing of its own.
     const pressed = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === `/api/messages/${LINE}/suggestion`);
     await page.route(`**/api/messages/${LINE}/suggestion`, (route) => route.fulfill({ json: { ok: true, message: "sent back" } }));
@@ -251,11 +251,13 @@ test.describe("the tech lead's conversation", () => {
     const QUESTION = `Where does the held card stand? (${Date.now()})`;
     await techLead(page).getByLabel("Ask the tech lead").fill(QUESTION);
     await techLead(page).getByRole("button", { name: "Ask", exact: true }).click();
-    await expect(thread.locator('li[data-who="tl"]').filter({ hasText: ANSWER })).toHaveCount(before + 1, { timeout: 20_000 });
+    const answers = thread.locator('li[data-who="tl"]').filter({ hasText: ANSWER });
+    await expect(answers).toHaveCount(before + 1, { timeout: 20_000 });
     const asked = thread.locator('li[data-who="you"]').filter({ hasText: QUESTION });
     for (const when of ["before", "after"]) {
       if (when === "after") await page.reload();
       await expect(asked, `${when} the refresh the person's question is not once on their own side`).toHaveCount(1);
+      await expect(answers, `${when} the refresh the tech lead's answers are not each drawn once`).toHaveCount(before + 1);
       const rows = await thread.locator("li[data-who]").evaluateAll((li) => li.map((l) => l.textContent ?? ""));
       expect(rows.filter((r) => r.includes(QUESTION)), `${when} the refresh the question is drawn more than once`).toHaveLength(1);
       // The newest answer is the one to this question, and it comes after it.
@@ -271,6 +273,8 @@ test.describe("the tech lead's conversation", () => {
     await fetch(`${SIM}/__sim/confirm?project=${LINE}&text=${encodeURIComponent(text)}`, { method: "POST" });
     await page.goto(`/p/${LINE}`);
     const question = techLead(page).locator("li").filter({ hasText: text });
+    // The factory records the question as an `asked` row too; it is drawn once, where it is answered.
+    await expect(question, "the question is drawn twice: as a turn and as the pending question").toHaveCount(1);
     await expect(question.getByRole("button")).toHaveText(["approve · Approve", "reject · Reject"]);
     const answered = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === `/api/messages/${LINE}/answer`);
     await question.getByRole("button", { name: "approve · Approve" }).click();
