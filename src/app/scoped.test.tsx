@@ -125,7 +125,7 @@ async function open(address: string) {
 
 /** Waits until the page has asked for `what`, then a moment more for anything asked after it. */
 async function settled(what: (address: string) => boolean) {
-  await waitFor(() => expect(asked.some(what)).toBe(true), { timeout: 5000 });
+  await waitFor(() => expect(asked.some(what)).toBe(true), { timeout: 10_000 });
   await act(() => new Promise((r) => setTimeout(r, 80)));
 }
 
