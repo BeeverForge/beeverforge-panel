@@ -27,6 +27,7 @@ import { waitedFrom } from "../answer/waiting";
 import { usePickup, useScan } from "../answer/useAnswer";
 import { placeOf, stationTimes } from "../floor/model";
 import { AlsoCauses, Command, commandBeside, Meta } from "../floor/Verdict";
+import { boxOf } from "../floor/box";
 import { LogFeed } from "../logs/LogFeed";
 import { StationStrip } from "./StationStrip";
 import { TechLead } from "./TechLead";
@@ -320,11 +321,13 @@ function Cockpit({ project }: { project: string }) {
   const c = useQuery(q.cockpit(project));
   const d = c.data;
   const engineAt = safeHref(d?.links?.temporal);
-  // The tracker, the forge and the board are the project row's, not the cockpit's: they are said
-  // whether or not the line's settings could be read.
+  // The tracker, the forge, the board and the box are the project row's, not the cockpit's: they
+  // are said whether or not the line's settings could be read. The box, which changes while the page
+  // is open, is unknown once the newest read of the project list failed (#64).
   const projects = useProjects();
   const row = projects.data?.find((p) => p.name === project);
   const board = row?.board;
+  const box = boxOf(row?.box, !projects.isError);
   return (
     <section className={s.panel} aria-labelledby="cockpit-title">
       <h2 id="cockpit-title" className={s.panelTitle}>
@@ -349,6 +352,28 @@ function Cockpit({ project }: { project: string }) {
           {/* "None named" is the registry's answer, so it needs the row: a list never read, or one
               without this line, says nothing of the board (#64). */}
           <dd>{projects.isPending ? <Skeleton w="40%" h={12} /> : !row ? <Unsaid what="unknown" /> : board != null && board !== "" ? String(board) : <Unsaid what="none named" />}</dd>
+        </div>
+        <div>
+          <dt>Box</dt>
+          <dd>
+            {projects.isPending ? (
+              <Skeleton w="60%" h={12} />
+            ) : box ? (
+              // The whole reason, not a title: on this page it is read by whoever cannot hover.
+              <>
+                <span className={s.boxState} data-tone={box.tone}>
+                  {box.state}
+                </span>
+                {box.reason && (
+                  <span className={s.boxWhy}>
+                    <Said text={box.reason} />
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className={s.sub}>not reported by the server</span>
+            )}
+          </dd>
         </div>
       </dl>
       {c.isPending ? (

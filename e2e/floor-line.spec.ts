@@ -1,7 +1,8 @@
 // BeeverForge/beeverforge-panel#258 (part of #82). On the floor, every line says the server's
 // sentence for it with a card on it or not, and the state of its box beside its pickup switch, with
-// why. Against the simulator, whose boxes are proven; a refused box and an unread one are written
-// over the server's own answer, since no box in the test bed is either.
+// why; a line's page says the box and the whole reason as text. Against the simulator, whose boxes
+// are proven; a refused box and an unread one are written over the server's own answer, since no
+// box in the test bed is either.
 import { expect, test, type Page } from "@playwright/test";
 import { simLive, simSpeed, simStage } from "./sim";
 
@@ -48,6 +49,15 @@ test("a box the poller refuses and one nobody could read are told apart, in word
   };
   expect(await unproven.evaluate(colour)).not.toBe(await unknown.evaluate(colour));
   expect(await unproven.evaluate(dot)).not.toBe(await unknown.evaluate(dot));
+});
+
+test("a line's page says its box and the server's whole reason, as text", async ({ page }) => {
+  const rows = (await (await page.request.get("/api/v1/projects")).json()) as Row[];
+  const row = rows[0]!;
+  await page.goto(`/p/${encodeURIComponent(row.name)}`);
+  const said = page.getByRole("region", { name: "How this line runs" }).locator("dt", { hasText: /^Box$/ }).locator("xpath=following-sibling::dd[1]");
+  await expect(said).toContainText(row.box!.state!);
+  await expect(said).toContainText(row.box!.detail!);
 });
 
 test("a line with a card on it says the server's sentence under its word", async ({ page }) => {

@@ -628,6 +628,23 @@
     margin: 0;
     overflow-wrap: anywhere;
   }
+  /* The box's state in its own colour: alarm for a box the poller refuses, Warm Grey for one
+     nobody could read, so unknown never reads as unproven. Its reason is under it, whole. */
+  .boxState {
+    font-weight: 600;
+  }
+  .boxState[data-tone="alarm"] {
+    color: var(--alarm);
+  }
+  .boxState[data-tone="unknown"] {
+    color: var(--text-3);
+  }
+  .boxWhy {
+    display: block;
+    margin-top: 2px;
+    font-size: var(--t-12);
+    color: var(--text-3);
+  }
   .how summary {
     cursor: pointer;
     font-size: var(--t-12);
