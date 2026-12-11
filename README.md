@@ -103,9 +103,14 @@ A setting it cannot read stops the container with a sentence naming it.
 Nothing on the deployment's host may be framed. The page's policy is `default-src 'self'` and allows
 no inline script or style, except the `<style>` elements two of the panel's libraries write, let in
 by a nonce minted for each response. No request leaves the deployment. An image named in a card, a
-pull request or an agent's message is never drawn: it is a link to follow, or text. The image's log leaves out every query string, where a
-socket's credential travels. TLS is the deployment's to put in front, as it is for the core: the
-image passes on the `X-Forwarded-Proto` it receives and sets none.
+pull request or an agent's message is never drawn: it is a link to follow, or text. TLS is the
+deployment's to put in front, as it is for the core: the image passes on the `X-Forwarded-Proto` it
+receives and sets none.
+
+The image's log leaves out every query string, because the core reads a credential from `?token=`
+on any request. nginx quotes a request whole in an error line, so the image writes none below
+`crit`. A request the core did not answer is in the access log instead, with the core's address that
+was tried (`core=`, `-` when the name did not resolve) and what came back (`core_status=`).
 
 A new page route needs its address in `docker/panel.conf.template`; `npm run test:image` asks the
 image for every route the router has.

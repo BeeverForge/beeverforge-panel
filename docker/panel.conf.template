@@ -25,11 +25,18 @@ map $panel_upgrade $panel_connection {
     "" close;
 }
 
-# The log leaves the query out: a socket, a preview's door and an invitation carry a key there.
+# The log leaves the query out. The core's gate reads a credential from `?token=` on any request
+# that sends no header or cookie, and a socket, a preview's door and an invitation carry a key there.
 map $request_uri $panel_logged_path {
     "~^(?<panel_path_only>[^?]*)" $panel_path_only;
 }
-log_format panel '$remote_addr [$time_local] "$request_method $panel_logged_path $server_protocol" $status $body_bytes_sent host="$http_host"';
+# Which core address was tried and what it answered: what an error line would have said about a core
+# that did not answer (`-` where its name did not resolve), without the request line.
+log_format panel '$remote_addr [$time_local] "$request_method $panel_logged_path $server_protocol" $status $body_bytes_sent host="$http_host" core="$upstream_addr" core_status="$upstream_status"';
+# An error line quotes the request line whole, query included, and nginx has no way to shorten it:
+# so no request's error is written, on any host or path. What is written at `crit` concerns this
+# server, not a request. A core that did not answer is in the access log, and says so to the browser.
+error_log /var/log/nginx/error.log crit;
 
 # ── a preview ────────────────────────────────────────────────────────────────────────────────────
 # Chosen by the Host before any path is read: a preview's host never gets a file of the panel's, and
@@ -40,8 +47,6 @@ server {
 
     set $panel_core "${PANEL_CORE}";
     access_log /var/log/nginx/access.log panel;
-    # An error line quotes the request, and a preview's door has its key in the query.
-    error_log /var/log/nginx/error.log crit;
 
     location / {
         include panel/proxy.conf;
@@ -69,19 +74,6 @@ server {
     # Every other path is the core's, as the browser wrote it: `proxy_pass` with no path of its own
     # forwards the request line untouched.
     location / {
-        include panel/proxy.conf;
-        proxy_pass $panel_core;
-    }
-    # The streams, the sockets and the sign-in can carry a credential in the query, so their failures
-    # are not written with the request line in them.
-    location ~ ^/api/(?:stream|product/stream|temporal/stream|inbox/stream|jobs/[^/]+/[^/]+/stream)$ {
-        error_log /var/log/nginx/error.log crit;
-        include panel/proxy.conf;
-        proxy_pass $panel_core;
-    }
-    # A pattern, not a prefix: nginx answers a prefix's bare name (`/auth`) with a redirect of its own.
-    location ~ ^/auth/ {
-        error_log /var/log/nginx/error.log crit;
         include panel/proxy.conf;
         proxy_pass $panel_core;
     }
