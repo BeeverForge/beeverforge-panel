@@ -16,7 +16,7 @@ Every capability of the core's `beeverforge/api/panel.html`, and where it is in 
 - Line numbers refer to the commits above. Old lines are lines of `panel.html`.
 - `core #N` is an issue or pull request of BeeverForge/beeverforge-oss; a bare `#N` is this repository's.
 - One row is one thing a person can see or do. Where two areas meet, the same capability can have a row in each, so the counts overlap.
-- This document replaces the parity table that was in [COMPARISON.md](../COMPARISON.md).
+- This document replaces the parity table that was in `COMPARISON.md`. A row that cites `COMPARISON.md:<line>` cites [that file at `e7a9851`](https://github.com/BeeverForge/beeverforge-panel/blob/e7a9851/COMPARISON.md). It has since been folded into the README's [Beside the core's page](../README.md#beside-the-cores-page) and the [last section](#defects-of-panelhtml-not-carried-over) of this document (#229).
 
 ## Outcomes
 
@@ -703,3 +703,13 @@ Paths in "New-panel test" are from the new panel's root. `file.tsx:n` under "Not
 - Server-only cases in these files were not audited; only the cases that execute or read page code.
 - Logs and cost files are put in #14 ("the panel as a whole"), because none of #15 to #17 names them.
 - The 23 were found by following imports from the 84. Core tests reaching the page some other way were not searched for again.
+
+## Defects of `panel.html` not carried over
+
+Found while reading the page in November 2026, before this audit, and listed in `COMPARISON.md` until it was folded in here. None of them is in this panel. They are the old page's, and are not gaps.
+
+1. The census line and the "+N more" row never render: the page reads `censusLine` and `alsoMore`, the server sends `census_line` and `also_more` (A34). Still so at core `4f79e11f` (`panel.html:1696`, `:1708`).
+2. Project names and issue numbers reach four request paths unencoded.
+3. Toasts are not announced, and every overlay shares one `z-index`, so stacking is DOM order.
+4. Mounting the tech-lead widget removes the product-owner dock, and its timer outlives the page (B46).
+5. A handful of strings are Portuguese in an English page.
