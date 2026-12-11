@@ -1,0 +1,87 @@
+<!doctype html>
+<!-- A prototype of the product page, for approval before it is built (BeeverForge/beeverforge-panel#225).
+     Static and self-contained: open this file in a browser. Every name and sentence in it is synthetic,
+     in the words the test bed's product role uses; none of it is read from a server. -->
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Product · harbour-ledger · prototype for #225</title>
+    <script>
+      // Before the first paint: the theme and whether the prototype's own controls show.
+      (function () {
+        var q = new URLSearchParams(location.search);
+        var t = q.get("theme") || (function () { try { return localStorage.getItem("bf_proto_theme"); } catch (e) { return null; } })();
+        if (t === "light") document.documentElement.dataset.theme = "light";
+        if (q.get("chrome") === "0") document.documentElement.dataset.chrome = "0";
+      })();
+    </script>
+    <link rel="stylesheet" href="prototype.css" />
+    <script src="prototype.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#say">Skip to the message box</a>
+
+    <!-- The top bar is today's shell, drawn for context. The one change is "Requirements", the page #224 builds. -->
+    <header class="top">
+      <a class="brand" href="#" aria-label="BeeverForge — the floor">
+        <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="7" fill="#1F1F24" />
+          <g transform="translate(2 7) scale(.115)">
+            <g transform="translate(-70 -115)" fill="none" stroke="#FAF9F6" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M164 243 C149 225 147 194 124 180 C105 168 88 174 79 187 C62 213 89 240 116 246 C133 250 149 248 164 243" stroke="#D4A24C" />
+              <path d="M164 243 C158 218 170 183 198 164" />
+              <path d="M198 164 C215 154 230 143 243 133 C237 120 252 113 262 125 C280 121 290 130 300 137 L308 141 C316 145 309 160 302 163 L292 166 C279 170 273 181 274 193 C274 213 263 233 249 241 C258 235 270 242 273 254" />
+              <path d="M273 254 L194 254 C180 254 170 250 164 243" />
+            </g>
+          </g>
+        </svg>
+        <b>Floor</b>
+      </a>
+      <svg class="crumb" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5" /></svg>
+      <button type="button" class="picker" aria-label="harbour-ledger — choose another line">
+        <i class="dot" data-tone="run" aria-hidden="true"></i><span>harbour-ledger</span>
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 6 4.5 4.5L12.5 6" /></svg>
+      </button>
+      <span class="vrule" aria-hidden="true"></span>
+      <nav class="pages" aria-label="Pages of harbour-ledger" data-icons="line board logs costs product reqs">
+        <a href="#" data-icon="line">Line</a>
+        <a href="#" data-icon="board">Board</a>
+        <a href="#" data-icon="logs">Logs</a>
+        <a href="#" data-icon="costs">Costs</a>
+        <a href="#" data-icon="product" aria-current="page">Product</a>
+        <a href="https://github.com/BeeverForge/beeverforge-panel/issues/224" data-icon="reqs" title="The requirements page, built in #224">Requirements</a>
+      </nav>
+      <button type="button" class="pagesBtn" aria-label="Product — choose another page" data-icon="product">Product</button>
+      <div class="topRight">
+        <span class="live" role="status"><i class="dot" data-tone="ok" aria-hidden="true"></i><b>live</b></span>
+        <button type="button" class="btn icon" id="theme" aria-label="Switch to the light theme" data-icon="theme"></button>
+        <button type="button" class="find" aria-keyshortcuts="Control+K" data-icon="search"><span>Find</span><kbd>Ctrl K</kbd></button>
+      </div>
+    </header>
+
+    <div class="room" id="room">
+      <aside class="rail" id="rail" aria-labelledby="rail-title"></aside>
+      <main class="chat" id="chat" aria-labelledby="chat-title">
+        <header class="chatHead" id="chatHead"></header>
+        <div class="linkBar" id="linkBar" role="status" hidden></div>
+        <div class="threadWrap">
+          <button type="button" class="float up" id="toAsk" hidden></button>
+          <div class="thread" id="thread" tabindex="0" role="log" aria-labelledby="chat-title"></div>
+          <button type="button" class="float down" id="toEnd" hidden></button>
+        </div>
+        <form class="composer" id="composer" aria-label="Write a message"></form>
+      </main>
+      <aside class="panel" id="panel" aria-labelledby="panel-title" hidden>
+        <div class="handle" id="handle" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="panel" aria-label="Resize the panel"><i aria-hidden="true"></i></div>
+        <div class="panelIn" id="panelIn"></div>
+      </aside>
+    </div>
+    <div class="scrim" id="scrim" hidden></div>
+
+    <div class="proto" id="proto">
+      <button type="button" aria-expanded="false" aria-controls="protoNav">Prototype: screens and states</button>
+      <nav id="protoNav" aria-label="Prototype screens and states" hidden></nav>
+    </div>
+  </body>
+</html>
