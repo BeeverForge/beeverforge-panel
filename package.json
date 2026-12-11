@@ -27,7 +27,7 @@
     "image": "docker build -f docker/Dockerfile -t beeverforge-panel .",
     "typecheck": "tsc -b",
     "lint": "eslint .",
-    "lint:sh": "shellcheck -s bash scripts/rig.bash scripts/rig-install-check.bash scripts/box-e2e.bash && shellcheck -s sh docker/panel-settings.envsh",
+    "lint:sh": "shellcheck -s bash scripts/rig.bash scripts/rig-install-check.bash scripts/box-e2e.bash scripts/apt-archive-only.bash && shellcheck -s sh docker/panel-settings.envsh",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:image": "vitest run --config vitest.image.config.ts",
