@@ -21,14 +21,15 @@ export interface BoxSaid {
 // in the colour of one nobody could read: the panel does not decide whether such a box is refused.
 const TONE: Record<string, BoxSaid["tone"]> = { proven: "quiet", expired: "alarm", unproven: "alarm", unknown: "unknown" };
 
-/** What a project row says of its box. `known` is false once the newest read of the project list
- *  failed: the row is then the last one read, and its box is not repeated as this moment's (#64).
- *  Null when the row carries no box: that says nothing either way, so nothing is drawn. */
+/** What a project row says of its box. Null when the row carries no box: that says nothing either
+ *  way, so nothing is drawn, and a failed read does not change it into a box nobody reported.
+ *  `known` is false once the newest read of the project list failed: the row is then the last one
+ *  read, and a box it reported is not repeated as this moment's (#64). */
 export function boxOf(box: BoxHealth | null | undefined, known = true): BoxSaid | null {
+  if (!box) return null;
   if (!known) {
     return { state: "unknown", word: "Box unknown", reason: "the project list could not be read just now, so whether this box is proven is not known", tone: "unknown" };
   }
-  if (!box) return null;
   const state = box.state?.trim() || "unknown";
   // A proven box carries no sentence (`detail` is the reason the poller refuses one): when it was
   // proven and on which image are what the old page's chip said of it.

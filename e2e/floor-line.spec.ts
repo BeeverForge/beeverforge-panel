@@ -13,14 +13,23 @@ interface Row {
 
 const lineLabel = (page: Page, project: string) =>
   page.getByRole("region", { name: "Production lines" }).getByRole("link", { name: project, exact: true }).locator("..");
+/** The box's mark in a line's label: its word, then the reason a screen reader is read after it. */
+const boxMark = (label: ReturnType<typeof lineLabel>, state: string) => label.getByText(new RegExp(`^Box ${state}( — |$)`));
 
-test("every line says its box beside its pickup switch, as the server gives it", async ({ page }) => {
+/** The simulator's boxes, each with the sentence it gives them: a reason to compare against. */
+async function provenRows(page: Page) {
   const rows = (await (await page.request.get("/api/v1/projects")).json()) as Row[];
   expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) expect(row.box?.detail, `${row.name}'s box carries the simulator's sentence`).toBeTruthy();
+  return rows;
+}
+
+test("every line says its box beside its pickup switch, as the server gives it", async ({ page }) => {
+  const rows = await provenRows(page);
   await page.goto("/");
   for (const row of rows) {
     const label = lineLabel(page, row.name);
-    const mark = label.getByText(`Box ${row.box!.state}`, { exact: true });
+    const mark = boxMark(label, row.box!.state!);
     await expect(mark).toBeVisible();
     await expect(mark).toHaveAttribute("title", row.box!.detail!);
     // Beside the switch: one foot holds both.
@@ -37,8 +46,8 @@ test("a box the poller refuses and one nobody could read are told apart, in word
   });
   const rows = (await (await page.request.get("/api/v1/projects")).json()) as Row[];
   await page.goto("/");
-  const unproven = lineLabel(page, rows[0]!.name).getByText("Box unproven", { exact: true });
-  const unknown = lineLabel(page, rows[1]!.name).getByText("Box unknown", { exact: true });
+  const unproven = boxMark(lineLabel(page, rows[0]!.name), "unproven");
+  const unknown = boxMark(lineLabel(page, rows[1]!.name), "unknown");
   await expect(unproven).toBeVisible();
   await expect(unknown).toBeVisible();
   await expect(unknown).toHaveAttribute("title", "the proof could not be read from here");
@@ -52,8 +61,7 @@ test("a box the poller refuses and one nobody could read are told apart, in word
 });
 
 test("a line's page says its box and the server's whole reason, as text", async ({ page }) => {
-  const rows = (await (await page.request.get("/api/v1/projects")).json()) as Row[];
-  const row = rows[0]!;
+  const row = (await provenRows(page))[0]!;
   await page.goto(`/p/${encodeURIComponent(row.name)}`);
   const said = page.getByRole("region", { name: "How this line runs" }).locator("dt", { hasText: /^Box$/ }).locator("xpath=following-sibling::dd[1]");
   await expect(said).toContainText(row.box!.state!);

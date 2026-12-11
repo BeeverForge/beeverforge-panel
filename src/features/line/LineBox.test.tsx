@@ -133,4 +133,17 @@ describe("a line's box on its page", () => {
     open();
     expect(await within(await boxSaid()).findByText("not reported by the server")).toBeTruthy();
   });
+
+  it("is not made up by a failed read where the row carried none", async () => {
+    server.box = undefined;
+    open();
+    const dd = await boxSaid();
+    await within(dd).findByText("not reported by the server");
+    server.projectsFail = true;
+    await act(async () => void (await client.refetchQueries({ queryKey: keys.projects })));
+    // The page has taken the failed read in: its pickup, beside the title, is unknown now.
+    await screen.findByText("Pickup unknown");
+    expect(within(dd).getByText("not reported by the server")).toBeTruthy();
+    expect(within(dd).queryByText("unknown")).toBeNull();
+  });
 });

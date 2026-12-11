@@ -188,6 +188,16 @@ describe("a line's box on the floor", () => {
     expect(within(label).queryByText(/^Box /)).toBeNull();
   });
 
+  it("is not made up by a failed read where the row carried none", async () => {
+    open();
+    const label = await labelOf("acme");
+    await within(label).findByText("Pickup on");
+    server.projectsFail = true;
+    await act(async () => void (await client.refetchQueries({ queryKey: keys.projects })));
+    await within(label).findByText("Pickup unknown");
+    expect(within(label).queryByText(/^Box /)).toBeNull();
+  });
+
   it("is unknown, not proven, once the newest read of the project list failed", async () => {
     server.projects = [{ name: "acme", enabled: true, box: { state: "proven", gate: "", detail: "", image: "", at: "2026-12-09T10:04:00Z" } }];
     open();
