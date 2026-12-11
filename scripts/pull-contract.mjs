@@ -25,6 +25,9 @@ const FILES = {
   // The core's guard that the page speaks English, whose Portuguese words `scripts/one-language.ts`
   // holds this repository's screens to (#14).
   "names/test_the_panel_speaks_one_language.py": "tests/test_the_panel_speaks_one_language.py",
+  // The handles the core reads as naming the product role in a room (`HANDLES`): the product room
+  // writes one in front of a room message, and reads them as already naming it (#16).
+  "product/addressing.py": "beeverforge/product/addressing.py",
 };
 
 const here = dirname(fileURLToPath(import.meta.url));

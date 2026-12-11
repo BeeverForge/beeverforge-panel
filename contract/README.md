@@ -9,11 +9,13 @@ named in `core-ref`. The files here are that commit's own, copied byte for byte:
 | `events.schema.json` | `docs/reference/events.schema.json`: every frame the streams send |
 | `vocabulary.json` | `docs/reference/vocabulary.json`: the words the server owns, as `/api/v1/vocabulary` answers them but for the panel's name |
 | `names/*.py` | seven guards from `tests/` and `beeverforge/deprecations.py`: the names the core refuses, the old ones it still reads until a release, and the Portuguese words the page may not show |
+| `product/addressing.py` | `beeverforge/product/addressing.py`: the handles the core reads as naming the product role in a room, which the product room writes in front of a room message |
 
 The panel reads the words from the running server, never from this copy. The copy is what
 `scripts/server-words.test.ts` holds the source to: no list the core owns is spelled in `src/`.
 `scripts/names.ts` reads its rules out of the guards in `names/`, and `scripts/one-language.ts` its
-word list, so they are the core's, never retyped here.
+word list, so they are the core's, never retyped here. `e2e/product-chat.spec.ts` reads the role's
+handles out of `product/addressing.py`.
 
 `src/api/generated/` is generated from them (`npm run gen:types`), and the rig installs the core at
 the same commit (`npm run rig:install`), so the types, the rig and the contract always come from
