@@ -96,6 +96,8 @@ image for every route the router has.
 commit of the core, named in `contract/core-ref`; the types in `src/api/generated/` are generated
 from the first two, and the rig installs the core at the same commit.
 [contract/README.md](contract/README.md) says how to move to a newer core.
+`scripts/contract-routes.test.ts` fails when `src/` calls an address under `/api/` that the contract
+does not list.
 
 ## The server's words
 
@@ -115,6 +117,9 @@ anywhere, an OpenFactory 0.7 name, the platform's former name, a route that name
 It reads the source, the simulator and scripts, the documents, the image's files, the workflows and
 the built files, and leaves out tests, comments and `node_modules`. `ALLOWED` in that file lists
 the few names said on purpose, each with its reason.
+
+The panel speaks English, whoever reads it. `scripts/one-language.ts` refuses, in the text of the
+panel's screens, the Portuguese words the core's guard refuses in `panel.html`, read from that guard.
 
 ## The test bed
 

@@ -19,6 +19,11 @@ const THE_CORES = [
   "/p/acme/board",
   "/p/acme/card/12",
   "/p/acme/card/owner/repo%2312",
+  // A repository-qualified reference with its slash encoded, which the core's
+  // `test_the_default_front_end_is_a_setting.py` serves the page at (#14).
+  "/p/acme/card/acme%2Fweb%231",
+  "/p/acme/preview/acme%2Fweb%231",
+  "/p/acme/card/PROJ%2F7",
   "/p/acme/pr/12",
   "/p/acme/preview/12",
   "/p/acme/preview/",
