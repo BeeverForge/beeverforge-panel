@@ -444,6 +444,20 @@ export interface Cockpit {
   hosted_boards?: string[];
 }
 
+/** `project_board_columns`'s `data` (`actions/catalog.py`, `_project_board_columns`): the board as
+ *  the platform reads it. `mapping` has every stage the core defines, in its order, with the column
+ *  that is it, or null for a stage no column is. `board` is null for a project with no board. */
+export interface BoardColumns {
+  project?: string;
+  board?: N<{ kind?: string; address?: string }>;
+  columns?: string[];
+  mapping?: Record<string, N<string>>;
+  /** The column that dispatches work; `pickup_on_board` is false when the board has no such column. */
+  pickup?: N<string>;
+  pickup_on_board?: boolean;
+  stages?: string[];
+}
+
 /** `POST /api/act/{name}` */
 export interface ActResult {
   ok: boolean;
