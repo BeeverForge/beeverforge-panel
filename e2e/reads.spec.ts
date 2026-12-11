@@ -89,6 +89,9 @@ test("a scan is not offered while the job list cannot be read, and is again once
 // drawn as a verdict about the factory, and a session the server declined is offered no scan.
 test("a floor the session may not read is said as refused, in the server's words, with no scan", async ({ page }) => {
   const detail = "this credential is scoped to product: it may not read the floor";
+  // An idle job list the engine answered: on its own it offers the scan (the test above), so the
+  // refusal is the only thing that can take it away here.
+  await engine(page, [IDLE], () => [IDLE], () => IDLE);
   await page.route("**/api/v1/floor**", (route) => route.fulfill({ status: 403, json: { detail } }));
   await page.goto("/");
   const floor = page.getByRole("region", { name: "The floor" });

@@ -86,14 +86,14 @@ describe("the engine read the query client makes", () => {
   });
 
   // The core's tests/test_a_frame_does_not_erase_what_it_omits.py (#14): a 200 that is not a frame
-  // (`null`, a string, a number) cannot blank the floor. The list stays, marked as not read now.
-  it.each([null, "unauthorized", 7])("keeps the last list when a read answers %j, which is no frame", async (junk) => {
+  // (`null`, a string, a number, a list) cannot blank the floor. It is read as a frame that said
+  // nothing: the list stays, marked as not read now, with the reason any such frame gets.
+  it.each([null, "unauthorized", 7, [job()]])("keeps the last list when a read answers %j, which is no frame", async (junk) => {
     answers.push(ok({ connected: true, jobs: [job()] }), () => new Response(JSON.stringify(junk)));
     await ask();
     await ask();
-    const got = read();
-    expect(got.jobs).toEqual([job()]);
-    expect(got.state).toBe("kept");
+    expect(read()).toMatchObject({ state: "kept", jobs: [job()], why: "the engine sent no job list" });
+    expect(Object.keys(client.getQueryData<EngineRead>(keys.engine)!)).not.toContain("0");
   });
 
   it("is current again once a read answers, and the mark goes", async () => {

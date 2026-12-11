@@ -7,8 +7,11 @@ import type { EngineJob, EngineRead } from "../api/types";
 /** A frame that omits a key keeps the last one. A frame that could not read the jobs (`jobs: null`)
  *  keeps the list the engine last gave, and says so: `jobs_read_at` is when that list was read and
  *  `jobs_unread` why the latest frame could not read it, both this page's and never the server's.
- *  A list a frame did read replaces the old one whole, `[]` included, so finished work leaves. */
-export function mergeEngineFrame(prev: EngineRead | undefined, frame: EngineRead, now = Date.now()): EngineRead {
+ *  A list a frame did read replaces the old one whole, `[]` included, so finished work leaves.
+ *  An answer that is no frame at all (`null`, a string, a number: a proxy's, or a misbehaving
+ *  server's) is read as one that said nothing, so it keeps what was there and marks the list. */
+export function mergeEngineFrame(prev: EngineRead | undefined, answer: EngineRead, now = Date.now()): EngineRead {
+  const frame: EngineRead = answer && typeof answer === "object" && !Array.isArray(answer) ? answer : {};
   const kept = prev ?? {};
   const merged: EngineRead = {
     ...frame,
