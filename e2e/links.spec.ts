@@ -66,7 +66,11 @@ test("a card's text, its preview and signing out link to nothing but a web addre
   await expect(drawer.getByText("its address could not be read, so it cannot be opened from here")).toHaveCount(2);
   await expect(drawer.getByRole("link", { name: "Try it" })).toHaveCount(0);
 
-  await expect(page.getByRole("link", { name: "Sign out" })).toHaveCount(0);
+  // Signing out stays where it is, says why it cannot be used, and has no address to follow.
+  const signOut = page.getByRole("link", { name: /^Sign out\s*—\s*unavailable/ }).first();
+  await expect(signOut).toHaveAttribute("aria-disabled", "true");
+  await expect(signOut).toHaveAttribute("title", "The server's sign-out address could not be read, so this page cannot sign you out.");
+  expect(await signOut.getAttribute("href")).toBeNull();
   expect(await notWeb(page)).toEqual([]);
   expect(dialogs).toEqual([]);
   expect(await page.title()).not.toBe("followed");

@@ -6,7 +6,7 @@ import { onAuth, setToken } from "../api/http";
 import { Dialog, DialogActions } from "../ui/Dialog";
 import { Button } from "../ui/Button";
 import { toast } from "../ui/toast";
-import { signInAt } from "./signIn";
+import { leaveFor, signInAt } from "./signIn";
 import s from "../features/answer/answers.module.css";
 
 export function AuthGate({ children }: { children: ReactNode }) {
@@ -20,7 +20,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       if (e.kind === "login") {
         // Every read refused at once names the sign-in page again: a refusal of it is said once.
         const login = signInAt(e.url, location.pathname + location.search);
-        if (login) location.assign(login);
+        if (login) leaveFor(login);
         else if (!refusedSaid) {
           refusedSaid = true;
           toast.alarm("Sign-in — not opened", "The server named a sign-in page whose address could not be read, so the panel does not go there. Ask whoever runs this deployment to check its sign-in provider.");

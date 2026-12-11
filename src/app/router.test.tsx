@@ -13,6 +13,7 @@ import { useLive, type Link } from "../live/status";
 import { WORDS } from "../testing/words";
 import { retryRead } from "./queryClient";
 import { routeTree } from "./router";
+import { SIGN_OUT_UNREADABLE } from "./SignOut";
 
 const server = vi.hoisted(() => ({
   who: "tester",
@@ -585,16 +586,19 @@ describe("signing out", () => {
     expect((await screen.findAllByRole("link", { name: "Sign out" })).map((a) => a.getAttribute("href"))).toEqual([`${window.location.origin}/auth/logout`]);
   });
 
-  it.each(["javascript:alert(1)", "data:text/html,x", "//evil.example/logout"])("is not offered at %s", async (address) => {
+  it.each(["javascript:alert(1)", "data:text/html,x", "//evil.example/logout"])("at %s is a way out that says why it cannot be followed, in the bar and under More", async (address) => {
     server.logout = address;
+    server.who = "";
     await open("/");
     await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
-    const menu = await (async () => {
-      fireEvent.click(await screen.findByRole("button", { name: "More" }));
-      return screen.findByRole("dialog", { name: "More" });
-    })();
-    expect(within(menu).queryByRole("link", { name: "Sign out" })).toBeNull();
-    expect(screen.queryAllByRole("link", { name: "Sign out" })).toEqual([]);
+    const named = /^Sign out\s*—\s*unavailable/;
+    const unfollowed = (link: HTMLElement) => [link.getAttribute("href"), link.getAttribute("aria-disabled"), link.getAttribute("title")];
+    expect((await screen.findAllByRole("link", { name: named })).map(unfollowed)).toEqual([[null, "true", SIGN_OUT_UNREADABLE]]);
+    // With nobody named, More is there for signing out alone: it stays, and says the same.
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    const menu = await screen.findByRole("dialog", { name: "More" });
+    expect(within(menu).getAllByRole("link", { name: named }).map(unfollowed)).toEqual([[null, "true", SIGN_OUT_UNREADABLE]]);
+    expect([...document.querySelectorAll("a[href]")].filter((a) => a.textContent?.includes("Sign out"))).toEqual([]);
   });
 });
 

@@ -7,3 +7,7 @@ export function signInAt(login: string, back: string): string | null {
   const page = safeHref(login);
   return page ? `${page}?next=${encodeURIComponent(back)}` : null;
 }
+
+/** Leaves the panel for `address`. Its own function so a test can see where the page would go:
+ *  jsdom cannot leave a page, and a browser's `location` cannot be replaced. */
+export const leaveFor = (address: string) => location.assign(address);

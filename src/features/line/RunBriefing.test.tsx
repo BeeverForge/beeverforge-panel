@@ -166,13 +166,16 @@ describe("the run's links", () => {
     expect(screen.getByTitle(ENGINE_LINK_UNREADABLE)).toBeTruthy();
   });
 
-  it.each([
-    ["https://forge.example/acme/pull/7", "https://forge.example/acme/pull/7"],
-    ["javascript:alert(1)", null],
-    ["vbscript:msgbox(1)", null],
-  ])("in the log, a pull request's line at %s links to %s", (url, href) => {
-    render(<Line e={{ ts: "2026-12-04T10:00:00Z", kind: "pr", message: "opened pull request #7", data: { url } }} />);
-    expect(screen.getByText("opened pull request #7").closest("a")?.getAttribute("href") ?? null).toBe(href);
+  it("in the log, a pull request's line at a web address links to it", () => {
+    const { container } = render(<Line e={{ ts: "2026-12-04T10:00:00Z", kind: "pr", message: "opened pull request #7", data: { url: "https://forge.example/acme/pull/7" } }} />);
+    expect(screen.getByRole("link", { name: "opened pull request #7" }).getAttribute("href")).toBe("https://forge.example/acme/pull/7");
+    expect(container.textContent).not.toContain("could not be read");
+  });
+
+  it.each(["javascript:alert(1)", "vbscript:msgbox(1)", "//evil.example/pull/7"])("in the log, a pull request's line at %s is no link, and says why", (url) => {
+    const { container } = render(<Line e={{ ts: "2026-12-04T10:00:00Z", kind: "pr", message: "opened pull request #7", data: { url } }} />);
+    expect(container.querySelector("a")).toBeNull();
+    expect(container.textContent).toContain("opened pull request #7 — the pull request's link could not be read, so it cannot be opened from here");
   });
 });
 
