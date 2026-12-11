@@ -34,8 +34,10 @@ map $request_uri $panel_logged_path {
 # that did not answer (`-` where its name did not resolve), without the request line.
 log_format panel '$remote_addr [$time_local] "$request_method $panel_logged_path $server_protocol" $status $body_bytes_sent host="$http_host" core="$upstream_addr" core_status="$upstream_status"';
 # An error line quotes the request line whole, query included, and nginx has no way to shorten it:
-# so no request's error is written, on any host or path. What is written at `crit` concerns this
-# server, not a request. A core that did not answer is in the access log, and says so to the browser.
+# so request errors below `crit` (a core that did not answer, timed out or broke off) are not
+# written, on any host or path. nginx logs a few request failures at `crit` itself, a full disk or a
+# failed write among them, and those can still quote one; no setting here stops that. A core that
+# did not answer is in the access log, and says so to the browser.
 error_log /var/log/nginx/error.log crit;
 
 # ── a preview ────────────────────────────────────────────────────────────────────────────────────

@@ -193,8 +193,9 @@ describe("a core that does not answer", () => {
     expect(logs).toContain("GET /api/v1/whoami");
     expect(logs, "a key in a query is in the log").not.toContain(SECRET);
     // nginx quotes the whole request line in an error line, so none is written; the access log says
-    // what the core did not answer, by path and status.
-    expect(logs, "a request's error is in the log").not.toMatch(/\[(?:error|warn)\]/);
+    // what the core did not answer, by path and status. Lines that quote no request (the server
+    // starting) are not what this is about.
+    expect(logs, "a request's error is in the log").not.toMatch(/\[[a-z]+\][^\n]*request: "/);
     expect(logs).toMatch(/"GET \/api\/v1\/projects HTTP\/1\.1" 50[24] \d+ host="[^"]*" core="[^"]*" core_status="[^"]*"/);
   });
 });

@@ -109,8 +109,10 @@ receives and sets none.
 
 The image's log leaves out every query string, because the core reads a credential from `?token=`
 on any request. nginx quotes a request whole in an error line, so the image writes none below
-`crit`. A request the core did not answer is in the access log instead, with the core's address that
-was tried (`core=`, `-` when the name did not resolve) and what came back (`core_status=`).
+`crit` (nginx logs a few request failures at `crit` itself, a full disk among them, and those can
+still quote one). A request the core did not answer is in the access log instead, with the core's
+address that was tried (`core=`, `-` when the name did not resolve) and what came back
+(`core_status=`).
 
 A new page route needs its address in `docker/panel.conf.template`; `npm run test:image` asks the
 image for every route the router has.
