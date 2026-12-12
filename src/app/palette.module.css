@@ -43,7 +43,9 @@
     outline: none;
   }
   .list {
-    max-height: min(420px, 60vh);
+    /* The third bound keeps the box above the strip the toasts hold at the bottom where no column
+       is free for them (#286): the box starts at 14vh, and its input row and borders take 53px. */
+    max-height: min(420px, 60vh, calc(100dvh - 14vh - 53px - var(--toast-room, 0px)));
     overflow: auto;
     padding: 6px;
   }

@@ -355,7 +355,7 @@ New paths are under `src/` unless they start with `docker/` or are root document
 ### Not examined in area C
 
 - Nothing was run. Worth a browser or live check: C39 (real Jira), C69 (real local forge), C45 (Ctrl+K over an open drawer).
-- Unconfirmed doubt, not a row: toasts take pointer events and sit outside the Radix dialog (src/ui/toast.module.css:16), so dismissing one may close an open drawer and lose a card draft.
+- Not a row: toasts take pointer events and sit outside the Radix dialog, so dismissing one closed an open drawer and lost a card draft. Confirmed in a browser and fixed in [#286](https://github.com/BeeverForge/beeverforge-panel/issues/286), with toasts that no longer lie over a dialog's controls (`src/ui/toastPlace.ts`, `e2e/toasts.spec.ts`).
 - Possible edge, part of C45: with card B cached, switching from editing card A to B may keep A's form text under B. Read from code only.
 - Not examined: the safety of react-markdown against the old `mdRender` subset. Hostile preview and pull request addresses were examined after the audit, in #228: they go through `ui/safeHref.ts`, as the old page's went through `safeUrl`.
 - Not examined: the page refusing a board credential on the product view (2102-2114), and merge gate/Needs you answers themselves (other areas), beyond what C44, C62 and C63 touch.
