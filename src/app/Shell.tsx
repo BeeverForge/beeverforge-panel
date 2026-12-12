@@ -25,9 +25,10 @@ const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ defa
 import type { FloorRead } from "../api/types";
 import { AskingAgain } from "./AskingAgain";
 import { Narration } from "./Narration";
-import { isProductAddress } from "./lines";
+import { isProductAddress, isProductRoom, roomLine } from "./lines";
 import { LineBar } from "./LineBar";
 import { MoreMenu } from "./MoreMenu";
+import { ProductRefused } from "./ProductRefused";
 import { SignOut } from "./SignOut";
 import s from "./shell.module.css";
 
@@ -188,10 +189,13 @@ export function Shell() {
             and for a product credential on the floor's address that was a column of 403s before
             the move to the product room. `whoami` is asked beside the words (main.tsx), so this
             is seldom seen. */}
-        {!scope.known || (productOnly && isProductAddress(path) && !isProductAddress(shown)) ? (
+        {!scope.known || (productOnly && isProductAddress(path) && !isProductAddress(shown)) || (scope.noProduct && !isProductRoom(path) && isProductRoom(shown)) ? (
           <Skeleton w="100%" h={300} />
         ) : productOnly && !isProductAddress(path) ? (
           <Navigate to="/product" replace />
+        ) : scope.noProduct && isProductRoom(path) ? (
+          // Refused before the room is drawn: none of its reads, actions or its socket is asked (#249).
+          <ProductRefused project={roomLine(path)} board={scope.board} />
         ) : (
           <Outlet />
         )}

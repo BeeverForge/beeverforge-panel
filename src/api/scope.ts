@@ -14,6 +14,14 @@ export interface Scope {
   /** The credential is for the product area alone: the product room and a board, read only. */
   productOnly: boolean;
   /**
+   * The product owner's area is refused it: a list of areas without `product`, a board credential
+   * (`["floor"]`) or one scoped to no area (`[]`). Its product room is refused by name, and nothing
+   * of the product area is asked for it (#249).
+   */
+  noProduct: boolean;
+  /** It is a board credential: the floor, without the product area. */
+  board: boolean;
+  /**
    * Whether the floor is asked: once the credential is known, for any credential but a product-only
    * one. A credential scoped to no area is asked too, and the floor's own sentence says it was
    * refused (#64). A `whoami` that could not be read counts as unscoped, as the core's page took
@@ -22,14 +30,16 @@ export interface Scope {
   floor: boolean;
 }
 
-const UNKNOWN: Scope = { known: false, productOnly: false, floor: false };
+const UNKNOWN: Scope = { known: false, productOnly: false, noProduct: false, board: false, floor: false };
 
 export function scopeOf(me: WhoamiRead | undefined, failed: boolean): Scope {
-  if (!me) return failed ? { known: true, productOnly: false, floor: true } : UNKNOWN;
+  if (!me) return failed ? { known: true, productOnly: false, noProduct: false, board: false, floor: true } : UNKNOWN;
   // `scopes: null` is unscoped, every ordinary token, and is not a list that lacks "floor".
   const scopes = me.scopes;
-  const productOnly = Array.isArray(scopes) && scopes.includes("product") && !scopes.includes("floor");
-  return { known: true, productOnly, floor: !productOnly };
+  const listed = Array.isArray(scopes);
+  const productOnly = listed && scopes.includes("product") && !scopes.includes("floor");
+  const noProduct = listed && !scopes.includes("product");
+  return { known: true, productOnly, noProduct, board: noProduct && scopes.includes("floor"), floor: !productOnly };
 }
 
 export function useScope(): Scope {

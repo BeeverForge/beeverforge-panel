@@ -1,16 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
-import { isFloorRoute } from "../src/testing/floorRoute";
+import { isFloorRoute, isProductRoute } from "../src/testing/floorRoute";
 
 // BeeverForge/beeverforge-panel#247. A credential for the product area alone is asked nothing the
 // core keeps for the floor, in a real browser: every request and socket the page opens is
 // recorded and read against the core's gate. The rig's own credential is unscoped, so `whoami` is
 // answered as a product credential's, and late: a page that asked before knowing would be caught.
-const asProduct = (page: Page) =>
+const as = (page: Page, scopes: string[]) =>
   page.route("**/api/v1/whoami", async (route) => {
     const response = await route.fetch();
     await new Promise((r) => setTimeout(r, 500));
-    await route.fulfill({ response, json: { ...((await response.json()) as object), id: "ana", display: "Ana", scopes: ["product"], logout: null } });
+    await route.fulfill({ response, json: { ...((await response.json()) as object), id: "ana", display: "Ana", scopes, logout: null } });
   });
+const asProduct = (page: Page) => as(page, ["product"]);
 
 function record(page: Page) {
   const asked: string[] = [];
@@ -53,5 +54,21 @@ test("a product credential asks the floor for nothing, and is shown no floor con
   expect(asked.filter(isFloorRoute)).toEqual([]);
   // The record is the page's: the product's own reads are in it.
   expect(asked.some((u) => new URL(u).pathname === "/api/act/product_board")).toBe(true);
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+// BeeverForge/beeverforge-panel#249. A board credential at a product address is refused by name,
+// with its board, and asks nothing of the product owner's area; the room is offered it nowhere.
+test("a board credential is refused the product room by name, with a link to its board", async ({ page }) => {
+  await as(page, ["floor"]);
+  const asked = record(page);
+  await page.goto("/p/harbour-ledger/product");
+  await expect(page.getByText("This credential is for the board, and the product owner's page is refused to it: it needs a product credential, or the administrator's.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Pages of harbour-ledger" }).getByRole("link")).toHaveText(["Line", "Board", "Logs", "Costs"]);
+  await page.getByRole("link", { name: "Open the board of harbour-ledger" }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/p/harbour-ledger/board");
+  await expect(page.getByRole("button", { name: CARD })).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(asked.filter(isProductRoute)).toEqual([]);
   await page.unrouteAll({ behavior: "wait" });
 });
