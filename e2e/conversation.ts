@@ -19,9 +19,13 @@ export async function productStream(page: Page) {
     received: [] as Frame[],
     /** Each history frame the page was handed. */
     histories: [] as Frame[],
+    /** How many connections the page opened, and on which one the last history came. */
+    connections: 0,
+    historyOn: 0,
     route: null as WebSocketRoute | null,
   };
   await page.routeWebSocket(/\/api\/product\/stream/, (ws) => {
+    const connection = ++s.connections;
     s.urls.push(ws.url());
     const server = ws.connectToServer();
     s.route = ws;
@@ -35,18 +39,24 @@ export async function productStream(page: Page) {
       const out = s.toPage(JSON.parse(String(data)) as Frame);
       if (!out) return;
       s.received.push(out);
-      if (out.kind === "history") s.histories.push(out);
+      if (out.kind === "history") {
+        s.histories.push(out);
+        s.historyOn = connection;
+      }
       ws.send(JSON.stringify(out));
     });
   });
   return Object.assign(s, {
     says: () => s.sent.filter((f) => f.kind === "say"),
     tell: (f: Frame) => s.route!.send(JSON.stringify(f)),
-    /** Closing the page's side closes the server's too; resolves with the history handed after. */
+    /** Closing the page's side closes the server's too; resolves with the history handed after.
+     *  WAITED FOR ON A CONNECTION OPENED AFTER THE DROP: a history still on its way for the
+     *  subscription before it is not the catch-up, and counting it returned before the page had
+     *  opened the conversation again (CI, #293). */
     async drop(): Promise<Frame> {
-      const seen = s.histories.length;
+      const dropped = s.connections;
       await s.route!.close();
-      await expect.poll(() => s.histories.length, { message: "the page did not open the conversation again" }).toBeGreaterThan(seen);
+      await expect.poll(() => s.historyOn > dropped, { message: "the page did not open the conversation again" }).toBe(true);
       return s.histories.at(-1)!;
     },
   });
