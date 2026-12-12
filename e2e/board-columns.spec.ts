@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { cardsIn, editBoard, literally } from "./board-routes";
+import { cardsIn, editBoard, literally, quietEngine } from "./board-routes";
 
 // How a board's columns are read and drawn, held here for the core's guards that read panel.html
 // (#15, #230). A column is known by the stage key the server gives it, never by its name; what it
@@ -119,19 +119,32 @@ test.describe("a card dropped on a column", () => {
   }
 
   test("moves to the column it was dropped on, whichever column that is", async ({ page }) => {
-    const moves = await recordMoves(page);
+    // Only the reads this test causes: each of the engine's frames reads the board again.
+    await quietEngine(page);
     const [ref] = await cardsIn(page, "atlas-docs", "Backlog", 1);
+    // EACH MOVE IS KEPT, as a tracker that took it would keep it: the read after a move places the
+    // card where it was dropped. Put back in Backlog instead, a read that landed after the next drag
+    // had begun redrew the card in another column, a new element, and that drag ended with nothing
+    // dropped: twice on Linux CI (#253), at a different column each time.
+    let at = "Backlog";
+    await editBoard(page, "atlas-docs", (read) => ({ ...read, poll_seconds: 0, cards: read.cards?.map((c) => (c.ref === ref ? { ...c, column: at } : c)) }));
+    const moves: { issue: string; column: string }[] = [];
+    await page.route("**/api/act/card_move", async (route) => {
+      const params = (route.request().postDataJSON() as { params: { issue: string; column: string } }).params;
+      moves.push({ issue: params.issue, column: params.column });
+      at = params.column;
+      await route.fulfill({ json: { ok: true, message: "moved", code: "", data: {} } });
+    });
     const read = (await (await page.request.get("/api/v1/board/atlas-docs")).json()) as { columns: string[] };
     const others = read.columns.filter((name) => name !== "Backlog");
     expect(others.length).toBeGreaterThan(1);
     for (const name of others) {
-      // The move is not made on the rig, so the next read of the board puts the card back.
-      await expect(column(page, "Backlog").locator(`[data-card="${ref}"]`)).toBeVisible();
+      await expect(column(page, at).locator(`[data-card="${ref}"]`)).toBeVisible();
       // The middle of the column: which part of a column takes a drop is the tests above; this one
-      // holds that each column's drop names that column. Aimed at each header, one drop on Linux CI
-      // registered no move (#253's first run), where the dragged card's box barely meets the column.
+      // holds that each column's drop names that column.
       await drag(page, page.locator(`[data-card="${ref}"]`), column(page, name));
       await expect.poll(() => moves.at(-1)).toEqual({ issue: ref, column: name });
+      await expect(column(page, name).locator(`[data-card="${ref}"]`)).toBeVisible();
     }
     expect(moves.map((m) => m.column)).toEqual(others);
     await page.unrouteAll({ behavior: "wait" });

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { boardRead, cardAnswer, cardRead, cardsIn, editBoard, isBoardRead } from "./board-routes";
+import { boardRead, cardAnswer, cardRead, cardsIn, editBoard, isBoardRead, quietEngine } from "./board-routes";
 
 // The board as a page of the panel, held here for the core's guards that read panel.html (#15,
 // #230): tests/test_the_board_is_a_page_on_the_panel.py and tests/test_the_board_keeps_your_place.py.
@@ -7,12 +7,6 @@ import { boardRead, cardAnswer, cardRead, cardsIn, editBoard, isBoardRead } from
 // write is a catalogued action, and a read that lands leaves the person where they were.
 
 const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name},`) });
-
-/** Holds back the engine's stream: each of its frames for a line asks that line's board again, and a
- *  test counting the board's own reads must count only those. */
-async function quietEngine(page: Page) {
-  await page.route("**/api/temporal/stream", (route) => route.abort());
-}
 
 /** Counts the reads of the board itself, not of a card or a pull request on it. */
 function countReads(page: Page, project: string) {

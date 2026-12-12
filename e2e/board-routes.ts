@@ -40,6 +40,12 @@ export const prRead = (project: string, ref: string) => (url: URL) => url.pathna
 
 export const isBoardRead = (project: string) => (request: Request) => request.method() === "GET" && boardRead(project)(new URL(request.url()));
 
+/** Holds back the engine's stream: each of its frames for a line asks that line's board again, and
+ *  a test that counts the board's reads, or drags a card, must have only the reads it caused. */
+export async function quietEngine(page: Page) {
+  await page.route("**/api/temporal/stream", (route) => route.abort());
+}
+
 /** The board as the rig reads it, changed by `edit` on its way to the page. */
 export async function editBoard(page: Page, project: string, edit: (board: BoardRead) => BoardRead) {
   await page.route(boardRead(project), async (route) => {
