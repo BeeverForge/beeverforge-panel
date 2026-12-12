@@ -98,14 +98,27 @@ export interface DecisionOption {
   recommended?: boolean;
 }
 
-/** `contracts/decision.py::DecisionRequest` */
+/** The tech lead's take on a parked decision (`contracts/decision.py::CoordinatorAdvice`). The core
+ *  sends every field, "" where its model said nothing; `recommend` is the key of one of the
+ *  decision's options. */
+export interface DecisionAdvice {
+  summary?: string;
+  recommend?: string;
+  rationale?: string;
+  watch_outs?: string;
+}
+
+/** `contracts/decision.py::DecisionRequest`. The contract publishes `decision` as an open object
+ *  (`read_models.InboxItem`, `ParkedDecision`), so its fields are restated here from the core at
+ *  `contract/core-ref`. `advice` is null when the decision parks and is attached later, when the
+ *  tech lead's take arrives (`JobWorkflow.advise_decision`). */
 export interface Decision {
   stage?: string;
   question?: string;
   context?: string;
   options?: DecisionOption[];
   default?: string;
-  advice?: { take?: string; why?: string } | null;
+  advice?: DecisionAdvice | null;
 }
 
 /** `JobWorkflow.awaiting_action` / `awaiting_merge` (`runtime/temporal/workflow.py`) */

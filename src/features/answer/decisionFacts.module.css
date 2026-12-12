@@ -1,0 +1,112 @@
+@layer components {
+  .facts {
+    min-width: 0;
+    font-size: var(--t-12);
+    line-height: 1.45;
+  }
+  /* A <details> does not lay its content out as flex in every browser, so the column is an inner box. */
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .facts p,
+  .facts dl,
+  .facts dd {
+    margin: 0;
+  }
+  /* The agent's own text keeps its line breaks, and a long path or word wraps instead of widening
+     the ask past a phone's edge. */
+  .context,
+  .take {
+    max-width: 80ch;
+    overflow-wrap: anywhere;
+  }
+  .context {
+    white-space: pre-line;
+  }
+  /* The take is set apart by a rule at its side, not by a fill: the fields stay flat. */
+  .take {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding-left: 9px;
+    border-left: 2px solid var(--rule-strong);
+  }
+  .watch {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    font-weight: 600;
+  }
+  .watch svg {
+    flex: none;
+    margin-top: 2px;
+  }
+  .more {
+    border: 0;
+    padding: 0;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .consequences {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow-wrap: anywhere;
+  }
+  .consequences dt {
+    font-weight: 700;
+  }
+  .facts[data-folded] > summary {
+    width: fit-content;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .facts[data-folded][open] > summary {
+    margin-bottom: 6px;
+  }
+
+  /* On ink: the context and a missing take in the secondary text colour, the take in the text
+     colour, a watch-out in coral, which is read on ink only. */
+  .facts[data-ground="page"] {
+    color: var(--text-2);
+  }
+  .facts[data-ground="page"] .take:not([data-pending]) {
+    color: var(--text);
+  }
+  .facts[data-ground="page"] .watch {
+    color: var(--alarm);
+  }
+  /* On the red plate: cream, the secondary lines in Plate Blush, the rule in cream. */
+  .facts[data-ground="plate"] {
+    color: var(--plate-2);
+  }
+  .facts[data-ground="plate"] .take {
+    border-left-color: color-mix(in srgb, var(--plate-text) 55%, transparent);
+  }
+  .facts[data-ground="plate"] .take:not([data-pending]) {
+    color: var(--plate-text);
+  }
+  /* On card stock: Black Print, the secondary lines in Stock Grey, a watch-out in the plate's own
+     red, the red the design sets for marks printed on cream. */
+  .facts[data-ground="card"] {
+    color: var(--card-2);
+  }
+  .facts[data-ground="card"] .take {
+    border-left-color: color-mix(in srgb, var(--card-ink) 35%, transparent);
+  }
+  .facts[data-ground="card"] .take:not([data-pending]),
+  .facts[data-ground="card"] dt {
+    color: var(--card-ink);
+  }
+  .facts[data-ground="card"] .watch {
+    color: var(--plate);
+  }
+}

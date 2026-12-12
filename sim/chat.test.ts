@@ -6,6 +6,7 @@
 // the wrong way round was drawn right by its own test bed.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Factory } from "./factory.ts";
+import { decisionFor } from "./scenarios.ts";
 import type { Job } from "./types.ts";
 
 const project = "example";
@@ -43,10 +44,42 @@ describe("what a person says to the tech lead", () => {
 
 describe("what the factory says of its own accord", () => {
   it("is written as `said`", () => {
-    const job = { project, issue: "7", action: { kind: "decision", decision: { advice: { take: "A", why: "it is smaller" } } } } as unknown as Job;
+    const job = { project, issue: "7", status: "running", action: { kind: "decision", decision: decisionFor("Add a login", project) } } as unknown as Job;
     (factory as unknown as { ask(j: Job): void }).ask(job);
+    vi.advanceTimersByTime(10_000);
     expect(rows().map((m) => m.kind)).toEqual(["said"]);
     expect(rows()[0]!.text).toContain("stopped on a decision");
+  });
+});
+
+// BeeverForge/beeverforge-panel#77. The core parks a decision with no take, and the tech lead's
+// take reaches the parked job later (`advise_decision`): the test bed does the same, so the panel is
+// held to drawing a take that arrives after the decision it is about.
+describe("the tech lead's take on a decision", () => {
+  const parked = () => {
+    const decision = decisionFor("Add a login", project);
+    const job = { project, issue: "7", status: "running", action: { kind: "decision", decision } } as unknown as Job;
+    (factory as unknown as { ask(j: Job): void }).ask(job);
+    return { job, decision };
+  };
+
+  it("is not there when the decision parks, and is attached in the core's shape once it arrives", () => {
+    const { decision } = parked();
+    const frames: string[] = [];
+    factory.on("engine", () => frames.push("engine"));
+    expect(decision.advice).toBeNull();
+    vi.advanceTimersByTime(10_000);
+    expect(Object.keys(decision.advice ?? {}).sort()).toEqual(["rationale", "recommend", "summary", "watch_outs"]);
+    expect(decision.options.map((o) => o.key)).toContain(decision.advice!.recommend);
+    expect(frames, "a take that arrives is a change the engine's next frame carries").toEqual(["engine"]);
+  });
+
+  it("is dropped when the job no longer waits on that decision", () => {
+    const { job, decision } = parked();
+    job.action = null;
+    vi.advanceTimersByTime(10_000);
+    expect(decision.advice).toBeNull();
+    expect(rows()).toEqual([]);
   });
 });
 

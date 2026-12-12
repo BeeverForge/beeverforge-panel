@@ -9,6 +9,7 @@ import type { JobAction } from "../../api/types";
 import { useEngine, useFloor, useInbox, useProjects } from "../../live/useLiveQueries";
 import { useJobLog } from "../../live/jobLog";
 import { runStartedAt } from "../../live/runClock";
+import { DecisionFacts } from "../answer/DecisionFacts";
 import { GateFacts } from "../answer/GateFacts";
 import { useFloorHeard } from "../../live/heard";
 import { jobsReadOf, scanOffered, workflowNote } from "../../live/jobsRead";
@@ -151,6 +152,7 @@ export function LinePage() {
                 </dl>
                 {kind && (
                   <div className={s.ask}>
+                    {kind === "decision" && <DecisionFacts need={need} job={job} />}
                     <GateFacts project={project} issue={job.issue ?? ""} need={need} job={job} atMerge={kind === "merge"} />
                     <Answers project={project} issue={job.issue ?? ""} kind={kind} need={need} job={job} />
                   </div>

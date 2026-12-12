@@ -612,8 +612,21 @@
       white-space: normal;
       overflow-wrap: anywhere;
     }
+    /* The answers take the strip's whole line and wrap within it, a long label inside its own
+       button. The cabinet clips what overflows it, so a row as wide as its buttons would hide the
+       last answers on a phone, with nothing to scroll to (#77). */
     .strip > div:last-child {
+      flex: 1 1 100%;
+      min-width: 0;
       flex-wrap: wrap;
+    }
+    .strip > div:last-child button {
+      max-width: 100%;
+      height: auto;
+      min-height: 26px;
+      padding-block: 4px;
+      white-space: normal;
+      text-align: left;
     }
   }
 }

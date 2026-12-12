@@ -13,6 +13,7 @@ import { Icon } from "../../ui/Icon";
 import { capitalise } from "../../ui/text";
 import { EngineLink } from "../../ui/EngineLink";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
+import { DecisionFacts } from "../answer/DecisionFacts";
 import { GateFacts } from "../answer/GateFacts";
 import { runStartedAt } from "../../live/runClock";
 import { usePickup } from "../answer/useAnswer";
@@ -346,6 +347,7 @@ function Plate({ line, kind, atLabel, events, reduce }: { line: Line; kind: stri
         </span>
       </div>
       <p className={s.question}>{questionOf(kind, line.need, job)}</p>
+      {kind === "decision" && <DecisionFacts need={line.need} job={job} ground="plate" />}
       <GateFacts project={line.name} issue={job.issue ?? ""} need={line.need} job={job} atMerge={kind === "merge"} ground="plate" />
       <Answers project={line.name} issue={job.issue ?? ""} kind={kind} need={line.need} job={job} onPlate />
     </m.article>
@@ -380,9 +382,10 @@ function Strip({ line, kind, atLabel, events, reduce }: { line: Line; kind: stri
           {question}
         </p>
         <GateFacts project={line.name} issue={job.issue ?? ""} need={line.need} job={job} atMerge={kind === "merge"} ground="card" />
+        {kind === "decision" && <DecisionFacts need={line.need} job={job} ground="card" folded />}
       </div>
       <WaitedFor waited={waited} now={now} className={s.stripWhen} />
-      <Answers project={line.name} issue={job.issue ?? ""} kind={kind} need={line.need} job={job} />
+      <Answers project={line.name} issue={job.issue ?? ""} kind={kind} need={line.need} job={job} compact />
     </m.article>
   );
 }

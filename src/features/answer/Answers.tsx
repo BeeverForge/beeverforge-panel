@@ -1,9 +1,9 @@
 // The answers to one thing that needs a person, drawn the same wherever it is asked: on the card's
 // red plate, in the Needs you column, on the line page. Why it is asked and which answers exist are
 // the server's to say (`need` and `options`, on the inbox item or the job's row); this draws them.
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { EngineJob, InboxItem } from "../../api/types";
+import type { DecisionOption, EngineJob, InboxItem } from "../../api/types";
 import { q } from "../../api/queries";
 import { useWords } from "../../api/words";
 import { Button } from "../../ui/Button";
@@ -75,12 +75,16 @@ interface Props {
   job?: EngineJob;
   /** On the red plate the buttons are drawn for a red ground. */
   onPlate?: boolean;
+  /** On a strip, whose answers stay one row: a decision's options are buttons alone, and the
+   *  strip's folded `DecisionFacts` lists what each one does. */
+  compact?: boolean;
 }
 
-export function Answers({ project, issue, kind, need, job, onPlate }: Props) {
+export function Answers({ project, issue, kind, need, job, onPlate, compact }: Props) {
   const pending = usePending((st) => st.byJob[jobKey(project, issue)]);
   const a = useAnswer();
   const words = useWords();
+  const uid = useId();
   const [dialog, setDialog] = useState<null | "adjust" | "approve" | "stop">(null);
   const t = { project, issue };
   const busy = Boolean(pending);
@@ -114,25 +118,49 @@ export function Answers({ project, issue, kind, need, job, onPlate }: Props) {
     case "decision": {
       const opts = need?.decision?.options ?? job?.action?.decision?.options ?? [];
       const rec = need?.decision?.default ?? job?.action?.decision?.default;
-      body = (
+      const skip = <ConfirmInline label="Skip" confirm="Skip — free the floor" onConfirm={() => a.decide.mutate({ ...t, action: "skip" })} />;
+      const option = (o: DecisionOption, described?: string) => {
+        const recommended = o.recommended || o.key === rec;
+        return (
+          <Button
+            key={o.key}
+            size="sm"
+            tier={recommended ? "primary" : "plain"}
+            aria-describedby={described}
+            disabled={busy}
+            onClick={() => a.decide.mutate({ ...t, action: "resume", choice: o.key, label: `${o.key} · ${o.label}` })}
+          >
+            {o.key} · {o.label}
+            {recommended && <span className="sr-only"> (recommended)</span>}
+          </Button>
+        );
+      };
+      // What an option does is the reason to pick it, so it is printed beside its button, where
+      // a touch screen and a keyboard read it too. A hover title reached neither (#77).
+      body = compact ? (
         <>
-          {opts.map((o) => {
-            const recommended = o.recommended || o.key === rec;
-            return (
-              <Button
-                key={o.key}
-                size="sm"
-                tier={recommended ? "primary" : "plain"}
-                title={o.consequence}
-                disabled={busy}
-                onClick={() => a.decide.mutate({ ...t, action: "resume", choice: o.key, label: `${o.key} · ${o.label}` })}
-              >
-                {o.key} · {o.label}
-                {recommended && <span className="sr-only"> (recommended)</span>}
-              </Button>
-            );
-          })}
-          <ConfirmInline label="Skip" confirm="Skip — free the floor" onConfirm={() => a.decide.mutate({ ...t, action: "skip" })} />
+          {opts.map((o) => option(o))}
+          {skip}
+        </>
+      ) : (
+        <>
+          <ul className={s.options}>
+            {opts.map((o, i) => {
+              const said = o.consequence?.trim();
+              const id = `${uid}-consequence-${i}`;
+              return (
+                <li key={o.key} className={s.option}>
+                  {option(o, said ? id : undefined)}
+                  {said && (
+                    <span id={id} className={s.consequence}>
+                      {said}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {skip}
         </>
       );
       break;
