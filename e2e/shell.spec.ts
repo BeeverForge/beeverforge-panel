@@ -31,12 +31,19 @@ test("a jobs stream the server ends says why, and comes back once the floor answ
       body: `event: ${words.stream_ended}\ndata: ${JSON.stringify({ why: "signed_out", detail: "the session that opened this stream signed out" })}\n\n`,
     });
   });
+  // The floor's own read, which the page asks before it opens the stream again, refuses until the
+  // test lets it answer (403: a refusal the page does not retry, and no sign-in prompt).
+  let floorAnswers = false;
+  await page.route("**/api/v1/floor", (route) => (floorAnswers ? route.continue() : route.fulfill({ status: 403, json: { detail: "not yet" } })));
   await page.goto("/");
   const state = banner(page).getByRole("status");
   await expect(state).toHaveText("signed out");
   await expect(state).toHaveAttribute("data-tone", "alarm");
-  // Not reopened by the browser into the same refusal: the page asks the floor first.
-  expect(asked).toHaveLength(1);
+  // Past the page's first ask of the floor (5 s after the ending), which was refused: not reopened.
+  await page.waitForTimeout(7_000);
+  expect(asked, "the stream was opened again while the floor refused").toHaveLength(1);
+  await expect(state).toHaveText("signed out");
+  floorAnswers = true;
   await expect(state).toHaveText("live", { timeout: 30_000 });
   expect(asked).toHaveLength(2);
   await page.unrouteAll({ behavior: "ignoreErrors" });
