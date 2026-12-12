@@ -1,7 +1,9 @@
 // The two properties the core's own tests hold its page to, held to the image in front of it (the
 // core's ADR-0059 D4 and D6), under the names they have in `tests/test_a_card_can_be_previewed.py`;
 // and the image's two settings.
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, inject, it } from "vitest";
 import { ask, docker, dockerSays, logsOf, startPanel, until } from "./docker.ts";
 
@@ -141,8 +143,32 @@ describe("the image that runs", () => {
     expect(inside("command -v node nodejs npm npx || true; find / -xdev \\( -name node -o -name nodejs -o -name node_modules \\) 2>/dev/null || true")).toBe("");
   });
 
-  it("does not run as root, and says its licence", () => {
+  it("does not run as root, and says its licence and those of what it ships", () => {
     expect(inside("id -u")).not.toBe("0");
-    expect(inside("ls /usr/share/doc/beeverforge-panel")).toBe("LICENSE\nNOTICE");
+    expect(inside("ls /usr/share/doc/beeverforge-panel")).toBe("LICENSE\nNOTICE\nTHIRD-PARTY-NOTICES");
+  });
+
+  // The image's own bundle, read back from its source maps, against the notices it carries (#275).
+  it("carries the notice of every package whose code it serves, and of its font", () => {
+    const copy = mkdtempSync(join(tmpdir(), "panel-image-assets-"));
+    try {
+      docker("cp", `${inject("panel")}:/usr/share/beeverforge-panel/assets`, copy);
+      const assets = join(copy, "assets");
+      const served = new Set(
+        readdirSync(assets)
+          .filter((f) => f.endsWith(".js.map"))
+          .flatMap((map) => (JSON.parse(readFileSync(join(assets, map), "utf8")) as { sources: string[] }).sources)
+          .flatMap((source) => /^(?:.*\/)?node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(source)?.[1] ?? []),
+      );
+      expect([...served], "the source maps were read").toContain("react-dom");
+      const notices = docker("exec", inject("panel"), "cat", "/usr/share/doc/beeverforge-panel/THIRD-PARTY-NOTICES");
+      const section = (name: string) => notices.split(/\n={80}\nPackage: /).find((s) => s.startsWith(`${name} `));
+      expect([...served].filter((name) => !section(name)), "packages whose code the image serves with no notice").toEqual([]);
+      // The font is files, not code: no source map names it.
+      expect(readdirSync(assets).filter((f) => f.endsWith(".woff2")), "the font's files").not.toEqual([]);
+      expect(section("@fontsource-variable/archivo")).toMatch(/^@fontsource-variable\/archivo \S+\nLicence: OFL-1\.1\n[^]*SIL OPEN FONT LICENSE Version 1\.1/);
+    } finally {
+      rmSync(copy, { recursive: true, force: true });
+    }
   });
 });

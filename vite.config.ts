@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
+import { notices } from "./scripts/notices.ts";
 
 // Where the API is. By default the factory simulator (npm run sim), which answers the engine's
 // routes itself and passes the rest to the rig; `--mode live` reads .env.live and points at a real
@@ -11,7 +12,8 @@ export default defineConfig(({ mode }) => {
   const api = env.PANEL_API ?? "http://127.0.0.1:8790";
   const proxied = { target: api, changeOrigin: true };
   return {
-    plugins: [react()],
+    // notices(): the build writes THIRD-PARTY-NOTICES, the licence of every package it holds (#275).
+    plugins: [react(), notices()],
     server: {
       port: Number(env.PANEL_PORT ?? 5173),
       strictPort: true,

@@ -117,6 +117,13 @@ address that was tried (`core=`, `-` when the name did not resolve) and what cam
 A new page route needs its address in `docker/panel.conf.template`; `npm run test:image` asks the
 image for every route the router has.
 
+The image carries the panel's `LICENSE` and `NOTICE` in `/usr/share/doc/beeverforge-panel/`, and
+beside them `THIRD-PARTY-NOTICES`: every package whose code or files are in the build, the Archivo
+font's among them, with the licence it states and the text of each licence and notice file it
+ships. The build writes it from what it bundles (`scripts/notices.ts`), so a new dependency's notice
+is there from its first build; `npm run test:image` holds it to the source maps of the bundle the
+image serves.
+
 ## The contract
 
 `contract/` holds the core's `openapi.json`, `events.schema.json` and `vocabulary.json` at one
@@ -273,7 +280,7 @@ npm test                # unit: the stream merge, a job's place on the line, no 
 npm run e2e             # end to end against the simulator: the live floor, answering, the board,
                         # the product room, axe accessibility, phone widths (needs `npm start`)
 npm run test:image      # needs Docker: builds the image and asks a container of it
-npm run build           # the production bundle in dist/
+npm run build           # the production bundle in dist/, with its THIRD-PARTY-NOTICES
 npm run budget          # check the initial JavaScript after building
 npm run names           # no name the core's guards refuse, the built files included, after building
 npm run audit:policy    # no high or critical advisory without a reviewed exception
@@ -307,4 +314,6 @@ cursor and captions are drawn into the recording only.
 
 ## Licence
 
-Apache-2.0, like the core: see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Apache-2.0, like the core: see [LICENSE](LICENSE) and [NOTICE](NOTICE). The packages the build
+bundles keep their own licences: the build lists them, with their texts, in `THIRD-PARTY-NOTICES`
+([the image](#the-image) carries it).

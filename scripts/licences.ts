@@ -52,10 +52,12 @@ export interface Review {
 }
 
 /** One package of the tree: where it is installed, its name, its licence as stated, and whether only
- *  the development tree holds it (never in the bundle). */
+ *  the development tree holds it (never in the bundle). The version is the lockfile's: the build's
+ *  notices name it (scripts/notices.ts). */
 export interface Installed {
   path: string;
   name: string;
+  version?: string;
   licence: string | undefined;
   dev: boolean;
 }
@@ -179,7 +181,7 @@ function stated(manifest: { license?: unknown; licenses?: unknown }): string | u
 /** The tree `npm ci` installs from `root`'s lockfile, each package's licence read from the package
  *  where it is installed. Returns the tree and every place the lockfile and the package disagree. */
 export function readTree(root: string): { tree: Installed[]; disagreements: string[] } {
-  const lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8")) as { packages: Record<string, { name?: string; license?: string; dev?: boolean; link?: boolean }> };
+  const lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8")) as { packages: Record<string, { name?: string; version?: string; license?: string; dev?: boolean; link?: boolean }> };
   const tree: Installed[] = [];
   const disagreements: string[] = [];
   for (const [path, meta] of Object.entries(lock.packages)) {
@@ -193,7 +195,7 @@ export function readTree(root: string): { tree: Installed[]; disagreements: stri
       if (meta.license && own !== meta.license) disagreements.push(`${name} (${path}): the lockfile says ${meta.license}, the installed package says ${own ?? "nothing"}; run npm install to record it again`);
       licence = own ?? meta.license;
     }
-    tree.push({ path, name, licence, dev: Boolean(meta.dev) });
+    tree.push({ path, name, version: meta.version, licence, dev: Boolean(meta.dev) });
   }
   return { tree, disagreements };
 }
