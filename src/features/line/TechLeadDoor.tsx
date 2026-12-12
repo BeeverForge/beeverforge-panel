@@ -2,7 +2,7 @@
 // board or the costs, to be asked and answered there as on the line's own page, and the button that
 // opens it says how many of its questions wait on a person.
 import { lazy, Suspense, useState } from "react";
-import { useReadOnly } from "../../api/useReadOnly";
+import { useScope } from "../../api/scope";
 import { useMessages, useProjects } from "../../live/useLiveQueries";
 import { Button, Skeleton } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
@@ -18,10 +18,12 @@ export function TechLeadDoor({ project }: { project: string }) {
   // no longer registered, whose spend the costs page still shows: it has no tech lead now. Until
   // the project list has answered, neither is known, so nothing is offered or read yet; a list
   // that could not be read says nothing of the line, and the line's page offers its tech lead then.
-  const productOnly = useReadOnly();
-  const projects = useProjects();
+  // The project list is the floor's too: it is asked only of a credential that reads the floor, and
+  // only once the server has said who this is (#247).
+  const floor = useScope().floor;
+  const projects = useProjects(floor);
   const registered = projects.data ? projects.data.some((p) => p.name === project) : projects.isError;
-  const offered = !productOnly && registered;
+  const offered = floor && registered;
   const read = useMessages(offered ? project : "");
   const [open, setOpen] = useState(false);
   if (!offered) return null;

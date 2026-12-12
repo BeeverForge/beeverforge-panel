@@ -171,7 +171,7 @@ export function Shell() {
         {more && <MoreMenu themeLabel={themeLabel} onTheme={toggleTheme} logout={logout} identity={identity} floor={more === "line" && !productOnly} className={s.moreBtn} />}
       </header>
       {onFloor && <FloorBar project="" />}
-      {scope.floor && <BuildSplit productOnly={productOnly} />}
+      {scope.floor && <BuildSplit />}
       {moved !== undefined && (
         <div className={s.split} role="alert">
           <Icon name="alert" size={15} />
@@ -212,12 +212,16 @@ export function Shell() {
  *  banner on a working stack teaches people to scroll past banners. Every half that differs is
  *  named with when it was built, never one that matches, and the way out is the server's: the
  *  commands its verdict sends with the split (`builds_disagree`), in the core's current wording. */
-function BuildSplit({ productOnly }: { productOnly: boolean }) {
+// DRAWN ONLY FOR A CREDENTIAL THAT READS THE FLOOR (#247): the builds are known from the engine's
+// read, which the core refuses a product credential (`app._scope_of_path` at `contract/core-ref`),
+// as it refuses the verdict that names the commands. The core's page painted this banner from
+// engine frames only, which its product page never read.
+function BuildSplit() {
   const engine = useEngine();
   const build = engine.data?.build;
   const split = build?.agree === false;
   // The floor bar and the line bar read the same entry; elsewhere it is read only while split.
-  const floor = useFloor("", split && !productOnly);
+  const floor = useFloor("", split);
   if (!build || !split) return null;
   const built = (at: string | null | undefined) => (at ? `, built ${exactly(at)}` : "");
   const differing = Object.entries(build.others ?? {}).filter(([, half]) => half?.stamp && half.stamp !== build.stamp);
@@ -251,9 +255,6 @@ function BuildSplit({ productOnly }: { productOnly: boolean }) {
               </p>
             )}
           </>
-        ) : productOnly ? (
-          // A product credential may not read the floor, so the server's commands cannot reach it.
-          <p>This session may not read the floor's verdict, which names the commands that bring the halves together.</p>
         ) : floor.isError ? (
           <p>The floor's verdict, which names the commands that bring the halves together, could not be read.</p>
         ) : (
