@@ -243,7 +243,7 @@ describe("an attempt that re-runs some of the jobs", () => {
 
 describe("the night's trigger", () => {
   const NIGHT = "beeverforge-night";
-  /** 02:05 UTC, when the rule dispatches: 02:05 in Lisbon in winter, in the night of 2026-12-13. */
+  /** 02:05 in Lisbon, when the function dispatches: 02:05 UTC in winter, in the night of 2026-12-13. */
   const DISPATCHED = "2026-12-13T02:05:00Z";
   /** A run of the night before, at the hour GitHub's scheduler started one. */
   const before = { id: 7, created: "2026-12-12T16:26:00Z", event: "schedule" };
@@ -355,6 +355,44 @@ describe("the night's trigger", () => {
       expect(() => ask(event, attempt, actor, trigger, run, CRONS[0]!)).toThrow(new RegExp(`\`${TRIGGER_VARIABLE}\` names \`github-actions\\[bot\\]\``, "i"));
       expect(() => go(event, attempt, actor, { repo: REPO, trigger, run })).toThrow(Stop);
     }
+    expect(calls).toEqual([]);
+  });
+
+  // The trigger is a GitHub App of its own (#319): GitHub names a dispatch it sends `<app-slug>[bot]`.
+  it.each([
+    ["beeverforge-nightly[bot]", "beeverforge-nightly[bot]"],
+    ["BeeverForge-Nightly[bot]", "beeverforge-nightly[bot]"],
+    ["beeverforge-nightly[bot]", " BeeverForge-NIGHTLY[bot] "],
+  ])("takes the bot of the trigger's App for the trigger: %s, the variable %j", (actor, trigger) => {
+    expect(byTheTrigger("workflow_dispatch", 1, actor, trigger)).toBe(true);
+    // `go`: the environment `release`, asking nothing
+    const asked = scripted([]);
+    expect(go("workflow_dispatch", 1, actor, { repo: REPO, trigger, run: asked.run })).toEqual({
+      go: ENVIRONMENT,
+      started: `by the night's trigger, ${actor}, the account the variable \`${TRIGGER_VARIABLE}\` names`,
+    });
+    expect(asked.calls).toEqual([]);
+    // `due`: held to its night, dispatched at 02:05 in Lisbon in winter and in summer
+    const nights = [
+      [DISPATCHED, "2026-12-12T16:26:00Z", "2026-12-13T02:01:00Z"],
+      ["2026-07-10T01:05:00Z", "2026-07-09T15:37:00Z", "2026-07-10T01:01:00Z"],
+    ] as const;
+    for (const [created, earlier, taker] of nights) {
+      const nightBefore = { id: 7, created: earlier, event: "schedule", planned: true };
+      expect(ask("workflow_dispatch", 1, actor, trigger, github(created, [nightBefore]).run), created).toBe("due=true\nmissed=\n");
+      const taken = github(created, [nightBefore, { id: 8, created: taker, event: "workflow_dispatch", planned: true }]);
+      expect(ask("workflow_dispatch", 1, actor, trigger, taken.run), created).toBe("due=false\nmissed=\n");
+    }
+  });
+
+  it("takes no other bot for the trigger's App, and the variable still never names the workflow's own token", () => {
+    const app = "beeverforge-nightly[bot]";
+    for (const actor of ["beeverforge-release[bot]", OWN_TOKEN, "beeverforge-nightly"]) expect(byTheTrigger("workflow_dispatch", 1, actor, app), actor).toBe(false);
+    expect(byTheTrigger("workflow_dispatch", 2, app, app)).toBe(false);
+    const { run, calls } = scripted([]);
+    expect(() => byTheTrigger("workflow_dispatch", 1, app, OWN_TOKEN)).toThrow(Stop);
+    expect(() => ask("workflow_dispatch", 1, app, OWN_TOKEN, run)).toThrow(/`NIGHTLY_TRIGGER` names `github-actions\[bot\]`/);
+    expect(() => go("workflow_dispatch", 1, app, { repo: REPO, trigger: OWN_TOKEN, run })).toThrow(Stop);
     expect(calls).toEqual([]);
   });
 

@@ -186,17 +186,18 @@ export function verdict(schedule: string | null, now: Date, taken: Date[]): stri
   return `due=true\nmissed=${missed(now, taken) ?? ""}\n`;
 }
 
-/** Whether this run is the night's trigger's (#307): the first attempt of a `workflow_dispatch`
- *  whose actor is the account `trigger`, the repository variable `NIGHTLY_TRIGGER`, names.
+/** Whether this run is the night's trigger's (#307, #319): the first attempt of a
+ *  `workflow_dispatch` whose actor is the login `trigger`, the repository variable
+ *  `NIGHTLY_TRIGGER`, names: the bot of the trigger's GitHub App, `<app-slug>[bot]`.
  *
  *  GITHUB'S SCHEDULER IS LATE, OR ABSENT: it has created one of the nine scheduled runs a night, 7
- *  to 14 hours late, and on some days none. So an EventBridge rule (`beeverforge-infra`,
- *  `distribution/aws`) calls `workflow_dispatch` at 02:05 UTC as a machine account, whose token has
- *  `Actions: write` alone, and that run is the night's as a scheduled run's first attempt is:
- *  `due` holds it to one run a night, and `go` lets it through.
+ *  to 14 hours late, and on some days none. So a scheduled function (`beeverforge-infra`,
+ *  `distribution/aws`) calls `workflow_dispatch` at 02:05 in Lisbon as a GitHub App of its own,
+ *  whose one permission is `Actions: Read and write`, and that run is the night's as a scheduled
+ *  run's first attempt is: `due` holds it to one run a night, and `go` lets it through.
  *
- *  A DISPATCH IS ANYBODY'S WHO CAN WRITE HERE, and only the actor's login tells the machine from a
- *  person. The login is a variable: empty until an admin names the account, and empty is no
+ *  A DISPATCH IS ANYBODY'S WHO CAN WRITE HERE, and only the actor's login tells the App from a
+ *  person. The login is a variable: empty until an admin names the App's bot, and empty is no
  *  trigger, so every run decides what it decided before. Only an admin can set a repository
  *  variable, the role whose start is a go anyway.
  *
@@ -214,7 +215,7 @@ export function byTheTrigger(event: string, attempt: number, actor: string, trig
   const named = trigger.trim().toLowerCase();
   if (named === OWN_TOKEN) {
     throw new Stop(
-      `the repository variable \`${TRIGGER_VARIABLE}\` names \`${trigger.trim()}\`, the actor of a dispatch made with any workflow's own token, so any workflow could start a night that waits for nobody. Nothing is released until an admin sets it to the login of the night's trigger's machine account, or empties it (docs/RELEASING.md, "One-time setup")`,
+      `the repository variable \`${TRIGGER_VARIABLE}\` names \`${trigger.trim()}\`, the actor of a dispatch made with any workflow's own token, so any workflow could start a night that waits for nobody. Nothing is released until an admin sets it to the bot of the night's trigger's App, \`<app-slug>[bot]\`, or empties it (docs/RELEASING.md, "One-time setup")`,
     );
   }
   return event === "workflow_dispatch" && attempt === 1 && named !== "" && actor.trim().toLowerCase() === named;

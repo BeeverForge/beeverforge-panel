@@ -60,28 +60,33 @@
 # in Lisbon, however late, and stops every later run of a night that one already took. A test
 # holds this line to that script.
 #
-# THE NIGHT'S TRIGGER (#307). Nine runs did not help: GitHub has created one of them a night, 7 to
-# 14 hours late, and on some days none. So a trigger outside GitHub starts the night: an EventBridge
-# rule (`beeverforge-infra`, `distribution/aws`) calls `workflow_dispatch` on this workflow at 02:05
-# UTC, as a machine account whose fine-grained token has `Actions: write` alone. Its run is the
-# night's, as a scheduled run is: the environment `release` with no go to wait for, and held by
-# `due` to the first run of its night. `scripts/nightly-release.ts` decides it; this file only gives
-# it the variable.
+# THE NIGHT'S TRIGGER (#307, #319). Nine runs did not help: GitHub has created one of them a night,
+# 7 to 14 hours late, and on some days none. So a trigger outside GitHub starts the night: an
+# EventBridge Scheduler schedule (`beeverforge-infra`, `distribution/aws`) runs a function at 02:05
+# in Lisbon, which calls `workflow_dispatch` on this workflow as a GitHub App of its own, with an
+# installation token that holds `actions: write` on this repository alone. Its run is the night's,
+# as a scheduled run is: the environment `release` with no go to wait for, and held by `due` to the
+# first run of its night. `scripts/nightly-release.ts` decides it; this file only gives it the
+# variable.
+#   - WHY AN APP OF ITS OWN, and not the release App, which can tag and merge: its one permission
+#     is `Actions: Read and write`, so its key can start a workflow and cannot push, tag, merge or
+#     comment. Its key stays in the cloud account, and no token of it is kept here.
 #   - WHY A VARIABLE. A dispatch is anybody's start who can write here, and only the actor's login
-#     tells the machine from a person. The repository variable `NIGHTLY_TRIGGER` names the account:
-#     only an admin can set one, the role whose start is a go anyway, and it is empty until the
-#     account exists. Empty, no dispatch is the night, and every run decides what it did before.
-#     It never names `github-actions[bot]`, which any workflow's own token dispatches as: every
-#     run stops while it does.
+#     tells the App from a person. The repository variable `NIGHTLY_TRIGGER` names the App's bot,
+#     `<app-slug>[bot]`: only an admin can set one, the role whose start is a go anyway, and it is
+#     empty until the App exists. Empty, no dispatch is the night, and every run decides what it
+#     did before. It never names `github-actions[bot]`, which any workflow's own token dispatches
+#     as: every run stops while it does.
 #   - WHY THE FIRST ATTEMPT ONLY. A run started again is the start of whoever started it again,
 #     as a scheduled run started again is: an admin's goes on, anybody else's waits for a release
 #     manager.
 #   - WHY THE SCHEDULE STAYS, as the fallback. When the trigger's dispatch does not come, or its
 #     run stops before its plan step, the next scheduled run takes the night as before; when it
 #     came, the scheduled runs after it stop at `due`.
-#   - WHY THE VARIABLE IS SET BEFORE THE RULE IS TURNED ON. Until it names the account, the
-#     trigger's dispatch is the start of somebody who is not an admin: it waits for a release
-#     manager in `release-by-hand`, and the night's scheduled run waits behind it (`concurrency`).
+#   - WHY THE VARIABLE IS SET BEFORE THE FUNCTION'S SCHEDULE IS TURNED ON. Until it names the
+#     App's bot, the trigger's dispatch is the start of somebody who is not an admin: it waits for
+#     a release manager in `release-by-hand`, and the night's scheduled run waits behind it
+#     (`concurrency`).
 name: nightly release
 
 on:
