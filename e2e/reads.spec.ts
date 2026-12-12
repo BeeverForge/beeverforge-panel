@@ -112,8 +112,11 @@ test("a hostile title is drawn as text, and nothing of it runs", async ({ page }
   const jobs = (frame.jobs as { project: string; title?: string }[]).map((j) => (j.project === project ? { ...j, title: hostile } : j));
   expect(jobs.some((j) => j.title === hostile), "a job of the staged line carries the hostile title").toBe(true);
   const poisoned = { ...frame, jobs };
+  // Collected and said at the end: a throw inside the listener would not fail the test cleanly.
+  const dialogs: string[] = [];
   page.on("dialog", (dialog) => {
-    throw new Error(`a value the server sent opened a dialog: ${dialog.message()}`);
+    dialogs.push(dialog.message());
+    void dialog.dismiss();
   });
   await engine(page, [poisoned], () => [poisoned], () => poisoned);
   for (const path of ["/", `/p/${project}`]) {
@@ -122,6 +125,7 @@ test("a hostile title is drawn as text, and nothing of it runs", async ({ page }
     expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned), `${path}: the title ran`).toBeUndefined();
     await expect(page.locator('img[src="x"]'), `${path}: the title became an element`).toHaveCount(0);
   }
+  expect(dialogs, "a value the server sent opened a dialog").toEqual([]);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
