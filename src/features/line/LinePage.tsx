@@ -19,7 +19,7 @@ import { nowOf, positionFromLog, stationsFor, toneOf } from "../../live/pipeline
 import { ago, duration, exactly, money, useNow } from "../../live/clock";
 import { Button, Dot, Note, Skeleton, uiStyles } from "../../ui/Button";
 import { Said } from "../../ui/text";
-import { ENGINE_LINK_UNREADABLE, EngineLink } from "../../ui/EngineLink";
+import { EngineLink } from "../../ui/EngineLink";
 import { safeHref } from "../../ui/safeHref";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
 import { WaitedFor } from "../answer/WaitedFor";
@@ -322,7 +322,6 @@ const Unsaid = ({ what }: { what: string }) => <span className={s.sub}>{what}</s
 function Cockpit({ project }: { project: string }) {
   const c = useQuery(q.cockpit(project));
   const d = c.data;
-  const engineAt = safeHref(d?.links?.temporal);
   // The tracker, the forge, the board and the box are the project row's, not the cockpit's: they
   // are said whether or not the line's settings could be read. The box, which changes while the page
   // is open, is unknown once the newest read of the project list failed (#64).
@@ -435,25 +434,14 @@ function Cockpit({ project }: { project: string }) {
               <dd>{d.region}</dd>
             </div>
           ) : null}
-          {d.links?.temporal ? (
+          {/* Drawn by the one renderer of every way into the engine (#255): an address that is not a
+              web one is said, never followed (#228), and one nobody gave says the server's sentence.
+              A deployment that gave neither has no row, as before. */}
+          {d.links?.temporal || d.engine_ui_hint ? (
             <div>
               <dt>Engine</dt>
-              {engineAt ? (
-                <dd>
-                  <a href={engineAt} target="_blank" rel="noreferrer">
-                    open ↗
-                  </a>
-                </dd>
-              ) : (
-                // An address that is not a web one is said, never followed (#228).
-                <dd className={s.sub}>{ENGINE_LINK_UNREADABLE}</dd>
-              )}
-            </div>
-          ) : d.engine_ui_hint ? (
-            <div>
-              <dt>Engine</dt>
-              <dd className={s.sub}>
-                <Said text={d.engine_ui_hint} />
+              <dd>
+                <EngineLink href={d.links?.temporal} hint={d.engine_ui_hint} what={`${project}'s workflows`} label="open" iconAfter size={12} said offClassName={s.sub} />
               </dd>
             </div>
           ) : null}

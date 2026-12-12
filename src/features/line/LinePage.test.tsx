@@ -502,8 +502,25 @@ describe("the line's engine link", () => {
     const at = "https://temporal.example/namespaces/default/workflows";
     server.cockpit = { links: { temporal: at } };
     open();
-    expect((await within(await cockpit()).findByRole("link", { name: "open ↗" })).getAttribute("href")).toBe(at);
+    expect((await within(await cockpit()).findByRole("link", { name: "open" })).getAttribute("href")).toBe(at);
     expect(screen.getByRole("link", { name: /^Engine/ }).getAttribute("href")).toBe(at);
+  });
+
+  // The row has no address of its own to read: where the server gave none it says the server's own
+  // sentence, in view, as the header's link says it behind a tooltip (#255).
+  it("says the server's sentence where nobody gave an address, and draws no row where it gave neither", async () => {
+    server.cockpit = { engine_ui_hint: "The engine UI is at `http://localhost:8233`." };
+    open();
+    const panel = await cockpit();
+    const row = (await within(panel).findByText("Engine", { selector: "dt" })).nextElementSibling!;
+    expect(row.textContent).toBe("The engine UI is at http://localhost:8233.");
+    expect(within(row as HTMLElement).getByText("http://localhost:8233").tagName).toBe("CODE");
+    expect(within(panel).queryByRole("link")).toBeNull();
+    cleanup();
+    server.cockpit = {};
+    open();
+    await within(await cockpit()).findByText("Box image", { selector: "dt" });
+    expect(within(await cockpit()).queryByText("Engine", { selector: "dt" })).toBeNull();
   });
 
   it("is said, never linked, at any other address", async () => {

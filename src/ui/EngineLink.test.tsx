@@ -34,3 +34,26 @@ describe("a way into the engine", () => {
     expect(screen.getByTitle("The engine UI is at port 8233.")).toBeTruthy();
   });
 });
+
+// BeeverForge/beeverforge-panel#255. A row of words draws the one renderer with the sentence in view,
+// so whoever cannot hover reads it too; what it follows, and what it refuses, is still the one rule.
+describe("a way into the engine drawn in a row of words", () => {
+  it("opens a web address as a link", () => {
+    render(<EngineLink href="https://temporal.example/workflows" hint="The engine UI is at port 8233." label="open" said />);
+    expect(screen.getByRole("link", { name: "open" }).getAttribute("href")).toBe("https://temporal.example/workflows");
+  });
+
+  it.each(["javascript:alert(1)", "data:text/html,x", "//evil.example/w-7"])("says an address that is not a web one in view, and never links %s", (href) => {
+    const { container } = render(<EngineLink href={href} hint="The engine UI is at port 8233." said />);
+    expect(container.querySelector("a")).toBeNull();
+    expect(screen.getByText(ENGINE_LINK_UNREADABLE)).toBeTruthy();
+    expect(container.textContent).not.toContain("port 8233");
+  });
+
+  it("says the server's sentence in view where nobody gave an address, its `commands` as code", () => {
+    const { container } = render(<EngineLink href="" hint="Run `beeverforge up` and the engine UI is at port 8233." said />);
+    expect(container.querySelector("a")).toBeNull();
+    expect(container.textContent).toBe("Run beeverforge up and the engine UI is at port 8233.");
+    expect(screen.getByText("beeverforge up").tagName).toBe("CODE");
+  });
+});
