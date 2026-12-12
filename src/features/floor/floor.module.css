@@ -102,6 +102,49 @@
     font-size: var(--t-12);
     color: var(--text-3);
   }
+  /* The server's sentence for a line with a card on it: under the word, three lines at most. */
+  .clause {
+    font-size: var(--t-12);
+    line-height: 1.35;
+    color: var(--text-3);
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .clause[data-level="warn"],
+  .clause[data-level="err"] {
+    color: var(--text-2);
+  }
+  /* The box beside pickup: a dot and a word. A box the poller takes is said quietly; one it refuses
+     in the alarm colour; one nobody could read with a hollow dot, so it never reads as either. */
+  .box {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: var(--t-11);
+    color: var(--text-3);
+    white-space: nowrap;
+    cursor: default;
+  }
+  .box > i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ok);
+  }
+  .box[data-tone="alarm"] {
+    color: var(--alarm);
+    font-weight: 600;
+  }
+  .box[data-tone="alarm"] > i {
+    background: var(--alarm);
+  }
+  .box[data-tone="unknown"] > i {
+    background: none;
+    border: 1px dashed var(--text-3);
+  }
   .labelFoot {
     display: flex;
     flex-wrap: wrap;
@@ -550,6 +593,11 @@
     .labelFoot {
       margin: 0 0 0 auto;
       padding: 0;
+    }
+    /* Folded, the line's sentence has the line's width, under its name and switch, over the pips. */
+    .clause {
+      order: 1;
+      flex-basis: 100%;
     }
     .cell {
       border-left: 0;

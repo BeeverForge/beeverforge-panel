@@ -10,8 +10,10 @@ import { nowOf } from "../../live/pipeline";
 import { duration, money, short, useNow } from "../../live/clock";
 import { Skeleton, Note, uiStyles } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
-import { capitalise } from "../../ui/text";
+import { capitalise, Said } from "../../ui/text";
 import { EngineLink } from "../../ui/EngineLink";
+import { boxOf } from "./box";
+import { BoxMark } from "./BoxMark";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
 import { DecisionFacts } from "../answer/DecisionFacts";
 import { GateFacts } from "../answer/GateFacts";
@@ -134,7 +136,7 @@ function LineRow({ line, stream, reduce }: { line: Line; stream: boolean; reduce
       cells.push(
         <div key="idle" className={`${s.cell} ${s.idleCell}`} style={{ gridColumn: `span ${columns.length}` }}>
           <span className={s.idleSlot} data-level={level}>
-            {line.verdict?.clause ? capitalise(line.verdict.clause) : "Reading this line…"}
+            {line.verdict?.clause ? <Said text={capitalise(line.verdict.clause)} /> : "Reading this line…"}
           </span>
         </div>,
       );
@@ -181,6 +183,11 @@ function LineLabel({ line, atLabel, running, pips }: { line: Line; atLabel?: str
   const known = line.pickupKnown;
   const enabled = known && line.row.enabled !== false;
   const level = line.verdict?.level ?? "unknown";
+  const box = boxOf(line.row.box, known);
+  // An idle line says its sentence across the stations; a card on the line takes those, so the
+  // sentence moves here. It is not always the card's own news: pickup switched off, or a box the
+  // poller refuses, outranks a running card in the server's verdict and is said only here.
+  const clause = line.job ? line.verdict?.clause : undefined;
   return (
     <div className={s.label}>
       <Link to="/p/$project" params={{ project: line.name }} className={s.name}>
@@ -193,6 +200,14 @@ function LineLabel({ line, atLabel, running, pips }: { line: Line; atLabel?: str
         <span className={s.where}>
           #{line.job.issue} at {atLabel}
         </span>
+      )}
+      {clause && (
+        // Three lines at most, so a long sentence cannot stretch every row: the whole of it is in
+        // the title, read in full to a screen reader, and on the line's own page. As the server
+        // wrote it, not capitalised: it often starts with the project's own name.
+        <p className={s.clause} data-level={level} title={clause.replaceAll("`", "")}>
+          <Said text={clause} />
+        </p>
       )}
       {pips && (
         // The cabinet's stations in small, for the narrow screen where the slots are folded away.
@@ -215,6 +230,7 @@ function LineLabel({ line, atLabel, running, pips }: { line: Line; atLabel?: str
           </Switch.Root>
           <span>{!known ? "Pickup unknown" : enabled ? "Pickup on" : "Pickup off"}</span>
         </label>
+        {box && <BoxMark box={box} />}
         <EngineLink href={line.engineUrl} hint={line.engineHint} what={`${line.name}'s workflows`} size={12} className={s.projEngine} offClassName={s.engineOff} />
       </div>
     </div>
