@@ -39,12 +39,12 @@ Rows marked `post-pin` or `needs newer contract` also need `contract/core-ref` t
 | area | rows | same | changed | partial | missing | unclear |
 |---|---|---|---|---|---|---|
 | A. Shell, sign-in and the floor | 64 | 23 | 8 | 24 | 8 | 1 |
-| B. A line's page and the tech lead | 70 | 28 | 3 | 26 | 13 | 0 |
+| B. A line's page and the tech lead | 70 | 30 | 3 | 24 | 13 | 0 |
 | C. The board, cards, previews and pull requests | 73 | 27 | 3 | 25 | 18 | 0 |
 | D. Logs and costs | 59 | 28 | 7 | 16 | 8 | 0 |
 | E. The product room and its chat | 88 | 24 | 5 | 29 | 30 | 0 |
 | X. Found through the core's guard tests | 5 | 1 | 0 | 3 | 1 | 0 |
-| **All** | **359** | **131** | **26** | **123** | **78** | **1** |
+| **All** | **359** | **133** | **26** | **121** | **78** | **1** |
 
 ## Gaps and the issues that close them
 
@@ -73,7 +73,7 @@ Every `partial` and `missing` row is in exactly one issue.
 | [#80](https://github.com/BeeverForge/beeverforge-panel/issues/80) | Medium | A product-only or board-only credential meets failing reads and loses the link it was sent | A16, A17, A19, C66, E4, E6, E7, E8 |
 | [#81](https://github.com/BeeverForge/beeverforge-panel/issues/81) | Medium | The floor and a line's page do not say why nothing moves or how to fix it | A29, A30, A33, A35, B2, B7 |
 | [#82](https://github.com/BeeverForge/beeverforge-panel/issues/82) | Medium | A line does not show its box, providers, credential, region or board columns | A47, A48, A49, B29, B33, B34, B35, B41 |
-| [#83](https://github.com/BeeverForge/beeverforge-panel/issues/83) | Medium | The tech lead is out of reach away from the line page, and waiting, failing or new messages go unsaid | B46, B47, B57, B58, A27 |
+| [#83](https://github.com/BeeverForge/beeverforge-panel/issues/83) | Medium | The tech lead is out of reach away from the line page, and waiting, failing or new messages go unsaid | B46, B47, A27 |
 | [#84](https://github.com/BeeverForge/beeverforge-panel/issues/84) | Medium | Searching a run's log misses lines and then says there is no journal; long logs are cut silently | D14, D18, D19, D21, D25, B66 |
 | [#85](https://github.com/BeeverForge/beeverforge-panel/issues/85) | Medium | The runs list and an empty log lost the count, the date and what to do next | D4, D5, D8, D11, D13, D23, D24, B23, B25 |
 | [#86](https://github.com/BeeverForge/beeverforge-panel/issues/86) | Medium | Product-role calls are counted as tasks and their spend is not shown apart | D35, D38, D39, D40, D42, D43 |
@@ -249,8 +249,8 @@ New paths are under `src/` unless they start with `docker/` or are root document
 | B54 | See the proposal's parameters (the instruction) before approving | 3868-3879 | - | missing | `suggestion.params` is never rendered (searched `params` in line/). An `adjust` is approved unseen. | test_a_proposal_can_carry_what_to_change.py |
 | B55 | Why a proposal can no longer be pressed | 3730-3734, 3880 | line/TechLead.tsx:112-113 | partial | Raw code ("answered", "expired"); the sentence and "ask again" remedy are lost. | test_a_staged_decision_survives_a_refresh.py |
 | B56 | Approve the proposal; outcome or refusal said | 3898-3908 | line/TechLead.tsx:37-44,114-120 | same | Toast instead of a thread line; no re-read after a refusal. | test_a_proposal_can_carry_what_to_change.py |
-| B57 | Ask a free-text question and see it being worked on | 3910-3933 | line/TechLead.tsx:20-27,125-139 | partial | No echo of the question and no "reading the repository (1–3 min)" line, only a spinner on the button. The answer in the response is discarded; it shows only if the stored thread is re-read. Failure is a toast; text is kept. | test_a_declined_read_is_said_where_it_is_read.py |
-| B58 | Conversation refused or stale is said; Send off when refused | 3769-3815 | line/TechLead.tsx:70-73 | partial | Only a first failed read is said. A later failure over kept messages is silent; Send is never disabled. | test_a_declined_read_is_said_where_it_is_read.py |
+| B57 | Ask a free-text question and see it being worked on | 3910-3933 | line/TechLead.tsx:31-50,72-77,154-176; line/thread.ts:36-75 | same | Since #262. The question is drawn at once, then a line saying the tech lead is reading the repository, that an answer takes minutes, and how long it has been. The answer in the response is drawn even when the read after it fails, until a read holds both turns; a question asked again in the same words is drawn again. Failure is a toast with the server's sentence; the question goes back in the box. | test_a_declined_read_is_said_where_it_is_read.py |
+| B58 | Conversation refused or stale is said; Send off when refused | 3769-3815 | line/TechLead.tsx:22-23,78-82,178-205 | same | Since #262. A later failed read over a conversation already shown says it could not be read again and that what is above may be old. A refusal (401, 403) says so in the server's words, and turns the box and Send off until the conversation answers again. A frame the stream pushes counts as an answer, as a read does; the old page withdrew a refusal only on a read. | test_a_declined_read_is_said_where_it_is_read.py |
 | B59 | Conversation updates by itself | 1366-1418, 3757-3763 | src/live/floorSocket.ts:52-56; src/live/useLiveQueries.ts:29-32 | changed | Socket push; timer only while it is down (COMPARISON.md:24), no 60 s safety read. See the doubt in "Not examined in area B". | test_the_panel_is_pushed_to.py |
 | B60 | Briefing facts: title, state, deploy, runtime, cost, repairs, why | 5081-5091 | line/RunBriefing.tsx:22,35-59 | same | State as text, not a badge. |  |
 | B61 | Review verdict, score and summary | 5088, 5093 | line/RunBriefing.tsx:60-65 | partial | Score drawn as "N/10"; the core's scale is 0-100 (contracts/review.py:41), so "85/10". The simulator uses 0-10. | test_the_gate_shows_what_the_review_found.py |

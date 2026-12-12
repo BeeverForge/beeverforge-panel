@@ -498,6 +498,21 @@
     font-size: var(--t-11);
     color: var(--text-3);
   }
+  /* The wait for an answer to a question this page asked, where the answer will be: dashed, as a
+     slot with nothing in it yet is. */
+  .working {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px dashed var(--slot);
+    border-radius: var(--r-3);
+    color: var(--text-2);
+    font-size: var(--t-12);
+  }
+  .working .dotSpin {
+    flex: none;
+  }
   /* A suggestion hangs off the turn it was proposed in. */
   .proposal {
     display: flex;

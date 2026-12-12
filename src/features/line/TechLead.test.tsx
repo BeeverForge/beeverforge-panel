@@ -4,17 +4,33 @@
 // each waiting question once where it was asked, and a suggestion on the turn it was proposed in.
 // The rows are shaped as the core writes them (`told` a person, `said` the factory).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Refusal, Unreachable } from "../../api/http";
+import { keys } from "../../api/queries";
 import type { ChannelMessage, MessagesRead } from "../../api/types";
+import { useToasts } from "../../ui/toast";
 import { TechLead } from "./TechLead";
 
-const server = vi.hoisted(() => ({ messages: null as unknown }));
+const server = vi.hoisted(() => ({
+  messages: null as unknown,
+  /** Set, the next reads of the conversation fail with it. */
+  failing: null as Error | null,
+  /** What `POST /api/act/ask` answers, and the questions it was sent. */
+  ask: null as ((question: string) => Promise<unknown>) | null,
+  asked: [] as string[],
+}));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
     if (path !== "/api/v1/messages/acme") return [];
+    if (server.failing) throw server.failing;
     return server.messages;
+  },
+  post: async (path: string, body: { params?: { question?: string } }) => {
+    if (path !== "/api/act/ask" || !server.ask) throw new Error(`unexpected POST ${path}`);
+    server.asked.push(body.params?.question ?? "");
+    return server.ask(body.params?.question ?? "");
   },
 }));
 
@@ -22,18 +38,32 @@ const row = (kind: string, text: string, ts: string, over: Partial<ChannelMessag
 const serve = (messages: ChannelMessage[], more: Partial<MessagesRead> = {}) => {
   server.messages = { project: "acme", messages, pending: [], suggestion: null, ...more };
 };
+let client: QueryClient;
 const draw = async () => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <TechLead project="acme" />
     </QueryClientProvider>,
   );
   return screen.findByRole("list", { name: "The tech lead's conversation" });
 };
 const turns = (thread: HTMLElement) => within(thread).getAllByRole("listitem");
+/** The conversation read again, as the page reads it after an answer or a change on the engine. */
+const readAgain = () => act(() => client.refetchQueries({ queryKey: keys.messages("acme") }));
+const box = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Ask the tech lead" });
+const send = () => screen.getByRole<HTMLButtonElement>("button", { name: "Ask" });
+const askIt = (question: string) => {
+  fireEvent.change(box(), { target: { value: question } });
+  fireEvent.click(send());
+};
 
 beforeEach(() => {
   window.HTMLElement.prototype.scrollTo = () => {};
+  server.failing = null;
+  server.ask = null;
+  server.asked = [];
+  useToasts.setState({ toasts: [] });
 });
 afterEach(cleanup);
 
@@ -188,5 +218,160 @@ describe("a conversation with nothing in it", () => {
     serve([row("held", "Which environment?", "2026-12-03T10:00:00Z")]);
     const thread = await draw();
     expect(within(thread).getByText(/Nothing said yet/)).toBeTruthy();
+  });
+});
+
+// BeeverForge/beeverforge-panel#262. An answer takes minutes of reading the repository, and the
+// core writes the question down before that and the answer before it returns it.
+describe("asking", () => {
+  const before = [row("said", "Picked up #7.", "2026-12-03T10:00:00Z")];
+
+  it("draws the question and that the tech lead is working on it at once, and empties the box", async () => {
+    serve(before);
+    server.ask = () => new Promise(() => {});
+    const thread = await draw();
+    askIt("How is #7 doing?");
+    await waitFor(() => expect(turns(thread)).toHaveLength(3));
+    const [, asked, working] = turns(thread);
+    expect(asked!.getAttribute("data-who")).toBe("you");
+    expect(asked!.textContent).toContain("How is #7 doing?");
+    expect(working!.textContent).toMatch(/reading the repository to answer — an answer takes minutes/);
+    expect(working!.textContent).toMatch(/\d+s so far/);
+    expect(box().value).toBe("");
+    expect(server.asked).toEqual(["How is #7 doing?"]);
+  });
+
+  it("draws the answer the server returned even when the read after it fails", async () => {
+    serve(before);
+    server.ask = async () => {
+      server.failing = new Unreachable(new TypeError("Failed to fetch"));
+      return { ok: true, message: "#7 is at review; nothing waits on you.", code: "", data: {} };
+    };
+    const thread = await draw();
+    askIt("How is #7 doing?");
+    await waitFor(() => expect(within(thread).getByText("#7 is at review; nothing waits on you.")).toBeTruthy());
+    const [, asked, answered] = turns(thread);
+    expect(asked!.textContent).toContain("How is #7 doing?");
+    expect(answered!.getAttribute("data-who")).toBe("tl");
+    expect(thread.textContent).not.toMatch(/reading the repository/);
+    expect((await screen.findByRole("status")).textContent).toMatch(/could not be read again/);
+  });
+
+  it("draws each turn once when the read after the answer holds them", async () => {
+    serve(before);
+    server.ask = async (question) => {
+      serve([...before, row("told", question, "2026-12-03T10:01:00Z", { by: "ana" }), row("said", "#7 is at review.", "2026-12-03T10:03:00Z")]);
+      return { ok: true, message: "#7 is at review.", code: "", data: {} };
+    };
+    const thread = await draw();
+    askIt("How is #7 doing?");
+    // The server's rows, with the server's times, are the ones drawn once the read has them.
+    await waitFor(() => expect(turns(thread)[1]!.querySelector("time")!.getAttribute("title")).toBe("2026-12-03T10:01:00Z"));
+    expect(turns(thread)).toHaveLength(3);
+    expect(within(thread).getAllByText("How is #7 doing?")).toHaveLength(1);
+    expect(within(thread).getAllByText("#7 is at review.")).toHaveLength(1);
+    expect(turns(thread)[2]!.querySelector("time")!.getAttribute("title")).toBe("2026-12-03T10:03:00Z");
+  });
+
+  it("does not draw a turn the server held again when a later read has dropped an older row of the same words", async () => {
+    const old = row("told", "Status?", "2026-12-03T09:00:00Z");
+    serve([old, ...before]);
+    server.ask = async (question) => {
+      serve([old, ...before, row("told", question, "2026-12-03T10:01:00Z"), row("said", "All quiet.", "2026-12-03T10:02:00Z")]);
+      return { ok: true, message: "All quiet.", code: "", data: {} };
+    };
+    const thread = await draw();
+    askIt("Status?");
+    await waitFor(() => expect(within(thread).getByText("All quiet.").closest("li")!.querySelector("time")!.getAttribute("title")).toBe("2026-12-03T10:02:00Z"));
+    // The server keeps its newest rows: the oldest falls out of the window.
+    serve([...before, row("told", "Status?", "2026-12-03T10:01:00Z"), row("said", "All quiet.", "2026-12-03T10:02:00Z")]);
+    await readAgain();
+    await waitFor(() => expect(turns(thread)).toHaveLength(3));
+    expect(within(thread).getAllByText("Status?")).toHaveLength(1);
+    expect(within(thread).getAllByText("All quiet.")).toHaveLength(1);
+  });
+
+  it("draws a question asked again in the same words a second time", async () => {
+    const once = [...before, row("told", "Status?", "2026-12-03T10:01:00Z"), row("said", "Quiet.", "2026-12-03T10:02:00Z")];
+    serve(once);
+    server.ask = () => new Promise(() => {});
+    const thread = await draw();
+    askIt("Status?");
+    await waitFor(() => expect(within(thread).getAllByText("Status?")).toHaveLength(2));
+  });
+
+  it("puts the question back in the box, and says why, when the tech lead does not take it", async () => {
+    serve(before);
+    server.ask = async () => {
+      throw new Refusal(409, { ok: false, message: "I could not work that out just now.", detail: "I could not work that out just now." });
+    };
+    const thread = await draw();
+    askIt("How is #7 doing?");
+    await waitFor(() => expect(box().value).toBe("How is #7 doing?"));
+    expect(turns(thread)).toHaveLength(1);
+    expect(useToasts.getState().toasts.at(-1)).toMatchObject({ tone: "alarm", body: "I could not work that out just now." });
+  });
+});
+
+describe("a read that fails after the conversation was shown", () => {
+  const shown = [row("said", "Picked up #7.", "2026-12-03T10:00:00Z")];
+
+  it("keeps the conversation, says it could not be read again and may be old, and leaves Send on", async () => {
+    serve(shown);
+    const thread = await draw();
+    server.failing = new Refusal(500, { detail: "the message store did not answer" });
+    await readAgain();
+    expect((await screen.findByRole("status")).textContent).toBe("This conversation could not be read again — the message store did not answer. What is above may be old.");
+    expect(within(thread).getByText("Picked up #7.")).toBeTruthy();
+    fireEvent.change(box(), { target: { value: "Still there?" } });
+    expect(send().disabled).toBe(false);
+  });
+
+  it("says a refusal in the server's words and turns the box and Send off until a read answers", async () => {
+    serve(shown);
+    const thread = await draw();
+    fireEvent.change(box(), { target: { value: "Still there?" } });
+    // Its own full stop is not doubled by the sentence it is set in.
+    server.failing = new Refusal(403, { detail: "this credential is scoped to product." });
+    await readAgain();
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "This session may not read this conversation — this credential is scoped to product. Send is off until it may; what is above is the last thing this page was shown.",
+    );
+    expect(within(thread).getByText("Picked up #7.")).toBeTruthy();
+    expect(box().disabled).toBe(true);
+    expect(send().disabled).toBe(true);
+
+    server.failing = null;
+    await readAgain();
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    expect(box().disabled).toBe(false);
+    expect(send().disabled).toBe(false);
+  });
+
+  it("withdraws a refusal, and turns Send back on, when the stream pushes the conversation", async () => {
+    serve(shown);
+    await draw();
+    server.failing = new Refusal(403, { detail: "this credential is scoped to product" });
+    await readAgain();
+    await screen.findByRole("status");
+    // A frame of the floor socket is an answer to a credential its gate still accepts (live/floorSocket.ts).
+    act(() => void client.setQueryData(keys.messages("acme"), { project: "acme", messages: [...shown, row("said", "Merged #7.", "2026-12-03T10:05:00Z")], pending: [], suggestion: null }));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    expect(screen.getByText("Merged #7.")).toBeTruthy();
+    expect(box().disabled).toBe(false);
+  });
+
+  it("turns Send off for a first read that is refused too", async () => {
+    server.failing = new Refusal(403, { detail: "this credential is scoped to product" });
+    serve(shown);
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <TechLead project="acme" />
+      </QueryClientProvider>,
+    );
+    expect((await screen.findByRole("status")).textContent).toBe("This session may not read this conversation — this credential is scoped to product. Send is off until it may.");
+    expect(screen.queryByRole("list", { name: "The tech lead's conversation" })).toBeNull();
+    expect(box().disabled).toBe(true);
   });
 });
