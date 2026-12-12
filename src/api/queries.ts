@@ -32,6 +32,12 @@ import type {
  *  answered while the words, sent 18 ms later, answered in 16 ms, and the page sat on its skeleton. */
 export const WAITED_FOR_MS = 8000;
 
+/** A refused read asks who this browser is, and asks once for a burst: the answer does not change
+ *  between the first refusal of a page of parallel reads and the sixth, and each new ask cancels the
+ *  one in flight. After an answer it is not asked again for this long, as the core's page does
+ *  (`WHO_AGAIN_MS` in `panel.html`); a refusal after that asks again (#243). */
+export const WHO_AGAIN_MS = 5000;
+
 /** `read`, given up after `ms` with no answer. One signal for both ways a read ends early, the
  *  query's cancel and the time limit, joined by hand: `AbortSignal.any` is missing in Chrome before
  *  116 and Safari before 17.4, where calling it kept the page from ever opening (#45). */

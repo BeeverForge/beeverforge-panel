@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { onAuth, setToken } from "../api/http";
+import { keys, WHO_AGAIN_MS } from "../api/queries";
 import { Dialog, DialogActions } from "../ui/Dialog";
 import { Button } from "../ui/Button";
 import { toast } from "../ui/toast";
@@ -16,6 +17,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let refusedSaid = false;
+    // Who this browser is, asked for a burst of refusals once and not again for a moment (#243).
+    let asking: Promise<unknown> | null = null;
+    let askedAt = -Infinity;
     const off = onAuth((e) => {
       if (e.kind === "login") {
         // Every read refused at once names the sign-in page again: a refusal of it is said once.
@@ -27,8 +31,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
         }
       } else if (e.kind === "needs-token") {
         setAsking(true);
-      } else {
-        void client.invalidateQueries({ queryKey: ["whoami"] });
+      } else if (!asking && Date.now() - askedAt >= WHO_AGAIN_MS) {
+        // Not for each refusal: an invalidation cancels the read in flight and starts another, so a
+        // page of parallel reads refused together asked `whoami` once per refusal.
+        asking = client.invalidateQueries({ queryKey: keys.whoami }).finally(() => {
+          askedAt = Date.now();
+          asking = null;
+        });
       }
     });
     return () => {
