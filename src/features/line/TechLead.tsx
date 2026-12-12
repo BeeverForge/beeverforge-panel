@@ -11,6 +11,7 @@ import { ago, duration, useNow } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { Markdown } from "../../ui/Markdown";
+import { Waiting } from "./Waiting";
 import { toast } from "../../ui/toast";
 import { Proposal } from "./Proposal";
 import { mineOf, threadOf, unsettled, type Asked } from "./thread";
@@ -22,7 +23,9 @@ const WRAP = { overflowWrap: "anywhere" } as const;
 /** The server declined this session the conversation: asking it again from here has one outcome. */
 const refusedRead = (error: unknown) => error instanceof Refusal && (error.status === 401 || error.status === 403);
 
-export function TechLead({ project }: { project: string }) {
+/** `inDrawer`: opened from another of the line's pages (#264), where the drawer is the frame and
+ *  its title names the conversation. */
+export function TechLead({ project, inDrawer = false }: { project: string; inDrawer?: boolean }) {
   const msgs = useMessages(project);
   const client = useQueryClient();
   const now = useNow();
@@ -96,10 +99,12 @@ export function TechLead({ project }: { project: string }) {
   }, [newest, msgs.isPending]);
 
   return (
-    <section className={s.panel} aria-labelledby="tl-title">
-      <h2 id="tl-title" className={s.panelTitle}>
-        Tech lead
-      </h2>
+    <section className={s.panel} data-in={inDrawer ? "drawer" : undefined} aria-labelledby={inDrawer ? undefined : "tl-title"}>
+      {!inDrawer && (
+        <h2 id="tl-title" className={s.panelTitle}>
+          Tech lead <Waiting read={msgs} />
+        </h2>
+      )}
       {!data && !mine.length ? (
         msgs.isError ? null : (
           <div className={s.thread} aria-hidden="true">

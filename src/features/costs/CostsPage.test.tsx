@@ -13,7 +13,11 @@ vi.mock("../../api/http", async (original) => ({
   get: async (path: string) =>
     path === "/api/v1/projects"
       ? server.lines.map((name) => ({ name }))
-      : { project: "acme", projects: server.spent, runs: server.runs, tasks: server.tasks, product: server.product, autonomy: server.autonomy },
+      : path === "/api/v1/whoami"
+        ? { id: "ana", scopes: ["floor"] }
+        : path === "/api/v1/messages/acme"
+          ? { project: "acme", messages: [], pending: [{ token: "t1", text: "Merge #7?", ts: "2026-12-03T10:01:00Z", options: [] }], suggestion: null }
+          : { project: "acme", projects: server.spent, runs: server.runs, tasks: server.tasks, product: server.product, autonomy: server.autonomy },
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, params }: { children: ReactNode; params: { project: string } }) => <a href={`/p/${params.project}/costs`}>{children}</a>,
@@ -39,6 +43,12 @@ describe("a line's costs", () => {
     await open();
     expect(screen.queryAllByRole("link")).toEqual([]);
     expect(screen.queryByText(/no longer registered/)).toBeNull();
+  });
+
+  // BeeverForge/beeverforge-panel#264. The tech lead is a button away from a line's costs.
+  it("offer the line's tech lead, with how many of its questions wait", async () => {
+    await open();
+    expect(await screen.findByRole("button", { name: "Tech lead 1 question waits on you" })).toBeTruthy();
   });
 
   it("link the spend kept for a line that was removed", async () => {

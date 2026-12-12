@@ -13,7 +13,14 @@ import { BoardPage } from "./BoardPage";
 const server = vi.hoisted(() => ({ board: undefined as unknown, scopes: undefined as string[] | undefined, search: {} as Record<string, string>, whoamis: 0 }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
-  get: async (path: string) => (path === "/api/v1/projects" ? [{ name: "acme" }] : path === "/api/v1/whoami" ? (server.whoamis++, { id: "t", scopes: server.scopes }) : server.board),
+  get: async (path: string) =>
+    path === "/api/v1/projects"
+      ? [{ name: "acme" }]
+      : path === "/api/v1/whoami"
+        ? (server.whoamis++, { id: "t", scopes: server.scopes })
+        : path === "/api/v1/messages/acme"
+          ? { project: "acme", messages: [], pending: [{ token: "t1", text: "Merge #7?", ts: "2026-12-03T10:01:00Z", options: [] }], suggestion: null }
+          : server.board,
 }));
 vi.mock("../../api/actions", async (original) => ({
   ...(await original<typeof import("../../api/actions")>()),
@@ -198,5 +205,23 @@ describe("a board read by a credential for the product area alone", () => {
     server.scopes = ["floor", "product"];
     await open(CARDS);
     expect(await screen.findByRole("button", { name: "New card" })).toBeTruthy();
+  });
+});
+
+// BeeverForge/beeverforge-panel#264. The tech lead is a button away from a line's board, for a
+// credential the floor is open to.
+describe("the line's tech lead from its board", () => {
+  it("is offered to a credential that reads the floor, with how many of its questions wait", async () => {
+    server.scopes = ["floor"];
+    await open(BOARD);
+    expect(await screen.findByRole("button", { name: "Tech lead 1 question waits on you" })).toBeTruthy();
+  });
+
+  it("is not offered to a credential for the product area alone", async () => {
+    server.scopes = ["product"];
+    await open(BOARD);
+    await waitFor(() => expect(server.whoamis).toBeGreaterThan(0));
+    await inAct(() => new Promise((r) => setTimeout(r, 20)));
+    expect(screen.queryByRole("button", { name: /^Tech lead/ })).toBeNull();
   });
 });

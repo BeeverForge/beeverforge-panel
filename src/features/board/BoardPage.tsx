@@ -18,6 +18,7 @@ import { queueOf, roleOf, type ColumnRole } from "./columns";
 import { CardDrawer } from "./CardDrawer";
 import { CardForm } from "./CardForm";
 import { PrDrawer } from "./PrDrawer";
+import { TechLeadDoor } from "../line/TechLeadDoor";
 import s from "./board.module.css";
 
 export function BoardPage() {
@@ -95,6 +96,7 @@ export function BoardPage() {
           <h1>Board</h1>
         </div>
         <div className={s.headActions}>
+          <TechLeadDoor project={project} />
           <span className={s.poll}>{board.data?.poll_seconds ? `Read every ${board.data.poll_seconds}s` : board.data ? "Read on change" : ""}</span>
           {/* Busy only for a read somebody asked for: the board's own polling never flickers it. */}
           <Button icon="refresh" tier="quiet" onClick={() => (setAsked(true), void board.refetch().finally(() => setAsked(false)))} busy={asked}>

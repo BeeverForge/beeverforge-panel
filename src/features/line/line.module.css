@@ -475,6 +475,16 @@
     max-height: 340px;
     overflow: auto;
   }
+  /* Opened from another of the line's pages: the drawer is the frame, and the conversation takes
+     the drawer's height, less its title and the box to ask in. */
+  .panel[data-in="drawer"] {
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+  .panel[data-in="drawer"] .thread {
+    max-height: calc(100dvh - 230px);
+  }
   .quiet {
     color: var(--text-3);
     font-size: var(--t-12);

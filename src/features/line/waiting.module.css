@@ -1,0 +1,29 @@
+@layer components {
+  /* A count that something waits on a person: coral on ink, as the Needs you count is. */
+  .waiting {
+    display: inline-grid;
+    place-items: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    margin-left: 6px;
+    border: 1px solid color-mix(in srgb, var(--alarm) 55%, transparent);
+    border-radius: var(--r-pill);
+    color: var(--alarm);
+    font-size: var(--t-11);
+    font-weight: 600;
+    line-height: 1;
+    vertical-align: middle;
+  }
+  /* The count as last read, the newest read having failed: no longer drawn as current. */
+  .waiting[data-stale] {
+    border-color: var(--rule-strong);
+    color: var(--text-2);
+  }
+  .unread {
+    margin-left: 6px;
+    color: var(--text-3);
+    font-size: var(--t-11);
+    font-weight: 400;
+  }
+}

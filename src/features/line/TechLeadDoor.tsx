@@ -1,0 +1,50 @@
+// The tech lead from a line's other pages (#264): its conversation opens in a drawer beside the
+// board or the costs, to be asked and answered there as on the line's own page, and the button that
+// opens it says how many of its questions wait on a person.
+import { lazy, Suspense, useState } from "react";
+import { useReadOnly } from "../../api/useReadOnly";
+import { useMessages, useProjects } from "../../live/useLiveQueries";
+import { Button, Skeleton } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
+import { Waiting } from "./Waiting";
+
+// The conversation, with its markdown, is loaded the first time somebody opens it: most visits to
+// the board or the costs never do.
+const TechLead = lazy(() => import("./TechLead").then((m) => ({ default: m.TechLead })));
+
+export function TechLeadDoor({ project }: { project: string }) {
+  // A credential for the product area alone reads a board and no floor: the tech lead is not its to
+  // ask, so nothing is offered, and its conversation is not read for a count. Nor is it for a line
+  // no longer registered, whose spend the costs page still shows: it has no tech lead now. Until
+  // the project list has answered, neither is known, so nothing is offered or read yet; a list
+  // that could not be read says nothing of the line, and the line's page offers its tech lead then.
+  const productOnly = useReadOnly();
+  const projects = useProjects();
+  const registered = projects.data ? projects.data.some((p) => p.name === project) : projects.isError;
+  const offered = !productOnly && registered;
+  const read = useMessages(offered ? project : "");
+  const [open, setOpen] = useState(false);
+  if (!offered) return null;
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>
+        Tech lead <Waiting read={read} />
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        variant="drawer"
+        title={
+          <>
+            Tech lead · {project} <Waiting read={read} />
+          </>
+        }
+        description="What it told the floor, what it asks you, and a box to ask it about this line."
+      >
+        <Suspense fallback={<Skeleton w="100%" h={120} />}>
+          <TechLead project={project} inDrawer />
+        </Suspense>
+      </Dialog>
+    </>
+  );
+}
