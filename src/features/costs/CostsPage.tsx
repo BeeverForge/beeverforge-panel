@@ -9,7 +9,7 @@ import type { Autonomy, MetricsProduct, MetricsRun, MetricsTask } from "../../ap
 import { useProjects } from "../../live/useLiveQueries";
 import { duration, money } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
-import { Bars, DayChart } from "./Charts";
+import { ArmBars, Bars, DayChart } from "./Charts";
 import s from "./costs.module.css";
 
 const ARM: Record<string, { label: string; what: string }> = {
@@ -325,10 +325,12 @@ function AutonomyBlock({ a }: { a: Autonomy }) {
     <section className={s.box}>
       <h2>{L.title}</h2>
       <dl className={s.facts}>
-        <Figure k={L.yield ?? "merged untouched"} v={pct} />
-        <Figure k={L.rework ?? "code passes per card"} v={a.rework_rate == null ? "—" : a.rework_rate.toFixed(2)} />
-        <Figure k={L.measured ?? "measured"} v={String(a.measured ?? 0)} />
-        <Figure k={L.before ?? "before the record"} v={String(a.before_the_record?.length ?? 0)} />
+        {/* No English of the page's own under a figure: a server that names none leaves it unnamed,
+            as the core's page did, rather than in a language the project may not speak. */}
+        <Figure k={L.yield ?? ""} v={pct} />
+        <Figure k={L.rework ?? ""} v={a.rework_rate == null ? "—" : a.rework_rate.toFixed(2)} />
+        <Figure k={L.measured ?? ""} v={String(a.measured ?? 0)} />
+        <Figure k={L.before ?? ""} v={String(a.before_the_record?.length ?? 0)} />
       </dl>
       <p className={s.said}>
         {said.headline} {said.rework} {said.before_the_record}
@@ -371,33 +373,57 @@ function AutonomyBlock({ a }: { a: Autonomy }) {
   );
 }
 
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+/** One arm's figures, counted as the core's own readout counts them (`metrics_view._knowledge_ab`):
+ *  tokens and their input / output split only over the tasks that recorded tokens, time only over
+ *  the tasks that recorded one, cost and turns over every task. */
+function armStat(ts: MetricsTask[]) {
+  const counted = ts.filter((t) => t.tokens);
+  const tokens = counted.map((t) => t.tokens!);
+  const turns = ts.map((t) => t.turns ?? 0);
+  return {
+    n: ts.length,
+    tok: median(tokens),
+    meanTok: mean(tokens),
+    input: median(counted.map((t) => t.input_tokens ?? 0)),
+    output: median(counted.map((t) => t.output_tokens ?? 0)),
+    cost: median(ts.map((t) => t.cost_usd ?? 0)),
+    wall: median(ts.map((t) => t.wall_s ?? 0).filter(Boolean)),
+    turns: median(turns),
+    meanTurns: mean(turns) ?? 0,
+  };
+}
+type ArmStat = ReturnType<typeof armStat>;
+
 /** The knowledge-map A/B, recomputed from the filtered tasks so it never contradicts the table. */
 function KnowledgeAB({ tasks }: { tasks: MetricsTask[] }) {
   const arms: Record<string, MetricsTask[]> = {};
   for (const t of tasks) (arms[arm(t.knowledge)] ??= []).push(t);
+  // The tickets from before the A/B are a baseline, not an arm: they predate the experiment and
+  // what the platform counts, so they are said under the comparison and never stand in it.
   const base = arms.pre_okf;
   delete arms.pre_okf;
   const names = Object.keys(arms).sort();
   if (!names.length) return null;
-  const stat = (ts: MetricsTask[]) => ({
-    n: ts.length,
-    tok: median(ts.map((t) => t.tokens ?? 0).filter(Boolean)),
-    cost: median(ts.map((t) => t.cost_usd ?? 0)),
-    wall: median(ts.map((t) => t.wall_s ?? 0).filter(Boolean)),
-    turns: ts.reduce((s2, t) => s2 + (t.turns ?? 0), 0) / (ts.length || 1),
-  });
-  const st = Object.fromEntries(names.map((k) => [k, stat(arms[k]!)]));
+  const st = Object.fromEntries(names.map((k) => [k, armStat(arms[k]!)]));
   const t = st.injected;
+  // The control is an arm that ran without the map, `off` before `unavailable`, as the core's
+  // readout picks it (`metrics_view._delta`).
   const ctl = ["off", "unavailable"].find((k) => st[k]);
-  const delta = (a: number | null, b: number | null) => (a != null && b ? Math.round(((a - b) / b) * 100) : null);
+  const label = (k: string) => ARM[k]?.label ?? k;
+  const bars = (value: (a: ArmStat) => number | null, show: (v: number | null) => string) =>
+    names.map((k) => ({ key: k, label: label(k), n: st[k]!.n, value: value(st[k]!), shown: show(value(st[k]!)) }));
   return (
-    <section className={s.box}>
-      <h2>Knowledge map — A/B</h2>
-      {t && ctl && (
-        <p className={s.said}>
-          Against “{ARM[ctl]?.label}”, medians with the map: tokens {fmtDelta(delta(t.tok, st[ctl]!.tok))}, cost {fmtDelta(delta(t.cost, st[ctl]!.cost))}, time {fmtDelta(delta(t.wall, st[ctl]!.wall))}. Arithmetic, not a verdict: it holds only if the mix of tickets is similar.
-        </p>
-      )}
+    <section className={s.box} aria-labelledby="knowledge-ab">
+      <h2 id="knowledge-ab">Knowledge map — A/B</h2>
+      {t && ctl && <Delta t={t} c={st[ctl]!} control={label(ctl)} />}
+      {/* Two lists, each on its own scale from zero, where the core's page drew one chart on two
+          axes: bars side by side on two axes invite comparing their heights across units. */}
+      <div className={s.pair}>
+        <ArmBars title="Median tokens per task" rows={bars((a) => a.tok, tok)} />
+        <ArmBars title="Median cost per task" rows={bars((a) => a.cost, money)} />
+      </div>
       <div className={s.tableWrap}>
         <table className={s.table}>
           <thead>
@@ -405,6 +431,8 @@ function KnowledgeAB({ tasks }: { tasks: MetricsTask[] }) {
               <th>Arm</th>
               <th className={s.num}>Tasks</th>
               <th className={s.num}>Median tokens</th>
+              <th className={s.num}>Mean tokens</th>
+              <th className={s.num}>Median input / output</th>
               <th className={s.num}>Median cost</th>
               <th className={s.num}>Median time</th>
               <th className={s.num}>Mean turns</th>
@@ -414,15 +442,19 @@ function KnowledgeAB({ tasks }: { tasks: MetricsTask[] }) {
             {names.map((k) => (
               <tr key={k}>
                 <td>
-                  <span className={s.arm} data-arm={k} title={ARM[k]?.what}>
-                    {ARM[k]?.label ?? k}
+                  <span className={s.arm} data-arm={k}>
+                    {label(k)}
                   </span>
                 </td>
                 <td className={s.num}>{st[k]!.n}</td>
                 <td className={s.num}>{tok(st[k]!.tok)}</td>
+                <td className={s.num}>{tok(st[k]!.meanTok)}</td>
+                <td className={s.num}>
+                  {tok(st[k]!.input)} / {tok(st[k]!.output)}
+                </td>
                 <td className={s.num}>{money(st[k]!.cost)}</td>
                 <td className={s.num}>{duration(st[k]!.wall ? st[k]!.wall! * 1000 : null)}</td>
-                <td className={s.num}>{st[k]!.turns.toFixed(1)}</td>
+                <td className={s.num}>{st[k]!.meanTurns.toFixed(1)}</td>
               </tr>
             ))}
           </tbody>
@@ -430,11 +462,60 @@ function KnowledgeAB({ tasks }: { tasks: MetricsTask[] }) {
       </div>
       {base && (
         <p className={s.scope}>
-          Before the A/B: {base.length} tickets ran without the map · {tok(median(base.map((x) => x.tokens ?? 0).filter(Boolean)))} median tokens · {money(median(base.map((x) => x.cost_usd ?? 0)))} median. A reference, not comparable with the arms above.
+          Before the A/B: {base.length} {base.length === 1 ? "ticket" : "tickets"} ran without the map · {tok(median(base.map((x) => x.tokens ?? 0).filter(Boolean)))} median tokens · {money(median(base.map((x) => x.cost_usd ?? 0)))} median cost. An order-of-magnitude reference, not comparable with the arms above: these tickets were measured before review repairs began to be counted, so they look cheaper than they would have been.
         </p>
       )}
+      <div className={s.notes}>
+        <p>
+          <b>Tokens are the primary measure</b>, not cost: the map is meant to make an agent read less to find the same code, and tokens measure that directly. Cost depends on each model's price, and a harness that reports no price has none.
+        </p>
+        <dl className={s.armNotes}>
+          {names.map((k) => (
+            <Fragment key={k}>
+              <dt>{label(k)}</dt>
+              <dd>{ARM[k]?.what ?? "—"}</dd>
+            </Fragment>
+          ))}
+        </dl>
+        {/* The core chooses the arm per ticket only while a project runs its experiment
+            (`knowledge/experiment.py`, `arm_for`); otherwise the arm is the project's setting. */}
+        <p>While the project runs the experiment, the arm is chosen ticket by ticket, so the arms run on the same platform version, in the same weeks and on the same codebase: what difference is left is the map, not the calendar. Without it, an arm is what the project was set to at the time, and the calendar is in the difference too.</p>
+        <p>Compare medians, not only means: ticket size varies widely, and one large ticket in a small arm moves its mean without proving anything.</p>
+        <p>A difference is arithmetic, not a verdict: it holds only if the mix of tickets in the arms is similar, and nothing here knows whether it is.</p>
+      </div>
     </section>
   );
 }
 
-const fmtDelta = (p: number | null) => (p == null ? "—" : `${p > 0 ? "+" : ""}${p}%`);
+const MEASURES = [
+  ["tokens", "tok"],
+  ["cost", "cost"],
+  ["time", "wall"],
+  ["turns", "turns"],
+] as const;
+
+/** The treatment against its control, measure by measure, on medians, with both counts beside it.
+ *  Lower and higher are said in words, not colours: the page colours a state, and a difference
+ *  between two arms is not one. */
+function Delta({ t, c, control }: { t: ArmStat; c: ArmStat; control: string }) {
+  return (
+    <div className={s.delta}>
+      <p>
+        Medians with the map (n = {t.n}) against “{control}” (n = {c.n}):
+      </p>
+      <ul>
+        {MEASURES.map(([name, key]) => {
+          const got = t[key];
+          const was = c[key];
+          // A control with no figure, or a zero one, gives no percentage rather than a division by zero.
+          const pct = got != null && was ? Math.round(((got - was) / was) * 1000) / 10 : null;
+          return (
+            <li key={name}>
+              {name} <b>{pct == null ? "—" : pct === 0 ? "the same" : `${Math.abs(pct).toFixed(1)}% ${pct < 0 ? "lower" : "higher"}`}</b>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}

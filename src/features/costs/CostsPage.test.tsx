@@ -7,11 +7,13 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CostsPage } from "./CostsPage";
 
-const server = vi.hoisted(() => ({ lines: ["acme", "borea"], spent: ["acme", "borea"], runs: [] as Record<string, unknown>[], tasks: [] as Record<string, unknown>[], product: undefined as unknown }));
+const server = vi.hoisted(() => ({ lines: ["acme", "borea"], spent: ["acme", "borea"], runs: [] as Record<string, unknown>[], tasks: [] as Record<string, unknown>[], product: undefined as unknown, autonomy: undefined as unknown }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) =>
-    path === "/api/v1/projects" ? server.lines.map((name) => ({ name })) : { project: "acme", projects: server.spent, runs: server.runs, tasks: server.tasks, product: server.product },
+    path === "/api/v1/projects"
+      ? server.lines.map((name) => ({ name }))
+      : { project: "acme", projects: server.spent, runs: server.runs, tasks: server.tasks, product: server.product, autonomy: server.autonomy },
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, params }: { children: ReactNode; params: { project: string } }) => <a href={`/p/${params.project}/costs`}>{children}</a>,
@@ -165,5 +167,132 @@ describe("the map filter", () => {
     fireEvent.change(screen.getByLabelText("Map"), { target: { value } });
     expect(figure("tasks")).toBe(count);
     expect(tickets().map((t) => t?.replace(/^#/, "")).sort()).toEqual(kept);
+  });
+});
+
+// BeeverForge/beeverforge-panel#101. The knowledge-map A/B draws what the core's page drew: every
+// figure per arm, the difference with both counts and which way it goes, the two measures as bars,
+// and the notes on how to read it, on the page rather than behind a hover.
+describe("the knowledge-map A/B", () => {
+  const task = (ticket: string, knowledge: string | null, o: Record<string, unknown>): Record<string, unknown> => ({ ticket, title: `Card ${ticket}`, date: "2026-05-01", model: "m", harness: "h", knowledge, ...o });
+  // Three tasks with the map, two without, one from before the A/B. The medians and means are
+  // worked out by hand in the expectations below.
+  const seed = (tasks = [
+    task("1", "injected", { tokens: 100_000, input_tokens: 90_000, output_tokens: 10_000, cost_usd: 1, wall_s: 600, turns: 10 }),
+    task("2", "injected", { tokens: 200_000, input_tokens: 170_000, output_tokens: 30_000, cost_usd: 2, wall_s: 1200, turns: 24 }),
+    task("3", "injected", { tokens: 600_000, input_tokens: 500_000, output_tokens: 100_000, cost_usd: 6, wall_s: 1800, turns: 30 }),
+    task("4", "off", { tokens: 250_000, input_tokens: 200_000, output_tokens: 50_000, cost_usd: 3.2, wall_s: 1000, turns: 15 }),
+    task("5", "off", { tokens: 250_000, input_tokens: 220_000, output_tokens: 30_000, cost_usd: 3.2, wall_s: 1000, turns: 15 }),
+    task("6", null, { tokens: 50_000, input_tokens: 40_000, output_tokens: 10_000, cost_usd: 0.4, wall_s: 300, turns: 8 }),
+  ]) => {
+    server.product = undefined;
+    server.tasks = tasks;
+    server.runs = tasks.map((t) => ({ ticket: t.ticket, date: t.date, model: "m", harness: "h", kind: "board", role: "executor", cost_usd: t.cost_usd }));
+  };
+  const section = () => screen.getByRole("region", { name: "Knowledge map — A/B" });
+  const cells = (row: Element) => [...row.querySelectorAll("th,td")].map((c) => c.textContent);
+
+  it("gives each arm its tasks, median and mean tokens, median input / output, cost, time and mean turns", async () => {
+    seed();
+    await open();
+    expect(within(section()).getAllByRole("row").map(cells)).toEqual([
+      ["Arm", "Tasks", "Median tokens", "Mean tokens", "Median input / output", "Median cost", "Median time", "Mean turns"],
+      ["with map", "3", "200k", "300k", "170k / 30k", "$2.00", "20m 00s", "21.3"],
+      ["without map", "2", "250k", "250k", "210k / 40k", "$3.20", "16m 40s", "15.0"],
+    ]);
+  });
+
+  it("says the difference on medians for tokens, cost, time and turns, with both counts, lower or higher", async () => {
+    seed();
+    await open();
+    const delta = within(section()).getByText(/^Medians with the map/).parentElement!;
+    expect(delta.querySelector("p")!.textContent).toBe("Medians with the map (n = 3) against “without map” (n = 2):");
+    expect([...delta.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["tokens 20.0% lower", "cost 37.5% lower", "time 20.0% higher", "turns 60.0% higher"]);
+  });
+
+  it("takes “map unavailable” as the control when no arm is off, and says a measure that did not move is the same", async () => {
+    seed([
+      task("1", "injected", { tokens: 100_000, cost_usd: 1, wall_s: 600, turns: 10 }),
+      task("2", "unavailable", { tokens: 100_000, cost_usd: 2, wall_s: 600, turns: 20 }),
+    ]);
+    await open();
+    const delta = within(section()).getByText(/^Medians with the map/).parentElement!;
+    expect(delta.querySelector("p")!.textContent).toBe("Medians with the map (n = 1) against “map unavailable” (n = 1):");
+    expect([...delta.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["tokens the same", "cost 50.0% lower", "time the same", "turns 50.0% lower"]);
+  });
+
+  it("says no difference with nothing to compare, and still says how to read the arm", async () => {
+    seed([task("1", "injected", { tokens: 100_000, cost_usd: 1, turns: 10 })]);
+    await open();
+    expect(within(section()).queryByText(/^Medians with the map/)).toBeNull();
+    expect(within(section()).getByText(/arithmetic, not a verdict/)).toBeTruthy();
+  });
+
+  it("draws median tokens and median cost per arm as bars, each on its own scale, with each arm's count", async () => {
+    seed();
+    await open();
+    const bars = (title: string) =>
+      [...within(section()).getByRole("heading", { name: title }).parentElement!.querySelectorAll("li")].map((li) => ({
+        said: li.textContent,
+        width: (li.querySelector("[aria-hidden] > span") as HTMLElement).style.width,
+      }));
+    expect(bars("Median tokens per task")).toEqual([
+      { said: "with map200k n = 3", width: "80%" },
+      { said: "without map250k n = 2", width: "100%" },
+    ]);
+    expect(bars("Median cost per task")).toEqual([
+      { said: "with map$2.00 n = 3", width: "62.5%" },
+      { said: "without map$3.20 n = 2", width: "100%" },
+    ]);
+  });
+
+  it("says how to read it on the page: tokens first, what each arm means, one platform version, medians", async () => {
+    seed();
+    await open();
+    const s = within(section());
+    expect(s.getByText("Tokens are the primary measure").closest("p")!.textContent).toMatch(/tokens measure that directly/);
+    // Each arm on screen is explained in the text, not only in a tooltip.
+    const meanings = [...section().querySelectorAll("dt")].map((dt) => `${dt.textContent}: ${dt.nextElementSibling?.textContent}`);
+    expect(meanings).toEqual(["with map: the agent was given the module map", "without map: this project did not opt into the map"]);
+    expect(s.getByText(/the arm is chosen ticket by ticket, so the arms run on the same platform version/)).toBeTruthy();
+    expect(s.getByText(/Compare medians, not only means/)).toBeTruthy();
+  });
+
+  it("says the tickets from before the A/B apart, and why they are not comparable", async () => {
+    seed();
+    await open();
+    expect(within(section()).getByText(/^Before the A\/B/).textContent).toBe(
+      "Before the A/B: 1 ticket ran without the map · 50k median tokens · $0.40 median cost. An order-of-magnitude reference, not comparable with the arms above: these tickets were measured before review repairs began to be counted, so they look cheaper than they would have been.",
+    );
+  });
+});
+
+// The core's tests/test_autonomy_is_read_from_the_record.py, row X2 of docs/PARITY.md (#101): the
+// autonomy tiles are named in the server's words, and the page keeps no English of its own for them.
+describe("the autonomy tiles", () => {
+  afterEach(() => {
+    server.autonomy = undefined;
+  });
+  const record = { readable: true, measured: 4, yield: 0.5, rework_rate: 1.25, before_the_record: ["3"], repair_depth: { "0": 2, "1": 2 }, park_reasons: {} };
+
+  it("are named in the server's words", async () => {
+    const labels = { yield: "integrados sem toque", rework: "passes de código por card", measured: "merges medidos", before: "antes do registro" };
+    server.autonomy = { ...record, said: { labels: { title: "Autonomia", ...labels } } };
+    await open();
+    const block = screen.getByRole("heading", { name: "Autonomia" }).closest("section")!;
+    expect([...block.querySelectorAll("dt")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent])).toEqual([
+      [labels.yield, "50%"],
+      [labels.rework, "1.25"],
+      [labels.measured, "4"],
+      [labels.before, "1"],
+    ]);
+  });
+
+  it("say nothing of the page's own when the server names none", async () => {
+    server.autonomy = { ...record, said: { labels: { title: "Autonomia" } } };
+    await open();
+    const block = screen.getByRole("heading", { name: "Autonomia" }).closest("section")!;
+    // Everything the block says, its title aside, is a figure of the record.
+    expect(block.textContent!.replace("Autonomia", "").match(/\p{L}+/gu) ?? []).toEqual([]);
   });
 });

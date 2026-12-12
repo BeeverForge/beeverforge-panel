@@ -60,6 +60,30 @@ export function DayChart({ byDay, height = 180 }: { byDay: Record<string, number
   );
 }
 
+/** One measure of the knowledge-map A/B across its arms, on its own scale from zero, with how many
+ *  tasks each arm holds beside its figure: a median of three tasks is not one of thirty. */
+export function ArmBars({ title, rows }: { title: string; rows: { key: string; label: string; n: number; value: number | null; shown: string }[] }) {
+  const max = Math.max(...rows.map((r) => r.value ?? 0), 0) || 1;
+  return (
+    <div>
+      <h3>{title}</h3>
+      <ul className={s.bars}>
+        {rows.map((r) => (
+          <li key={r.key}>
+            <span className={s.barLabel}>{r.label}</span>
+            <span className={s.barTrack} aria-hidden="true">
+              <span className={s.barFill} style={{ width: `${((r.value ?? 0) / max) * 100}%` }} />
+            </span>
+            <span className={s.barValue}>
+              {r.shown} <span>n = {r.n}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** A share of spend as labelled bars: easier to compare than a doughnut. */
 export function Bars({ data }: { data: Record<string, number> }) {
   const rows = Object.entries(data).sort((a, b) => b[1] - a[1]);
