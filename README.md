@@ -55,8 +55,9 @@ npm run rig:seed        # once — 4 synthetic projects, 25 cards, 7 requirement
 npm start               # terminal 2 — the factory simulator on :8790 and the panel on :5173
 ```
 
-Open <http://localhost:5173/>. The dev server listens on `localhost`, which can be `::1` alone (it
-is on Windows 11 with Node 24), and then `127.0.0.1:5173` is refused
+Open <http://127.0.0.1:5173/>. The dev server listens on `127.0.0.1` on every machine, the address
+`npm run e2e`, `scripts/compare.mjs` and `scripts/demo.mjs` ask by default: Vite's own default,
+`localhost`, is `::1` alone on Windows 11 with Node 24, where `127.0.0.1:5173` was refused
 ([#235](https://github.com/BeeverForge/beeverforge-panel/issues/235)). The core's own page,
 `panel.html`, reads the same live floor at <http://127.0.0.1:8790/>, so the two can be compared
 side by side.
@@ -221,10 +222,9 @@ and clears the moment the engine's next frame for that job lands.
 Until the core's `panel.html` is retired ([#21](https://github.com/BeeverForge/beeverforge-panel/issues/21)),
 the test bed serves both on one live floor: the core's page through the simulator at
 <http://127.0.0.1:8790/>, as the rig's core (`contract/core-ref`) serves it, and this panel at
-<http://localhost:5173/>. With `npm start` running, `node scripts/compare.mjs` watches each page
+<http://127.0.0.1:5173/>. With `npm start` running, `node scripts/compare.mjs` watches each page
 for 60 s after it settles, the floor and then a line's page, and reports the API requests it made
-and axe's serious and critical findings (`PANEL_URL=http://localhost:5173` where `127.0.0.1:5173`
-is refused, [#235](https://github.com/BeeverForge/beeverforge-panel/issues/235)).
+and axe's serious and critical findings.
 
 Measured on 11 December 2026, this panel at `bbe5b20` and the core's page at `a855d238`, in two
 runs: a quiet floor (three lines waiting on a person, the fourth with nothing to pick up), and a
