@@ -151,7 +151,15 @@ describe("a path that is not a page's", () => {
 
 describe("a core that does not answer", () => {
   const SECRET = "a-secret-key-in-a-query";
-  const carrying = [`/api/stream?token=${SECRET}`, `/api/temporal/stream?token=${SECRET}`, `/auth/register?invite=${SECRET}`];
+  // Any path of the core's may carry a key in its query, not only the streams, the sockets and the
+  // sign-in: the core's gate reads `?token=` on every request that sends no header or cookie.
+  const carrying = [
+    `/api/stream?token=${SECRET}`,
+    `/api/temporal/stream?token=${SECRET}`,
+    `/auth/register?invite=${SECRET}`,
+    `/api/v1/projects?token=${SECRET}`,
+    `/api/product/acme/documents/file/spec.md?token=${SECRET}`,
+  ];
 
   it("is said with the remedy, the page still opens, and a core recreated elsewhere is found again", async () => {
     const [core, network, panel] = [inject("core"), inject("network"), inject("panel")];
@@ -184,5 +192,10 @@ describe("a core that does not answer", () => {
     const logs = logsOf(panel);
     expect(logs).toContain("GET /api/v1/whoami");
     expect(logs, "a key in a query is in the log").not.toContain(SECRET);
+    // nginx quotes the whole request line in an error line, so none is written; the access log says
+    // what the core did not answer, by path and status. Lines that quote no request (the server
+    // starting) are not what this is about.
+    expect(logs, "a request's error is in the log").not.toMatch(/\[[a-z]+\][^\n]*request: "/);
+    expect(logs).toMatch(/"GET \/api\/v1\/projects HTTP\/1\.1" 50[24] \d+ host="[^"]*" core="[^"]*" core_status="[^"]*"/);
   });
 });
