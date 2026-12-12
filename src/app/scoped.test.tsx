@@ -212,6 +212,9 @@ describe("a credential for the product area alone", () => {
     await settled((a) => a === "/api/act/product_board");
     expect(screen.queryByText(/could not be read/)).toBeNull();
     expect(screen.getByRole("button", { name: /#7 / }).textContent).not.toMatch(/being built|no work running/);
+    // Nor that the jobs are being read, or kept from before: a list nobody asked for is not
+    // mentioned at all, so no "reading…" waits on a read that never comes.
+    expect(screen.getByRole("tabpanel", { name: "Cards" }).textContent).not.toMatch(/reading|being read|last read|may have changed|could not/i);
   });
 
   it("is asked nothing of the floor by the find box", async () => {
