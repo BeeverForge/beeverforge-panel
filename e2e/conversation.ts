@@ -69,6 +69,27 @@ export async function newConversation(page: Page, product: string) {
   return page.getByLabel(/^Message /);
 }
 
+/** The product's views, opened one at a time from the conversation's head (#225). */
+export type ProductView = "For you" | "Requirements" | "Cards" | "Documents" | "System";
+
+/** The switch for the product's views, in the conversation's head. */
+export const viewButton = (page: Page, name: ProductView) =>
+  // For you's name carries its count ("For you 2 waiting"); the others are their name alone.
+  page.getByRole("navigation", { name: "The product" }).getByRole("button", name === "For you" ? { name: /^For you/ } : { name, exact: true });
+
+/** One of the product's views, opened as a person opens it, in the panel beside the conversation.
+ *  THE ONE PLACE THAT KNOWS HOW THE PAGE LAYS THE VIEWS OUT: what is in a view is found inside what
+ *  this returns, by its role and name. A view already open is left open: pressing its button again
+ *  would close it. */
+export async function productView(page: Page, name: ProductView) {
+  const button = viewButton(page, name);
+  await expect(button).toBeVisible();
+  if ((await button.getAttribute("aria-pressed")) !== "true") await button.click();
+  const panel = page.getByRole("complementary", { name, exact: true });
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
 /** A line of the conversation: `me` is the person's own, `agent` the role's, `person` another's. */
 export const bubbles = (page: Page, who: "me" | "agent" | "person", text: string | RegExp) =>
   page.getByRole("main").locator(`[data-who="${who}"]`).filter({ hasText: text });

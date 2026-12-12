@@ -231,6 +231,13 @@
       display: inline-flex;
     }
   }
+  /* Six pages since the requirements have their own (#225): up to 1100px, where the bar is fullest
+     for its width, they keep their names and drop their icons, so the line's name keeps its room. */
+  @media (min-width: 900px) and (max-width: 1100px) {
+    .tab > svg {
+      display: none;
+    }
+  }
   @media (max-width: 420px) {
     .crumb {
       display: none;
@@ -245,6 +252,19 @@
     }
     .pages > svg:first-child {
       display: none;
+    }
+    /* The longest page name: its icon stands for it here, so the line's name keeps its room. The
+       word is still the button's name (its label) and the list's. */
+    .pages[data-page="requirements"] > svg:first-child {
+      display: block;
+    }
+    .pages[data-page="requirements"] > span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
     }
   }
   @media (max-width: 360px) {

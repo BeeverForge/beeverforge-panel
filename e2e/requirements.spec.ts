@@ -5,6 +5,7 @@
 // tidepool-mobile holds one dropped with no reason; quarry-api holds none.
 import { expect, test, type Page } from "@playwright/test";
 import { seriousViolations } from "./a11y";
+import { productView } from "./conversation";
 
 const PAGE = (project: string, query = "") => `/p/${project}/product/requirements${query}`;
 
@@ -16,15 +17,30 @@ async function listed(page: Page) {
 }
 const count = (page: Page) => page.getByRole("status").filter({ hasText: /valid today|archived/ });
 
-test("the product room's Requirements tab opens their own page, under the product", async ({ page }) => {
+test("the product room's Requirements view opens their own page, under the product", async ({ page }) => {
   await page.goto("/p/harbour-ledger/product");
-  await page.getByRole("link", { name: "All requirements, with filters" }).click();
+  await (await productView(page, "Requirements")).getByRole("link", { name: "All requirements, with filters" }).click();
   await expect(page).toHaveURL(/\/p\/harbour-ledger\/product\/requirements$/);
   await expect(page.getByRole("heading", { name: "Requirements", level: 1 })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Pages of harbour-ledger" }).first().getByRole("link", { name: "Product" })).toHaveAttribute("aria-current", "page");
+  // A page of the line beside the product's (#225, decision 7): marked as the page on screen, alone.
+  const pages = page.getByRole("navigation", { name: "Pages of harbour-ledger" }).first();
+  await expect(pages.getByRole("link", { name: "Requirements" })).toHaveAttribute("aria-current", "page");
+  await expect(pages.getByRole("link", { name: "Product" })).not.toHaveAttribute("aria-current", "page");
   // at the page's full width, not the room's side column
   const width = await list(page).evaluate((el) => el.getBoundingClientRect().width);
   expect(width).toBeGreaterThan(1000);
+});
+
+test("the top bar opens a product's requirements, and the product room again", async ({ page }) => {
+  await page.goto("/p/harbour-ledger/product");
+  const pages = page.getByRole("navigation", { name: "Pages of harbour-ledger" }).first();
+  await expect(pages.getByRole("link", { name: "Product" })).toHaveAttribute("aria-current", "page");
+  await pages.getByRole("link", { name: "Requirements" }).click();
+  await expect(page).toHaveURL(/\/p\/harbour-ledger\/product\/requirements$/);
+  await expect.poll(() => listed(page)).toContain("REQ-0001");
+  await pages.getByRole("link", { name: "Product" }).click();
+  await expect(page).toHaveURL(/\/p\/harbour-ledger\/product$/);
+  await expect(page.getByLabel(/^Message /)).toBeVisible();
 });
 
 test("the find palette opens a product's requirements by name", async ({ page }) => {

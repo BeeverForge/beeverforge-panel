@@ -4,7 +4,7 @@
 // viewer's own.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
-import { bubbles, type Frame, newConversation, productStream } from "./conversation";
+import { bubbles, type Frame, newConversation, productStream, productView } from "./conversation";
 
 const PRODUCT = "tidepool-mobile";
 const thread = (page: Page) => page.locator('div[aria-live="polite"]');
@@ -85,7 +85,7 @@ test.describe("a message in the project room is addressed to the role", () => {
     stream.toServer = (f) => (f.kind === "say" ? null : f);
     await page.goto(`/p/${PRODUCT}/product`);
     await page.getByRole("button", { name: /# Project room/ }).click();
-    await page.getByRole("button", { name: /^Ask/ }).first().click();
+    await (await productView(page, "Requirements")).getByRole("button", { name: /^Ask/ }).first().click();
     const box = page.getByLabel(/^Message /);
     await expect(box).toHaveValue(/^About requirement \d+ /);
     await box.pressSequentially("is it in the next release?");
@@ -103,10 +103,15 @@ test.describe("a message in the project room is addressed to the role", () => {
 test.describe("the product chat is a socket", () => {
   test("it reads on no clock: an open conversation left alone asks nothing", async ({ page }) => {
     await page.clock.install();
-    // What the room reads when it opens, read once.
-    const opened = ["product_status", "product_sessions", "product_requirements"].map((name) => page.waitForResponse((r) => new URL(r.url()).pathname === `/api/act/${name}`));
+    // What the room reads when it opens, read once: its conversations and what waits for the
+    // person (#225); then what its Requirements view reads once opened.
+    const read = (name: string) => page.waitForResponse((r) => new URL(r.url()).pathname === `/api/act/${name}`);
+    const opened = ["product_sessions", "product_agenda"].map(read);
     await page.goto(`/p/${PRODUCT}/product`);
     await Promise.all(opened);
+    const viewed = ["product_status", "product_requirements"].map(read);
+    await productView(page, "Requirements");
+    await Promise.all(viewed);
     await expect(page.getByLabel(/^Message /)).toBeVisible();
     // Counted from here: the opening's own (a development build mounts twice) are not a clock.
     const reads: string[] = [];
@@ -313,7 +318,8 @@ test.describe("the room and the private conversation", () => {
     await mine.click();
     await page.reload();
     await expect(mine).toHaveAttribute("aria-current", "true");
-    await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveText("Your conversation");
+    // The head names the conversation open (#225).
+    await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveText("Your first conversation");
     await room.click();
     await page.reload();
     await expect(room).toHaveAttribute("aria-current", "true");

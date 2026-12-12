@@ -230,6 +230,14 @@ components:
     textColor: "{colors.ground}"
     rounded: "{rounded.pill}"
     padding: "6px 12px"
+  rail:
+    backgroundColor: "{colors.ground}"
+    width: "264px"
+  panel:
+    backgroundColor: "{colors.ground}"
+    width: "440px"
+    minWidth: "320px"
+    maxWidth: "720px"
   dialog:
     backgroundColor: "{colors.raised}"
     textColor: "{colors.text}"
@@ -326,21 +334,24 @@ A near-neutral ink and cream kit with four state colours that each mean one thin
 
 ## Layout
 
-A fixed shell, then a two-column floor. The top bar is 56px, sticky, on Night Floor with a hairline beneath, and there is only one. Outside a line it holds the mark and name, then on the right the live-link pill, Sign out, the theme button and a 280px Find field with its shortcut: no page links, because the floor is the list of lines. Inside a line the same bar holds the mark with “Floor” beside it (the way back, named; not for a product credential, which has no floor), the line picker, and the line's pages (Line, Board, Logs, Costs, Product), then the same right-hand side with a 200px Find, 130px below 1280px so the line's name shows whole. Under it, on the floor, the floor sentence row (16px top, 24px sides) carries the server's sentence at display size, the census chips, and freshness pushed to the right.
+A fixed shell, then a two-column floor. The top bar is 56px, sticky, on Night Floor with a hairline beneath, and there is only one. Outside a line it holds the mark and name, then on the right the live-link pill, Sign out, the theme button and a 280px Find field with its shortcut: no page links, because the floor is the list of lines. Inside a line the same bar holds the mark with “Floor” beside it (the way back, named; not for a product credential, which has no floor), the line picker, and the line's pages (Line, Board, Logs, Costs, Product, Requirements), then the same right-hand side with a 200px Find, 130px below 1280px so the line's name shows whole. Under it, on the floor, the floor sentence row (16px top, 24px sides) carries the server's sentence at display size, the census chips, and freshness pushed to the right.
 
 The floor grid is the cabinet in a flexible column and a 340px Needs you column, 22px apart, inside a 24px page gutter. The cabinet's grid is a 172px line column plus eight equal station columns. A row holding a card is at least 148px tall, an idle row 64px, the head 34px; every pigeonhole pads its content by 6px. A held line adds a second grid row under its stations for the plate or strip. Recently finished runs list below the cabinet as ruled rows, number, title, when, state and a right-aligned cost.
 
-The line page reuses the same flexible-plus-340px grid: the live station panel and runs on the left, Tech lead and How this line runs on the right. The board scrolls horizontally through columns at least 178px wide with 10px gaps. The product room is three panes: 250px conversations, the conversation, a 400px product side.
+The line page reuses the same flexible-plus-340px grid: the live station panel and runs on the left, Tech lead and How this line runs on the right. The board scrolls horizontally through columns at least 178px wide with 10px gaps.
+
+The product room is one conversation in focus, filling the screen under the top bar. Its conversations sit on a 264px rail to the left, which the person can hide, and which stays hidden once hidden. The product's five views (For you, Requirements, Cards, Documents, System) share one panel to the right: closed until asked for, one view at a time, 440px wide by default and resized by its edge from 320 to 720px, never leaving the conversation less than 420px. The width, and the view left open, are kept for the next visit. Three columns are on screen only when the person opens the third, and only from 1280px. A product's requirements also have a page of their own, at full width, beside the room in the top bar.
 
 The rhythm is literal pixels on a 2px grid: 6 inside pigeonholes, 10 between list items and board columns, 12–14 inside containers, 22 between the main columns, 24 for the page gutter. Density is high on purpose: 13px body, 30px buttons, one screen for the whole factory.
 
 Responsive changes:
+- **1280px:** below it the product room's rail is a drawer over the conversation, opened from the conversation's head, with a scrim; the panel still sits beside the conversation.
 - **1180px:** floor and line grids stack to one column; Needs you moves above the cabinet.
-- **1100px:** the top bar's Find text becomes screen-reader-only; its icon remains. A line's bar moves the theme and Sign out under More, with The floor, each by name, and drops the word beside the mark; a line's pages keep their names.
+- **1100px:** the top bar's Find text becomes screen-reader-only; its icon remains. A line's bar moves the theme and Sign out under More, with The floor, each by name, and drops the word beside the mark; a line's pages keep their names, and down to 900px drop their icons, so the six fit beside the line's name.
 - **900px:** the cabinet folds to one strip per line. The station head hides, empty and passed cells hide, the line's stations show as a row of 16×6px pips (green passed, gold here, red held, outlined ahead), the plate or strip runs full width without its notch, and a held card's own slot hides because the pips already say where it is. Below 900px a line's bar lists its pages under the current page's name and shrinks the live pill to its dot while the page is live, or for the first two seconds of connecting; anything else says so in words on a row of its own.
-- **760px:** line and product pages go single column; the station strip scrolls; the conversation list becomes one swipeable row.
+- **760px:** line pages go single column; the station strip scrolls. In the product room the rail and the panel become sheets over the conversation, each with a way back, and the conversation keeps its draft behind them. A view left open is not opened again on a phone, where it would cover the conversation.
 - **700px:** the top bar compacts to a 12px gutter, the brand name hides and Find becomes a 36px icon button; on the floor, where there is signing out to name, it moves under More with the theme; board columns snap at 82vw. Usable from 320px.
-- **420px:** a line's bar hides the live dot while the page is live, and its chevron, so the line's name keeps its room; at 360px the picker drops its dot too.
+- **420px:** a line's bar hides the live dot while the page is live, and its chevron, so the line's name keeps its room; the button that lists its pages shows the current one by its word, except Requirements, the longest, which its icon stands for (its word stays the button's name). At 360px the picker drops its dot too.
 
 ## Elevation & Depth
 
@@ -384,6 +395,7 @@ Compact, typographic and colourless: the decision is filled in the text colour, 
 ### Chips
 - **Style:** pill outline in Hairline, 26px tall, 12px Warm Grey text with the count in semibold Cream Print and a 7px state dot leading.
 - **State:** census chips on the floor sentence (working in gold, needs you in coral); the Needs you count chip takes a coral-tinted outline when anything is waiting. Board labels on cream stock are pill tints of Black Print at 8%.
+- **For you:** the Needs you chip made a button, in the product room's head: a dot (coral while anything waits, idle otherwise), the words and the count, with the coral-tinted outline while anything waits. When what waits could not be read it shows an alert icon and no count, and says so to a screen reader; it never shows 0 for an unread list.
 
 ### Cards / Containers
 - **Corner Style:** 6px for ink containers; 3px, square-topped, for card stock.
@@ -398,9 +410,10 @@ Compact, typographic and colourless: the decision is filled in the text colour, 
 - **Error / Disabled:** refusals print as the server's sentence beneath; disabled controls fade.
 
 ### Navigation
-- **Line pages (in the top bar):** 13px medium Warm Grey with a 15px icon, 7×10px padding, 6px corner; hover brightens to the text colour on a 6% wash; the current page holds a 9% wash. Product shows unless the line is known to have no product role.
+- **Line pages (in the top bar):** 13px medium Warm Grey with a 15px icon, 7×10px padding, 6px corner; hover brightens to the text colour on a 6% wash; the current page holds a 9% wash. Product and Requirements show unless the line is known to have no product role; the requirements' address lies under the product's, and only the page on screen is marked.
 - **Line picker:** a 32px outlined button naming the line (14px semibold, ellipsis at 240px) with the dot of the server's verdict. It drops a 340px Raised Ink panel: a Find a line field over 36px rows, each with its dot, name, the server's short word in its level's colour, and a check on the current one. The selected row is a 6% wash, which keeps the coral word at 4.5:1. Choosing keeps the page; a line without a product role opens on its own page. With no other line to choose, the name stands alone, with no control.
-- **Tabs (product panes):** bare pills in Warm Grey; the selected tab fills in the text colour with ground-coloured text.
+- **Tabs:** bare pills in Warm Grey; the selected tab fills in the text colour with ground-coloured text.
+- **The panel's switch (product room):** at the right of the conversation's head. For you first (see Chips), then Requirements, Cards, Documents and System, each a 32px button with its 16px icon and its 13px medium word in Warm Grey; the pressed one holds the 9% wash, and pressing it again closes the panel. Where the conversation is narrower than 820px the four keep their icons and lose their words, which stay their names; For you keeps its count.
 - **Command palette:** a 620px Raised Ink box at 14vh, 50px input row, 36px items whose selection is a 9% text wash.
 
 ### The Cabinet (signature)
@@ -421,6 +434,12 @@ One mark per station state at every size. In the cabinet: green tick, faint slot
 ### Needs You Item
 A Cabinet Ink item, no band, 6px corner, 12×14px padding: a coral dot, the line and card number, the kind of ask in Muted Pewter, the wait right-aligned; the card title in Warm Grey; the question at 14px; the review line (coral when it warns); then the same answer buttons as the plate, 8px below.
 
+### The Rail and the Panel (product room)
+Two ink columns beside the conversation, on Night Floor with a Hairline toward it, each under a 52px head that names it at title size.
+- **The rail:** the conversations, 264px: New conversation, then *Shared with the project* (the project room, with its last line and when it was said) and *Only you*, each an 11px semibold Muted Pewter heading over 6px-cornered rows (title at 13px semibold, last line and time at 12px). The open one holds the 9% wash. Its head's sidebar button hides it; the same button, at the start of the conversation's head, shows it again. Below 1280px it is a drawer over the conversation, min(320px, 88vw), on Raised Ink with a Strong Rule edge and the Pop shadow over the scrim; on a phone, the whole screen. Picking a conversation closes the drawer and puts the focus in the message box.
+- **The panel:** one view of the product at a time, under its title and a close button (a back arrow on a phone). Its left edge is the handle: a one-pixel rule with an 11px hit area that shows a 7×36px pill grip on hover, while dragged and on focus, where the edge turns Link Blue. It is a separator with its width as its value: ← and → move it 16px (Shift, 64px), Home and End go to the narrowest and the widest, Enter goes back to 440px, and a double click does too.
+- **Focus and Escape:** a panel takes the focus on its title as it opens. Escape closes the nearest thing that was opened, from inside it or from its button, and gives the focus back to the control that opened it; a field that answers Escape itself (a conversation's name being written) keeps it. While a drawer or a phone's sheet is open, what is under it is inert.
+
 ### Switch
 32×18px pill on Raised Ink with a Strong Rule outline and a 12px thumb. Checked fills with the text colour and the thumb turns ground-coloured, sliding 14px over 220ms. Never gold.
 
@@ -429,7 +448,7 @@ A Cabinet Ink item, no band, 6px corner, 12×14px padding: a coral dot, the line
 - **Toasts:** bottom-right, 380px, Raised Ink, 6px corner, Pop shadow, icon in green for done and coral for refused (with a coral-tinted border). A toast never lies over an open dialog, drawer or dropped panel. With one open, the toasts stand 10px left of it at the bottom, and where that leaves no room (a phone, where a drawer is the whole width), the overlay gives up a strip at the bottom for them instead: a drawer's foot rises, and a dialog is centred in the space above, at once, with a body read to its end kept at its end so the button just pressed stays in sight. The toasts move beside an overlay over 220ms on the out-expo curve. Pressing a toast never closes the dialog behind it.
 - **Notes:** a sentence that stands where content would be. Empty: dashed Slot Edge, 6px corner, Warm Grey. Unread: solid coral outline at 45% on Alarm wash, announced as a status. Unread is never drawn as empty.
 - **Skeletons:** shapes that match what will land, on a Raised Ink shimmer sweeping every 1.4s, the only gradient in the system.
-- **Icons:** one drawn set on a 16px grid, 1.5px stroke, round caps and joins, inline SVG, decorative by default; the control carries the name.
+- **Icons:** one drawn set on a 16px grid, 1.5px stroke, round caps and joins, inline SVG, decorative by default; the control carries the name. The product room adds three on the same grid: sidebar (the rail), requirements (a checked sheet) and system (three linked nodes).
 
 ### Named Rules
 **The Three Tiers Rule.** Primary decides, plain redirects, quiet ends or dismisses. No fourth tier and no coloured buttons; an ask's answers keep these tiers on ink, on the plate and on stock.

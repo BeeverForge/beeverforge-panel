@@ -220,7 +220,8 @@ test("a product credential is offered its board, read only, and no page of the f
   });
   await page.goto("/p/harbour-ledger/product");
   const pages = page.getByRole("banner").getByRole("navigation", { name: "Pages of harbour-ledger" }).getByRole("link");
-  await expect(pages).toHaveText(["Board", "Product"]);
+  // The product's requirements are a page of their own beside its room (#225, decision 7).
+  await expect(pages).toHaveText(["Board", "Product", "Requirements"]);
   await pages.filter({ hasText: "Board" }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/p/harbour-ledger/board");
   await expect(column(page, "Backlog")).toBeVisible();

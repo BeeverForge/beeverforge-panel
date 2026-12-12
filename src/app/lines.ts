@@ -45,24 +45,31 @@ export function roomLine(path: string): string | undefined {
 export const isProductAddress = (path: string) =>
   isProductRoom(path) || /^\/p\/[^/]+\/board\/?$/.test(path) || /^\/p\/[^/]+\/(card|pr|preview)\/[^/]+\/?$/.test(path);
 
-/** A line's pages, in the order the top bar offers them. */
+/** A line's pages, in the order the top bar offers them. The requirements are a page of the line
+ *  beside the product's (#225, decision 7), at an address under the product's, so a product
+ *  credential, which may open the product's addresses only, opens it too. */
 export const LINE_PAGES = [
   { page: "line", label: "Line", icon: "line", to: "/p/$project" },
   { page: "board", label: "Board", icon: "board", to: "/p/$project/board" },
   { page: "logs", label: "Logs", icon: "logs", to: "/p/$project/logs" },
   { page: "costs", label: "Costs", icon: "costs", to: "/p/$project/costs" },
   { page: "product", label: "Product", icon: "product", to: "/p/$project/product" },
+  { page: "requirements", label: "Requirements", icon: "requirements", to: "/p/$project/product/requirements" },
 ] as const;
 
 export type LinePage = (typeof LINE_PAGES)[number]["page"];
 
 export const linePage = (page: LinePage) => LINE_PAGES.find((p) => p.page === page)!;
 
+/** The pages a line has only where it has a product role. */
+export const isProductPage = (page: LinePage | undefined) => page === "product" || page === "requirements";
+
 /** Which of a line's pages an address is on; none when the address is not a line's. */
 export function linePageOf(path: string): LinePage | undefined {
-  const found = /^\/p\/[^/]+(?:\/([^/]+))?/.exec(path);
+  const found = /^\/p\/[^/]+(?:\/([^/]+)(?:\/([^/]+))?)?/.exec(path);
   if (!found) return undefined;
-  return LINE_PAGES.find((p) => p.page === (found[1] ?? "line"))?.page;
+  const page = found[1] === "product" && found[2] === "requirements" ? "requirements" : (found[1] ?? "line");
+  return LINE_PAGES.find((p) => p.page === page)?.page;
 }
 
 /** Whether a line may be offered its product room. `products` is the list of the lines that have
@@ -72,4 +79,4 @@ export const mayHaveProduct = (line: string, products: string[] | undefined) => 
 
 /** The page that choosing another line opens: the same one, unless that line has no such page. */
 export const samePageOn = (page: LinePage | undefined, line: string, products: string[] | undefined): LinePage =>
-  !page || (page === "product" && !mayHaveProduct(line, products)) ? "line" : page;
+  !page || (isProductPage(page) && !mayHaveProduct(line, products)) ? "line" : page;

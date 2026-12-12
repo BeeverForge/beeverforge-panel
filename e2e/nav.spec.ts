@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { seriousViolations } from "./a11y";
 
 // BeeverForge/beeverforge-panel#49. The top bar inside a line, and the floor's without page links.
-const PAGES = ["Line", "Board", "Logs", "Costs", "Product"];
+// A product's requirements are a page of the line beside its room (#225, decision 7).
+const PAGES = ["Line", "Board", "Logs", "Costs", "Product", "Requirements"];
 
 const banner = (page: Page) => page.getByRole("banner");
 const tabs = (page: Page, line: string) => banner(page).getByRole("navigation", { name: `Pages of ${line}` });
@@ -83,7 +84,7 @@ const LONG = "a-production-line-with-a-very-long-registered-name";
 for (const width of [320, 375, 768, 899, 900, 1024, 1100, 1101, 1440]) {
   test(`a line's pages fit ${width}px, and each destination is named`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    for (const tail of ["", "/board", "/logs", "/costs", "/product"]) {
+    for (const tail of ["", "/board", "/logs", "/costs", "/product", "/product/requirements"]) {
       await page.goto(`/p/tidepool-mobile${tail}`);
       await expect(picker(page, "tidepool-mobile")).toBeVisible();
       await expect(page.locator("main h1").first()).toBeVisible();

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { isFloorRoute, isProductRoute } from "../src/testing/floorRoute";
+import { productView } from "./conversation";
 
 // BeeverForge/beeverforge-panel#247. A credential for the product area alone is asked nothing the
 // core keeps for the floor, in a real browser: every request and socket the page opens is
@@ -31,9 +32,9 @@ test("a product credential asks the floor for nothing, and is shown no floor con
   await expect(page).toHaveURL(/\/p\/[^/]+\/product$/);
   await expect(page.getByRole("banner").getByRole("status")).toHaveCount(0);
 
-  // The room's Cards tab, which could ask the engine which card a job holds.
+  // The room's Cards view, which could ask the engine which card a job holds.
   await page.goto("/p/harbour-ledger/product");
-  await page.getByRole("tab", { name: "Cards" }).click();
+  await productView(page, "Cards");
   await expect(page.getByRole("button", { name: CARD })).toBeVisible();
   await expect(page.getByText(/could not be read/)).toHaveCount(0);
 

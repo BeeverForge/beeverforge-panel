@@ -120,6 +120,9 @@ async function answer(address: string, init?: RequestInit): Promise<Response> {
     const { params } = JSON.parse(String(init?.body ?? "{}")) as { params: { card?: string } };
     return json({ ok: true, message: "", data: params.card ? { card: { ...CARD, readable: true, body: "", open: true } } : { cards: [CARD] } });
   }
+  // What waits for the person, counted in the product room's head (#225): nothing, as the core
+  // lists it, so no read of it is said to have failed.
+  if (path === "/api/act/product_agenda") return json({ ok: true, message: "", data: { items: [] } });
   if (path.startsWith("/api/act/")) return json({ ok: true, message: "", data: {} });
   if (path === "/api/v1/board/borea") {
     if (url.searchParams.get("card")) return json({ board: true, card: { ...CARD, readable: true, state: "open", open: true, started: true, comments: [], words: {} } });
@@ -170,8 +173,9 @@ beforeEach(() => {
   server.preview = {};
   left.length = 0;
   localStorage.clear();
-  // The product room opens on its Cards tab, the one that could ask which card a job holds.
-  localStorage.setItem("bf.prod.tab", "board");
+  // The product room opens on its Cards view, the one that could ask which card a job holds: the
+  // view left open is opened again (#225).
+  localStorage.setItem("bf.prod.panel", "cards");
   vi.stubGlobal("fetch", vi.fn((address: string, init?: RequestInit) => (asked.push(address), answer(address, init))));
   vi.stubGlobal("EventSource", Source);
   vi.stubGlobal("WebSocket", Socket);
@@ -229,7 +233,7 @@ describe("a credential for the product area alone", () => {
     expect(screen.getByRole("button", { name: /#7 / }).textContent).not.toMatch(/being built|no work running/);
     // Nor that the jobs are being read, or kept from before: a list nobody asked for is not
     // mentioned at all, so no "reading…" waits on a read that never comes.
-    expect(screen.getByRole("tabpanel", { name: "Cards" }).textContent).not.toMatch(/reading|being read|last read|may have changed|could not/i);
+    expect(screen.getByRole("complementary", { name: "Cards" }).textContent).not.toMatch(/reading|being read|last read|may have changed|could not/i);
   });
 
   it("is asked nothing of the floor by the find box", async () => {
@@ -389,9 +393,9 @@ describe("a link the product role sends, followed by a product credential", () =
   const roomCard = () => screen.findByRole("heading", { name: "#7 Export the ledger" }, { timeout: 5000 });
 
   beforeEach(() => {
-    // The room was last left on another tab, and another product was visited last: the link
-    // decides both.
-    localStorage.setItem("bf.prod.tab", "reqs");
+    // The room was last left on another view (#225), and another product was visited last: the
+    // link decides both.
+    localStorage.setItem("bf.prod.panel", "reqs");
     localStorage.setItem("bf.line", "ceres");
     server.products = ["ceres", "borea"];
   });
@@ -401,7 +405,8 @@ describe("a link the product role sends, followed by a product credential", () =
     await roomCard();
     expect(router.state.location.pathname).toBe("/p/borea/product");
     expect(router.state.location.search).toEqual({ card: "7" });
-    expect(screen.getByRole("tab", { name: "Cards" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(screen.getByRole("navigation", { name: "The product" })).getByRole("button", { name: "Cards" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(screen.getByRole("complementary", { name: "Cards" })).getByRole("heading", { name: "#7 Export the ledger" })).toBeTruthy();
     expect(asked.some((a) => a.startsWith("/api/v1/preview/"))).toBe(false);
     expect(floorAsked()).toEqual([]);
   });

@@ -87,6 +87,7 @@ vi.mock("../features/product/ProductPage", async () => {
   const real = await vi.importActual<typeof import("../features/product/ProductPage")>("../features/product/ProductPage");
   return { ProductIndex: real.ProductIndex, ProductPage: page("product"), ProductRoute: page("product") };
 });
+vi.mock("../features/requirements/RequirementsPage", () => ({ RequirementsPage: page("requirements") }));
 
 let client: QueryClient;
 
@@ -378,10 +379,19 @@ describe("a credential for the product area alone", () => {
     expect(router.state.location.search).toEqual(search);
   });
 
-  it("is offered the board and the product room, and no other page", async () => {
+  // The requirements are a page of the line beside the product's (#225, decision 7), under its address.
+  it("is offered the board, the product room and its requirements, and no other page", async () => {
     await open("/p/ceres/product");
     await opened("product ceres");
-    await waitFor(() => expect(pages().map((a) => a.textContent)).toEqual(["Board", "Product"]));
+    await waitFor(() => expect(pages().map((a) => a.textContent)).toEqual(["Board", "Product", "Requirements"]));
+  });
+
+  it("opens the requirements of its line, and is not taken to the product room", async () => {
+    const router = await open("/p/ceres/product/requirements");
+    await opened("requirements ceres");
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(router.state.location.pathname).toBe("/p/ceres/product/requirements");
+    expect(pages().filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.textContent)).toEqual(["Requirements"]);
   });
 
   it("chooses among the products, and stays in the product room", async () => {
@@ -407,7 +417,7 @@ describe("the top bar outside a line", () => {
 });
 
 describe("the top bar inside a line", () => {
-  it("links the line's five pages and marks the one on screen", async () => {
+  it("links the line's six pages and marks the one on screen", async () => {
     await open("/p/borea/board");
     await opened("board borea");
     await listRead();
@@ -417,6 +427,7 @@ describe("the top bar inside a line", () => {
       ["Logs", "/p/borea/logs"],
       ["Costs", "/p/borea/costs"],
       ["Product", "/p/borea/product"],
+      ["Requirements", "/p/borea/product/requirements"],
     ]);
     expect(pages().filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.textContent)).toEqual(["Board"]);
   });
@@ -428,6 +439,8 @@ describe("the top bar inside a line", () => {
     ["/p/borea/board?card=7", "Board"],
     ["/p/borea/costs", "Costs"],
     ["/p/borea/product", "Product"],
+    // The requirements lie under the product's address, and only they are marked.
+    ["/p/borea/product/requirements", "Requirements"],
   ])("marks the page of %s", async (address, label) => {
     await open(address);
     await waitFor(() => expect(pages().filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.textContent)).toEqual([label]));
@@ -460,7 +473,7 @@ describe("the top bar inside a line", () => {
     await listRead();
     fireEvent.click(screen.getByRole("button", { name: "Board — choose another page" }));
     const list = await screen.findByRole("dialog", { name: "Pages of borea" });
-    expect(within(list).getAllByRole("link").map((a) => a.textContent)).toEqual(["Line", "Board", "Logs", "Costs", "Product"]);
+    expect(within(list).getAllByRole("link").map((a) => a.textContent)).toEqual(["Line", "Board", "Logs", "Costs", "Product", "Requirements"]);
     fireEvent.click(within(list).getByRole("link", { name: "Costs" }));
     await opened("costs borea");
     expect(router.state.location.pathname).toBe("/p/borea/costs");

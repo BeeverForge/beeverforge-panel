@@ -7,18 +7,13 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { bubbles, type Frame, productStream } from "./conversation";
+import { bubbles, type Frame, productStream, productView, type ProductView, viewButton } from "./conversation";
 
 const PRODUCT = "harbour-ledger";
 const HOSTILE = "<img src=x onerror=alert(1)>";
-type Part = "Requirements" | "Pending" | "Documents" | "Cards" | "System";
-/** One part of the product beside the conversation, opened as a person opens it. THE ONE PLACE
- *  THAT KNOWS HOW THE PAGE LAYS THE PARTS OUT (a tab each today; #225 redesigns it): what is in a
- *  part is found inside what this returns, by its role and name. */
-async function part(page: Page, name: Part) {
-  await page.getByRole("tab", { name }).click();
-  return page.getByRole("tabpanel", { name });
-}
+/** One part of the product beside the conversation, opened as a person opens it: a view of the
+ *  panel since #225 (`productView`, the one place that knows how the page lays them out). */
+const part = (page: Page, name: ProductView) => productView(page, name);
 /** The hostile value drawn as an image: it is one only if it became HTML. */
 const hostileImage = (page: Page) => page.locator("img[src='x']");
 const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, (c) => `\\${c}`);
@@ -112,10 +107,11 @@ test.describe("a requirements read the server refuses", () => {
   });
 });
 
-// ── Pending and Cards: read when opened and when asked, never on a clock ────────────────────────
+// ── For you and Cards: read when opened and when asked, never on a clock ────────────────────────
 
-// Core: tests/test_events_and_the_agenda.py
-test("the Pending tab draws the agenda, read when the tab opens and never on a clock", async ({ page }) => {
+// Core: tests/test_events_and_the_agenda.py. The core's page read the agenda when it opened
+// (`bootProduct`); so does this one since #225, for the count in the conversation's head.
+test("For you draws the agenda, read when the page opens and never on a clock", async ({ page }) => {
   // The rig's agenda waits on nobody, so the agenda drawn is the core's shape with two items in it
   // (`product/agenda.py`, as the core's own test of the page builds one).
   const AGENDA = {
@@ -128,11 +124,13 @@ test("the Pending tab draws the agenda, read when the tab opens and never on a c
   };
   await edited(page, "/api/act/product_agenda", (body) => ({ ...body, ok: true, data: { ...((body.data as Frame | undefined) ?? {}), ...AGENDA } }));
   await page.clock.install();
+  const paths = asked(page);
   await page.goto(`/p/${PRODUCT}/product`);
   await expect(page.getByLabel(/^Message /)).toBeVisible();
-  const paths = asked(page);
-  const pending = await part(page, "Pending");
+  // Counted in the conversation's head, before anything is opened.
+  await expect(viewButton(page, "For you")).toHaveAccessibleName(`For you ${AGENDA.items.length} waiting`);
   await expect.poll(() => paths.filter((p) => p === "/api/act/product_agenda").length).toBe(1);
+  const pending = await part(page, "For you");
   // In the server's own words: what the list is about, and each item with what it is and whose move.
   await expect(pending.getByText(AGENDA.about)).toBeVisible();
   for (const item of AGENDA.items) {
@@ -145,16 +143,16 @@ test("the Pending tab draws the agenda, read when the tab opens and never on a c
 });
 
 // Core: tests/test_events_and_the_agenda.py
-test("the Cards tab is read again when it is opened again, and never on a clock", async ({ page }) => {
+test("the Cards view is read again when it is opened again, and never on a clock", async ({ page }) => {
   await page.clock.install();
   await page.goto(`/p/${PRODUCT}/product`);
   const paths = asked(page);
   const boardReads = () => paths.filter((p) => p === "/api/act/product_board").length;
-  // The first read's answer is in before the page's time moves on, so what the tab holds is ten
+  // The first read's answer is in before the page's time moves on, so what the view holds is ten
   // minutes old when it is opened again; an answer landing after the jump would be fresh, and
-  // rightly not read again (CI, Windows). A tab opened again within ten seconds of its last read
+  // rightly not read again (CI, Windows). A view opened again within ten seconds of its last read
   // shows that read (`useAct`'s `staleTime`), where the core's page read it every time: said in
-  // docs/PARITY.md, not held here.
+  // docs/PARITY.md, not held here. Another view opened in its place closes it, as a tab did.
   const answered = page.waitForResponse((r) => pathOf(r.url()) === "/api/act/product_board");
   await part(page, "Cards");
   await answered;
@@ -163,7 +161,7 @@ test("the Cards tab is read again when it is opened again, and never on a clock"
   expect(boardReads(), "the cards were read on a clock").toBe(1);
   await part(page, "Requirements");
   await part(page, "Cards");
-  await expect.poll(boardReads, { message: "opening the tab again showed what the page read when it first opened" }).toBe(2);
+  await expect.poll(boardReads, { message: "opening the view again showed what the page read when it first opened" }).toBe(2);
 });
 
 // Core: tests/test_the_product_role_lives_outside_slack.py
@@ -520,7 +518,7 @@ const system = async (page: Page) => {
 };
 
 // Core: tests/test_the_system_layer_is_read_through_the_api.py
-test.describe("the System tab", () => {
+test.describe("the System view", () => {
   test("draws the map the API answers, what could not be derived first", async ({ page }) => {
     await edited(page, `/api/v1/product/${PRODUCT}/system`, () => MAP);
     const tab = await system(page);
