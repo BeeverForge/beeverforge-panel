@@ -53,7 +53,13 @@ describe("the workflows", () => {
       // would skip Chromium's install and the browser suite and pass. So its `if` may wait for Linux,
       // or for earlier steps to succeed, and for nothing else.
       const gate: unknown = steps[narrow]!.if;
-      if (gate !== undefined) expect(gate, `${at}: the narrowing step's if`).toMatch(/^\$\{\{ (runner\.os == 'Linux'|!cancelled\(\)( && steps\.[\w-]+\.outcome == 'success')+) \}\}$/);
+      if (gate !== undefined) {
+        expect(gate, `${at}: the narrowing step's if`).toMatch(/^\$\{\{ (runner\.os == 'Linux'|!cancelled\(\)( && steps\.[\w-]+\.outcome == 'success')+) \}\}$/);
+        // A step that is misspelt, or that comes later, has no outcome yet. `success` would never
+        // match it, so the step would always be skipped.
+        const earlier = steps.slice(0, narrow).flatMap((step) => (step.id ? [step.id] : []));
+        for (const [, id] of (gate as string).matchAll(/steps\.([\w-]+)\.outcome/g)) expect(earlier, `${at}: the narrowing step waits for steps.${id}`).toContain(id);
+      }
       // A step whose `if` has no status function runs only when every step before it passed. One
       // with `always()`, `cancelled()` or `failure()` must ask for the narrowing's success itself.
       const condition = steps[install]!.if ?? "";
