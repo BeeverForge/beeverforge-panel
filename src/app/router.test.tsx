@@ -85,7 +85,7 @@ vi.mock("../features/logs/LogsPage", () => ({ LogsPage: page("logs") }));
 vi.mock("../features/costs/CostsPage", () => ({ CostsPage: page("costs") }));
 vi.mock("../features/product/ProductPage", async () => {
   const real = await vi.importActual<typeof import("../features/product/ProductPage")>("../features/product/ProductPage");
-  return { ProductIndex: real.ProductIndex, ProductPage: page("product") };
+  return { ProductIndex: real.ProductIndex, ProductPage: page("product"), ProductRoute: page("product") };
 });
 
 let client: QueryClient;
@@ -362,6 +362,20 @@ describe("a credential for the product area alone", () => {
   it.each(["/p/ceres/logs", "/p/ceres/costs", "/p/ceres", "/", "/costs"])("is taken to the product room from %s", async (address) => {
     const router = await open(address);
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/p\/(borea|ceres)\/product$/));
+  });
+
+  // BeeverForge/beeverforge-panel#248. The links the product role sends keep their product, even
+  // where another was visited last, and name the card for the room to open.
+  it.each([
+    ["/p/ceres/card/7", { card: "7" }],
+    ["/p/ceres/preview/7", { card: "7", preview: true }],
+    ["/p/ceres/pr/12", {}],
+  ])("follows %s into the product room of the line it names", async (address, search) => {
+    localStorage.setItem("bf.line", "borea");
+    const router = await open(address);
+    await opened("product ceres");
+    expect(router.state.location.pathname).toBe("/p/ceres/product");
+    expect(router.state.location.search).toEqual(search);
   });
 
   it("is offered the board and the product room, and no other page", async () => {

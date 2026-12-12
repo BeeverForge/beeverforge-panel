@@ -72,3 +72,45 @@ test("a board credential is refused the product room by name, with a link to its
   expect(asked.filter(isProductRoute)).toEqual([]);
   await page.unrouteAll({ behavior: "wait" });
 });
+
+// BeeverForge/beeverforge-panel#248. The card and preview links the product role sends open, for the
+// product credential they are sent to, the room of the product they name with the card open; a
+// preview that runs is walked into in this tab, and Back lands on the card without walking again.
+test("a product credential follows the card and preview links the role sends", async ({ page }) => {
+  const board = (await (await page.request.get("/api/v1/board/harbour-ledger")).json()) as { cards: { ref: string; title: string }[] };
+  const ref = board.cards.find((c) => CARD.test(c.title))!.ref;
+  await asProduct(page);
+  // Another product was visited last: the link decides which room opens.
+  await page.addInitScript(() => localStorage.setItem("bf.line", "tidepool-mobile"));
+  const asked = record(page);
+  // The router writes a search value as JSON: the card `2` is `card=%222%22` in the address.
+  const cardOf = (url: URL) => {
+    const sent = url.searchParams.get("card");
+    try {
+      return String(JSON.parse(sent ?? ""));
+    } catch {
+      return sent;
+    }
+  };
+  const onTheCard = (url: URL) => url.pathname === "/p/harbour-ledger/product" && cardOf(url) === String(ref) && !url.searchParams.has("preview");
+
+  await page.goto(`/p/harbour-ledger/card/${encodeURIComponent(ref)}`);
+  await expect(page).toHaveURL(onTheCard);
+  await expect(page.getByRole("article").getByRole("heading", { name: CARD })).toBeVisible();
+
+  await page.route("**/api/v1/preview/harbour-ledger/*", (route) =>
+    route.fulfill({ json: { live: true, state: "live", headline: "Running", services: [{ name: "web", url: "https://preview.invalid/try", from_change: true, health: "healthy" }] } }),
+  );
+  await page.route("https://preview.invalid/**", (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>The change</title><h1>The change, running</h1>" }));
+  await page.goto(`/p/harbour-ledger/preview/${encodeURIComponent(ref)}`);
+  await expect(page).toHaveURL("https://preview.invalid/try");
+  await expect(page.getByRole("heading", { name: "The change, running" })).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(onTheCard);
+  await expect(page.getByRole("article").getByRole("heading", { name: CARD })).toBeVisible();
+  await page.waitForTimeout(1000);
+  await expect(page).toHaveURL(onTheCard);
+  expect(asked.filter(isFloorRoute)).toEqual([]);
+  await page.unrouteAll({ behavior: "wait" });
+});

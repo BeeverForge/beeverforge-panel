@@ -1,7 +1,7 @@
 // The product owner's room: talk to the product role in plain words, see what was written down,
 // what waits on you, the documents it reads, the cards being built, and the system it knows.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, Navigate, useParams } from "@tanstack/react-router";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Link, Navigate, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Tabs from "@radix-ui/react-tabs";
 import { act } from "../../api/actions";
@@ -22,6 +22,7 @@ import { Markdown } from "../../ui/Markdown";
 import { toast } from "../../ui/toast";
 import { bytes, named, useAttachments } from "./attachments";
 import { ProductCard } from "./ProductCard";
+import { PreviewWalk } from "./PreviewWalk";
 import { SystemMap } from "./SystemMap";
 import { ProductDocuments } from "./ProductDocuments";
 import { PresenceLine } from "./PresenceLine";
@@ -58,16 +59,50 @@ export function ProductIndex() {
 /** What was typed in each conversation and not sent, kept while the person is in another one. */
 const drafts = new Map<string, string>();
 
-export function ProductPage() {
+/** The room as its address opens it: a card or preview link names a card, and a preview link asks
+ *  to walk into its preview (`/p/<p>/product?card=<ref>&preview=true`, from `LinkLanding`, #248). */
+export function ProductRoute() {
+  const search = useSearch({ from: "/p/$project/product" });
+  const navigate = useNavigate({ from: "/p/$project/product" });
+  const address = useCallback((card?: string) => void navigate({ search: card ? { card } : {}, replace: true }), [navigate]);
+  return <ProductPage card={search.card} preview={Boolean(search.preview)} onCardAddress={address} />;
+}
+
+interface Linked {
+  /** The card a link opened the room on. */
+  card?: string;
+  /** Walk into that card's preview, once. */
+  preview?: boolean;
+  /** Writes the card on screen into the address, or none. */
+  onCardAddress?: (card?: string) => void;
+}
+
+export function ProductPage({ card, preview = false, onCardAddress }: Linked = {}) {
   const { project } = useParams({ from: "/p/$project/product" });
   const [room, setRoom] = useState(() => localStorage.getItem("bf.prod.room") !== "0");
   // A conversation belongs to one product, so the one left open is remembered per product.
   const kept = `bf.prod.session.${project}`;
   const [session, setSession] = useState(() => localStorage.getItem(kept) ?? "");
-  const [tab, setTab] = useState(() => localStorage.getItem("bf.prod.tab") ?? "reqs");
+  // A card a link named is open on the Cards tab, and on a narrow screen the product side shows.
+  const [tab, setTab] = useState(() => (card ? "board" : (localStorage.getItem("bf.prod.tab") ?? "reqs")));
   // Below the width where the product sits beside the conversation, one of the two shows at a time.
   // Both stay mounted, so a half-written message is still there when the person comes back.
-  const [view, setView] = useState<"chat" | "product">("chat");
+  const [view, setView] = useState<"chat" | "product">(card ? "product" : "chat");
+  // A link followed while the room is already open names another card.
+  const [linked, setLinked] = useState(card);
+  if (card !== linked) {
+    setLinked(card);
+    if (card) {
+      setTab("board");
+      setView("product");
+    }
+  }
+  // THE WALK INTO THE PREVIEW IS TAKEN ONCE: the address forgets it at once and keeps the card, so
+  // Back from the preview lands on the card and does not walk in again.
+  const [walk, setWalk] = useState(() => (preview && card ? card : ""));
+  useEffect(() => {
+    if (preview) onCardAddress?.(card);
+  }, [preview, card, onCardAddress]);
   const [seed, setSeed] = useState<{ text: string; n: number }>({ text: "", n: 0 });
   // The newest "Ask" start already put in a box, per page: a conversation opened again does not take it twice.
   const seeded = useRef(0);
@@ -179,7 +214,15 @@ export function ProductPage() {
             <ProductDocuments project={project} onAsk={(p) => prefill(`About ${p}: `)} />
           </Tabs.Content>
           <Tabs.Content value="board" className={s.pane}>
-            <Cards project={project} />
+            <Cards
+              project={project}
+              card={card}
+              walk={walk}
+              onLeave={() => {
+                setWalk("");
+                onCardAddress?.(undefined);
+              }}
+            />
           </Tabs.Content>
           <Tabs.Content value="system" className={s.pane}>
             <SystemMap project={project} />
@@ -674,19 +717,39 @@ function building(c: { ref: string; column: string }, floor: ReturnType<typeof u
   return c.column.trim().toLowerCase() === "in progress" ? " · no work running" : "";
 }
 
-function Cards({ project }: { project: string }) {
+function Cards({ project, card, walk = "", onLeave = () => {} }: { project: string; card?: string; walk?: string; onLeave?: () => void }) {
   const read = useAct<{ cards?: { ref: string; title: string; column: string; started?: boolean; opened_by_product?: string }[] | null }>("product_board", project);
   const client = useQueryClient();
   // Which card a job holds is the floor's to say: a product credential is not asked for it, and
   // its cards say neither "being built" nor that the floor could not be read (#247).
   const floor = useJobsRead(useScope().floor);
-  const [opened, setOpened] = useState<string | null>(null);
+  const [opened, setOpened] = useState<string | null>(card ?? null);
+  const [linked, setLinked] = useState(card);
+  if (card !== linked) {
+    setLinked(card);
+    if (card) setOpened(card);
+  }
   const look = useMutation({
     mutationFn: (name: string) => act(name, { project }),
     onSuccess: (out) => toast.info("The product role", out.message),
     onError: (e) => toast.alarm("Not read", (e as Error).message),
   });
-  if (opened) return <ProductCard key={opened} project={project} cardRef={opened} onBack={() => setOpened(null)} />;
+  if (opened) {
+    return (
+      <>
+        {walk === opened && <PreviewWalk project={project} card={opened} />}
+        <ProductCard
+          key={opened}
+          project={project}
+          cardRef={opened}
+          onBack={() => {
+            setOpened(null);
+            onLeave();
+          }}
+        />
+      </>
+    );
+  }
   if (read.isPending) return <Skeleton w="100%" h={80} />;
   const cards = read.data?.data?.cards;
   return (

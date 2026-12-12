@@ -4,6 +4,8 @@
 // read, no stream, no socket, on any page it may open, nor before the server has said who it is,
 // and the header says nothing about the floor's streams. #249 (rows A19 and E8): a credential
 // without the product area is refused the product room by name and asked nothing of that area.
+// #248 (rows A17, C66, E6 and E7): the card and preview links the product role sends open for the
+// product credential they are sent to, in its own product's room, on the card or into the preview.
 // The router, the shell, the live provider with both streams, the product room, the board and its
 // drawers and the find box are the real ones; what they ask is recorded at the browser's own doors
 // (fetch, EventSource, WebSocket) and read against the core's gate (`src/testing/floorRoute.ts`).
@@ -42,7 +44,13 @@ const server = {
   products: ["borea"],
   /** Held until a test lets `whoami` answer. */
   whoami: null as Promise<void> | null,
+  /** The read of card 7's preview, or "fail" for one the server could not answer. */
+  preview: {} as Record<string, unknown> | "fail",
 };
+
+// Where the page went when it left the panel, instead of going there.
+const left = vi.hoisted(() => [] as string[]);
+vi.mock("../features/product/leave", () => ({ leave: (address: string) => left.push(address) }));
 
 class Source {
   static CONNECTING = 0;
@@ -117,6 +125,7 @@ async function answer(address: string, init?: RequestInit): Promise<Response> {
     if (url.searchParams.get("card")) return json({ board: true, card: { ...CARD, readable: true, state: "open", open: true, started: true, comments: [], words: {} } });
     return json({ board: true, columns: ["To Do", "Ready for Work"], column_keys: ["backlog", "todo"], backlog_column: "To Do", pickup_column: "Ready for Work", cards: [CARD] });
   }
+  if (path === "/api/v1/preview/borea/7") return server.preview === "fail" ? json({ detail: "the preview store is locked" }, 500) : json(server.preview);
   if (path === "/api/v1/projects") return json([{ name: "borea", enabled: true }, { name: "ceres", enabled: true }]);
   if (path === "/api/v1/temporal/jobs") return json({ connected: true, jobs: [] });
   if (path === "/api/v1/floor") return json({ word: "Armed", clause: "nothing is running", level: "ok", per_project: {} });
@@ -158,6 +167,8 @@ beforeEach(() => {
   server.scopes = ["product"];
   server.products = ["borea"];
   server.whoami = null;
+  server.preview = {};
+  left.length = 0;
   localStorage.clear();
   // The product room opens on its Cards tab, the one that could ask which card a job holds.
   localStorage.setItem("bf.prod.tab", "board");
@@ -367,5 +378,90 @@ describe.each([
     fireEvent.click(await screen.findByRole("option", { name: /^ceres/ }, { timeout: 5000 }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/p/ceres"));
     expect(asked.filter(isProductRoute)).toEqual([]);
+  });
+});
+
+// BeeverForge/beeverforge-panel#248 (rows A17, C66, E6 and E7). The card and preview links the
+// product role sends open, for the product credential they are sent to, the product room of the
+// line they name, with that card open; a preview link walks into the running preview, and where it
+// cannot, the card is open and says why.
+describe("a link the product role sends, followed by a product credential", () => {
+  const roomCard = () => screen.findByRole("heading", { name: "#7 Export the ledger" }, { timeout: 5000 });
+
+  beforeEach(() => {
+    // The room was last left on another tab, and another product was visited last: the link
+    // decides both.
+    localStorage.setItem("bf.prod.tab", "reqs");
+    localStorage.setItem("bf.line", "ceres");
+    server.products = ["ceres", "borea"];
+  });
+
+  it("opens the card in the room of the line it names, at the room's own address", async () => {
+    const router = await open("/p/borea/card/7");
+    await roomCard();
+    expect(router.state.location.pathname).toBe("/p/borea/product");
+    expect(router.state.location.search).toEqual({ card: "7" });
+    expect(screen.getByRole("tab", { name: "Cards" }).getAttribute("aria-selected")).toBe("true");
+    expect(asked.some((a) => a.startsWith("/api/v1/preview/"))).toBe(false);
+    expect(floorAsked()).toEqual([]);
+  });
+
+  it("walks into a running preview, and forgets the walk so Back lands on the card", async () => {
+    server.preview = { live: true, state: "live", services: [{ name: "db" }, { name: "web", url: "https://pv-7.preview.example/?key=k", from_change: true }] };
+    const router = await open("/p/borea/preview/7");
+    await waitFor(() => expect(left).toEqual(["https://pv-7.preview.example/?key=k"]), { timeout: 5000 });
+    await waitFor(() => expect(router.state.location.search).toEqual({ card: "7" }));
+    expect(router.state.location.pathname).toBe("/p/borea/product");
+    await roomCard();
+    expect(floorAsked()).toEqual([]);
+  });
+
+  it.each([
+    [
+      "is not running",
+      // An address kept from when it last ran is not one to walk into.
+      { live: false, state: "ended", headline: "No preview of this card", why: "nobody started one", services: [{ name: "web", url: "https://pv-7.preview.example/", from_change: true }] },
+      /^The preview of #7 is not running, so it was not opened: No preview of this card — nobody started one\. The card is below\.$/,
+    ],
+    ["could not be read", "fail" as const, /^The preview of #7 could not be read, so it was not opened: the preview store is locked\. The card is below\.$/],
+    [
+      "is up at an address that is not a web one",
+      { live: true, services: [{ name: "web", url: "javascript:alert(1)", from_change: true }] },
+      /^The preview of #7 is up, but its address is not a web address, so it was not opened\. The card is below\.$/,
+    ],
+  ])("shows the card and says why when the preview %s", async (_, preview, said) => {
+    server.preview = preview;
+    await open("/p/borea/preview/7");
+    expect(await screen.findByText(said, undefined, { timeout: 5000 })).toBeTruthy();
+    await roomCard();
+    expect(left).toEqual([]);
+  });
+
+  it("walks once: back to the cards and into the card again opens the card alone", async () => {
+    server.preview = { live: false, headline: "No preview of this card" };
+    const router = await open("/p/borea/preview/7");
+    await screen.findByText(/The preview of #7 is not running/, undefined, { timeout: 5000 });
+    fireEvent.click(screen.getByRole("button", { name: "All cards" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+    fireEvent.click(await screen.findByRole("button", { name: /#7 / }, { timeout: 5000 }));
+    await roomCard();
+    expect(screen.queryByText(/The preview of #7/)).toBeNull();
+  });
+});
+
+describe("a link the product role sends, followed by a floor credential", () => {
+  beforeEach(() => {
+    server.scopes = ["floor", "product"];
+  });
+
+  it.each([
+    ["/p/borea/card/7", { card: "7" }],
+    ["/p/borea/preview/7", { card: "7", preview: true }],
+    ["/p/borea/pr/12", { pr: "12" }],
+  ])("opens %s on the board, as it always did", async (address, search) => {
+    const router = await open(address);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/p/borea/board"), { timeout: 5000 });
+    expect(router.state.location.search).toEqual(search);
+    expect(left).toEqual([]);
   });
 });
