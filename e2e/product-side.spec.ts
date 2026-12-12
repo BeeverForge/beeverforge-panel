@@ -116,16 +116,30 @@ test.describe("a requirements read the server refuses", () => {
 
 // Core: tests/test_events_and_the_agenda.py
 test("the Pending tab draws the agenda, read when the tab opens and never on a clock", async ({ page }) => {
+  // The rig's agenda waits on nobody, so the agenda drawn is the core's shape with two items in it
+  // (`product/agenda.py`, as the core's own test of the page builds one).
+  const AGENDA = {
+    about: "What waits between you and the product role, and since when.",
+    empty: "Nothing waits on you or on the role.",
+    items: [
+      { direction: "awaited", what: "Which week should the export start from?", said: "a decision from you", chip: "awaited from you", when: "since 2026-12-01" },
+      { direction: "owed", what: "The duplicate-invoice flag, for you to try", said: "a change for you to try", chip: "owed to you", when: "since 2026-12-03" },
+    ],
+  };
+  await edited(page, "/api/act/product_agenda", (body) => ({ ...body, ok: true, data: { ...((body.data as Frame | undefined) ?? {}), ...AGENDA } }));
   await page.clock.install();
   await page.goto(`/p/${PRODUCT}/product`);
   await expect(page.getByLabel(/^Message /)).toBeVisible();
   const paths = asked(page);
   const pending = await part(page, "Pending");
   await expect.poll(() => paths.filter((p) => p === "/api/act/product_agenda").length).toBe(1);
-  // The server's own words: what the list is about, and what it says when nothing waits.
-  const agenda = (await (await page.request.post("/api/act/product_agenda", { data: { params: { project: PRODUCT } } })).json()) as { data?: { about?: string; empty?: string; items?: unknown[] } };
-  if (agenda.data?.about) await expect(pending.getByText(agenda.data.about)).toBeVisible();
-  if (!agenda.data?.items?.length && agenda.data?.empty) await expect(pending.getByText(agenda.data.empty)).toBeVisible();
+  // In the server's own words: what the list is about, and each item with what it is and whose move.
+  await expect(pending.getByText(AGENDA.about)).toBeVisible();
+  for (const item of AGENDA.items) {
+    const drawn = pending.getByRole("listitem").filter({ hasText: item.what });
+    await expect(drawn, `${item.what} is not drawn`).toBeVisible();
+    await expect(drawn).toContainText(item.chip);
+  }
   await page.clock.runFor(10 * 60_000);
   expect(paths.filter((p) => p === "/api/act/product_agenda"), "the agenda was read on a clock").toHaveLength(1);
 });
@@ -138,7 +152,9 @@ test("the Cards tab is read again when it is opened again, and never on a clock"
   const boardReads = () => paths.filter((p) => p === "/api/act/product_board").length;
   // The first read's answer is in before the page's time moves on, so what the tab holds is ten
   // minutes old when it is opened again; an answer landing after the jump would be fresh, and
-  // rightly not read again (CI, Windows).
+  // rightly not read again (CI, Windows). A tab opened again within ten seconds of its last read
+  // shows that read (`useAct`'s `staleTime`), where the core's page read it every time: said in
+  // docs/PARITY.md, not held here.
   const answered = page.waitForResponse((r) => pathOf(r.url()) === "/api/act/product_board");
   await part(page, "Cards");
   await answered;
