@@ -1,0 +1,538 @@
+// The product beside the conversation: its requirements, what waits on the person, its documents,
+// its cards and its system map. These carry the promises the core's guards hold `panel.html` to
+// (#16, slice c); each test names the core's file it carries. The reads are the rig's own (the
+// core at `contract/core-ref`); where the rig cannot produce a state (a published system map, a
+// document it could not read, a card a person may queue) the core's answer is written into what
+// the page reads, in the core's shape.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Page, type Route } from "@playwright/test";
+import { bubbles, type Frame, productStream } from "./conversation";
+
+const PRODUCT = "harbour-ledger";
+const HOSTILE = "<img src=x onerror=alert(1)>";
+const side = (page: Page) => page.getByRole("complementary", { name: "The product" });
+const pathOf = (url: string) => new URL(url).pathname;
+
+/** Every path the page asked for, in order, from the moment this is called. */
+function asked(page: Page) {
+  const paths: string[] = [];
+  page.on("request", (r) => paths.push(pathOf(r.url())));
+  return paths;
+}
+
+/** The read at `path`, as the server answered it, changed by `edit`. */
+async function edited(page: Page, path: string | RegExp, edit: (body: Frame) => Frame) {
+  await page.route((url) => (typeof path === "string" ? url.pathname === path : path.test(url.pathname)), async (route: Route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: edit(((await res.json().catch(() => ({}))) ?? {}) as Frame) });
+  });
+}
+
+/** No script ran and no image the data named was drawn: the alert would be a dialog. */
+function noScript(page: Page) {
+  const dialogs: string[] = [];
+  page.on("dialog", (d) => void (dialogs.push(d.message()), d.dismiss()));
+  return dialogs;
+}
+
+// ── requirements ─────────────────────────────────────────────────────────────────────────────────
+
+// Core: tests/test_a_front_not_filed_stays_where_the_requirement_is.py (the rows read again after a
+// breakdown; what was not filed is not drawn yet: see the pull request).
+test("a breakdown asked from the room reads the requirements again", async ({ page }) => {
+  // The rig has no worker to break a requirement down: the row answers as the core's does when it filed.
+  await page.route("**/api/act/product_break_down", (r) => r.fulfill({ json: { ok: true, message: "Filed 2 cards for requirement 1.", data: {} } }));
+  page.on("dialog", (d) => void d.accept());
+  await page.goto(`/p/${PRODUCT}/product`);
+  const row = side(page).getByRole("listitem").filter({ hasText: "Finance can download the week's reconciled lines" });
+  await expect(row).toBeVisible();
+  const paths = asked(page);
+  await row.getByRole("button", { name: "Break down…" }).click();
+  await expect.poll(() => paths.indexOf("/api/act/product_break_down")).toBeGreaterThanOrEqual(0);
+  await expect.poll(() => paths.slice(paths.indexOf("/api/act/product_break_down")).includes("/api/act/product_requirements"), { message: "the rows were not read again after the breakdown" }).toBe(true);
+});
+
+// Core: tests/test_a_front_not_filed_stays_where_the_requirement_is.py (what was not filed, on the
+// requirement's own page; the room's row beside the retry does not say it yet: #265)
+test("a requirement's own page says which fronts its last breakdown left out, and why", async ({ page }) => {
+  const LEFT = [
+    { front: "Export the audit trail", why: "the review refused the card: it has no criterion" },
+    { front: "Mail the export to finance", why: "the breakdown ran out of time" },
+  ];
+  await edited(page, "/api/act/product_requirements", (body) => {
+    const data = body.data as { requirements?: Frame[] } | undefined;
+    for (const r of data?.requirements ?? []) if (r.number === 1) r.filed = { cards: [], not_filed: LEFT.length, left_out: LEFT };
+    return body;
+  });
+  await page.goto(`/p/${PRODUCT}/product/requirements`);
+  await page.getByRole("list", { name: "Requirements valid today" }).getByRole("button", { name: /^REQ-0001/ }).click();
+  const detail = page.getByRole("region", { name: "REQ-0001 in detail" });
+  await expect(detail.getByText(/did not file these 2 fronts/)).toBeVisible();
+  for (const f of LEFT) {
+    const item = detail.getByRole("listitem").filter({ hasText: f.front });
+    await expect(item, `${f.front} is not said`).toBeVisible();
+    await expect(item).toContainText(f.why);
+  }
+});
+
+// Core: tests/test_the_product_role_lives_outside_slack.py
+test.describe("a requirements read the server refuses", () => {
+  for (const said of ["The requirements directory is missing.", HOSTILE]) {
+    test(`is said in its words, as text: ${said.startsWith("<") ? "a hostile sentence" : said}`, async ({ page }) => {
+      const dialogs = noScript(page);
+      await page.route("**/api/act/product_requirements", (r) => r.fulfill({ json: { ok: false, message: said, data: {} } }));
+      await page.goto(`/p/${PRODUCT}/product`);
+      await expect(side(page).getByText(said, { exact: true })).toBeVisible();
+      await expect(side(page).locator("img")).toHaveCount(0);
+      expect(dialogs).toEqual([]);
+    });
+  }
+
+  test("that says nothing is still said as not read, never as nothing written", async ({ page }) => {
+    // The core's own shape for a refusal with no sentence (`test_requirements_panel_keeps_the_actions_diagnosis_and_findings`).
+    await page.route("**/api/act/product_requirements", (r) => r.fulfill({ json: { ok: false, message: "", data: {} } }));
+    await page.goto(`/p/${PRODUCT}/product`);
+    await expect(side(page).locator('[data-tone="alarm"]')).toBeVisible();
+    await expect(side(page).getByText("Nothing is written down yet")).toHaveCount(0);
+  });
+});
+
+// ── Pending and Cards: read when opened and when asked, never on a clock ────────────────────────
+
+// Core: tests/test_events_and_the_agenda.py
+test("the Pending tab draws the agenda, read when the tab opens and never on a clock", async ({ page }) => {
+  await page.clock.install();
+  await page.goto(`/p/${PRODUCT}/product`);
+  await expect(side(page).getByRole("tab", { name: "Requirements" })).toBeVisible();
+  const paths = asked(page);
+  await side(page).getByRole("tab", { name: "Pending" }).click();
+  await expect.poll(() => paths.filter((p) => p === "/api/act/product_agenda").length).toBe(1);
+  // The server's own words: what the list is about, and what it says when nothing waits.
+  const agenda = (await (await page.request.post("/api/act/product_agenda", { data: { params: { project: PRODUCT } } })).json()) as { data?: { about?: string; empty?: string; items?: unknown[] } };
+  if (agenda.data?.about) await expect(side(page).getByText(agenda.data.about)).toBeVisible();
+  if (!agenda.data?.items?.length && agenda.data?.empty) await expect(side(page).getByText(agenda.data.empty)).toBeVisible();
+  await page.clock.runFor(10 * 60_000);
+  expect(paths.filter((p) => p === "/api/act/product_agenda"), "the agenda was read on a clock").toHaveLength(1);
+});
+
+// Core: tests/test_events_and_the_agenda.py
+test("the Cards tab is read again when it is opened again, and never on a clock", async ({ page }) => {
+  await page.clock.install();
+  await page.goto(`/p/${PRODUCT}/product`);
+  const paths = asked(page);
+  const boardReads = () => paths.filter((p) => p === "/api/act/product_board").length;
+  await side(page).getByRole("tab", { name: "Cards" }).click();
+  await expect.poll(boardReads).toBe(1);
+  await page.clock.runFor(10 * 60_000);
+  expect(boardReads(), "the cards were read on a clock").toBe(1);
+  await side(page).getByRole("tab", { name: "Requirements" }).click();
+  await side(page).getByRole("tab", { name: "Cards" }).click();
+  await expect.poll(boardReads, { message: "opening the tab again showed what the page read when it first opened" }).toBe(2);
+});
+
+// Core: tests/test_the_product_role_lives_outside_slack.py
+test.describe("the product role's reading buttons", () => {
+  for (const [button, row] of [["Triage the board", "product_triage"], ["What is waiting on me", "product_pending"]] as const) {
+    test(`"${button}" asks ${row}, and a dropped connection leaves it ready to be pressed again`, async ({ page }) => {
+      let drop = true;
+      await page.route(`**/api/act/${row}`, (r) => (drop ? r.abort("failed") : r.fulfill({ json: { ok: true, message: `${row} answered`, data: {} } })));
+      await page.goto(`/p/${PRODUCT}/product`);
+      await side(page).getByRole("tab", { name: "Cards" }).click();
+      const press = side(page).getByRole("button", { name: button });
+      const first = page.waitForRequest((r) => pathOf(r.url()) === `/api/act/${row}`);
+      await press.click();
+      await first;
+      await expect(page.getByRole("region", { name: "Notifications" }).locator('[data-tone="alarm"]')).toBeVisible();
+      await expect(press, "a failed read left the button busy").toBeEnabled();
+      drop = false;
+      const again = page.waitForRequest((r) => pathOf(r.url()) === `/api/act/${row}`);
+      await press.click();
+      await again;
+      await expect(page.getByRole("region", { name: "Notifications" })).toContainText(`${row} answered`);
+    });
+  }
+
+  test("each product row the page names is in the core's catalogue, and none outlives a request", async ({ page }) => {
+    // The rows the source names, as the core's guard finds them in `panel.html`: every literal.
+    const rows = new Set<string>();
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        // The generated types name the routes' operations, not rows: they are not the page's.
+        if (statSync(path).isDirectory()) { if (path !== join("src", "api", "generated")) walk(path); }
+        else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name)) for (const m of readFileSync(path, "utf8").matchAll(/["'`]\s*(product_[a-z_]+)\s*["'`]/g)) rows.add(m[1]!);
+      }
+    };
+    walk("src");
+    expect(rows.size, "the scan found no product row: it has broken").toBeGreaterThan(3);
+    const catalogue = (await (await page.request.get("/api/v1/actions")).json()) as { actions?: { name?: string }[] } | { name?: string }[];
+    const names = new Set((Array.isArray(catalogue) ? catalogue : (catalogue.actions ?? [])).map((a) => a.name));
+    expect([...rows].filter((r) => !names.has(r)), "rows the page names that the core does not have: those buttons do nothing").toEqual([]);
+    // Each awaits a pass of minutes inside one request (the core's `_TOO_SLOW_FOR_A_BUTTON`).
+    expect([...rows].filter((r) => ["product_needs_action", "product_baseline"].includes(r))).toEqual([]);
+  });
+
+  test("the conversation's box speaks over the product socket, not through a row", async ({ page }) => {
+    const stream = await productStream(page);
+    stream.toServer = (f) => (f.kind === "say" ? null : f);
+    const paths = asked(page);
+    await page.goto(`/p/${PRODUCT}/product`);
+    await page.getByRole("button", { name: /Your first conversation/ }).click();
+    await page.getByLabel(/^Message /).fill("Triage the board, please.");
+    await page.getByLabel(/^Message /).press("Enter");
+    await expect.poll(() => stream.says().length).toBe(1);
+    expect(paths.filter((p) => /^\/api\/act\/product_(ask|say)$/.test(p))).toEqual([]);
+  });
+});
+
+// ── a card from the room ─────────────────────────────────────────────────────────────────────────
+
+const QUEUE = { offered: true, words: { queue: "Queue it (TO-DO)", ask: "Putting this card in TO-DO starts the work, and that spends money." } };
+
+/** The first card of the Cards tab opened, with `queue` as its view offers it. */
+async function openCard(page: Page, queue: Frame | undefined) {
+  let ref = "";
+  await page.route("**/api/act/product_board", async (route) => {
+    const params = (route.request().postDataJSON() as { params?: { card?: string } }).params ?? {};
+    // A read still on its way when the test ends has nothing left to answer.
+    try {
+      const res = await route.fetch();
+      const body = (await res.json()) as { data?: { card?: Frame | null } };
+      if (params.card && body.data?.card) body.data.card = { ...body.data.card, started: false, state: "open", queue };
+      if (params.card) ref = String(params.card);
+      await route.fulfill({ response: res, json: body });
+    } catch {
+      /* the page or the test is gone */
+    }
+  });
+  await page.goto(`/p/${PRODUCT}/product`);
+  await side(page).getByRole("tab", { name: "Cards" }).click();
+  await side(page).locator("ol button").first().click();
+  const card = side(page).getByRole("article");
+  await expect(card.getByRole("heading", { level: 3 })).toBeVisible();
+  return { card, ref: () => ref };
+}
+
+// Core: tests/test_the_product_owner_queues_a_card_from_their_page.py
+test.describe("a card nobody started, opened in the room", () => {
+  test.afterEach(async ({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
+  test("offers the queue in the board's words, asks before it spends, sends the row with yes and says its answer", async ({ page }) => {
+    const { card, ref } = await openCard(page, QUEUE);
+    const paths = asked(page);
+    await page.route("**/api/act/product_promote", (r) => r.fulfill({ json: { ok: true, message: `started 1 of 1: #${ref()}.`, data: {} } }));
+    await card.getByRole("button", { name: QUEUE.words.queue }).click();
+    await expect(card.getByText(QUEUE.words.ask)).toBeVisible();
+    expect(paths.includes("/api/act/product_promote"), "it spent before it asked").toBe(false);
+    const promoted = page.waitForRequest((r) => pathOf(r.url()) === "/api/act/product_promote");
+    await card.getByRole("button", { name: QUEUE.words.queue }).click();
+    expect((await promoted).postDataJSON()).toEqual({ params: { project: PRODUCT, numbers: [ref()], yes: true } });
+    await expect(card.getByRole("status")).toHaveText(`started 1 of 1: #${ref()}.`);
+  });
+
+  test("a question declined spends nothing", async ({ page }) => {
+    const { card } = await openCard(page, QUEUE);
+    const paths = asked(page);
+    await card.getByRole("button", { name: QUEUE.words.queue }).click();
+    await card.getByRole("button", { name: "Cancel" }).first().click();
+    await expect(card.getByText(QUEUE.words.ask)).toHaveCount(0);
+    expect(paths.filter((p) => p === "/api/act/product_promote")).toEqual([]);
+  });
+
+  test("a refusal is said on the card as the row said it", async ({ page }) => {
+    const { card } = await openCard(page, QUEUE);
+    await page.route("**/api/act/product_promote", (r) => r.fulfill({ json: { ok: false, message: "only an approver can start work.", data: {} } }));
+    await card.getByRole("button", { name: QUEUE.words.queue }).click();
+    await card.getByRole("button", { name: QUEUE.words.queue }).click();
+    await expect(card.getByRole("status")).toHaveText("only an approver can start work.");
+    await expect(card.getByRole("status")).toHaveAttribute("data-ok", "false");
+  });
+
+  test("the board's own drawer offers no queue: that is the product owner's, from the room", async ({ page }) => {
+    await page.goto(`/p/${PRODUCT}/board`);
+    await page.getByRole("region", { name: /^Backlog/ }).getByRole("button").first().click();
+    const drawer = page.getByRole("dialog");
+    // The card read: its thread is drawn below everything the card offers.
+    await expect(drawer.getByRole("heading", { name: "Thread" })).toBeVisible();
+    await expect(drawer.getByRole("button", { name: /Queue it/ })).toHaveCount(0);
+  });
+
+  for (const [what, queue] of [["a note", { offered: false, note: "Ask an approver to queue it." }], ["nothing", { offered: false }], ["no view", undefined]] as const) {
+    test(`not offered the queue, with ${what}, it draws no button`, async ({ page }) => {
+      const { card } = await openCard(page, queue);
+      await expect(card.getByRole("button", { name: /Queue/ })).toHaveCount(0);
+      if (queue && "note" in queue) await expect(card.getByText(queue.note)).toBeVisible();
+    });
+  }
+});
+
+// ── documents ────────────────────────────────────────────────────────────────────────────────────
+
+const DOCS = {
+  documents: [
+    { path: "client/sla.pdf", title: `Service levels ${HOSTILE}`, type: "pdf", audience: "client" },
+    { path: "README.md", title: "Harbour ledger", type: "markdown", audience: "internal" },
+    { path: "requirements/0001-weekly-reconciliation-export.md", title: "REQ-0001", type: "markdown", audience: "client" },
+  ],
+  documents_internal: [{ path: "internal/prices.md", title: "Prices", type: "markdown", audience: "internal" }],
+  unreadable: [{ path: "client/locked.pdf", type: "pdf", audience: "client", reason: "a protected PDF: it needs a password to be opened" }],
+  unreadable_internal: [{ path: "internal/layoffs.pdf", type: "pdf", audience: "internal", reason: "a scanned PDF and no OCR on this deployment" }],
+};
+
+async function documents(page: Page) {
+  await edited(page, `/api/v1/product/${PRODUCT}/documents`, (d) => ({ ...d, checked_at: d.checked_at || "2026-12-01T10:00:00+00:00", read: 6, listed_all: true, ...DOCS }));
+  await page.goto(`/p/${PRODUCT}/product`);
+  await side(page).getByRole("tab", { name: "Documents" }).click();
+  return side(page).getByRole("tabpanel", { name: "Documents" });
+}
+
+// Core: tests/test_the_documents_are_read.py
+test("each document the role could not read, internal ones included, is listed with why", async ({ page }) => {
+  const tab = await documents(page);
+  for (const x of [...DOCS.unreadable, ...DOCS.unreadable_internal]) {
+    const row = tab.getByRole("listitem").filter({ hasText: x.path });
+    await expect(row, `${x.path} is not listed`).toBeVisible();
+    await expect(row).toContainText(x.reason);
+  }
+});
+
+// Core: tests/test_the_product_owner_s_page.py (the documents)
+test.describe("the documents, as the repository holds them", () => {
+  test("are grouped by folder, root first, each downloaded or asked about, with the requirements left to their tab", async ({ page }) => {
+    const dialogs = noScript(page);
+    const tab = await documents(page);
+    await expect(tab.locator("summary")).toHaveCount(3);
+    const folders = await tab.locator("summary").allTextContents();
+    expect(folders.map((f) => f.replace(/\d+$/, "").trim())).toEqual(["The repository's root", "client/", "internal/"]);
+    await expect(tab.getByText("requirements/0001-weekly-reconciliation-export.md")).toHaveCount(0);
+    await expect(tab.getByText(`Service levels ${HOSTILE}`)).toBeVisible();
+    await expect(tab.locator("img")).toHaveCount(0);
+    for (const path of ["client/sla.pdf", "internal/prices.md"]) {
+      const row = tab.getByRole("listitem").filter({ hasText: path });
+      await expect(row.getByRole("button", { name: `Download ${path}` })).toBeVisible();
+      await expect(row.getByRole("button", { name: "Ask" })).toBeVisible();
+    }
+    // Downloaded with the person's credential, at the document's own address.
+    const fetched = page.waitForRequest((r) => pathOf(r.url()) === `/api/product/${PRODUCT}/documents/file/internal/prices.md`);
+    await page.route(`**/api/product/${PRODUCT}/documents/file/**`, (r) => r.fulfill({ body: "# Prices", contentType: "text/markdown" }));
+    await tab.getByRole("button", { name: "Download internal/prices.md" }).click();
+    await fetched;
+    expect(dialogs).toEqual([]);
+  });
+
+  test("are searched by title and path, and a search that finds none says so", async ({ page }) => {
+    const tab = await documents(page);
+    // By its title: one word of it.
+    await tab.getByRole("searchbox", { name: "Search the documents" }).fill("service levels");
+    await expect(tab.getByText("client/sla.pdf")).toBeVisible();
+    await expect(tab.getByText("internal/prices.md")).toHaveCount(0);
+    // By its path: a folder and the start of a name no title holds.
+    await tab.getByRole("searchbox", { name: "Search the documents" }).fill("internal/pri");
+    await expect(tab.getByText("internal/prices.md")).toBeVisible();
+    await expect(tab.getByText("client/sla.pdf")).toHaveCount(0);
+    await tab.getByRole("searchbox", { name: "Search the documents" }).fill("nothing like this");
+    await expect(tab.getByText("No document matches.")).toBeVisible();
+  });
+});
+
+// ── the conversation as the product owner reads it ───────────────────────────────────────────────
+
+// Core: tests/test_the_product_owner_s_page.py
+test.describe("the product owner's conversation", () => {
+  test("what the role writes is drawn as Markdown, and what anyone typed never becomes HTML", async ({ page }) => {
+    const dialogs = noScript(page);
+    const stream = await productStream(page);
+    stream.toServer = (f) => (f.kind === "say" ? null : f);
+    await page.goto(`/p/${PRODUCT}/product`);
+    await page.getByRole("button", { name: /Your first conversation/ }).click();
+    await expect(page.getByLabel(/^Message /)).toBeVisible();
+    // The conversation the click opened has been handed its history: a line told before that
+    // arrives is repainted away with the conversation the page left.
+    await expect.poll(() => stream.sent.filter((f) => f.kind === "subscribe").at(-1)?.room).toBe(false);
+    await expect.poll(() => stream.historyOn === stream.connections).toBe(true);
+    stream.tell({ kind: "reply", id: "md-1", text: `## Plan\n\n**5** requirements:\n\n- one\n- two\n\n1. first\n\n> quoted\n\n\`code\`\n\nRead [the docs](https://example.com/a), not [this](javascript:alert(3)), [that](data:text/html,hi), [mail](mailto:ana@example.com) or [here](/p/elsewhere).\n\n${HOSTILE}<script>alert(2)</script>` });
+    const said = bubbles(page, "agent", "requirements:");
+    await expect(said.getByRole("heading", { name: "Plan" })).toBeVisible();
+    await expect(said.locator("strong, b").filter({ hasText: "5" })).toBeVisible();
+    await expect(said.locator("ul > li")).toHaveText(["one", "two"]);
+    await expect(said.locator("ol > li")).toHaveText(["first"]);
+    await expect(said.locator("blockquote")).toContainText("quoted");
+    await expect(said.locator("code")).toHaveText("code");
+    await expect(said.locator("img, script")).toHaveCount(0);
+    // Only a web address becomes a link (`safeUrl` on the core's page). A `javascript:` or `data:`
+    // address the Markdown reader already drops; `mailto:` and a relative one it keeps, so they are
+    // what the panel's own rule is held by.
+    await expect(said.getByRole("link")).toHaveCount(1);
+    await expect(said.getByRole("link", { name: "the docs" })).toHaveAttribute("href", "https://example.com/a");
+    // A person's own words are drawn as they typed them.
+    await page.getByLabel(/^Message /).fill(HOSTILE);
+    await page.getByLabel(/^Message /).press("Enter");
+    await expect(bubbles(page, "me", HOSTILE)).toBeVisible();
+    await expect(page.getByRole("main").locator("img[src='x']")).toHaveCount(0);
+    expect(dialogs).toEqual([]);
+  });
+
+  test("a conversation of one's own is renamed in place, and deleting it first says what is erased and what stays", async ({ page }) => {
+    // A conversation the simulator holds, with a line said in it.
+    const stream = await productStream(page);
+    await page.goto(`/p/${PRODUCT}/product`);
+    await page.getByRole("button", { name: "New conversation" }).click();
+    const TITLE = `A conversation to rename (${Date.now()})`;
+    await page.getByLabel(/^Message /).fill(TITLE);
+    await page.getByLabel(/^Message /).press("Enter");
+    await expect.poll(() => stream.says().length).toBe(1);
+    const session = String(stream.sent.filter((f) => f.kind === "subscribe").at(-1)!.session);
+    await expect(bubbles(page, "me", TITLE)).not.toContainText("sending…");
+    // The list is read when the room opens; a conversation is listed once something was said in it.
+    await page.reload();
+    const rail = page.getByRole("complementary", { name: "Conversations" });
+    const opener = rail.getByRole("button", { name: TITLE });
+    await expect(opener).toBeVisible({ timeout: 20_000 });
+    // A row's rename and delete show while it is hovered or holds the focus.
+    const row = opener.locator("xpath=..");
+    // The project's room is everybody's: nobody renames or deletes it.
+    await expect(rail.getByRole("button", { name: /# Project room/ }).locator("xpath=..").getByRole("button", { name: /Rename|Delete/ })).toHaveCount(0);
+
+    await opener.focus();
+    await row.getByRole("button", { name: "Rename", exact: true }).click();
+    const name = rail.getByLabel("Conversation name");
+    await expect(name).toHaveValue(TITLE);
+    const renamed = page.waitForRequest((r) => pathOf(r.url()) === "/api/act/product_session_rename");
+    const RENAMED = `Month-end questions (${Date.now()})`;
+    await name.fill(RENAMED);
+    await name.press("Enter");
+    expect((await renamed).postDataJSON()).toEqual({ params: { project: PRODUCT, session, title: RENAMED } });
+
+    const asked: string[] = [];
+    page.on("dialog", (d) => void (asked.push(d.message()), d.dismiss()));
+    const paths = (() => { const p: string[] = []; page.on("request", (r) => p.push(pathOf(r.url()))); return p; })();
+    const renamedRow = rail.getByRole("button", { name: new RegExp(`^${RENAMED.replace(/[()]/g, "\\$&")}`) });
+    await expect(renamedRow).toBeVisible();
+    await renamedRow.focus();
+    await renamedRow.locator("xpath=..").getByRole("button", { name: "Delete", exact: true }).click();
+    await expect.poll(() => asked.length).toBe(1);
+    expect(asked[0]).toMatch(/erased/);
+    expect(asked[0]).toMatch(/stays/);
+    expect(paths.filter((p) => p === "/api/act/product_session_delete"), "a declined delete erased the conversation").toEqual([]);
+  });
+
+  test("a new conversation is named by an id of its own, random, that names nobody", async ({ page }) => {
+    const stream = await productStream(page);
+    await page.goto(`/p/${PRODUCT}/product`);
+    for (let n = 0; n < 2; n++) await page.getByRole("button", { name: "New conversation" }).click();
+    await expect.poll(() => stream.sent.filter((f) => f.kind === "subscribe" && f.session).length).toBe(2);
+    const ids = stream.sent.filter((f) => f.kind === "subscribe" && f.session).map((f) => String(f.session));
+    for (const id of ids) expect(id).toMatch(/^[0-9a-f]{16}$/);
+    expect(ids[0]).not.toBe(ids[1]);
+  });
+
+  test("a message sends its files by id alone, and a file's name is drawn as text", async ({ page }) => {
+    const dialogs = noScript(page);
+    const stream = await productStream(page);
+    stream.toServer = (f) => (f.kind === "say" ? null : f);
+    await page.goto(`/p/${PRODUCT}/product`);
+    await page.getByRole("button", { name: "New conversation" }).click();
+    const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    const name = `${HOSTILE}.png`;
+    await page.locator('input[type="file"]').setInputFiles({ name, mimeType: "image/png", buffer: PNG });
+    const chip = page.getByRole("list", { name: "Files for this message" }).getByRole("listitem");
+    await expect(chip).toHaveAttribute("data-status", "ready");
+    await expect(chip.getByText(name, { exact: true })).toBeVisible();
+    await expect(page.locator("img[src='x']")).toHaveCount(0);
+    await page.getByLabel(/^Message /).press("Enter");
+    await expect.poll(() => stream.says().length).toBe(1);
+    const said = stream.says()[0]!;
+    expect(said.attachments, "a file travels as the id the server gave it, and nothing else of it").toEqual([expect.stringMatching(/^\S+$/)]);
+    expect(JSON.stringify(said)).not.toContain(".png");
+    expect(JSON.stringify(said)).not.toContain("blob:");
+    expect(dialogs).toEqual([]);
+  });
+});
+
+// ── the system map ───────────────────────────────────────────────────────────────────────────────
+
+const CITE = { repo: "acme/ledger-api", path: "deploy/compose.yaml", commit: "c0ffee", line: 3 };
+const MAP = {
+  state: "published",
+  why: "",
+  scope_limit: "Only the ledger's own repositories are read; the bank's systems are outside it.",
+  not_derived: [{ kind: "unresolved-image", detail: "the image of ledger-worker is built elsewhere", repo: "acme/ledger-api", path: "deploy/compose.yaml" }],
+  sources: [{ repo: "acme/ledger-api", commit: "c0ffee", files: 12, left_out: [], missing: "" }],
+  components: [{ name: "ledger-api", kind: "service", env: ["LEDGER_DB_URL"], declared_by: [CITE] }],
+  links: [],
+  http: [{ component: "ledger-api", title: "Ledger API", version: "2", operations: [{ method: "GET", path: "/weeks/{week}/lines", summary: "a week's reconciled lines" }], callers: [], source: CITE }],
+  grpc: [],
+  events: [],
+  databases: [{ name: "ledger", owners: ["ledger-api"], users: [], tables: [{ name: "lines" }], migrations: [CITE] }],
+  queues: [],
+  infrastructure: [],
+  adrs: [],
+};
+
+const system = async (page: Page) => {
+  await page.goto(`/p/${PRODUCT}/product`);
+  await side(page).getByRole("tab", { name: "System" }).click();
+  return side(page).getByRole("tabpanel", { name: "System" });
+};
+
+// Core: tests/test_the_system_layer_is_read_through_the_api.py
+test.describe("the System tab", () => {
+  test("draws the map the API answers, what could not be derived first", async ({ page }) => {
+    await edited(page, `/api/v1/product/${PRODUCT}/system`, () => MAP);
+    const tab = await system(page);
+    await expect(tab.getByRole("heading", { name: "Components" })).toBeVisible();
+    const headings = await tab.getByRole("heading").allTextContents();
+    expect(headings.indexOf("What could not be derived")).toBeGreaterThanOrEqual(0);
+    expect(headings.indexOf("What could not be derived"), "what could not be derived is not read first").toBeLessThan(headings.indexOf("Components"));
+    await expect(tab).toContainText(MAP.not_derived[0]!.detail);
+    await expect(tab).toContainText("ledger-api");
+    await expect(tab).toContainText(CITE.repo);
+    await expect(tab).toContainText(CITE.path);
+    await expect(tab).toContainText("GET");
+    await expect(tab).toContainText("/weeks/{week}/lines");
+    await expect(tab).toContainText("ledger");
+    await expect(tab).toContainText(MAP.scope_limit);
+  });
+
+  test("draws nothing a repository declares as HTML", async ({ page }) => {
+    const dialogs = noScript(page);
+    const hostile = JSON.parse(JSON.stringify(MAP).replace(/"(acme\/ledger-api|ledger-api|deploy\/compose\.yaml|Ledger API|ledger|lines)"/g, JSON.stringify(HOSTILE))) as Frame;
+    await edited(page, `/api/v1/product/${PRODUCT}/system`, () => ({ ...hostile, scope_limit: HOSTILE }));
+    const tab = await system(page);
+    await expect(tab.getByText(HOSTILE).first()).toBeVisible();
+    await expect(tab.locator("img")).toHaveCount(0);
+    expect(dialogs).toEqual([]);
+  });
+
+  for (const [what, answer] of [
+    ["not published", { state: "not-published", why: "no system map is published yet" }],
+    ["unreadable", { state: "unreadable", why: "`api.yaml` is not YAML" }],
+  ] as const) {
+    test(`a map ${what} is said in the server's words, never drawn empty`, async ({ page }) => {
+      await edited(page, `/api/v1/product/${PRODUCT}/system`, () => answer);
+      const tab = await system(page);
+      await expect(tab.getByText(answer.why)).toBeVisible();
+      await expect(tab.getByRole("heading", { name: "Components" })).toHaveCount(0);
+    });
+  }
+
+  test("a map the server refused to read is said with its sentence", async ({ page }) => {
+    await page.route(`**/api/v1/product/${PRODUCT}/system`, (r) => r.fulfill({ status: 403, json: { detail: "this credential may not read the system map" } }));
+    const tab = await system(page);
+    await expect(tab.getByText("this credential may not read the system map", { exact: false })).toBeVisible();
+    await expect(tab.getByRole("heading", { name: "Components" })).toHaveCount(0);
+  });
+
+  test("opening it reads the map, and nothing reads it on a clock", async ({ page }) => {
+    await page.clock.install();
+    await page.goto(`/p/${PRODUCT}/product`);
+    const paths = asked(page);
+    const reads = () => paths.filter((p) => p === `/api/v1/product/${PRODUCT}/system`).length;
+    expect(reads()).toBe(0);
+    await side(page).getByRole("tab", { name: "System" }).click();
+    await expect.poll(reads).toBe(1);
+    await page.clock.runFor(10 * 60_000);
+    expect(reads(), "the map was read on a clock").toBe(1);
+  });
+});
