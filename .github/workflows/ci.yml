@@ -125,6 +125,13 @@ jobs:
           additional-packages: python3 python3-venv python3-pip git
       - name: Install panel dependencies
         run: npm run setup
+      # On Linux, `--with-deps` runs `apt-get update`, which reads every source on the runner. One the
+      # panel does not use answered 403 and failed a run (#251), while every package Chromium needs
+      # comes from Ubuntu's archive. scripts/apt-archive-only.bash has the measurements, and why
+      # leaving the other sources out beats retrying them. On Windows `--with-deps` runs no apt.
+      - name: Apt reads Ubuntu's archive only, where Chromium's dependencies come from
+        if: ${{ runner.os == 'Linux' }}
+        run: sudo bash scripts/apt-archive-only.bash
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Build the production panel
@@ -160,9 +167,15 @@ jobs:
         run: docker build -f docker/Dockerfile -t "$PANEL_IMAGE" .
       - name: The image serves the pages and passes everything else to the core
         run: npm run test:image
+      # As in `e2e` (#251). Chromium is installed only once apt reads the archive alone; `!cancelled()`
+      # would otherwise let it run with every source after this step failed.
+      - name: Apt reads Ubuntu's archive only, where Chromium's dependencies come from
+        id: apt
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sudo bash scripts/apt-archive-only.bash
       - name: Install Chromium
         id: chromium
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.apt.outcome == 'success' }}
         run: npx playwright install --with-deps chromium
       - name: Exercise the panel as its image serves it
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
