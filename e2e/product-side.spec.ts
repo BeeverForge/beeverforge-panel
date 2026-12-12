@@ -11,7 +11,19 @@ import { bubbles, type Frame, productStream } from "./conversation";
 
 const PRODUCT = "harbour-ledger";
 const HOSTILE = "<img src=x onerror=alert(1)>";
-const side = (page: Page) => page.getByRole("complementary", { name: "The product" });
+type Part = "Requirements" | "Pending" | "Documents" | "Cards" | "System";
+/** One part of the product beside the conversation, opened as a person opens it. THE ONE PLACE
+ *  THAT KNOWS HOW THE PAGE LAYS THE PARTS OUT (a tab each today; #225 redesigns it): what is in a
+ *  part is found inside what this returns, by its role and name. */
+async function part(page: Page, name: Part) {
+  await page.getByRole("tab", { name }).click();
+  return page.getByRole("tabpanel", { name });
+}
+/** The hostile value drawn as an image: it is one only if it became HTML. */
+const hostileImage = (page: Page) => page.locator("img[src='x']");
+const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, (c) => `\\${c}`);
+/** The conversations beside the one open: the room, one's own, and a new one. */
+const rail = (page: Page) => page.getByRole("complementary", { name: "Conversations" });
 const pathOf = (url: string) => new URL(url).pathname;
 
 /** Every path the page asked for, in order, from the moment this is called. */
@@ -45,7 +57,7 @@ test("a breakdown asked from the room reads the requirements again", async ({ pa
   await page.route("**/api/act/product_break_down", (r) => r.fulfill({ json: { ok: true, message: "Filed 2 cards for requirement 1.", data: {} } }));
   page.on("dialog", (d) => void d.accept());
   await page.goto(`/p/${PRODUCT}/product`);
-  const row = side(page).getByRole("listitem").filter({ hasText: "Finance can download the week's reconciled lines" });
+  const row = (await part(page, "Requirements")).getByRole("listitem").filter({ hasText: "Finance can download the week's reconciled lines" });
   await expect(row).toBeVisible();
   const paths = asked(page);
   await row.getByRole("button", { name: "Break down…" }).click();
@@ -83,8 +95,8 @@ test.describe("a requirements read the server refuses", () => {
       const dialogs = noScript(page);
       await page.route("**/api/act/product_requirements", (r) => r.fulfill({ json: { ok: false, message: said, data: {} } }));
       await page.goto(`/p/${PRODUCT}/product`);
-      await expect(side(page).getByText(said, { exact: true })).toBeVisible();
-      await expect(side(page).locator("img")).toHaveCount(0);
+      await expect((await part(page, "Requirements")).getByText(said, { exact: true })).toBeVisible();
+      await expect(hostileImage(page)).toHaveCount(0);
       expect(dialogs).toEqual([]);
     });
   }
@@ -93,8 +105,10 @@ test.describe("a requirements read the server refuses", () => {
     // The core's own shape for a refusal with no sentence (`test_requirements_panel_keeps_the_actions_diagnosis_and_findings`).
     await page.route("**/api/act/product_requirements", (r) => r.fulfill({ json: { ok: false, message: "", data: {} } }));
     await page.goto(`/p/${PRODUCT}/product`);
-    await expect(side(page).locator('[data-tone="alarm"]')).toBeVisible();
-    await expect(side(page).getByText("Nothing is written down yet")).toHaveCount(0);
+    const requirements = await part(page, "Requirements");
+    // A read that failed is said as one (the page's alarm note is a status).
+    await expect(requirements.getByRole("status")).toBeVisible();
+    await expect(requirements.getByText("Nothing is written down yet")).toHaveCount(0);
   });
 });
 
@@ -104,14 +118,14 @@ test.describe("a requirements read the server refuses", () => {
 test("the Pending tab draws the agenda, read when the tab opens and never on a clock", async ({ page }) => {
   await page.clock.install();
   await page.goto(`/p/${PRODUCT}/product`);
-  await expect(side(page).getByRole("tab", { name: "Requirements" })).toBeVisible();
+  await expect(page.getByLabel(/^Message /)).toBeVisible();
   const paths = asked(page);
-  await side(page).getByRole("tab", { name: "Pending" }).click();
+  const pending = await part(page, "Pending");
   await expect.poll(() => paths.filter((p) => p === "/api/act/product_agenda").length).toBe(1);
   // The server's own words: what the list is about, and what it says when nothing waits.
   const agenda = (await (await page.request.post("/api/act/product_agenda", { data: { params: { project: PRODUCT } } })).json()) as { data?: { about?: string; empty?: string; items?: unknown[] } };
-  if (agenda.data?.about) await expect(side(page).getByText(agenda.data.about)).toBeVisible();
-  if (!agenda.data?.items?.length && agenda.data?.empty) await expect(side(page).getByText(agenda.data.empty)).toBeVisible();
+  if (agenda.data?.about) await expect(pending.getByText(agenda.data.about)).toBeVisible();
+  if (!agenda.data?.items?.length && agenda.data?.empty) await expect(pending.getByText(agenda.data.empty)).toBeVisible();
   await page.clock.runFor(10 * 60_000);
   expect(paths.filter((p) => p === "/api/act/product_agenda"), "the agenda was read on a clock").toHaveLength(1);
 });
@@ -122,12 +136,12 @@ test("the Cards tab is read again when it is opened again, and never on a clock"
   await page.goto(`/p/${PRODUCT}/product`);
   const paths = asked(page);
   const boardReads = () => paths.filter((p) => p === "/api/act/product_board").length;
-  await side(page).getByRole("tab", { name: "Cards" }).click();
+  await part(page, "Cards");
   await expect.poll(boardReads).toBe(1);
   await page.clock.runFor(10 * 60_000);
   expect(boardReads(), "the cards were read on a clock").toBe(1);
-  await side(page).getByRole("tab", { name: "Requirements" }).click();
-  await side(page).getByRole("tab", { name: "Cards" }).click();
+  await part(page, "Requirements");
+  await part(page, "Cards");
   await expect.poll(boardReads, { message: "opening the tab again showed what the page read when it first opened" }).toBe(2);
 });
 
@@ -138,8 +152,7 @@ test.describe("the product role's reading buttons", () => {
       let drop = true;
       await page.route(`**/api/act/${row}`, (r) => (drop ? r.abort("failed") : r.fulfill({ json: { ok: true, message: `${row} answered`, data: {} } })));
       await page.goto(`/p/${PRODUCT}/product`);
-      await side(page).getByRole("tab", { name: "Cards" }).click();
-      const press = side(page).getByRole("button", { name: button });
+      const press = (await part(page, "Cards")).getByRole("button", { name: button });
       const first = page.waitForRequest((r) => pathOf(r.url()) === `/api/act/${row}`);
       await press.click();
       await first;
@@ -190,15 +203,17 @@ test.describe("the product role's reading buttons", () => {
 
 const QUEUE = { offered: true, words: { queue: "Queue it (TO-DO)", ask: "Putting this card in TO-DO starts the work, and that spends money." } };
 
-/** The first card of the Cards tab opened, with `queue` as its view offers it. */
+/** The first card the room lists opened, by its title, with `queue` as its view offers it. */
 async function openCard(page: Page, queue: Frame | undefined) {
   let ref = "";
+  let title = "";
   await page.route("**/api/act/product_board", async (route) => {
     const params = (route.request().postDataJSON() as { params?: { card?: string } }).params ?? {};
     // A read still on its way when the test ends has nothing left to answer.
     try {
       const res = await route.fetch();
-      const body = (await res.json()) as { data?: { card?: Frame | null } };
+      const body = (await res.json()) as { data?: { card?: Frame | null; cards?: { title?: string }[] | null } };
+      if (!params.card && !title) title = String(body.data?.cards?.[0]?.title ?? "");
       if (params.card && body.data?.card) body.data.card = { ...body.data.card, started: false, state: "open", queue };
       if (params.card) ref = String(params.card);
       await route.fulfill({ response: res, json: body });
@@ -207,10 +222,11 @@ async function openCard(page: Page, queue: Frame | undefined) {
     }
   });
   await page.goto(`/p/${PRODUCT}/product`);
-  await side(page).getByRole("tab", { name: "Cards" }).click();
-  await side(page).locator("ol button").first().click();
-  const card = side(page).getByRole("article");
-  await expect(card.getByRole("heading", { level: 3 })).toBeVisible();
+  const cards = await part(page, "Cards");
+  await expect.poll(() => title, { message: "the room listed no card" }).not.toBe("");
+  await cards.getByRole("button", { name: new RegExp(escapeRe(title)) }).click();
+  const card = cards.getByRole("article");
+  await expect(card.getByRole("heading", { name: new RegExp(escapeRe(title)) })).toBeVisible();
   return { card, ref: () => ref };
 }
 
@@ -235,7 +251,7 @@ test.describe("a card nobody started, opened in the room", () => {
     const { card } = await openCard(page, QUEUE);
     const paths = asked(page);
     await card.getByRole("button", { name: QUEUE.words.queue }).click();
-    await card.getByRole("button", { name: "Cancel" }).first().click();
+    await card.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(card.getByText(QUEUE.words.ask)).toHaveCount(0);
     expect(paths.filter((p) => p === "/api/act/product_promote")).toEqual([]);
   });
@@ -251,7 +267,8 @@ test.describe("a card nobody started, opened in the room", () => {
 
   test("the board's own drawer offers no queue: that is the product owner's, from the room", async ({ page }) => {
     await page.goto(`/p/${PRODUCT}/board`);
-    await page.getByRole("region", { name: /^Backlog/ }).getByRole("button").first().click();
+    // A card the seed put on the board.
+    await page.getByRole("button", { name: /Flag duplicate supplier invoices/ }).click();
     const drawer = page.getByRole("dialog");
     // The card read: its thread is drawn below everything the card offers.
     await expect(drawer.getByRole("heading", { name: "Thread" })).toBeVisible();
@@ -283,8 +300,7 @@ const DOCS = {
 async function documents(page: Page) {
   await edited(page, `/api/v1/product/${PRODUCT}/documents`, (d) => ({ ...d, checked_at: d.checked_at || "2026-12-01T10:00:00+00:00", read: 6, listed_all: true, ...DOCS }));
   await page.goto(`/p/${PRODUCT}/product`);
-  await side(page).getByRole("tab", { name: "Documents" }).click();
-  return side(page).getByRole("tabpanel", { name: "Documents" });
+  return part(page, "Documents");
 }
 
 // Core: tests/test_the_documents_are_read.py
@@ -302,12 +318,17 @@ test.describe("the documents, as the repository holds them", () => {
   test("are grouped by folder, root first, each downloaded or asked about, with the requirements left to their tab", async ({ page }) => {
     const dialogs = noScript(page);
     const tab = await documents(page);
-    await expect(tab.locator("summary")).toHaveCount(3);
-    const folders = await tab.locator("summary").allTextContents();
-    expect(folders.map((f) => f.replace(/\d+$/, "").trim())).toEqual(["The repository's root", "client/", "internal/"]);
+    // Each folder named once, down the page in this order: the repository's root first.
+    const tops: number[] = [];
+    for (const folder of ["The repository's root", "client/", "internal/"]) {
+      const named = tab.getByText(folder, { exact: true });
+      await expect(named, `the folder ${folder} is not named`).toHaveCount(1);
+      tops.push((await named.boundingBox())!.y);
+    }
+    expect(tops, "the folders are not in the order root, client/, internal/").toEqual([...tops].sort((a, b) => a - b));
     await expect(tab.getByText("requirements/0001-weekly-reconciliation-export.md")).toHaveCount(0);
     await expect(tab.getByText(`Service levels ${HOSTILE}`)).toBeVisible();
-    await expect(tab.locator("img")).toHaveCount(0);
+    await expect(hostileImage(page)).toHaveCount(0);
     for (const path of ["client/sla.pdf", "internal/prices.md"]) {
       const row = tab.getByRole("listitem").filter({ hasText: path });
       await expect(row.getByRole("button", { name: `Download ${path}` })).toBeVisible();
@@ -354,12 +375,13 @@ test.describe("the product owner's conversation", () => {
     stream.tell({ kind: "reply", id: "md-1", text: `## Plan\n\n**5** requirements:\n\n- one\n- two\n\n1. first\n\n> quoted\n\n\`code\`\n\nRead [the docs](https://example.com/a), not [this](javascript:alert(3)), [that](data:text/html,hi), [mail](mailto:ana@example.com) or [here](/p/elsewhere).\n\n${HOSTILE}<script>alert(2)</script>` });
     const said = bubbles(page, "agent", "requirements:");
     await expect(said.getByRole("heading", { name: "Plan" })).toBeVisible();
-    await expect(said.locator("strong, b").filter({ hasText: "5" })).toBeVisible();
-    await expect(said.locator("ul > li")).toHaveText(["one", "two"]);
-    await expect(said.locator("ol > li")).toHaveText(["first"]);
-    await expect(said.locator("blockquote")).toContainText("quoted");
-    await expect(said.locator("code")).toHaveText("code");
-    await expect(said.locator("img, script")).toHaveCount(0);
+    await expect(said.getByRole("strong").filter({ hasText: "5" })).toBeVisible();
+    await expect(said.getByRole("list")).toHaveCount(2);
+    await expect(said.getByRole("listitem")).toHaveText(["one", "two", "first"]);
+    await expect(said.getByRole("blockquote")).toContainText("quoted");
+    await expect(said.getByRole("code")).toHaveText("code");
+    await expect(said.locator("script")).toHaveCount(0);
+    await expect(hostileImage(page)).toHaveCount(0);
     // Only a web address becomes a link (`safeUrl` on the core's page). A `javascript:` or `data:`
     // address the Markdown reader already drops; `mailto:` and a relative one it keeps, so they are
     // what the panel's own rule is held by.
@@ -369,7 +391,7 @@ test.describe("the product owner's conversation", () => {
     await page.getByLabel(/^Message /).fill(HOSTILE);
     await page.getByLabel(/^Message /).press("Enter");
     await expect(bubbles(page, "me", HOSTILE)).toBeVisible();
-    await expect(page.getByRole("main").locator("img[src='x']")).toHaveCount(0);
+    await expect(hostileImage(page)).toHaveCount(0);
     expect(dialogs).toEqual([]);
   });
 
@@ -386,17 +408,18 @@ test.describe("the product owner's conversation", () => {
     await expect(bubbles(page, "me", TITLE)).not.toContainText("sending…");
     // The list is read when the room opens; a conversation is listed once something was said in it.
     await page.reload();
-    const rail = page.getByRole("complementary", { name: "Conversations" });
-    const opener = rail.getByRole("button", { name: TITLE });
+    const conversations = rail(page);
+    const opener = conversations.getByRole("button", { name: TITLE });
     await expect(opener).toBeVisible({ timeout: 20_000 });
-    // A row's rename and delete show while it is hovered or holds the focus.
-    const row = opener.locator("xpath=..");
+    // A conversation's rename and delete are offered while it is pointed at or holds the focus.
+    const point = async (at: typeof opener) => (await at.hover(), await at.focus());
     // The project's room is everybody's: nobody renames or deletes it.
-    await expect(rail.getByRole("button", { name: /# Project room/ }).locator("xpath=..").getByRole("button", { name: /Rename|Delete/ })).toHaveCount(0);
+    await point(conversations.getByRole("button", { name: /# Project room/ }));
+    await expect(conversations.getByRole("button", { name: /^(Rename|Delete)$/ })).toHaveCount(0);
 
-    await opener.focus();
-    await row.getByRole("button", { name: "Rename", exact: true }).click();
-    const name = rail.getByLabel("Conversation name");
+    await point(opener);
+    await conversations.getByRole("button", { name: "Rename", exact: true }).click();
+    const name = conversations.getByLabel("Conversation name");
     await expect(name).toHaveValue(TITLE);
     const renamed = page.waitForRequest((r) => pathOf(r.url()) === "/api/act/product_session_rename");
     const RENAMED = `Month-end questions (${Date.now()})`;
@@ -407,10 +430,10 @@ test.describe("the product owner's conversation", () => {
     const asked: string[] = [];
     page.on("dialog", (d) => void (asked.push(d.message()), d.dismiss()));
     const paths = (() => { const p: string[] = []; page.on("request", (r) => p.push(pathOf(r.url()))); return p; })();
-    const renamedRow = rail.getByRole("button", { name: new RegExp(`^${RENAMED.replace(/[()]/g, "\\$&")}`) });
+    const renamedRow = conversations.getByRole("button", { name: new RegExp(`^${escapeRe(RENAMED)}`) });
     await expect(renamedRow).toBeVisible();
-    await renamedRow.focus();
-    await renamedRow.locator("xpath=..").getByRole("button", { name: "Delete", exact: true }).click();
+    await point(renamedRow);
+    await conversations.getByRole("button", { name: "Delete", exact: true }).click();
     await expect.poll(() => asked.length).toBe(1);
     expect(asked[0]).toMatch(/erased/);
     expect(asked[0]).toMatch(/stays/);
@@ -472,8 +495,7 @@ const MAP = {
 
 const system = async (page: Page) => {
   await page.goto(`/p/${PRODUCT}/product`);
-  await side(page).getByRole("tab", { name: "System" }).click();
-  return side(page).getByRole("tabpanel", { name: "System" });
+  return part(page, "System");
 };
 
 // Core: tests/test_the_system_layer_is_read_through_the_api.py
@@ -501,7 +523,7 @@ test.describe("the System tab", () => {
     await edited(page, `/api/v1/product/${PRODUCT}/system`, () => ({ ...hostile, scope_limit: HOSTILE }));
     const tab = await system(page);
     await expect(tab.getByText(HOSTILE).first()).toBeVisible();
-    await expect(tab.locator("img")).toHaveCount(0);
+    await expect(hostileImage(page)).toHaveCount(0);
     expect(dialogs).toEqual([]);
   });
 
@@ -530,7 +552,7 @@ test.describe("the System tab", () => {
     const paths = asked(page);
     const reads = () => paths.filter((p) => p === `/api/v1/product/${PRODUCT}/system`).length;
     expect(reads()).toBe(0);
-    await side(page).getByRole("tab", { name: "System" }).click();
+    await part(page, "System");
     await expect.poll(reads).toBe(1);
     await page.clock.runFor(10 * 60_000);
     expect(reads(), "the map was read on a clock").toBe(1);
