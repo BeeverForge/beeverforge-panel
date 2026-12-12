@@ -92,7 +92,6 @@ class Socket {
   }
 }
 
-const productOnly = () => Array.isArray(server.scopes) && server.scopes.includes("product") && !server.scopes.includes("floor");
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const CARD = { ref: "7", title: "Export the ledger", column: "Ready for Work" };
 
@@ -104,7 +103,9 @@ async function answer(address: string, init?: RequestInit): Promise<Response> {
     return json({ id: "ana", display: "Ana", scopes: server.scopes, logout: null });
   }
   // The core's answer to a route outside this credential's areas.
-  if (isFloorRoute(address) && productOnly()) return json({ detail: "this credential may not read the floor" }, 403);
+  // A list of scopes without `floor`, a product credential's or one scoped to no area, is refused the
+  // floor's routes, as the core refuses them.
+  if (isFloorRoute(address) && Array.isArray(server.scopes) && !server.scopes.includes("floor")) return json({ detail: "this credential may not read the floor" }, 403);
   if (isProductRoute(address) && Array.isArray(server.scopes) && !server.scopes.includes("product")) return json({ detail: "this credential may not reach the product owner's area" }, 403);
   if (path === "/api/v1/product/projects") return json(server.products.map((name) => ({ name })));
   if (path === "/api/act/product_board") {
@@ -354,7 +355,8 @@ describe.each([
     // A board credential reads the lines and is offered their pages; one scoped to no area reads none.
     if (board) await waitFor(() => expect(offered()).toContain("borea · Board"), { timeout: 5000 });
     else await act(() => new Promise((r) => setTimeout(r, 80)));
-    expect(offered()).not.toContain("borea · Product");
+    // Neither the room nor its requirements, which are the product owner's area too (#246).
+    expect(offered().filter((o) => / · (Product|Requirements)$/.test(o ?? ""))).toEqual([]);
     expect(asked.filter(isProductRoute)).toEqual([]);
   });
 

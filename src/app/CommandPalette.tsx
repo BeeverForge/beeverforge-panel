@@ -25,6 +25,9 @@ export function CommandPalette({ open, onOpenChange, productOnly }: { open: bool
   const projects = useProjects(asked);
   // A credential refused the product area is offered no product room, and its list is not asked (#249).
   const products = useProducts(open && scope.known && !scope.noProduct);
+  // Whether a line's product room, and so its requirements, may be offered. One answer for both: a
+  // credential refused the product area is offered neither, though an unread list hides nothing.
+  const offersRoom = (line: string) => !scope.noProduct && mayHaveProduct(line, products.names);
   const names = productOnly ? [] : (projects.data ?? []).map((p) => p.name ?? "").filter(Boolean);
   const boards = useQueries({ queries: names.map((n) => ({ ...q.board(n), enabled: open, staleTime: 15_000 })) });
   const scan = useScan();
@@ -88,7 +91,7 @@ export function CommandPalette({ open, onOpenChange, productOnly }: { open: bool
                 {/* A line's other pages are offered once something is typed: unasked, they would bury the lines. */}
                 {term.trim() &&
                   names.flatMap((n) =>
-                    LINE_PAGES.filter((p) => p.page !== "line" && (p.page !== "product" || (!scope.noProduct && mayHaveProduct(n, products.names)))).map((p) => (
+                    LINE_PAGES.filter((p) => p.page !== "line" && (p.page !== "product" || offersRoom(n))).map((p) => (
                       <Command.Item key={`${n} ${p.page}`} className={s.item} value={`${n} ${p.label}`} onSelect={() => at(n, `/${p.page}`)}>
                         <Icon name={p.icon} size={14} /> {n} · {p.label}
                       </Command.Item>
@@ -102,7 +105,7 @@ export function CommandPalette({ open, onOpenChange, productOnly }: { open: bool
                   ))}
                 {/* The product's requirements, a page of the product's own, wherever its room is offered. */}
                 {term.trim() &&
-                  (productOnly ? (products.names ?? []) : names.filter((n) => mayHaveProduct(n, products.names))).map((n) => (
+                  (productOnly ? (products.names ?? []) : names.filter(offersRoom)).map((n) => (
                     <Command.Item key={`${n} requirements`} className={s.item} value={`${n} Requirements`} onSelect={() => at(n, "/product/requirements")}>
                       <Icon name="product" size={14} /> {n} · Requirements
                     </Command.Item>
