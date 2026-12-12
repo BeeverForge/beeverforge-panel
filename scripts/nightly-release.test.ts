@@ -16,14 +16,17 @@ import {
   MANAGERS,
   MOVED,
   Moved,
+  OWN_TOKEN,
   PLAN_JOB,
   PLAN_STEP,
   REVIEW,
   SCOPE,
   Stop,
+  TRIGGER_VARIABLE,
   WORKFLOW_FILE,
   again,
   bodyOf,
+  byTheTrigger,
   checks,
   ciGreen,
   commandWith,
@@ -42,6 +45,7 @@ import {
   plan,
   published,
   rerunGo,
+  tonight,
   verdict,
   waitGreen,
   wentPast,
@@ -158,11 +162,12 @@ describe("the night", () => {
 
 // ── the go ───────────────────────────────────────────────────────────────────────────────────────
 
-describe("the go", () => {
-  const environment = (reviewers: { type: string; reviewer: Record<string, string> }[]) =>
-    json({ protection_rules: [{ type: "branch_policy" }, ...(reviewers.length ? [{ type: "required_reviewers", reviewers }] : [])] });
-  const team = { type: "Team", reviewer: { slug: MANAGERS } };
+/** The environment `release-by-hand` as GitHub describes it, with these required reviewers. */
+const environment = (reviewers: { type: string; reviewer: Record<string, string> }[]) =>
+  json({ protection_rules: [{ type: "branch_policy" }, ...(reviewers.length ? [{ type: "required_reviewers", reviewers }] : [])] });
+const team = { type: "Team", reviewer: { slug: MANAGERS } };
 
+describe("the go", () => {
   it("is the night's own for the first attempt of a scheduled run, which asks nothing", () => {
     const { run, calls } = scripted([]);
     expect(go("schedule", 1, "somebody", { repo: REPO, run })).toEqual({ go: ENVIRONMENT, started: "by itself" });
@@ -231,6 +236,132 @@ describe("an attempt that re-runs some of the jobs", () => {
   it("is no go when the plan said no attempt", () => {
     const { run } = scripted([[`gh api repos/${REPO}/collaborators/bo/permission`, json({ permission: "write" })]]);
     expect(() => rerunGo(1, Number(""), "bo", { repo: REPO, run })).toThrow(/attempt none/);
+  });
+});
+
+// ── the night's trigger ──────────────────────────────────────────────────────────────────────────
+
+describe("the night's trigger", () => {
+  const NIGHT = "beeverforge-night";
+  /** 02:05 UTC, when the rule dispatches: 02:05 in Lisbon in winter, in the night of 2026-12-13. */
+  const DISPATCHED = "2026-12-13T02:05:00Z";
+  /** A run of the night before, at the hour GitHub's scheduler started one. */
+  const before = { id: 7, created: "2026-12-12T16:26:00Z", event: "schedule" };
+
+  /** GitHub as `due` reads it: this run, 9, created at `created`, and the workflow's other runs,
+   *  each with when it was created, what started it, and whether its plan step ran. */
+  const github = (created: string, others: { id: number; created: string; event: string; planned: boolean }[]) =>
+    scripted([
+      [new RegExp(`^gh api repos/${REPO}/actions/runs/9$`), json({ id: 9, created_at: created })],
+      [
+        `gh api repos/${REPO}/actions/workflows/${WORKFLOW_FILE}/runs`,
+        json({ workflow_runs: [{ id: 9, created_at: created }, ...others.map((other) => ({ id: other.id, event: other.event, created_at: other.created }))] }),
+      ],
+      ...others.map((other): [RegExp, string] => [
+        new RegExp(`^gh api repos/${REPO}/actions/runs/${other.id}/jobs`),
+        json({ jobs: [{ name: PLAN_JOB, steps: [{ name: PLAN_STEP, status: "completed", conclusion: other.planned ? "success" : "skipped" }] }] }),
+      ]),
+    ]);
+  const ask = (event: string, attempt: number, actor: string, trigger: string, run: Run, schedule = "") =>
+    tonight(event, attempt, actor, { trigger, schedule, runId: 9, repo: REPO, run });
+
+  it("is no trigger while the variable is empty, and every run decides what it decided before", () => {
+    for (const trigger of ["", "  "]) {
+      const starts = [["workflow_dispatch", 1, NIGHT], ["workflow_dispatch", 1, ""], ["workflow_dispatch", 1, " "], ["schedule", 1, NIGHT]] as const;
+      for (const [event, attempt, actor] of starts) expect(byTheTrigger(event, attempt, actor, trigger), `${event} by ${actor}`).toBe(false);
+      // a dispatch is always due and asks nothing, the account's too
+      const asked = scripted([]);
+      expect(ask("workflow_dispatch", 1, NIGHT, trigger, asked.run)).toBe("due=true\nmissed=\n");
+      expect(asked.calls).toEqual([]);
+      // a scheduled run is held to its night, by its cron line, and a run started by hand that
+      // planned in it took it
+      const night = github("2026-12-13T02:17:00Z", [{ id: 8, created: DISPATCHED, event: "workflow_dispatch", planned: true }]);
+      expect(ask("schedule", 1, "ana", trigger, night.run, CRONS[0]!)).toBe("due=false\nmissed=\n");
+      expect(() => ask("schedule", 1, "ana", trigger, night.run, "")).toThrow(/CRONS/);
+      // the account's dispatch is the start of somebody who is not an admin: it waits for a release
+      // manager, and a scheduled run's first attempt is the night's whoever its actor
+      const role = scripted([
+        [`gh api repos/${REPO}/collaborators/${NIGHT}/permission`, json({ permission: "write" })],
+        [`gh api repos/${REPO}/environments/${BY_HAND}`, environment([team])],
+      ]);
+      expect(go("workflow_dispatch", 1, NIGHT, { repo: REPO, trigger, run: role.run }).go).toBe(BY_HAND);
+      expect(go("schedule", 1, NIGHT, { repo: REPO, trigger, run: role.run })).toEqual({ go: ENVIRONMENT, started: "by itself" });
+    }
+  });
+
+  it.each([
+    [NIGHT, NIGHT],
+    ["BeeverForge-Night", NIGHT],
+    [NIGHT, " BeeverForge-NIGHT "],
+  ])("holds the first attempt of the account's dispatch to its night, as a scheduled run: %s, the variable %j", (actor, trigger) => {
+    expect(byTheTrigger("workflow_dispatch", 1, actor, trigger)).toBe(true);
+    // its night free and the night before taken: due, nothing missed, and no cron line asked for
+    expect(ask("workflow_dispatch", 1, actor, trigger, github(DISPATCHED, [{ ...before, planned: true }]).run)).toBe("due=true\nmissed=\n");
+    // its night taken by a run that planned in it
+    const taken = github(DISPATCHED, [{ ...before, planned: true }, { id: 8, created: "2026-12-13T02:01:00Z", event: "workflow_dispatch", planned: true }]);
+    expect(ask("workflow_dispatch", 1, actor, trigger, taken.run)).toBe("due=false\nmissed=\n");
+    // no run went past `due` the night before: that night is named
+    expect(ask("workflow_dispatch", 1, actor, trigger, github(DISPATCHED, [{ ...before, planned: false }]).run)).toBe("due=true\nmissed=2026-12-12\n");
+  });
+
+  it("checks no cron line for the trigger's run, and still checks a scheduled run's, an empty one too", () => {
+    expect(due(null, at(DISPATCHED), [])).toBe(true);
+    expect(() => due("", at(DISPATCHED), [])).toThrow(/CRONS/);
+  });
+
+  it("takes its night once its plan step ran, and the scheduled runs after it stop at `due`", () => {
+    const dispatched = { id: 8, created: DISPATCHED, event: "workflow_dispatch" };
+    const later = (planned: boolean) => github("2026-12-13T09:17:00Z", [{ ...before, planned: true }, { ...dispatched, planned }]).run;
+    expect(ask("schedule", 1, "ana", NIGHT, later(true), CRONS[0]!)).toBe("due=false\nmissed=\n");
+    // a trigger's run that stopped before its plan step leaves the night to the schedule
+    expect(ask("schedule", 1, "ana", NIGHT, later(false), CRONS[0]!)).toBe("due=true\nmissed=\n");
+  });
+
+  it("goes to the environment `release` on its first attempt, asking nothing, and says the trigger started it", () => {
+    const { run, calls } = scripted([]);
+    expect(go("workflow_dispatch", 1, "BeeverForge-Night", { repo: REPO, trigger: NIGHT, run })).toEqual({
+      go: ENVIRONMENT,
+      started: `by the night's trigger, BeeverForge-Night, the account the variable \`${TRIGGER_VARIABLE}\` names`,
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it("treats a later attempt of the trigger's run, and a dispatch by any other account, as a person's start", () => {
+    const starts = [[2, NIGHT], [3, "BeeverForge-Night"], [1, "bo"], [1, `${NIGHT}-2`]] as const;
+    const { run } = scripted([
+      [`gh api repos/${REPO}/collaborators/ana/permission`, json({ permission: "admin" })],
+      [new RegExp(`^gh api repos/${REPO}/collaborators/[\\w-]+/permission$`), json({ permission: "write" })],
+      [`gh api repos/${REPO}/environments/${BY_HAND}`, environment([team])],
+    ]);
+    for (const [attempt, actor] of [...starts, [1, "ana"] as const]) {
+      expect(byTheTrigger("workflow_dispatch", attempt, actor, NIGHT), `attempt ${attempt} by ${actor}`).toBe(false);
+      // always due, and asks nothing
+      const asked = scripted([]);
+      expect(ask("workflow_dispatch", attempt, actor, NIGHT, asked.run)).toBe("due=true\nmissed=\n");
+      expect(asked.calls).toEqual([]);
+    }
+    // an admin goes straight; anybody else waits for a release manager, the account itself too
+    expect(go("workflow_dispatch", 1, "ana", { repo: REPO, trigger: NIGHT, run })).toMatchObject({ go: ENVIRONMENT, started: expect.stringContaining("ana, an admin") });
+    for (const [attempt, actor] of starts) {
+      expect(go("workflow_dispatch", attempt, actor, { repo: REPO, trigger: NIGHT, run }), `attempt ${attempt} by ${actor}`).toMatchObject({ go: BY_HAND });
+    }
+  });
+
+  it.each([OWN_TOKEN, " GitHub-Actions[bot] "])("stops every run, a night's too, while the variable names the workflow's own token: %j", (trigger) => {
+    const { run, calls } = scripted([]);
+    const starts = [["workflow_dispatch", 1, OWN_TOKEN], ["workflow_dispatch", 1, "ana"], ["workflow_dispatch", 2, OWN_TOKEN], ["schedule", 1, "ana"]] as const;
+    for (const [event, attempt, actor] of starts) {
+      expect(() => byTheTrigger(event, attempt, actor, trigger)).toThrow(Stop);
+      expect(() => ask(event, attempt, actor, trigger, run, CRONS[0]!)).toThrow(new RegExp(`\`${TRIGGER_VARIABLE}\` names \`github-actions\\[bot\\]\``, "i"));
+      expect(() => go(event, attempt, actor, { repo: REPO, trigger, run })).toThrow(Stop);
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("stops when nothing says which event started the run", () => {
+    const { run, calls } = scripted([]);
+    expect(() => ask("", 1, NIGHT, NIGHT, run)).toThrow(/event that started this run is missing/);
+    expect(calls).toEqual([]);
   });
 });
 
@@ -627,6 +758,38 @@ describe("the command line", () => {
     }
     expect(said.join("")).toBe(`go=${ENVIRONMENT}\nstarted=by itself\nattempt=1\n`);
   });
+
+  /** What `main` prints to the step's output, and its exit code. */
+  const printed = (argv: string[], env: NodeJS.ProcessEnv) => {
+    const said: string[] = [];
+    const write = vi.spyOn(process.stdout, "write").mockImplementation((text) => (said.push(String(text)), true));
+    try {
+      return { code: main(argv, env), said: said.join("") };
+    } finally {
+      write.mockRestore();
+    }
+  };
+
+  it("reads the night's trigger from `--trigger`, and its first attempt asks GitHub nothing", () => {
+    const argv = ["go", "--event", "workflow_dispatch", "--attempt", "1", "--actor", "Night", "--trigger", "night"];
+    expect(printed(argv, { GITHUB_REPOSITORY: REPO })).toEqual({
+      code: 0,
+      said: `go=${ENVIRONMENT}\nstarted=by the night's trigger, Night, the account the variable \`${TRIGGER_VARIABLE}\` names\nattempt=1\n`,
+    });
+  });
+
+  it("reads an empty `--trigger` and `--schedule` as none: a dispatch is due, and asks GitHub nothing", () => {
+    const argv = ["due", "--event", "workflow_dispatch", "--attempt", "1", "--actor", "night", "--trigger", "", "--schedule", "", "--run", "9"];
+    expect(printed(argv, { GITHUB_REPOSITORY: REPO })).toEqual({ code: 0, said: "due=true\nmissed=\n" });
+  });
+
+  it("stops `due` before asking GitHub anything while the variable names the workflow's own token", () => {
+    const output = join(folder(), "output");
+    writeFileSync(output, "");
+    const argv = ["due", "--event", "schedule", "--attempt", "1", "--actor", "ana", "--trigger", OWN_TOKEN, "--schedule", CRONS[0]!, "--run", "9"];
+    expect(main(argv, { GITHUB_REPOSITORY: REPO, GITHUB_OUTPUT: output })).toBe(1);
+    expect(readFileSync(output, "utf8")).toMatch(/^stopped=the repository variable `NIGHTLY_TRIGGER` names `github-actions\[bot\]`/);
+  });
 });
 
 // ── the workflow ─────────────────────────────────────────────────────────────────────────────────
@@ -669,6 +832,22 @@ describe("the workflow", () => {
     expect(planJob[0]!.steps.filter((step) => step.name === PLAN_STEP)).toHaveLength(1);
   });
 
+  it("gives `due` and `go` the night's trigger, and lets the script alone decide which run is held to its night", () => {
+    const steps = nightly.jobs.plan!.steps;
+    const step = (id: string) => steps.find((one) => one.id === id)!;
+    const variable = `\${{ vars.${TRIGGER_VARIABLE} }}`;
+    const started = '--event "$GITHUB_EVENT_NAME" --attempt "$GITHUB_RUN_ATTEMPT" --actor "$GITHUB_TRIGGERING_ACTOR" --trigger "$TRIGGER"';
+    // the step is the script and nothing else: no shell lets a run around `due`
+    expect(step("due").run!.trim()).toBe(`node scripts/nightly-release.ts due ${started} --schedule "$SCHEDULE" --run "$GITHUB_RUN_ID" | tee -a "$GITHUB_OUTPUT"`);
+    expect(step("due").if).toBeUndefined();
+    expect(step("due").env).toEqual({ SCHEDULE: "${{ github.event.schedule }}", TRIGGER: variable });
+    expect(step("go").run!.trim()).toBe(`node scripts/nightly-release.ts go ${started} | tee -a "$GITHUB_OUTPUT"`);
+    expect(step("go").env).toEqual({ TRIGGER: variable });
+    // and nothing plans before `due` said yes
+    expect(steps.findIndex((one) => one.id === "due")).toBeLessThan(steps.findIndex((one) => one.name === PLAN_STEP));
+    expect(steps.find((one) => one.name === PLAN_STEP)!.if).toBe("steps.due.outputs.due == 'true'");
+  });
+
   it("runs in this repository only, and grants nothing by default", () => {
     expect(nightly.jobs.plan!.if).toBe("github.repository == 'BeeverForge/beeverforge-panel'");
     expect(nightly.permissions).toEqual({});
@@ -698,7 +877,7 @@ describe("the workflow", () => {
     // answer, so nothing may take the attempt from it.
     const decided = nightly.jobs.plan!.outputs?.attempt?.match(/^\$\{\{ steps\.([\w-]+)\.outputs\.attempt \}\}$/)?.[1];
     expect(nightly.jobs.plan!.steps.find((step) => step.id === decided)?.run).toContain(
-      'node scripts/nightly-release.ts go --event "$GITHUB_EVENT_NAME" --attempt "$GITHUB_RUN_ATTEMPT" --actor "$GITHUB_TRIGGERING_ACTOR" | tee -a "$GITHUB_OUTPUT"',
+      'node scripts/nightly-release.ts go --event "$GITHUB_EVENT_NAME" --attempt "$GITHUB_RUN_ATTEMPT" --actor "$GITHUB_TRIGGERING_ACTOR" --trigger "$TRIGGER" | tee -a "$GITHUB_OUTPUT"',
     );
     expect(nightly.jobs.go!.outputs).toBeUndefined();
     const writers = Object.entries(nightly.jobs).filter(([name, job]) => name === "track" || JSON.stringify(job).includes("RELEASE_APP_PRIVATE_KEY"));

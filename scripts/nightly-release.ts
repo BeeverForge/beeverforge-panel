@@ -5,7 +5,7 @@
 // of that workflow, each a function a test can ask, and every call to GitHub or git goes through
 // one `run` a test replaces:
 //
-//   due        does this scheduled run take tonight: the first to start after 02:00 in Lisbon
+//   due        does this run take tonight: the night's first after 02:00 in Lisbon, or a person's
 //   plan       is there a release, which version, and since which release
 //   go         whose go the run has: the night's, an admin's, or a release manager's to wait for
 //   rerun      a job that writes has a go decided in this attempt of the run
@@ -51,8 +51,15 @@ export const HOUR = 2;
 
 /** The workflow's one cron line: minute 17 of every hour from 01:00 to 09:00 UTC. GitHub starts a
  *  scheduled run late when it is busy, or never (the core's #906), so the night asks nine times
- *  and the first run after 02:00 in Lisbon takes it. A test holds this to the workflow. */
+ *  and the first run after 02:00 in Lisbon takes it. Since the night's trigger (#307) these runs
+ *  are its fallback. A test holds this to the workflow. */
 export const CRONS: readonly string[] = ["17 1-9 * * *"];
+
+/** The repository variable that names the night's trigger's account, and the actor of a dispatch
+ *  made with a workflow's own token, which it may never name (`byTheTrigger`). A test holds the
+ *  variable to the workflow. */
+export const TRIGGER_VARIABLE = "NIGHTLY_TRIGGER";
+export const OWN_TOKEN = "github-actions[bot]";
 
 /** The workflow's file, and the job and step `due` looks for in its runs: a run whose plan step
  *  ran went past `due` and took its night. A test holds the three to the workflow. */
@@ -150,10 +157,11 @@ function nightDate(night: Date): string {
   return `${w.year}-${String(w.month).padStart(2, "0")}-${String(w.day).padStart(2, "0")}`;
 }
 
-/** Whether the run this cron line started at `now` takes its night: no run in `taken`, the times
- *  other runs of this workflow went past `due`, is in the same night. */
-export function due(schedule: string, now: Date, taken: Date[]): boolean {
-  if (!CRONS.includes(schedule)) {
+/** Whether a run created at `now` takes its night: no run in `taken`, the times other runs of this
+ *  workflow went past `due`, is in the same night. `schedule` is the cron line that started a
+ *  scheduled run, and has to be one `CRONS` knows; the night's trigger's run has none (`null`). */
+export function due(schedule: string | null, now: Date, taken: Date[]): boolean {
+  if (schedule !== null && !CRONS.includes(schedule)) {
     throw new Stop(
       `the cron line \`${schedule}\` is not one this script knows (${CRONS.join(", ")}): the workflow's schedule and \`CRONS\` in scripts/nightly-release.ts changed apart`,
     );
@@ -171,10 +179,68 @@ export function missed(now: Date, taken: Date[]): string | null {
   return nightDate(before);
 }
 
-/** What `due` writes: whether this run releases, and the night before it missed, if any. */
-export function verdict(schedule: string, now: Date, taken: Date[]): string {
+/** What `due` writes for a run held to its night: whether it releases, and the night before it
+ *  missed, if any. */
+export function verdict(schedule: string | null, now: Date, taken: Date[]): string {
   if (!due(schedule, now, taken)) return "due=false\nmissed=\n";
   return `due=true\nmissed=${missed(now, taken) ?? ""}\n`;
+}
+
+/** Whether this run is the night's trigger's (#307): the first attempt of a `workflow_dispatch`
+ *  whose actor is the account `trigger`, the repository variable `NIGHTLY_TRIGGER`, names.
+ *
+ *  GITHUB'S SCHEDULER IS LATE, OR ABSENT: it has created one of the nine scheduled runs a night, 7
+ *  to 14 hours late, and on some days none. So an EventBridge rule (`beeverforge-infra`,
+ *  `distribution/aws`) calls `workflow_dispatch` at 02:05 UTC as a machine account, whose token has
+ *  `Actions: write` alone, and that run is the night's as a scheduled run's first attempt is:
+ *  `due` holds it to one run a night, and `go` lets it through.
+ *
+ *  A DISPATCH IS ANYBODY'S WHO CAN WRITE HERE, and only the actor's login tells the machine from a
+ *  person. The login is a variable: empty until an admin names the account, and empty is no
+ *  trigger, so every run decides what it decided before. Only an admin can set a repository
+ *  variable, the role whose start is a go anyway.
+ *
+ *  THE FIRST ATTEMPT ONLY: a run started again is the start of whoever started it again, as a
+ *  scheduled run started again is.
+ *
+ *  IN ANY LETTER CASE: GitHub's logins are, and the variable may be typed as a profile shows it.
+ *
+ *  NEVER THE WORKFLOW'S OWN TOKEN. `github-actions[bot]` is the actor of a dispatch made with any
+ *  workflow's `GITHUB_TOKEN`, which a workflow pushed to any branch can make: naming it would let
+ *  anybody who can write here start a night that waits for nobody. So every run stops while the
+ *  variable names it, the night's included: the mistake is said on the first night, in the issue a
+ *  night that could not start writes in, and not found when somebody's workflow uses it. */
+export function byTheTrigger(event: string, attempt: number, actor: string, trigger: string): boolean {
+  const named = trigger.trim().toLowerCase();
+  if (named === OWN_TOKEN) {
+    throw new Stop(
+      `the repository variable \`${TRIGGER_VARIABLE}\` names \`${trigger.trim()}\`, the actor of a dispatch made with any workflow's own token, so any workflow could start a night that waits for nobody. Nothing is released until an admin sets it to the login of the night's trigger's machine account, or empties it (docs/RELEASING.md, "One-time setup")`,
+    );
+  }
+  return event === "workflow_dispatch" && attempt === 1 && named !== "" && actor.trim().toLowerCase() === named;
+}
+
+/** What `due` writes for this run.
+ *
+ *  A SCHEDULED RUN AND THE NIGHT'S TRIGGER'S RUN ARE HELD TO THEIR NIGHT: the first of them created
+ *  after 02:00 in Lisbon takes it, and names a night before that no run took. A scheduled run's
+ *  cron line has to be one `CRONS` knows; the trigger's run has none. A run a person started is
+ *  always due, and asks nothing: they chose when.
+ *
+ *  THIS RUN IS PLACED BY WHEN IT WAS CREATED, as `wentPast` places every other one: a run created
+ *  at 01:17 in Lisbon that waits past 02:00 for a runner is the night before's. */
+export function tonight(
+  event: string,
+  attempt: number,
+  actor: string,
+  { trigger = "", schedule = "", runId, repo, run = command }: { trigger?: string; schedule?: string; runId: number; repo: string; run?: Run },
+): string {
+  if (!event) throw new Stop("the event that started this run is missing, so nothing says whether it is held to a night");
+  const triggered = byTheTrigger(event, attempt, actor, trigger);
+  if (event !== "schedule" && !triggered) return "due=true\nmissed=\n";
+  const created = createdAt(runId, { repo, run });
+  const since = nightOf(new Date(nightOf(created).getTime() - 1000));
+  return verdict(triggered ? null : schedule, created, wentPast(since, runId, { repo, run }));
 }
 
 interface Step {
@@ -195,8 +261,10 @@ function wentPastStep(step: Step): boolean {
 }
 
 /** When each run of this workflow created since `since`, other than this one, went past `due`: its
- *  plan step ran, in any attempt. A run that stopped at `due` did not take its night. A night has
- *  nine runs at most and `since` is one night back, so one page of a hundred holds them. */
+ *  plan step ran, in any attempt, whatever started it: the schedule, the night's trigger or a
+ *  person. A run that stopped at `due` did not take its night. A night has nine scheduled runs at
+ *  most, the trigger's and a few by hand, and `since` is one night back, so one page of a hundred
+ *  holds them. */
 export function wentPast(since: Date, thisRun: number, { repo, run = command }: { repo: string; run?: Run }): Date[] {
   const after = since.toISOString().replace(/\.\d{3}Z$/, "Z");
   const listed: { workflow_runs?: { id: number; created_at: string }[] } = JSON.parse(
@@ -229,6 +297,10 @@ interface Reviewer {
  *  somebody starts AGAIN is that person's: `due` does not count the run it is asked in, so the run
  *  would release in the middle of the afternoon.
  *
+ *  THE NIGHT'S TRIGGER STARTS IT TOO: the first attempt of its dispatch (`byTheTrigger`) is the
+ *  night's, as a scheduled run's is, and asks nothing. Any later attempt of it, and a dispatch by
+ *  anybody else, is the start of whoever made it, as below.
+ *
  *  AN ADMIN'S START IS A GO: the ruleset `release tag creation` lets the admin role tag by hand.
  *
  *  ANYBODY ELSE'S START WAITS FOR A RELEASE MANAGER. Being able to write here is not being allowed
@@ -238,8 +310,11 @@ interface Reviewer {
  *
  *  THAT ENVIRONMENT IS READ BEFORE ANY JOB NAMES IT. GitHub creates an environment a job names and
  *  nobody made, with no rule at all, and the wait for a go would be no wait. */
-export function go(event: string, attempt: number, actor: string, { repo, run = command }: { repo: string; run?: Run }) {
+export function go(event: string, attempt: number, actor: string, { repo, trigger = "", run = command }: { repo: string; trigger?: string; run?: Run }) {
+  // Asked first: a variable that names the workflow's own token stops every run, a night's too.
+  const triggered = byTheTrigger(event, attempt, actor, trigger);
   if (event === "schedule" && attempt === 1) return { go: ENVIRONMENT, started: "by itself" };
+  if (triggered) return { go: ENVIRONMENT, started: `by the night's trigger, ${actor}, the account the variable \`${TRIGGER_VARIABLE}\` names` };
   let admin = false;
   try {
     const role: { permission?: string } = JSON.parse(run(["gh", "api", `repos/${repo}/collaborators/${actor}/permission`]));
@@ -722,9 +797,10 @@ function positional(args: string[], index: number, what: string): string {
 export const COMMANDS: readonly string[] = ["due", "plan", "go", "rerun", "ci", "open", "wait", "merge", "push", "published", "next-dev", "declare"];
 
 const USAGE = `usage: node scripts/nightly-release.ts <command>
-  due --schedule <cron> --run <id>     does this scheduled run take tonight
+  due --event <e> --attempt <n> --actor <login> --trigger <login> [--schedule <cron>] --run <id>
+                                       does this run take tonight
   plan                                 what tonight releases, as key=value lines
-  go --event <e> --attempt <n> --actor <login>
+  go --event <e> --attempt <n> --actor <login> --trigger <login>
   rerun --attempt <n> --given <n> --actor <login>   a job that writes has a go decided in this attempt
   ci <sha>                             main's CI is green on a commit
   open <version> [--issue <n>] [--as <app slug>]
@@ -748,15 +824,16 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): numb
       throw new Stop("GITHUB_REPOSITORY is not set, so there is no repository to ask");
     }
     switch (name) {
-      case "due": {
-        const run = Number(option(args, "--run"));
-        // THIS RUN IS PLACED BY WHEN IT WAS CREATED, as `wentPast` places every other one: a run
-        // created at 01:17 in Lisbon that waits past 02:00 for a runner is the night before's.
-        const created = createdAt(run, { repo });
-        const since = nightOf(new Date(nightOf(created).getTime() - 1000));
-        print(verdict(option(args, "--schedule"), created, wentPast(since, run, { repo })));
+      case "due":
+        print(
+          tonight(option(args, "--event"), Number(option(args, "--attempt")), option(args, "--actor"), {
+            trigger: option(args, "--trigger"),
+            schedule: option(args, "--schedule"),
+            runId: Number(option(args, "--run")),
+            repo,
+          }),
+        );
         break;
-      }
       case "plan": {
         const tags = command(["git", "tag", "--list", "v*"]).split(/\s+/).filter(Boolean);
         const last = lastFinal(tags);
@@ -769,7 +846,7 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): numb
       }
       case "go": {
         const attempt = Number(option(args, "--attempt"));
-        const found = go(option(args, "--event"), attempt, option(args, "--actor"), { repo });
+        const found = go(option(args, "--event"), attempt, option(args, "--actor"), { repo, trigger: option(args, "--trigger") });
         // The attempt this go was decided in: every job that writes holds its own attempt to it.
         print(`go=${found.go}\nstarted=${found.started}\nattempt=${attempt}`);
         break;

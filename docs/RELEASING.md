@@ -33,18 +33,34 @@ next one.
 ## The night, by itself
 
 `.github/workflows/nightly-release.yml` releases every night at 02:00 in Lisbon, or as soon after
-as GitHub starts it. GitHub's scheduler starts a run late when it is busy and drops some, so the
-workflow asks for a run at minute 17 of every hour from 01:00 to 09:00 UTC (`17 1-9 * * *`; 02:00 in
-Lisbon is among those hours in summer and in winter). `node scripts/nightly-release.ts due` lets
-through the first run that starts after 02:00 in Lisbon, however late, and stops every later run
-of that night. The run that takes a night also looks at the night before: when no run went past
-`due` then, it says so in the issue `The nightly release did not start`.
+as a run of it starts. Two things start the night
+([#307](https://github.com/BeeverForge/beeverforge-panel/issues/307)):
+
+- **The night's trigger.** An EventBridge rule in BeeverForge's AWS account (`beeverforge-infra`,
+  `distribution/aws`) calls `workflow_dispatch` on the workflow at 02:05 UTC, as a machine account
+  whose token has `Actions: write` alone. Its run is the night's only while the repository
+  variable `NIGHTLY_TRIGGER` names that account: the first attempt of a `workflow_dispatch` whose
+  actor is the login it names, in any letter case. While it is empty, as it is until an admin
+  names the account ([One-time setup](#one-time-setup-done-once-by-an-admin)), no dispatch is the
+  night.
+- **GitHub's schedule, the fallback.** GitHub's scheduler starts a run late when it is busy and
+  drops some: it has created one run a night, 7 to 14 hours late, and on some days none. So the
+  workflow asks for a run at minute 17 of every hour from 01:00 to 09:00 UTC (`17 1-9 * * *`; 02:00
+  in Lisbon is among those hours in summer and in winter).
+
+`node scripts/nightly-release.ts due` holds both alike: it lets through the first of these runs
+that starts after 02:00 in Lisbon, however late, and stops every later run of that night. The run
+that takes a night also looks at the night before: when no run went past `due` then, it says so in
+the issue `The nightly release did not start`.
 
 A maintainer starts the same release now from **Actions → nightly release → Run workflow**, on
-`main`.
+`main`. A run a person starts is always due, and once it has planned it takes its night as the
+others do.
 
-**Whose go a run has.** The night needs none. A run a person starts, or a night a person starts
-again, has the go of whoever may tag:
+**Whose go a run has.** The night needs none: the first attempt of a scheduled run, or of the
+trigger's run. Every other run (one a person starts, a night a person or the trigger's account
+starts again, a dispatch by an account `NIGHTLY_TRIGGER` does not name) has the go of whoever may
+tag:
 
 - an admin's start is a go, because the admin role may create the tag by hand;
 - anybody else's waits in the job `go`, before the release writes anything (its tracking issue, a
@@ -195,3 +211,25 @@ the two builds can differ. The `arm64` image is not tested.
   names it, and stops the release when it asks nobody or anybody besides that team: GitHub would
   create an environment a job names and nobody made, with no rule, and let the run straight
   through.
+- **The night's trigger** ([#307](https://github.com/BeeverForge/beeverforge-panel/issues/307)),
+  in this order:
+  1. **A machine account**, a GitHub user of its own, with write access to this repository and to
+     the core's: starting a workflow takes it. It needs no other role.
+  2. **A fine-grained personal access token of that account**, for this repository and the core's
+     only, with one permission: `Actions: write` (GitHub adds `Metadata: read` to every token). An
+     organisation owner approves it when the organisation asks for that. It expires: renew it
+     before it does, or the night falls back to GitHub's schedule.
+  3. **The repository variable `NIGHTLY_TRIGGER`** (Settings → Secrets and variables → Actions →
+     Variables), set to that account's login. Only an admin can set a repository variable. Never
+     set it to `github-actions[bot]`, the actor of a dispatch made with any workflow's own token:
+     every run stops at `due` while it names that, and says why in the issue `The nightly release
+     did not start`.
+  4. **Then, and not before, the EventBridge rule** in `beeverforge-infra` (`distribution/aws`):
+     its connection holds the token, and at 02:05 UTC it posts `{"ref":"main"}` to
+     `/repos/BeeverForge/beeverforge-panel/actions/workflows/nightly-release.yml/dispatches`.
+     Turned on before the variable names the account, its dispatch is the start of somebody who
+     is not an admin: it waits in `release-by-hand` for a release manager, and since one release
+     runs at a time (`concurrency`), the night's scheduled run waits behind it.
+
+  To turn the trigger off, turn the rule off first, then empty the variable: an empty variable is
+  the workflow as it was before the trigger, the schedule alone.
