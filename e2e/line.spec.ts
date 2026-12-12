@@ -65,6 +65,35 @@ test.describe("a line at its merge gate after the review rejected it", () => {
       expect(await severityColours(log)).toMatchObject({ same: true, apart: true });
     });
   }
+
+  // BeeverForge/beeverforge-panel#92. The run waiting at its gate has a pull request, so its details
+  // offer the preview: started there, it says who started it, the images it runs and where its logs
+  // are, and the change's own shape is run only once the digest the simulator read is confirmed.
+  test("its run's details offer its preview, and run the change's own shape once its digest is confirmed", async ({ page }) => {
+    await page.goto(`/p/${PROJECT}`);
+    await page.getByRole("button", { name: "Run details" }).click();
+    const preview = page.getByRole("dialog").getByRole("region", { name: "Preview" });
+    await preview.getByRole("button", { name: /^(Start a preview|Start it again)$/ }).click();
+    await expect(preview.getByText("Started by you")).toBeVisible();
+    await expect(preview.getByRole("link", { name: "Try it" })).toBeVisible({ timeout: 25_000 });
+    await expect(preview.getByText("Images")).toBeVisible();
+    await expect(preview.getByText(/^Its logs are kept in/)).toBeVisible();
+
+    const base = preview.getByText(/^Shape: the base's, though this change edits it/);
+    await expect(base).toBeVisible();
+    const digest = (await base.locator("code").textContent()) ?? "";
+    expect(digest).toMatch(/^[0-9a-f]{12}$/);
+    await preview.getByRole("button", { name: "Run this change's own shape" }).click();
+    const confirm = page.getByRole("dialog", { name: "Run this change's own shape?" });
+    await expect(confirm).toContainText(`at shape ${digest}`);
+    expect(await seriousViolations(page)).toEqual([]);
+    await confirm.getByRole("button", { name: `Run shape ${digest}` }).click();
+    await expect(confirm).toBeHidden();
+    await expect(preview.getByText(/^Shape: this change's own/)).toContainText(digest);
+    await expect(preview.getByRole("button", { name: "Run this change's own shape" })).toHaveCount(0);
+    expect(await seriousViolations(page)).toEqual([]);
+    await preview.getByRole("button", { name: "Take it down" }).click();
+  });
 });
 
 /** Whether `critical` and `high` are drawn in one colour, and `medium` in another. */

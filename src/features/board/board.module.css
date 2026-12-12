@@ -358,6 +358,63 @@
   .open:hover {
     text-decoration: none;
   }
+  .previewPart {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .partName {
+    font-size: var(--t-11);
+    font-weight: 600;
+    color: var(--text-3);
+  }
+  .images {
+    display: grid;
+    gap: 2px;
+    font-size: var(--t-12);
+  }
+  .images div {
+    display: flex;
+    gap: 8px;
+    min-width: 0;
+  }
+  .images dt {
+    flex: none;
+    font-weight: 600;
+  }
+  .images dd {
+    min-width: 0;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+  /* What to know before trying it. A warning's name is a state word on ink, so it is coral; a note
+     is not a warning and stays in the body's grey. Never gold: nothing here is moving. */
+  .warnings {
+    display: grid;
+    gap: 4px;
+    font-size: var(--t-12);
+    line-height: 1.45;
+  }
+  .warnings li {
+    display: flex;
+    gap: 8px;
+  }
+  .warnings b {
+    flex: none;
+    color: var(--alarm);
+  }
+  .warnings [data-warn="note"] b {
+    color: var(--text-2);
+  }
+  .warnings span {
+    min-width: 0;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+  .proposal {
+    align-self: flex-start;
+    font-size: var(--t-12);
+  }
 
   /* the card form */
   .form {

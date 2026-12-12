@@ -40,6 +40,9 @@ export const answerQuestion = (project: string, token: string, answer: string) =
 export const approveSuggestion = (project: string, token: string) =>
   post<SuggestionResult>(`/api/messages/${seg(project)}/suggestion`, { token });
 
+/** A preview's row, by its route: `start`, `stop`, `rebuild`, or `own_shape`, which lets the unit
+ *  run its change's own shape at the digest its last start read, and builds it again. None takes a
+ *  body: the core reads the digest from the unit's record, never from the request. */
 export const previewVerb = (project: string, unit: string, verb: "start" | "stop" | "rebuild" | "own_shape") =>
   post<PreviewActionResult>(`/api/preview/${seg(project)}/${seg(unit)}/${verb}`);
 

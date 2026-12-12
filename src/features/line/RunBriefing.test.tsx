@@ -16,12 +16,16 @@ import { ENGINE_LINK_UNREADABLE } from "../../ui/EngineLink";
 import { Line } from "../logs/LogFeed";
 import { RunBriefing } from "./RunBriefing";
 
-const server = vi.hoisted(() => ({ detail: {} as unknown, events: [] as unknown[] }));
+const server = vi.hoisted(() => ({ detail: {} as unknown, events: [] as unknown[], previews: [] as string[] }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
     if (path === "/api/v1/jobs/acme/7/detail") return server.detail;
     if (path === "/api/jobs/acme/7/events") return server.events;
+    if (path.startsWith("/api/v1/preview/")) {
+      server.previews.push(path);
+      return { unit: "7", state: "", live: false, headline: "A preview of this change can be started — it takes minutes.", can_start: true };
+    }
     if (path === "/api/v1/temporal/jobs") return { connected: true, jobs: [] };
     return [];
   },
@@ -176,6 +180,27 @@ describe("the run's links", () => {
     const { container } = render(<Line e={{ ts: "2026-12-04T10:00:00Z", kind: "pr", message: "opened pull request #7", data: { url } }} />);
     expect(container.querySelector("a")).toBeNull();
     expect(container.textContent).toContain("opened pull request #7 — the pull request's link could not be read, so it cannot be opened from here");
+  });
+});
+
+// BeeverForge/beeverforge-panel#92. A run with a pull request has a change to try, so its briefing
+// offers the preview as its card does; a run without one has nothing to preview and asks nothing.
+describe("the preview", () => {
+  it("is offered for a run with a pull request", async () => {
+    server.previews = [];
+    await brief({ ...DETAIL, pr_url: "https://forge.example/acme/web/pull/3" });
+    const heading = await screen.findByRole("heading", { name: "Preview" });
+    const section = heading.closest("section")!;
+    expect(within(section).getByText("A preview of this change can be started — it takes minutes.")).toBeTruthy();
+    expect(within(section).getByRole("button", { name: "Start a preview" })).toBeTruthy();
+    expect(server.previews).toContain("/api/v1/preview/acme/7");
+  });
+
+  it("is neither drawn nor asked for a run without one", async () => {
+    server.previews = [];
+    await brief({ ...DETAIL, pr_url: null });
+    expect(screen.queryByRole("heading", { name: "Preview" })).toBeNull();
+    expect(server.previews).toEqual([]);
   });
 });
 

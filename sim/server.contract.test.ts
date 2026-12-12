@@ -316,6 +316,42 @@ describe("simulator transport against the pinned contract", () => {
     expect(invented.body).toEqual({ detail: "Not Found" });
   });
 
+  // #92: the panel offers "Run this change's own shape" only on `can_allow_shape` and says which
+  // shape ran from `shape_from`, so the simulator scripts both as the core fills them.
+  it("allows a change's own shape only once a start has read it, and then says it runs it", async () => {
+    const read = async () => {
+      const response = await fetch(`${base}/api/v1/preview/example/3`);
+      const body = await response.json() as Record<string, unknown>;
+      contract.response("GET", "/api/v1/preview/{project}/{unit}", 200, body);
+      return body;
+    };
+    expect(await read()).toMatchObject({ own_shape: "", shape_from: "base", can_allow_shape: false });
+    const early = await post("/api/preview/example/3/own_shape");
+    expect(early.status).toBe(409);
+    contract.response("POST", "/api/preview/{project}/{unit}/own_shape", 409, early.body);
+
+    expect((await post("/api/preview/example/3/start")).status).toBe(200);
+    // What a start writes once it has built is not there while it builds.
+    const building = await read();
+    expect(building).toMatchObject({ shape_from: "base", can_allow_shape: true, images: {}, log_dir: "", who: "started by you" });
+    expect(building.own_shape).toMatch(/^[0-9a-f]{12}$/);
+
+    const allowed = await post("/api/preview/example/3/own_shape");
+    expect(allowed.status).toBe(200);
+    expect(allowed.body).toMatchObject({ ok: true, state: "starting" });
+    expect(allowed.body.message).toContain(String(building.own_shape));
+    expect(await read()).toMatchObject({ state: "starting", shape_from: "change", can_allow_shape: false, own_shape: building.own_shape });
+
+    // Allowing it again changes nothing and says so.
+    const again = await post("/api/preview/example/3/own_shape");
+    expect(again.status).toBe(200);
+    expect(again.body.message).toMatch(/already runs/);
+    expect((await post("/api/preview/example/3/stop")).status).toBe(200);
+    const ended = await read();
+    expect(ended).toMatchObject({ state: "ended", shape_from: "change", log_dir: expect.stringContaining("example/3") });
+    expect(Object.keys(ended.images as object)).toEqual(["web", "api", "postgres"]);
+  });
+
   it("validates reads before and after a real decision answer", async () => {
     await fetch(`${base}/__sim/speed?x=20`, { method: "POST" });
     expect((await fetch(`${base}/__sim/stage?project=example&outcome=decision`, { method: "POST" })).status).toBe(200);
