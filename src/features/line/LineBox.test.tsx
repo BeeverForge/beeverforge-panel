@@ -134,6 +134,15 @@ describe("a line's box on its page", () => {
     expect(await within(await boxSaid()).findByText("not reported by the server")).toBeTruthy();
   });
 
+  it("is unknown, not 'not reported', when the project list was never read", async () => {
+    server.projectsFail = true;
+    open();
+    const dd = await boxSaid();
+    expect(await within(dd).findByText("unknown")).toBeTruthy();
+    expect(dd.textContent).toMatch(/project list could not be read/);
+    expect(within(dd).queryByText("not reported by the server")).toBeNull();
+  });
+
   it("is not made up by a failed read where the row carried none", async () => {
     server.box = undefined;
     open();

@@ -27,7 +27,7 @@ import { waitedFrom } from "../answer/waiting";
 import { usePickup, useScan } from "../answer/useAnswer";
 import { placeOf, stationTimes } from "../floor/model";
 import { AlsoCauses, Command, commandBeside, Meta } from "../floor/Verdict";
-import { boxOf } from "../floor/box";
+import { boxOf, UNREAD_BOX } from "../floor/box";
 import { LogFeed } from "../logs/LogFeed";
 import { StationStrip } from "./StationStrip";
 import { TechLead } from "./TechLead";
@@ -327,7 +327,9 @@ function Cockpit({ project }: { project: string }) {
   const projects = useProjects();
   const row = projects.data?.find((p) => p.name === project);
   const board = row?.board;
-  const box = boxOf(row?.box, !projects.isError);
+  // A list never read (its first read failed) reported nothing: the box is unknown, not "not
+  // reported", which would say the server was read and named none.
+  const box = projects.data ? boxOf(row?.box, !projects.isError) : projects.isError ? UNREAD_BOX : null;
   return (
     <section className={s.panel} aria-labelledby="cockpit-title">
       <h2 id="cockpit-title" className={s.panelTitle}>
