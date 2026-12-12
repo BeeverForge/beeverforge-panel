@@ -127,7 +127,10 @@ test.describe("a card dropped on a column", () => {
     for (const name of others) {
       // The move is not made on the rig, so the next read of the board puts the card back.
       await expect(column(page, "Backlog").locator(`[data-card="${ref}"]`)).toBeVisible();
-      await drag(page, page.locator(`[data-card="${ref}"]`), column(page, name).locator("header"));
+      // The middle of the column: which part of a column takes a drop is the tests above; this one
+      // holds that each column's drop names that column. Aimed at each header, one drop on Linux CI
+      // registered no move (#253's first run), where the dragged card's box barely meets the column.
+      await drag(page, page.locator(`[data-card="${ref}"]`), column(page, name));
       await expect.poll(() => moves.at(-1)).toEqual({ issue: ref, column: name });
     }
     expect(moves.map((m) => m.column)).toEqual(others);
