@@ -10,17 +10,19 @@ import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { BoardPage } from "./BoardPage";
 
-const server = vi.hoisted(() => ({ board: undefined as unknown, scopes: undefined as string[] | undefined, search: {} as Record<string, string>, whoamis: 0 }));
+const server = vi.hoisted(() => ({ board: undefined as unknown, scopes: undefined as string[] | undefined, search: {} as Record<string, string>, whoamis: 0, asked: [] as string[] }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
-  get: async (path: string) =>
+  get: async (path: string) => (
+    server.asked.push(path),
     path === "/api/v1/projects"
       ? [{ name: "acme" }]
       : path === "/api/v1/whoami"
         ? (server.whoamis++, { id: "t", scopes: server.scopes })
         : path === "/api/v1/messages/acme"
           ? { project: "acme", messages: [], pending: [{ token: "t1", text: "Merge #7?", ts: "2026-12-03T10:01:00Z", options: [] }], suggestion: null }
-          : server.board,
+          : server.board
+  ),
 }));
 vi.mock("../../api/actions", async (original) => ({
   ...(await original<typeof import("../../api/actions")>()),
@@ -67,6 +69,7 @@ afterEach(() => {
   server.scopes = undefined;
   server.search = {};
   server.whoamis = 0;
+  server.asked = [];
 });
 
 describe("a project's board", () => {
@@ -178,13 +181,16 @@ describe("a board read by a credential for the product area alone", () => {
 
   const PR = { ref: "#12", state: "open", readable: true, body: "b", diff: "", events: [], refused: "", can_merge_here: true };
 
-  it("draws the pull request drawer with no Merge button", async () => {
+  // The core keeps a pull request on the floor even for the product owner's read of a board
+  // (`?pr=` is refused it): the drawer says so, asks nothing, and offers nothing (#247).
+  it("asks for no pull request, says why, and offers no Merge button", async () => {
     server.scopes = ["product"];
     server.search = { pr: "12" };
     await open({ ...BOARD, pr: PR } as BoardRead, false);
-    await screen.findByRole("heading", { name: "Description" });
-    await waitFor(() => expect(server.whoamis).toBeGreaterThan(0));
+    await screen.findByText(/This credential is for the product area, and a pull request is the floor's/);
     await inAct(() => new Promise((r) => setTimeout(r, 20)));
+    expect(server.asked.filter((p) => p.includes("pr="))).toEqual([]);
+    expect(screen.queryByRole("heading", { name: "Description" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Merge" })).toBeNull();
   });
 

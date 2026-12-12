@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
+import { useScope } from "../../api/scope";
 import { ago, exactly, useNow } from "../../live/clock";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Button, Note, Skeleton } from "../../ui/Button";
@@ -30,12 +31,15 @@ export function CardDrawer({ project, cardRef, preview, onClose, readOnly = fals
   const board = useQuery(q.board(project));
   const secs = board.data?.poll_seconds;
   const read = useQuery({ ...q.board(project, ref), refetchInterval: secs && secs > 0 ? secs * 1000 : false });
-  const engine = useEngine();
+  // The jobs, what waits on a person, a run's line and its engine are the floor's: a product
+  // credential reads the card and is not asked about the floor or sent to it (#247).
+  const floor = useScope().floor;
+  const engine = useEngine(floor);
   // The engine lists a card's newest run first; that run's workflow is what the card's link opens.
   const run = (engine.data?.jobs ?? []).find((j) => j.project === project && j.issue === ref);
   // The inbox's own item for this card (same project, same reference) is what asks a person; with
   // no item, or an inbox not read, nothing is offered.
-  const inbox = useInbox();
+  const inbox = useInbox(floor);
   // Once a read has failed, older cached data is not trusted: nothing is offered.
   const need = inbox.isError ? undefined : inbox.data?.find((it) => it.project === project && String(it.issue) === ref);
   const waitingJob = run?.status === "running" ? run : undefined;
@@ -106,12 +110,15 @@ export function CardDrawer({ project, cardRef, preview, onClose, readOnly = fals
               </span>
             )}
             {c.opened_by_product && <span className={s.sub}>opened by the product role from {c.opened_by_product}</span>}
-            {c.started && (
-              <Link to="/p/$project" params={{ project }} className={s.heldBy}>
-                {c.finished ? "Finished by the factory" : "A job holds this card — see it on its line"}
-              </Link>
-            )}
-            {c.started && <EngineLink href={run?.temporal_url} hint={engine.data?.ui_hint} what={`run #${ref}`} label="Engine" iconAfter size={12} className={s.engineChip} offClassName={s.engineOff} />}
+            {c.started &&
+              (floor ? (
+                <Link to="/p/$project" params={{ project }} className={s.heldBy}>
+                  {c.finished ? "Finished by the factory" : "A job holds this card — see it on its line"}
+                </Link>
+              ) : (
+                <span className={s.sub}>{c.finished ? "Finished by the factory" : "A job holds this card"}</span>
+              ))}
+            {c.started && floor && <EngineLink href={run?.temporal_url} hint={engine.data?.ui_hint} what={`run #${ref}`} label="Engine" iconAfter size={12} className={s.engineChip} offClassName={s.engineOff} />}
           </div>
 
           {inbox.isError && <p className={s.sub}>What waits on this card could not be read.</p>}

@@ -50,8 +50,14 @@ export function jobsReadOf(engine: Pick<UseQueryResult<EngineRead>, "data" | "er
   return { state: why ? "kept" : "current", jobs: list, at, why, refused };
 }
 
-export function useJobsRead(): JobsRead {
-  return jobsReadOf(useEngine());
+/** A list nobody asked for: drawn like one still being read, so nothing is said about it either way. */
+const NOT_ASKED: JobsRead = { state: "reading", jobs: NONE, at: null, why: "", refused: false };
+
+/** Not `enabled` (a credential the floor is not asked for, #247), nothing is asked, and a list kept
+ *  from before the credential changed is not shown as this one's. */
+export function useJobsRead(enabled = true): JobsRead {
+  const read = jobsReadOf(useEngine(enabled));
+  return enabled ? read : NOT_ASKED;
 }
 
 /** What a run's row says of its workflow id: the id, or why there is none to show. Only the engine

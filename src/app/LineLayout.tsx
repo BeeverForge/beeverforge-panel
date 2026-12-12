@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { Link, Outlet, useChildMatches, useParams } from "@tanstack/react-router";
 import { Refusal } from "../api/http";
+import { useScope } from "../api/scope";
 import { useProjects } from "../live/useLiveQueries";
 import { useFollowProject } from "../live/LiveProvider";
 import { Note } from "../ui/Button";
@@ -10,13 +11,15 @@ import { rememberLine } from "./lines";
 
 export function LineLayout() {
   const { project } = useParams({ from: "/p/$project" });
-  const projects = useProjects();
+  const scope = useScope();
+  // The list is the floor's: a product credential is not asked for it (#247).
+  const projects = useProjects(scope.floor);
   const registered = Boolean(projects.data?.some((p) => p.name === project));
   // A removed line's journals and spend stay on disk, so those pages open without it.
   const outlivesItsLine = useChildMatches({ select: (matches) => matches.some((m) => m.staticData.outlivesItsLine) });
-  // A product credential is refused the list, so its line is taken as named. Any other name is
-  // followed and remembered only once the list holds it.
-  const refused = projects.error instanceof Refusal && projects.error.status === 403;
+  // A credential that may not read the list, a product credential or one refused it, takes its
+  // line as named. Any other name is followed and remembered only once the list holds it.
+  const refused = scope.productOnly || (projects.error instanceof Refusal && projects.error.status === 403);
   const line = registered || refused ? project : "";
   useFollowProject(line);
   useEffect(() => {

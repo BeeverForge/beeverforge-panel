@@ -24,6 +24,8 @@ const server = vi.hoisted(() => ({
   build: null as Record<string, unknown> | null,
   floorFails: false,
   scopes: null as string[] | null,
+  /** Every read asked, in order. */
+  asked: [] as string[],
 }));
 
 vi.mock("../live/engine", () => ({ startEngineStream: () => () => {} }));
@@ -33,7 +35,11 @@ vi.mock("../api/http", async (original) => {
   return {
     ...http,
     get: async (path: string) => {
+      server.asked.push(path);
       if (path === "/api/v1/whoami") return { id: "tester", scopes: server.scopes, logout: null };
+      // As the core's gate answers a product credential the floor's routes (`app._scope_of_path`).
+      const productOnly = server.scopes?.includes("product") && !server.scopes.includes("floor");
+      if (productOnly && (path === "/api/v1/temporal/jobs" || path === "/api/v1/floor")) throw new http.Refusal(403, { detail: "this credential may not read the floor" });
       if (path === "/api/v1/projects") return [{ name: "acme", enabled: true }];
       if (path === "/api/v1/temporal/jobs") return { connected: true, jobs: [], build: server.build };
       if (path === "/api/v1/floor") {
@@ -85,6 +91,7 @@ beforeEach(() => {
     disconnect() {}
   };
   Element.prototype.scrollIntoView = () => {};
+  server.asked = [];
   server.floor = ARMED;
   server.budget = { summary: { state: "not_reported", kind: "local" }, rows: [] };
   server.build = { agree: true, stamp: "abc123", others: {} };
@@ -248,16 +255,19 @@ describe("a deployment whose halves run different builds", () => {
     expect(within(banner()).queryByText(PULL)).toBeNull();
   });
 
-  it("tells a product credential why it gets no commands, and does not ask for a floor it may not read", async () => {
+  // The builds are known from the engine's read, which the core refuses a product credential as it
+  // refuses the verdict; the core's page painted this banner from engine frames only, which its
+  // product page never read. So a product credential is asked neither, and shown no banner (#247).
+  it("is not drawn for a product credential, which is asked neither the engine nor the floor", async () => {
     server.scopes = ["product"];
     server.build = split;
     server.floor = verdict;
     open("/product");
     // The product room's module is the heaviest page to import (see router.test.tsx), so allow it time.
-    await waitFor(() => expect(banner().textContent).toContain("This session may not read the floor's verdict, which names the commands that bring the halves together."), { timeout: 8000 });
-    expect(banner().textContent).toContain("the worker runs def456");
-    expect(within(banner()).queryByText(PULL)).toBeNull();
-    expect(client.getQueryState(keys.floor(""))?.dataUpdatedAt ?? 0).toBe(0);
+    await waitFor(() => expect(server.asked).toContain("/api/v1/product/projects"), { timeout: 8000 });
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(server.asked.filter((p) => p === "/api/v1/temporal/jobs" || p === "/api/v1/floor")).toEqual([]);
+    expect(screen.queryByText(/This deployment runs more than one build/)).toBeNull();
   }, 15_000);
 
   it.each([

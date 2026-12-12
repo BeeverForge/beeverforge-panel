@@ -7,6 +7,7 @@ import * as Tabs from "@radix-ui/react-tabs";
 import { act } from "../../api/actions";
 import { isGatewayFailure, Refusal } from "../../api/http";
 import { q } from "../../api/queries";
+import { useScope } from "../../api/scope";
 import { landingLine } from "../../app/lines";
 import type { ActResult } from "../../api/types";
 import { newSession, useProductConversation, type Turn } from "../../live/productSocket";
@@ -676,7 +677,9 @@ function building(c: { ref: string; column: string }, floor: ReturnType<typeof u
 function Cards({ project }: { project: string }) {
   const read = useAct<{ cards?: { ref: string; title: string; column: string; started?: boolean; opened_by_product?: string }[] | null }>("product_board", project);
   const client = useQueryClient();
-  const floor = useJobsRead();
+  // Which card a job holds is the floor's to say: a product credential is not asked for it, and
+  // its cards say neither "being built" nor that the floor could not be read (#247).
+  const floor = useJobsRead(useScope().floor);
   const [opened, setOpened] = useState<string | null>(null);
   const look = useMutation({
     mutationFn: (name: string) => act(name, { project }),

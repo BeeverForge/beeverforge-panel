@@ -3,10 +3,10 @@
 // credential is known the page is read-only, so no write control flashes up for one that may not.
 import { useQuery } from "@tanstack/react-query";
 import { q } from "./queries";
+import { scopeOf } from "./scope";
 
 export function useReadOnly(): boolean {
   const me = useQuery(q.whoami());
   if (!me.data) return !me.isError;
-  const scopes = me.data.scopes as string[] | null | undefined;
-  return Array.isArray(scopes) && scopes.includes("product") && !scopes.includes("floor");
+  return scopeOf(me.data, false).productOnly;
 }

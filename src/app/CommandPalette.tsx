@@ -6,6 +6,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { rememberOpener, restoreFocus, type Opener } from "../ui/returnFocus";
 import { q } from "../api/queries";
+import { useScope } from "../api/scope";
 import { scanOffered, useJobsRead } from "../live/jobsRead";
 import { useProjects } from "../live/useLiveQueries";
 import { Icon } from "../ui/Icon";
@@ -17,12 +18,15 @@ import s from "./palette.module.css";
 
 export function CommandPalette({ open, onOpenChange, productOnly }: { open: boolean; onOpenChange: (o: boolean) => void; productOnly: boolean }) {
   const navigate = useNavigate();
-  const projects = useProjects();
+  // The lines and the jobs are the floor's: a product credential is offered its products alone,
+  // and neither is asked for it (#247).
+  const asked = useScope().floor;
+  const projects = useProjects(asked);
   const products = useProducts(open);
   const names = productOnly ? [] : (projects.data ?? []).map((p) => p.name ?? "").filter(Boolean);
   const boards = useQueries({ queries: names.map((n) => ({ ...q.board(n), enabled: open, staleTime: 15_000 })) });
   const scan = useScan();
-  const jobsRead = useJobsRead();
+  const jobsRead = useJobsRead(asked);
   const [term, setTerm] = useState("");
   const opener = useRef<Opener | null>(null);
 
