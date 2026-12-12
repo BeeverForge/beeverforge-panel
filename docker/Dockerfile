@@ -16,10 +16,13 @@ COPY scripts/install-scripts.mjs scripts/
 RUN npm run setup
 
 COPY index.html vite.config.ts ./
+COPY scripts/licences.ts scripts/notices.ts scripts/
 COPY public public/
 COPY src src/
 # The typecheck is CI's step; this is the bundle. The manifest is the budget check's, not the browser's.
-RUN npx vite build && rm -rf dist/.vite
+# The build writes the notices of every package it holds (scripts/notices.ts, #275): they go beside the
+# panel's own LICENSE and NOTICE, not among the files it serves.
+RUN npx vite build && rm -rf dist/.vite && mkdir doc && mv dist/THIRD-PARTY-NOTICES doc/
 
 FROM nginxinc/nginx-unprivileged:1.30-alpine-slim
 LABEL org.opencontainers.image.title="BeeverForge panel" \
@@ -33,6 +36,7 @@ RUN rm /etc/nginx/conf.d/default.conf
 USER 101
 
 COPY LICENSE NOTICE /usr/share/doc/beeverforge-panel/
+COPY --from=build /panel/doc/ /usr/share/doc/beeverforge-panel/
 COPY --from=build /panel/dist /usr/share/beeverforge-panel/
 COPY docker/panel.conf.template /etc/nginx/templates/default.conf.template
 COPY docker/nginx/ /etc/nginx/panel/

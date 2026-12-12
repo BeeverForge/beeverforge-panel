@@ -30,6 +30,10 @@ Apache-2.0, or states none. A weak copyleft (MPL, OFL, EPL, CDDL) passes only fo
 published, named in `licence-reviews.json` with its licence, its tree and the reason; a dependency
 that needs one says so in its pull request. `scripts/licences.ts` lists what passes as it is.
 
+`npm run build` writes `dist/THIRD-PARTY-NOTICES`, the licence and notice files of every package
+whose code or files the bundle holds, and the image carries it. A package in the bundle that ships
+no licence file fails the build, by name: use a release of it that ships one, or replace it.
+
 The browser suite also needs Chromium, Python 3.12 or later and the BeeverForge core API. The
 rig installs the core at the revision pinned in `contract/core-ref`; a separate core checkout
 is not required. From the panel checkout:

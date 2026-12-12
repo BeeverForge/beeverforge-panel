@@ -4,7 +4,7 @@
       "package": "@fontsource-variable/archivo",
       "licence": "OFL-1.1",
       "tree": "runtime",
-      "reason": "Archivo, the panel's one typeface (DESIGN.md): its published font files are bundled into the build, and so into the image. OFL-1.1 lets a font be bundled and redistributed with software, unmodified, if its copyright notice and licence go with every copy; the image does not carry them yet (#275)."
+      "reason": "Archivo, the panel's one typeface (DESIGN.md): its published font files are bundled into the build, and so into the image. OFL-1.1 lets a font be bundled and redistributed with software, unmodified, if its copyright notice and licence go with every copy: the build writes both into THIRD-PARTY-NOTICES, which the image carries (#275)."
     },
     {
       "package": "@axe-core/playwright",
