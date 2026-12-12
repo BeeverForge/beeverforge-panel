@@ -645,6 +645,18 @@
     font-size: var(--t-12);
     color: var(--text-3);
   }
+  /* A pickup column the board does not have: nothing is ever picked up, so it is said in the alarm's
+     colour, on its own line under the name. */
+  .offBoard {
+    display: block;
+    font-size: var(--t-12);
+    font-weight: 600;
+    color: var(--alarm);
+  }
+  .columnsHow {
+    font-size: var(--t-12);
+    color: var(--text-3);
+  }
   .how summary {
     cursor: pointer;
     font-size: var(--t-12);

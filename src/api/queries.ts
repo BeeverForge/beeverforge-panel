@@ -3,6 +3,7 @@
 // contract says a front end of its own builds on.
 import { queryOptions } from "@tanstack/react-query";
 import { mergeEngineFrame } from "../live/engineFrame";
+import { act } from "./actions";
 import { get, seg } from "./http";
 import { readWords, type VocabularyRead } from "./words";
 import type {
@@ -57,6 +58,7 @@ export const keys = {
   coordinator: ["coordinator"] as const,
   budget: ["budget"] as const,
   cockpit: (project: string) => ["cockpit", project] as const,
+  boardColumns: (project: string) => ["board-columns", project] as const,
   board: (project: string, card?: string, pr?: string) => ["board", project, card ?? "", pr ?? ""] as const,
   journal: ["journal"] as const,
   jobDetail: (project: string, issue: string) => ["job", project, issue] as const,
@@ -111,6 +113,15 @@ export const q = {
   budget: () => queryOptions({ queryKey: keys.budget, queryFn: ({ signal }) => get<BudgetRead>("/api/v1/budget", signal), staleTime: 60_000 }),
   cockpit: (project: string) =>
     queryOptions({ queryKey: keys.cockpit(project), queryFn: ({ signal }) => get<Cockpit>(`/api/factory/${seg(project)}`, signal), staleTime: 30_000 }),
+  // The board as the platform reads it, through its catalogued row: a POST that writes nothing
+  // (`project_board_columns`). Its answer is the whole outcome, the server's sentence with it. A
+  // board's columns change only when somebody maps them, so one read lasts a minute.
+  boardColumns: (project: string) =>
+    queryOptions({
+      queryKey: keys.boardColumns(project),
+      queryFn: () => act("project_board_columns", { project }),
+      staleTime: 60_000,
+    }),
   board: (project: string, card?: string, pr?: string) =>
     queryOptions({
       queryKey: keys.board(project, card, pr),

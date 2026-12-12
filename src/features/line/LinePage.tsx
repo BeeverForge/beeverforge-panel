@@ -31,6 +31,7 @@ import { boxOf, UNREAD_BOX } from "../floor/box";
 import { LogFeed } from "../logs/LogFeed";
 import { StationStrip } from "./StationStrip";
 import { TechLead } from "./TechLead";
+import { BoardColumns } from "./BoardColumns";
 import { RunBriefing } from "./RunBriefing";
 import s from "./line.module.css";
 
@@ -199,6 +200,7 @@ export function LinePage() {
         <aside className={s.side}>
           <TechLead project={project} />
           <Cockpit project={project} />
+          <BoardColumns project={project} />
         </aside>
       </div>
       {brief && <RunBriefing project={project} issue={brief} onClose={() => setBrief(null)} />}
