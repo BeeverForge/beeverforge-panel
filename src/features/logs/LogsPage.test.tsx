@@ -12,7 +12,7 @@ import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { LogsPage } from "./LogsPage";
 
-const server = vi.hoisted(() => ({ logs: {} as Record<string, unknown[]>, params: { project: "acme", issue: "7" }, running: false, fail: false, failEvents: "", pickup: "", hold: null as Promise<void> | null, journal: [] as unknown[], engineJobs: [] as unknown[], engineHold: null as Promise<void> | null }));
+const server = vi.hoisted(() => ({ logs: {} as Record<string, unknown[]>, params: { project: "acme", issue: "7" }, running: false, fail: false, failEvents: "", pickup: "", hold: null as Promise<void> | null, journal: [] as unknown, engineJobs: [] as unknown[], engineHold: null as Promise<void> | null }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
@@ -367,5 +367,24 @@ describe("an empty log and the Logs page", () => {
     expect(await screen.findByText(/Move a card to “Ready for Work”/)).toBeTruthy();
     expect(screen.queryByText(/TO-DO/)).toBeNull();
     expect(screen.queryByText(/no account/i)).toBeNull();
+  });
+});
+
+// BeeverForge/beeverforge-panel#252. A 2xx whose body is not a list is a read that failed: the list of
+// runs is said as one that could not be read, as a refused read is, and the page does not throw.
+describe("a journal list the API answered with something that is not a list", () => {
+  it.each([
+    ["an object", {}],
+    ["a string", "<html>Bad gateway</html>"],
+    ["nothing", null],
+  ])("says the journals could not be read when it is %s, and the run's own log still draws", async (_what, body) => {
+    server.journal = body;
+    server.logs["7"] = lines(3);
+    page();
+    expect(await screen.findByText(/The journals could not be read — the API answered something that is not a list of runs/)).toBeTruthy();
+    // No list, no count and no "no run has written a journal": an unread list is not an empty one.
+    expect(screen.queryByText(/^\d+ runs?$/)).toBeNull();
+    expect(screen.queryByText(/has written a journal/)).toBeNull();
+    expect(await screen.findByText(/3 lines/)).toBeTruthy();
   });
 });

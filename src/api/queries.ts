@@ -133,7 +133,20 @@ export const q = {
         return get<BoardRead>(`/api/v1/board/${seg(project)}${tail}`, signal);
       },
     }),
-  journal: () => queryOptions({ queryKey: keys.journal, queryFn: ({ signal }) => get<JournalJob[]>("/api/v1/jobs", signal) }),
+  // The journals are a list of runs. A 2xx that is anything else (a proxy's page, an older or
+  // misbehaving server answering an object) is a read that failed, so it is said as one: the three
+  // pages that read it take `.data` as a list, and a body that is not one threw while they drew (#252).
+  journal: () =>
+    queryOptions({
+      queryKey: keys.journal,
+      queryFn: async ({ signal }) => {
+        const answer = await get<unknown>("/api/v1/jobs", signal);
+        if (!Array.isArray(answer)) {
+          throw new Error("the API answered something that is not a list of runs — check that no proxy answers in its place, and that the API and this panel are of one release");
+        }
+        return answer as JournalJob[];
+      },
+    }),
   jobDetail: (project: string, issue: string) =>
     queryOptions({
       queryKey: keys.jobDetail(project, issue),
