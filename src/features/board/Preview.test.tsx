@@ -9,6 +9,8 @@ const fixture = vi.hoisted(() => ({
   data: {} as PreviewRead,
   /** A read that fails, with this sentence, instead of answering `data`. */
   refusal: "",
+  /** While set, a read waits for it before it answers. */
+  held: null as Promise<void> | null,
   now: Date.UTC(2026, 0, 2, 12),
 }));
 
@@ -18,6 +20,7 @@ vi.mock("../../api/queries", () => ({
     preview: (project: string, unit: string) => ({
       queryKey: ["preview", project, unit],
       queryFn: async () => {
+        if (fixture.held) await fixture.held;
         if (fixture.refusal) throw new Error(fixture.refusal);
         return fixture.data;
       },
@@ -38,6 +41,7 @@ afterEach(() => {
   cleanup();
   client.clear();
   fixture.refusal = "";
+  fixture.held = null;
 });
 
 it("does not treat the starting sentence as a starting state", async () => {
@@ -264,7 +268,10 @@ describe("the change's own shape", () => {
       expect(post).not.toHaveBeenCalled();
 
       fireEvent.click(screen.getByRole("button", { name: "Run this change's own shape" }));
-      fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: `Run shape ${DIGEST}` }));
+      const run = within(await screen.findByRole("dialog")).getByRole("button", { name: `Run shape ${DIGEST}` });
+      // The digest is read again first; until then the button cannot be pressed.
+      await waitFor(() => expect((run as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(run);
       await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
       // The catalogued row, by its route, with no body: the core reads the digest from the record.
       expect(post.mock.calls[0]).toEqual(["/api/preview/acme/12/own_shape"]);
@@ -272,5 +279,32 @@ describe("the change's own shape", () => {
     } finally {
       post.mockRestore();
     }
+  });
+
+  // The Opus review of #287: a preview that is up is not read again, and a start since the last
+  // read records another digest. The core allows the one on the record, so that is the one named.
+  it("names the digest the server holds when it asks, not the one it read before", async () => {
+    await show({ ...BASE, can_allow_shape: true });
+    const NEWER = "77c0ffee1234";
+    fixture.data = { ...BASE, can_allow_shape: true, own_shape: NEWER };
+    let answer = () => {};
+    fixture.held = new Promise<void>((resolve) => (answer = resolve));
+    fireEvent.click(screen.getByRole("button", { name: "Run this change's own shape" }));
+    const dialog = await screen.findByRole("dialog", { name: "Run this change's own shape?" });
+    // While the read is out, the digest read before cannot be allowed.
+    expect((within(dialog).getByRole("button", { name: `Run shape ${DIGEST}` }) as HTMLButtonElement).disabled).toBe(true);
+    answer();
+    await waitFor(() => expect((within(dialog).getByRole("button", { name: `Run shape ${NEWER}` }) as HTMLButtonElement).disabled).toBe(false));
+    expect(dialog.textContent).toContain(`at shape ${NEWER}`);
+    expect(dialog.textContent).not.toContain(DIGEST);
+  });
+
+  it("closes the question when the server no longer offers it", async () => {
+    await show({ ...BASE, can_allow_shape: true });
+    // Somebody allowed it in the meantime: it runs the change's own shape now.
+    fixture.data = { ...BASE, shape_from: "change", can_allow_shape: false };
+    fireEvent.click(screen.getByRole("button", { name: "Run this change's own shape" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(shapeLine()).toBe(`Shape: this change's own (${DIGEST}).`);
   });
 });

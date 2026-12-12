@@ -18,6 +18,8 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
   const client = useQueryClient();
   const now = useNow();
   const [askingShape, setAskingShape] = useState(false);
+  // While the digest is read again for the dialog, its button cannot allow the one read before.
+  const [rechecking, setRechecking] = useState(false);
   const read = useQuery({
     ...q.preview(project, unit),
     refetchInterval: (query) => (query.state.data?.state === "starting" ? 3000 : false),
@@ -64,6 +66,18 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
   const previewed = p.unit || unit;
   // The proposal is a pull request on the forge: followed only at a web address (#228).
   const proposal = safeHref(p.proposal_url, { rooted: false });
+  // The digest a person agrees to is read again as they are asked: the read is not repeated once a
+  // preview is up, and a start since then, somebody else's included, records another one. The core
+  // allows the one on the record, so the dialog names that one, and closes if it is no longer
+  // offered.
+  const askShape = () => {
+    setAskingShape(true);
+    setRechecking(true);
+    void read.refetch().then((again) => {
+      setRechecking(false);
+      if (!again.data?.can_allow_shape) setAskingShape(false);
+    });
+  };
   return (
     <section className={s.preview} data-state={p.state} aria-labelledby={`pv-${unit}`}>
       <h3 id={`pv-${unit}`} className={s.h3}>
@@ -173,7 +187,7 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
               shape is the one running (#348). The panel never works that out for itself. */}
           {p.can_allow_shape && (
             <div className={s.controls}>
-              <Button size="sm" busy={verb.isPending && verb.variables === "own_shape"} onClick={() => setAskingShape(true)}>
+              <Button size="sm" busy={verb.isPending && verb.variables === "own_shape"} onClick={askShape}>
                 Run this change's own shape
               </Button>
               <span className={s.sub}>
@@ -223,7 +237,7 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
             </Button>
             {/* The button names the digest it allows: the core allows exactly the one the last start
                 read, never one the request names, so this is what a person agrees to. */}
-            <Button tier="primary" busy={verb.isPending && verb.variables === "own_shape"} onClick={() => verb.mutate("own_shape", { onSettled: () => setAskingShape(false) })}>
+            <Button tier="primary" busy={(verb.isPending && verb.variables === "own_shape") || rechecking} onClick={() => verb.mutate("own_shape", { onSettled: () => setAskingShape(false) })}>
               {p.own_shape ? `Run shape ${p.own_shape}` : "Run this change's own shape"}
             </Button>
           </DialogActions>
