@@ -39,12 +39,12 @@ Rows marked `post-pin` or `needs newer contract` also need `contract/core-ref` t
 | area | rows | same | changed | partial | missing | unclear |
 |---|---|---|---|---|---|---|
 | A. Shell, sign-in and the floor | 64 | 24 | 8 | 23 | 8 | 1 |
-| B. A line's page and the tech lead | 70 | 30 | 3 | 24 | 13 | 0 |
-| C. The board, cards, previews and pull requests | 73 | 27 | 3 | 25 | 18 | 0 |
+| B. A line's page and the tech lead | 70 | 31 | 3 | 23 | 13 | 0 |
+| C. The board, cards, previews and pull requests | 73 | 34 | 3 | 24 | 12 | 0 |
 | D. Logs and costs | 59 | 28 | 7 | 16 | 8 | 0 |
 | E. The product room and its chat | 88 | 24 | 5 | 29 | 30 | 0 |
 | X. Found through the core's guard tests | 5 | 1 | 0 | 3 | 1 | 0 |
-| **All** | **359** | **134** | **26** | **120** | **78** | **1** |
+| **All** | **359** | **142** | **26** | **118** | **72** | **1** |
 
 ## Gaps and the issues that close them
 
@@ -82,7 +82,6 @@ Every `partial` and `missing` row is in exactly one issue.
 | [#89](https://github.com/BeeverForge/beeverforge-panel/issues/89) | Medium | The board does not say when it is old, pulls focus back to a moved card, and alarms on the wrong column | C5, C6, C10, C15 |
 | [#90](https://github.com/BeeverForge/beeverforge-panel/issues/90) | Medium | On a board whose references are not numbers, a card and its preview cannot be opened | C39, C60 |
 | [#91](https://github.com/BeeverForge/beeverforge-panel/issues/91) | Medium | A preview's start or failure is not followed, and a preview link does not open it | C47, C49, C50, C51, C52, C64 |
-| [#92](https://github.com/BeeverForge/beeverforge-panel/issues/92) | Medium | A preview hides its warnings, its own-shape approval and its logs, and a run's briefing has none | B67, C53, C54, C56, C57, C58, C59, C61 |
 | [#93](https://github.com/BeeverForge/beeverforge-panel/issues/93) | Medium | The System tab shows blank lines and almost none of the map | E50, E51, E52 |
 | [#94](https://github.com/BeeverForge/beeverforge-panel/issues/94) | Medium | Files sent in a conversation cannot be opened, filed into the product or discarded | E81, E82, E83, E84, E85, E86 |
 | [#95](https://github.com/BeeverForge/beeverforge-panel/issues/95) | Medium | A pending item does not take the person to where it is answered | E29, E30 |
@@ -259,7 +258,7 @@ New paths are under `src/` unless they start with `docker/` or are root document
 | B64 | Platform gates passed/failed | 5050, 5094 | line/RunBriefing.tsx:77-88 | same | Section hidden when none (old "—"). |  |
 | B65 | CI checks: state, advisory, who settles it, remedy | 5049, 5055-5057, 5095 | line/RunBriefing.tsx:89-100 | partial | State is dot colour only; a failing advisory check gets the red dot; cancel and skipped look running; the "settled by a person on the forge" sentence is gone; empty provider prints "CI checks ()". Remedy shown. | test_a_failing_check_is_read_for_what_it_is.py |
 | B66 | The run's log inside the briefing | 5063-5069, 5096, 4550-4563 | line/RunBriefing.tsx:124-131 | partial | Cuts to 400 lines without saying so; no total; empty text lacks the `docker compose … logs worker` pointer. Unread is said. | test_a_free_deployment_can_read_its_logs.py, test_a_read_that_failed_is_not_an_empty_floor.py |
-| B67 | See and start the preview from the briefing | 5097, 6288-6394 | src/features/board/CardDrawer.tsx:89 | partial | Moved to the board's card drawer only; the briefing has no preview section or link. Searched `Preview` in line/. | test_a_card_can_be_previewed.py |
+| B67 | See and start the preview from the briefing | 5097, 6288-6394 | src/features/line/RunBriefing.tsx:174; src/features/board/CardDrawer.tsx:165 | same | Since #92 a run with a pull request offers the card's preview section in its briefing, between its links and its log. | test_a_card_can_be_previewed.py |
 | B68 | Open the PR and the engine from the briefing; close it | 5098-5101 | line/RunBriefing.tsx:113-123 | same | PR opens in the same tab. |  |
 | B69 | A briefing that cannot load says why | 5060-5073 | line/RunBriefing.tsx:29-32,134 | same | Adds a link to the log. | test_a_refusal_is_not_an_answer.py |
 | B70 | Dialog behaviour: Esc, backdrop click, focus return, named | 4530-4543, 5037-5045 | src/ui/Dialog.tsx:18-39 | partial | Esc, backdrop click and naming work. Read again through the core's guard tests: focus is not returned. No dialog uses a Radix trigger, and `@radix-ui/react-dialog` 1.3.1 cancels the default restore and focuses that missing trigger. Not run in a browser. | test_panel_modals_use_the_native_dialog.py |
@@ -331,15 +330,15 @@ New paths are under `src/` unless they start with `docker/` or are root document
 | C50 | A failed preview is shown as failed, with reason and "start again" | 6331-6337 | board/Preview.tsx:36-38, 58-61 | partial | Headline and why only; idle dot, no failure mark; button reads "Start a preview". | test_a_failed_preview_is_said_on_the_card.py |
 | C51 | Open a live preview; the main button is the first service (the screens) | 6317-6320 | board/Preview.tsx:28, 39-67 | partial | Per-service links work. "Try it" picks the first service *from the change*, against the server's order (app.py `preview_link`). | test_a_card_can_be_previewed.py |
 | C52 | Per service: health in words; this change or the current version | 6321-6324 | board/Preview.tsx:41-53 | partial | Health words gone; "started, not health-checked" is drawn as a red dot. |  |
-| C53 | Which images the preview runs | 6325 | - | missing | `images` not typed or drawn. |  |
-| C54 | Until when, and who started it (also while starting) | 6326, 6330 | board/Preview.tsx:78 | partial | `who` / `started_by` not shown. |  |
+| C53 | Which images the preview runs | 6325 | board/Preview.tsx:107-123 | same | Since #92, whenever the read has them, not only while it is up. |  |
+| C54 | Until when, and who started it (also while starting) | 6326, 6330 | board/Preview.tsx:77-81, 157 | same | Since #92 `who`, the server's sentence for `started_by` in the project's language, is said while it starts and once it is up; `started_by` is not said beside it. |  |
 | C55 | Rebuild or stop a preview | 6327, 6384-6394 | board/Preview.tsx:68-77 | same | Also offered while starting. |  |
-| C56 | Warnings: stale, parts missing, base moved, notes | 6344-6347 | - | missing | `stale`, `missing`, `notes` typed (src/api/types.ts:458-460), never drawn; `base_moved` absent. |  |
-| C57 | Allow the change's own preview shape (confirmation), and see which shape ran | 6348-6352, 6380-6383 | - | missing | `can_allow_shape`, `own_shape`, `shape_from` unread; only the verb type exists (src/api/actions.ts:42). | test_a_change_to_the_shape_is_previewed_once_allowed.py |
-| C58 | Where the preview logs are, and the command to read them | 6353 | - | missing | `log_dir` unread. |  |
-| C59 | "What would make this previewable" link | 6354 | - | missing | `proposal_url` unread. |  |
+| C56 | Warnings: stale, parts missing, base moved, notes | 6344-6347 | board/Preview.tsx:50-58, 124-135 | same | Since #92 each is drawn under its own name (Stale, Missing, Base moved, Note), above the controls. |  |
+| C57 | Allow the change's own preview shape (confirmation), and see which shape ran | 6348-6352, 6380-6383 | board/Preview.tsx:160-185, 203-232; api/actions.ts:46 | same | Since #92 it is offered only on `can_allow_shape`, and a dialog that names the digest asks first, where the old page used `confirm()`; its button names the digest too. Which shape ran is said whenever the change edits it, the base's included. | test_a_change_to_the_shape_is_previewed_once_allowed.py |
+| C58 | Where the preview logs are, and the command to read them | 6353 | board/Preview.tsx:186-192 | same | Since #92, whenever the read has `log_dir`; the command names the unit the server previews. |  |
+| C59 | "What would make this previewable" link | 6354 | board/Preview.tsx:193-201 | same | Since #92; followed only at a web address (`ui/safeHref.ts`), and any other is said. |  |
 | C60 | Preview a card whose ref is not a plain number (Jira key, repo-qualified) | 6288-6293 | board/CardDrawer.tsx:89; board/Preview.tsx:11-15 | partial | Sends the whole ref; the core accepts digits or `reqNNNN` only. Old sent the trailing number. |  |
-| C61 | Preview controls in a run's detail when it has a pull request | 5097 | src/features/line/RunBriefing.tsx:34-132 | missing | No `Preview` outside the card drawer (searched `preview`, `<Preview`). |  |
+| C61 | Preview controls in a run's detail when it has a pull request | 5097 | src/features/line/RunBriefing.tsx:174 | same | Since #92, the same section as the card's. |  |
 | C62 | At the merge gate: "preview up" or "preview stale" | 4232, 6366-6379 | src/features/line/LinePage.tsx:132-145 | missing | Not on line, floor plate or Needs you (searched `stale`, `preview`). |  |
 | C63 | At the merge gate: the requester tried it and accepted (amber if for another head) | 1853-1854, 4211, 6361-6365 | src/features/floor/NeedsYou.tsx:70 | partial | Only in Needs you, plain text. Not on the line page gate or the floor's plate and strip; `current:false` ignored. | test_the_requesters_yes_feeds_the_merge.py |
 | C64 | A card comment's preview link goes straight into a live preview | 1979, 6398-6405 | src/app/router.tsx:51-57; board/Preview.tsx:59 | missing | Opens the drawer only; `autoOpen` just restyles the Start button. | test_a_failed_preview_is_said_on_the_card.py; test_a_card_can_be_previewed.py |
