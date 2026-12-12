@@ -36,10 +36,13 @@ export function BoardColumns({ project }: { project: string }) {
         <Skeleton w="100%" h={90} />
       ) : read.isError ? (
         <Note tone="alarm">
-          {read.error instanceof Refusal ? (
-            // Refused: the server's own sentence, which names what to run.
+          {isOutcome(read.error) ? (
+            // The row refused: its own sentence, which names what to run.
             <Said text={read.error.message} />
           ) : (
+            // Anything else (a gateway past its retries, a refusal no outcome carries, a read that
+            // never arrived) is said as a failed read with its reason: "the API answered 502" alone
+            // would not say what could not be read.
             <>The board&apos;s columns could not be read — {read.error.message}</>
           )}
         </Note>
@@ -58,7 +61,9 @@ export function BoardColumns({ project }: { project: string }) {
             <dt>pickup</dt>
             <dd>
               {board.pickup || <span className={s.sub}>none named</span>}
-              {!board.pickup_on_board && <span className={s.offBoard}>not a column of this board</span>}
+              {/* Only when the row says so: a core that did not send the field has not said the
+                  board lacks the column. */}
+              {board.pickup_on_board === false && <span className={s.offBoard}>not a column of this board</span>}
             </dd>
           </div>
         </dl>

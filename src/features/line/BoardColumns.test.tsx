@@ -165,6 +165,29 @@ describe("a line's board columns", () => {
     expect(region.querySelector("dt")).toBeNull();
   }, 10_000);
 
+  it("say a refusal no outcome carries as a read that failed, with what the API answered", async () => {
+    // A proxy's own refusal, not the row's: no `ok: false`, and a status not asked again.
+    server.answers = [
+      () => {
+        throw new Refusal(413, "Request Entity Too Large");
+      },
+    ];
+    open();
+    const region = await strip();
+    expect(await within(region).findByText("The board's columns could not be read — the API answered 413")).toBeTruthy();
+    expect(region.querySelector("dt")).toBeNull();
+  });
+
+  it("do not flag the pickup column when the row did not say whether the board has it", async () => {
+    const answer = read({ todo: "TO-DO" }, "TO-DO", true);
+    delete (answer.data as { pickup_on_board?: boolean }).pickup_on_board;
+    server.answers = [answer];
+    open();
+    const region = await strip();
+    await within(region).findByText("pickup");
+    expect(within(region).queryByText("not a column of this board")).toBeNull();
+  });
+
   it("are asked again when a gateway answered for the API, which sent no outcome", async () => {
     server.answers = [
       () => {
