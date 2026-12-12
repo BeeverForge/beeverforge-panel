@@ -50,6 +50,14 @@ export const keys = {
   productProjects: ["product-projects"] as const,
 };
 
+/** The keys of the reads the core keeps for the floor (`app._scope_of_path`). A product credential
+ *  reads a board too, but not with `pr`, which is a pull request's code. */
+const FLOOR_KEYS = new Set<unknown>(["projects", "engine", "floor", "inbox", "coordinator", "budget", "cockpit", "journal", "job", "job-events", "messages", "metrics", "promote"]);
+
+/** Whether a cached read is the floor's: what it holds is not shown to a credential refused the
+ *  floor, even one read before the credential under the page changed (#247). */
+export const isFloorRead = (key: readonly unknown[]) => FLOOR_KEYS.has(key[0]) || (key[0] === "board" && Boolean(key[3]));
+
 export const q = {
   // The words change when the deployment does, so one read lasts the visit.
   vocabulary: () =>

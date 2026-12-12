@@ -269,4 +269,21 @@ describe("a credential that may read the floor", () => {
     expect(Source.all).toHaveLength(2);
     expect([Source.all[1]!.closed, Socket.all[1]!.closed]).toEqual([false, false]);
   });
+
+  // What the floor said to the credential before is not drawn for the product one after it: the
+  // line's verdict, the line list, what waits on a card. The board, which both read, is kept.
+  it("drops what the floor's reads kept when the credential under the page becomes a product one", async () => {
+    await open("/p/borea/board?card=7");
+    const kept = [["projects"], ["floor", ""], ["inbox"]];
+    await waitFor(() => expect(kept.map((key) => client.getQueryData(key) !== undefined)).toEqual([true, true, true]), { timeout: 5000 });
+    server.scopes = ["product"];
+    asked.length = 0;
+    await act(() => client.invalidateQueries({ queryKey: ["whoami"] }));
+    await waitFor(() => expect(kept.map((key) => client.getQueryData(key))).toEqual([undefined, undefined, undefined]));
+    expect(client.getQueryData(["board", "borea", "", ""])).toBeDefined();
+    await act(() => new Promise((r) => setTimeout(r, 80)));
+    expect(floorAsked()).toEqual([]);
+    // Kept, so not asked again.
+    expect(asked.filter((a) => a.startsWith("/api/v1/board/"))).toEqual([]);
+  });
 });
