@@ -346,7 +346,9 @@ function Cockpit({ project }: { project: string }) {
           <dt>Board</dt>
           {/* The tracker's board option as the registry holds it, a number or a name; a tracker
               with no such option (the panel's own board) has none. */}
-          <dd>{projects.isPending ? <Skeleton w="40%" h={12} /> : board != null && board !== "" ? String(board) : <Unsaid what="none named" />}</dd>
+          {/* "None named" is the registry's answer, so it needs the row: a list never read, or one
+              without this line, says nothing of the board (#64). */}
+          <dd>{projects.isPending ? <Skeleton w="40%" h={12} /> : !row ? <Unsaid what="unknown" /> : board != null && board !== "" ? String(board) : <Unsaid what="none named" />}</dd>
         </div>
       </dl>
       {c.isPending ? (

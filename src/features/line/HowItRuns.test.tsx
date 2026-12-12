@@ -16,6 +16,7 @@ import { LinePage } from "./LinePage";
 const server = vi.hoisted(() => ({
   row: {} as Record<string, unknown>,
   cockpit: {} as Record<string, unknown> | "fails",
+  projectsFail: false,
 }));
 
 vi.mock("../../api/http", async (original) => {
@@ -23,7 +24,10 @@ vi.mock("../../api/http", async (original) => {
   return {
     ...http,
     get: async (path: string) => {
-      if (path === "/api/v1/projects") return [{ name: "acme", enabled: true, ...server.row }];
+      if (path === "/api/v1/projects") {
+        if (server.projectsFail) throw new http.Refusal(500, { detail: "the registry is locked" });
+        return [{ name: "acme", enabled: true, ...server.row }];
+      }
       if (path === "/api/v1/floor/acme") return { word: "Armed", clause: "nothing is running", level: "ok" };
       if (path === "/api/v1/temporal/jobs") return { connected: true, jobs: [] };
       if (path === "/api/factory/acme") {
@@ -61,6 +65,7 @@ const COCKPIT = { harness: "Claude Code", single_agent: true, review_mode: "advi
 beforeEach(() => {
   server.row = { tracker: "github", forge: "github", board: 7 };
   server.cockpit = { ...COCKPIT, auth_format: "anthropic", auth_credential: "subscription", box_image: "ghcr.io/acme/box:1.2", region: "" };
+  server.projectsFail = false;
   window.scrollTo = () => {};
   window.ResizeObserver ??= class {
     observe() {}
@@ -97,6 +102,14 @@ describe("the tracker, the forge and the board", () => {
     open();
     expect(await said("Tracker")).toBe("unknown");
     expect(await said("Forge")).toBe("unknown");
+  });
+
+  it("are unknown, and the board is not 'none named', when the project list was never read", async () => {
+    server.projectsFail = true;
+    open();
+    expect(await said("Tracker")).toBe("unknown");
+    expect(await said("Forge")).toBe("unknown");
+    expect(await said("Board")).toBe("unknown");
   });
 
   it("are said even when the line's settings could not be read", async () => {
