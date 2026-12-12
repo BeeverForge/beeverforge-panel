@@ -15,7 +15,8 @@ const server = vi.hoisted(() => ({
   messages: null as unknown,
   failing: null as Error | null,
   scopes: ["floor"] as string[],
-  lines: ["acme"],
+  /** The registered lines; `null` is a project list that never answers, an `Error` one that fails. */
+  lines: ["acme"] as string[] | null | Error,
   reads: [] as string[],
   answered: [] as unknown[],
 }));
@@ -24,7 +25,11 @@ vi.mock("../../api/http", async (original) => ({
   get: async (path: string) => {
     server.reads.push(path);
     if (path === "/api/v1/whoami") return { id: "ana", scopes: server.scopes };
-    if (path === "/api/v1/projects") return server.lines.map((name) => ({ name }));
+    if (path === "/api/v1/projects") {
+      if (server.lines === null) return new Promise(() => {});
+      if (server.lines instanceof Error) throw server.lines;
+      return server.lines.map((name) => ({ name }));
+    }
     if (path !== "/api/v1/messages/acme") throw new Error(`unexpected read ${path}`);
     if (server.failing) throw server.failing;
     return server.messages;
@@ -105,6 +110,23 @@ describe("the button that opens the tech lead", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByRole("button", { name: /Tech lead/ })).toBeNull();
     expect(server.reads).not.toContain("/api/v1/messages/acme");
+  });
+
+  it("is not offered, and reads nothing, before the project list says the line is registered", async () => {
+    server.lines = null;
+    serve([question("t1", "Merge #7?")]);
+    draw(<TechLeadDoor project="acme" />);
+    await waitFor(() => expect(server.reads).toEqual(expect.arrayContaining(["/api/v1/whoami", "/api/v1/projects"])));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("button", { name: /Tech lead/ })).toBeNull();
+    expect(server.reads).not.toContain("/api/v1/messages/acme");
+  });
+
+  it("is offered when the project list could not be read, which says nothing of the line", async () => {
+    server.lines = new Refusal(500, { detail: "the registry did not answer" });
+    serve([question("t1", "Merge #7?")]);
+    draw(<TechLeadDoor project="acme" />);
+    expect(await screen.findByRole("button", { name: "Tech lead 1 question waits on you" })).toBeTruthy();
   });
 
   it("is not offered for a line no longer registered, whose spend is still shown", async () => {
