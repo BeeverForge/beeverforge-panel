@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { boardRead, cardAnswer, cardRead, cardsIn, editBoard, isBoardRead, quietEngine } from "./board-routes";
+import { boardRead, cardAnswer, cardRead, cardsIn, editBoard, heldBoard, isBoardRead, quietEngine } from "./board-routes";
 
 // The board as a page of the panel, held here for the core's guards that read panel.html (#15,
 // #230): tests/test_the_board_is_a_page_on_the_panel.py and tests/test_the_board_keeps_your_place.py.
@@ -58,10 +58,13 @@ test.describe("what a read says", () => {
   });
 });
 
+// The board is answered from memory after its first read, so the count is the page's cadence alone:
+// on a busy runner the rig took two seconds a read, and the page asks a whole interval after each
+// answer.
 test.describe("how often the board is read", () => {
   test("as often as its row says", async ({ page }) => {
     await quietEngine(page);
-    await editBoard(page, "harbour-ledger", (read) => ({ ...read, poll_seconds: 1 }));
+    await heldBoard(page, "harbour-ledger", (read) => ({ ...read, poll_seconds: 1 }));
     const reads = countReads(page, "harbour-ledger");
     await page.goto("/p/harbour-ledger/board");
     await expect(page.getByText("Read every 1s")).toBeVisible();
@@ -74,7 +77,7 @@ test.describe("how often the board is read", () => {
   for (const every of [0, null]) {
     test(`not at all when its row says ${every === null ? "nothing" : "0"}`, async ({ page }) => {
       await quietEngine(page);
-      await editBoard(page, "harbour-ledger", (read) => ({ ...read, poll_seconds: every }));
+      await heldBoard(page, "harbour-ledger", (read) => ({ ...read, poll_seconds: every }));
       const reads = countReads(page, "harbour-ledger");
       await page.goto("/p/harbour-ledger/board");
       await expect(page.getByText("Read on change")).toBeVisible();

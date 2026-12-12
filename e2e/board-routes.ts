@@ -54,6 +54,17 @@ export async function editBoard(page: Page, project: string, edit: (board: Board
   });
 }
 
+/** The board as the rig read it the first time, changed by `edit`, then answered from memory: a test
+ *  of how often the page asks must not wait on how long the rig takes to answer. The page asks again
+ *  a whole interval after each answer, so a rig that takes two seconds turns a 1 s row into 3 s. */
+export async function heldBoard(page: Page, project: string, edit: (board: BoardRead) => BoardRead) {
+  let held: BoardRead | undefined;
+  await page.route(boardRead(project), async (route) => {
+    if (!held) held = edit((await (await route.fetch()).json()) as BoardRead);
+    await route.fulfill({ json: held });
+  });
+}
+
 /** A card the rig does not hold, answered as the server answers a card nobody has started. */
 export function cardAnswer(ref: string, card: Record<string, unknown> = {}): BoardRead {
   return {
