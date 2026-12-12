@@ -222,6 +222,29 @@ test("a product credential is offered its board, read only, and no page of the f
   await expect(page).toHaveURL((url) => url.pathname === "/p/harbour-ledger/board");
   await expect(column(page, "Backlog")).toBeVisible();
   await expect(page.getByRole("button", { name: "New card" })).toHaveCount(0);
+  // Nor is a card moved: neither dragged with the mouse nor moved with the arrow keys. A move is
+  // answered here, so a page that sent one would reach nothing.
+  const moves: unknown[] = [];
+  await page.route("**/api/act/card_move", async (route) => {
+    moves.push(route.request().postDataJSON());
+    await route.fulfill({ json: { ok: true, message: "moved", code: "", data: {} } });
+  });
+  const card = column(page, "Backlog").locator("[data-card]").first();
+  const ref = (await card.getAttribute("data-card"))!;
+  const from = (await card.boundingBox())!;
+  const to = (await column(page, "TO-DO").boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2 + 12, { steps: 4 });
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+  await page.mouse.up();
+  // A press with no drag in it opens the card, which this credential may read: close it again.
+  if (await page.getByRole("dialog").count()) await page.keyboard.press("Escape");
+  await column(page, "Backlog").locator(`[data-card="${ref}"]`).focus();
+  await page.keyboard.press("ArrowRight");
+  await page.waitForTimeout(500);
+  expect(moves).toEqual([]);
+  await expect(column(page, "Backlog").locator(`[data-card="${ref}"]`)).toBeVisible();
   await page.unrouteAll({ behavior: "wait" });
 });
 

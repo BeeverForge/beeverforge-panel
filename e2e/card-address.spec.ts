@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cardAnswer, cardIn, cardRead, cardsIn, editBoard, literally, prRead } from "./board-routes";
+import { cardAnswer, cardIn, cardRead, cardsIn, editBoard, literally, prRead, quietEngine } from "./board-routes";
 
 // The core's tests/test_a_card_keeps_its_address.py, held here (#15, #230). The address names the
 // card or pull request that is open, so a reload, Back, Forward and a link someone kept land on it,
@@ -145,38 +145,44 @@ test("a card's read that answers after the person moved on opens nothing, paints
   await page.unrouteAll({ behavior: "wait" });
 });
 
-test("a draft is kept when the card is read again, by a read asked before it was typed or one after", async ({ page }) => {
+test("a draft is kept when the card is read again, by a read asked before it was typed and answered after", async ({ page }) => {
   const [a] = await cardsIn(page, project, "Backlog", 1);
-  // Read every second, and once the draft is typed the card answers with a comment somebody else
-  // posted, so a read that lands afterwards is one the page draws.
+  // Only the drawer's own reads: an engine frame reads the board's keys again, cancelling a read
+  // on its way and asking a new one, so the read held below would not be the one that lands.
+  await quietEngine(page);
+  // Read every second. The first read asked once the drawer has drawn its card is held until the
+  // draft is typed: a read asked before the typing that answers after it, with a comment somebody
+  // else posted meanwhile, so that its answer is one the page draws. Counting reads does not find
+  // it: the dev server mounts the drawer twice and the first mount's read is cancelled and asked
+  // again. (A read held across a closed drawer never lands either: the page cancels it when its
+  // last reader goes.)
   await editBoard(page, project, (read) => ({ ...read, poll_seconds: 1 }));
   let release!: () => void;
   const held = new Promise<void>((done) => (release = done));
-  let first = true;
-  let posted = false;
+  let armed = false;
+  let asked = false;
   await page.route(cardRead(project, a), async (route) => {
-    if (first) {
-      first = false;
+    const holding = armed && !asked;
+    if (holding) {
+      asked = true;
       await held;
-      return route.fallback().catch(() => undefined);
     }
     const response = await route.fetch();
     const read = (await response.json()) as { card: { comments?: unknown[] } };
     const comments = [...(read.card.comments ?? []), { author: "somebody else", body: "Posted while the draft was being typed", created_at: new Date().toISOString() }];
-    await route.fulfill({ response, json: posted ? { ...read, card: { ...read.card, comments } } : read });
+    await route.fulfill({ response, json: asked ? { ...read, card: { ...read.card, comments } } : read });
   });
   await page.reload();
-  // Opened, left while its read is still out, and opened again: the second drawer reads afresh.
-  await page.locator(`[data-card="${a}"]`).click();
-  await page.keyboard.press("Escape");
   await page.locator(`[data-card="${a}"]`).click();
   const drawer = drawerOf(page, a!);
   const box = drawer.getByLabel(`Comment on #${a}`);
-  await box.fill("A draft typed after the first read was asked");
+  await expect(box).toBeVisible();
+  armed = true;
+  await expect.poll(() => asked).toBe(true);
+  await box.fill("A draft typed while a read of the card was on its way");
   release();
-  posted = true;
   await expect(drawer.getByText("Posted while the draft was being typed")).toBeVisible();
-  await expect(box).toHaveValue("A draft typed after the first read was asked");
+  await expect(box).toHaveValue("A draft typed while a read of the card was on its way");
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
