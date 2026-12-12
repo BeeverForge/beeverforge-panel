@@ -299,6 +299,35 @@ describe("the change's own shape", () => {
     expect(dialog.textContent).not.toContain(DIGEST);
   });
 
+  // The second Opus review of #287: a read that fails keeps the data it had, so the earlier digest
+  // would be offered as if it had been confirmed. The failure is said, and nothing is allowed.
+  it("says a re-read that failed, and allows nothing from it", async () => {
+    const http = await import("../../api/http");
+    const post = vi.spyOn(http, "post").mockResolvedValue({ ok: true, code: "", state: "starting", message: "", data: {} } as never);
+    try {
+      await show({ ...BASE, can_allow_shape: true });
+      fixture.refusal = "the preview records could not be read (disk full)";
+      fireEvent.click(screen.getByRole("button", { name: "Run this change's own shape" }));
+      const dialog = await screen.findByRole("dialog", { name: "Run this change's own shape?" });
+      expect(await within(dialog).findByText(/The shape could not be read again, so it cannot be allowed from here now — the preview records could not be read \(disk full\)/)).toBeTruthy();
+      const run = within(dialog).getByRole("button", { name: `Run shape ${DIGEST}` }) as HTMLButtonElement;
+      expect(run.disabled).toBe(true);
+      fireEvent.click(run);
+      expect(post).not.toHaveBeenCalled();
+
+      // Asked again once the read answers, it is offered as before.
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      fixture.refusal = "";
+      fireEvent.click(screen.getByRole("button", { name: "Run this change's own shape" }));
+      const again = await screen.findByRole("dialog", { name: "Run this change's own shape?" });
+      await waitFor(() => expect((within(again).getByRole("button", { name: `Run shape ${DIGEST}` }) as HTMLButtonElement).disabled).toBe(false));
+      expect(within(again).queryByText(/could not be read again/)).toBeNull();
+    } finally {
+      post.mockRestore();
+    }
+  });
+
   it("closes the question when the server no longer offers it", async () => {
     await show({ ...BASE, can_allow_shape: true });
     // Somebody allowed it in the meantime: it runs the change's own shape now.

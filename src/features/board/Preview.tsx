@@ -20,6 +20,9 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
   const [askingShape, setAskingShape] = useState(false);
   // While the digest is read again for the dialog, its button cannot allow the one read before.
   const [rechecking, setRechecking] = useState(false);
+  // Why that read failed, when it did: the read before still holds its data, so without this the
+  // dialog would offer the earlier digest as if it had been confirmed.
+  const [recheckFailed, setRecheckFailed] = useState("");
   const read = useQuery({
     ...q.preview(project, unit),
     refetchInterval: (query) => (query.state.data?.state === "starting" ? 3000 : false),
@@ -69,13 +72,15 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
   // The digest a person agrees to is read again as they are asked: the read is not repeated once a
   // preview is up, and a start since then, somebody else's included, records another one. The core
   // allows the one on the record, so the dialog names that one, and closes if it is no longer
-  // offered.
+  // offered. A read that fails is said in the dialog, and nothing can be allowed from it.
   const askShape = () => {
     setAskingShape(true);
     setRechecking(true);
+    setRecheckFailed("");
     void read.refetch().then((again) => {
       setRechecking(false);
-      if (!again.data?.can_allow_shape) setAskingShape(false);
+      if (again.isError) setRecheckFailed(again.error.message);
+      else if (!again.data?.can_allow_shape) setAskingShape(false);
     });
   };
   return (
@@ -231,13 +236,23 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
             </>
           }
         >
+          {recheckFailed && (
+            <Note tone="alarm">
+              The shape could not be read again, so it cannot be allowed from here now — {recheckFailed}. Close this and ask again in a moment.
+            </Note>
+          )}
           <DialogActions>
             <Button tier="quiet" onClick={() => setAskingShape(false)}>
               Cancel
             </Button>
             {/* The button names the digest it allows: the core allows exactly the one the last start
                 read, never one the request names, so this is what a person agrees to. */}
-            <Button tier="primary" busy={(verb.isPending && verb.variables === "own_shape") || rechecking} onClick={() => verb.mutate("own_shape", { onSettled: () => setAskingShape(false) })}>
+            <Button
+              tier="primary"
+              busy={(verb.isPending && verb.variables === "own_shape") || rechecking}
+              disabled={Boolean(recheckFailed)}
+              onClick={() => verb.mutate("own_shape", { onSettled: () => setAskingShape(false) })}
+            >
               {p.own_shape ? `Run shape ${p.own_shape}` : "Run this change's own shape"}
             </Button>
           </DialogActions>
