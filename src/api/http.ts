@@ -29,7 +29,10 @@ export function setToken(value: string) {
 
 export function clearToken() {
   localStorage.removeItem(TOKEN_KEY);
-  document.cookie = `${tokenCookie()}=; path=/; max-age=0`;
+  // A browser takes a `__Host-` cookie, the one that deletes it included, only with Secure: without
+  // it the deletion was refused over TLS, and the credential a 401 dropped stayed (#13).
+  const secure = location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${tokenCookie()}=; path=/; SameSite=Strict; max-age=0${secure}`;
 }
 
 /** Streams carry only the cookie, reads may carry storage: on load, a stored token with no cookie is
