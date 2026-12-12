@@ -3,6 +3,7 @@
 import * as D from "@radix-ui/react-dialog";
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import s from "./drop.module.css";
+import { keepOpenForToasts } from "./toastPlace";
 
 interface Props {
   /** What the panel is, for assistive technology. */
@@ -28,7 +29,13 @@ export function Drop({ label, trigger, width, children }: Props) {
       </D.Trigger>
       <D.Portal>
         <D.Overlay className={s.veil} />
-        <D.Content className={s.drop} style={at ? { ...at, maxHeight: `calc(100dvh - ${at.top + 12}px)` } : undefined} aria-describedby={undefined}>
+        <D.Content
+          className={s.drop}
+          // Above the strip the toasts hold at the bottom where no column is free for them (#286).
+          style={at ? { ...at, maxHeight: `calc(100dvh - ${at.top + 12}px - var(--toast-room, 0px))` } : undefined}
+          aria-describedby={undefined}
+          onInteractOutside={keepOpenForToasts}
+        >
           <D.Title className="sr-only">{label}</D.Title>
           {children(() => setAt(null))}
         </D.Content>

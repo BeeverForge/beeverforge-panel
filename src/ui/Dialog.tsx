@@ -5,6 +5,7 @@ import { useRef, type ReactNode } from "react";
 import { rememberOpener, restoreFocus, type Opener } from "./returnFocus";
 import s from "./dialog.module.css";
 import { Icon } from "./Icon";
+import { keepOpenForToasts } from "./toastPlace";
 
 interface Props {
   open: boolean;
@@ -37,6 +38,7 @@ export function Dialog({ open, onOpenChange, title, description, children, varia
             e.preventDefault();
             restoreFocus(back);
           }}
+          onInteractOutside={keepOpenForToasts}
         >
           <header className={s.head}>
             <D.Title className={s.title}>{title}</D.Title>
@@ -45,7 +47,10 @@ export function Dialog({ open, onOpenChange, title, description, children, varia
             </D.Close>
           </header>
           {description ? <D.Description className={s.desc}>{description}</D.Description> : <D.Description className="sr-only">{typeof title === "string" ? title : "Details"}</D.Description>}
-          <div className={s.body}>{children}</div>
+          {/* data-scrolls: the Toaster keeps it at its end when the toasts take room (toast.tsx). */}
+          <div className={s.body} data-scrolls="">
+            {children}
+          </div>
         </D.Content>
       </D.Portal>
     </D.Root>

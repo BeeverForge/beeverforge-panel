@@ -9,6 +9,7 @@ import { q } from "../api/queries";
 import { scanOffered, useJobsRead } from "../live/jobsRead";
 import { useProjects } from "../live/useLiveQueries";
 import { Icon } from "../ui/Icon";
+import { keepOpenForToasts } from "../ui/toastPlace";
 import { useScan } from "../features/answer/useAnswer";
 import { LINE_PAGES, mayHaveProduct } from "./lines";
 import { useProducts } from "./useProducts";
@@ -51,6 +52,7 @@ export function CommandPalette({ open, onOpenChange, productOnly }: { open: bool
             e.preventDefault();
             restoreFocus(back);
           }}
+          onInteractOutside={keepOpenForToasts}
         >
           <D.Title className="sr-only">Find a card, a line, a page or an action</D.Title>
           <D.Description className="sr-only">Type to filter; Enter opens the highlighted result.</D.Description>

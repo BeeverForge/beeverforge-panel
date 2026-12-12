@@ -426,7 +426,7 @@ A Cabinet Ink item, no band, 6px corner, 12×14px padding: a coral dot, the line
 
 ### Overlays, Notes and Loading
 - **Dialogs and drawers:** Raised Ink, Strong Rule border, Pop shadow; dialogs 460px wide with a 10px corner, rising 10px into place; drawers 560px from the right with a single left border. Scrim at 62% ink. 220ms.
-- **Toasts:** bottom-right, 380px, Raised Ink, 6px corner, Pop shadow, icon in green for done and coral for refused (with a coral-tinted border).
+- **Toasts:** bottom-right, 380px, Raised Ink, 6px corner, Pop shadow, icon in green for done and coral for refused (with a coral-tinted border). A toast never lies over an open dialog, drawer or dropped panel. With one open, the toasts stand 10px left of it at the bottom, and where that leaves no room (a phone, where a drawer is the whole width), the overlay gives up a strip at the bottom for them instead: a drawer's foot rises, and a dialog is centred in the space above, at once, with a body read to its end kept at its end so the button just pressed stays in sight. The toasts move beside an overlay over 220ms on the out-expo curve. Pressing a toast never closes the dialog behind it.
 - **Notes:** a sentence that stands where content would be. Empty: dashed Slot Edge, 6px corner, Warm Grey. Unread: solid coral outline at 45% on Alarm wash, announced as a status. Unread is never drawn as empty.
 - **Skeletons:** shapes that match what will land, on a Raised Ink shimmer sweeping every 1.4s, the only gradient in the system.
 - **Icons:** one drawn set on a 16px grid, 1.5px stroke, round caps and joins, inline SVG, decorative by default; the control carries the name.

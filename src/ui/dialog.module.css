@@ -17,19 +17,24 @@
     border: 1px solid var(--rule-strong);
     box-shadow: var(--shadow-pop);
   }
+  /* --toast-room is the strip at the bottom the toasts hold when no column beside an overlay is
+     free for them, as on a phone (src/ui/toastPlace.ts, #286). Overlays stay above it, so no
+     toast lies over their controls; with no toast up it is unset, and they are as they were. The
+     change is not animated: the Toaster keeps a body read to its end at its end in the same frame,
+     which a foot still moving would undo. */
   .dialog {
-    top: 50%;
+    top: calc(50% - var(--toast-room, 0px) / 2);
     left: 50%;
     transform: translate(-50%, -50%);
     width: min(460px, calc(100vw - 24px));
-    max-height: calc(100dvh - 48px);
+    max-height: calc(100dvh - 48px - var(--toast-room, 0px));
     border-radius: 10px;
     animation: rise var(--dur-2) var(--ease-out);
   }
   .drawer {
     top: 0;
     right: 0;
-    bottom: 0;
+    bottom: var(--toast-room, 0px);
     width: min(560px, 100vw);
     border-width: 0 0 0 1px;
     animation: slide var(--dur-2) var(--ease-out);

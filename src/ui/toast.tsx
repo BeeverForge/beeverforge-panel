@@ -1,9 +1,11 @@
 // What the server said about an action, said once and announced to a screen reader. Errors stay
-// until dismissed; everything else leaves after a few seconds.
+// until dismissed; everything else leaves after a few seconds. While a dialog or a drawer is open,
+// the toasts stand clear of it (toastPlace.ts).
 import { create } from "zustand";
-import { useEffect } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import s from "./toast.module.css";
 import { Icon } from "./Icon";
+import { OVERLAYS, placeToasts } from "./toastPlace";
 
 export type ToastTone = "ok" | "warn" | "alarm" | "info";
 
@@ -43,7 +45,7 @@ function Item({ t }: { t: Toast }) {
     return () => window.clearTimeout(id);
   }, [t, drop]);
   return (
-    <li className={s.toast} data-tone={t.tone}>
+    <li className={s.toast} data-tone={t.tone} data-toast="">
       <Icon name={t.tone === "alarm" || t.tone === "warn" ? "alert" : t.tone === "ok" ? "check" : "clock"} size={15} />
       <div className={s.text}>
         <strong>{t.title}</strong>
@@ -56,11 +58,55 @@ function Item({ t }: { t: Toast }) {
   );
 }
 
+/** Stands the toasts clear of every open overlay, and gives the overlays the room the toasts ask of
+ *  them (toastPlace.ts). The region is moved by its style, never rendered again: the live region
+ *  is the same element from first to last, so a screen reader keeps announcing what is added. */
+function stand(region: HTMLElement, list: HTMLElement) {
+  const root = document.documentElement;
+  const open = Array.from(document.querySelectorAll(OVERLAYS));
+  const at = placeToasts(root.clientWidth, list.getBoundingClientRect(), open.map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0));
+  region.style.right = `${at.right}px`;
+  const room = at.room ? `${at.room}px` : "";
+  if (room === root.style.getPropertyValue("--toast-room")) return;
+  // A dialog read to its end, where its buttons are, stays at its end as its foot rises for the
+  // toasts or falls back: on a phone, the button just pressed stays in sight to press again.
+  const ends = open
+    .flatMap((el) => Array.from(el.querySelectorAll<HTMLElement>("[data-scrolls]")))
+    .filter((el) => el.scrollHeight > el.clientHeight && el.scrollTop + el.clientHeight >= el.scrollHeight - 2);
+  if (room) root.style.setProperty("--toast-room", room);
+  else root.style.removeProperty("--toast-room");
+  for (const el of ends) el.scrollTop = el.scrollHeight;
+}
+
 export function Toaster() {
   const toasts = useToasts((st) => st.toasts);
+  const region = useRef<HTMLElement>(null);
+  const list = useRef<HTMLOListElement>(null);
+  const again = useCallback(() => {
+    if (region.current && list.current) stand(region.current, list.current);
+  }, []);
+
+  useLayoutEffect(() => {
+    // A Radix dialog is drawn into <body> itself, so one opening or closing is a child added or
+    // removed there.
+    const portals = new MutationObserver(again);
+    portals.observe(document.body, { childList: true });
+    window.addEventListener("resize", again);
+    // An overlay is read where its entrance ends: a drawer starts 32px right of where it stays.
+    document.addEventListener("animationend", again, true);
+    return () => {
+      portals.disconnect();
+      window.removeEventListener("resize", again);
+      document.removeEventListener("animationend", again, true);
+      document.documentElement.style.removeProperty("--toast-room");
+    };
+  }, [again]);
+  // The stack grows and shrinks with its toasts.
+  useLayoutEffect(again, [toasts, again]);
+
   return (
-    <section className={s.region} aria-label="Notifications">
-      <ol aria-live="polite" aria-relevant="additions">
+    <section ref={region} className={s.region} aria-label="Notifications">
+      <ol ref={list} aria-live="polite" aria-relevant="additions">
         {toasts.map((t) => (
           <Item key={t.id} t={t} />
         ))}

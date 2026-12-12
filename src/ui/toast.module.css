@@ -1,23 +1,26 @@
 @layer components {
   .region {
     position: fixed;
+    /* EDGE in toastPlace.ts. The Toaster moves `right` to stand beside an open drawer (#286). */
     right: 20px;
     bottom: 20px;
     z-index: 80;
     pointer-events: none;
+    transition: right var(--dur-2) var(--ease-out);
   }
+  /* As wide as a toast even while it is empty: the Toaster reads this width to know which columns
+     the next toast will take before it arrives. */
   .region ol {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    align-items: flex-end;
+    width: min(380px, calc(100vw - 40px));
   }
   .toast {
     pointer-events: auto;
     display: flex;
     align-items: flex-start;
     gap: 10px;
-    width: min(380px, calc(100vw - 40px));
     padding: 12px 12px 12px 14px;
     background: var(--raised);
     border: 1px solid var(--rule-strong);
