@@ -136,7 +136,12 @@ test("the Cards tab is read again when it is opened again, and never on a clock"
   await page.goto(`/p/${PRODUCT}/product`);
   const paths = asked(page);
   const boardReads = () => paths.filter((p) => p === "/api/act/product_board").length;
+  // The first read's answer is in before the page's time moves on, so what the tab holds is ten
+  // minutes old when it is opened again; an answer landing after the jump would be fresh, and
+  // rightly not read again (CI, Windows).
+  const answered = page.waitForResponse((r) => pathOf(r.url()) === "/api/act/product_board");
   await part(page, "Cards");
+  await answered;
   await expect.poll(boardReads).toBe(1);
   await page.clock.runFor(10 * 60_000);
   expect(boardReads(), "the cards were read on a clock").toBe(1);
