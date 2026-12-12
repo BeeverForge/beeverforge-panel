@@ -10,6 +10,7 @@
   "scripts": {
     "setup": "npm ci && node scripts/install-scripts.mjs check && node scripts/install-scripts.mjs run",
     "audit:policy": "node scripts/audit.mjs",
+    "licences": "node scripts/licences.ts",
     "dev": "vite",
     "dev:live": "vite --mode live",
     "sim": "tsx sim/server.ts",

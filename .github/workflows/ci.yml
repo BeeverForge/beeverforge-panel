@@ -88,6 +88,11 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run audit:policy
 
+      # The core no longer sees this tree, so nothing else checks it (the core's ADR-0059 D3).
+      - name: Every dependency's licence is compatible with Apache-2.0
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run licences
+
       - name: A new runtime dependency states its reason
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:
