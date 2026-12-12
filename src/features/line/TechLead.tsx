@@ -13,7 +13,7 @@ import { Icon } from "../../ui/Icon";
 import { Markdown } from "../../ui/Markdown";
 import { toast } from "../../ui/toast";
 import { Proposal } from "./Proposal";
-import { mineOf, threadOf, type Asked } from "./thread";
+import { mineOf, threadOf, unsettled, type Asked } from "./thread";
 import s from "./line.module.css";
 
 /** A long word does not push the conversation wider than its box. */
@@ -72,6 +72,9 @@ export function TechLead({ project }: { project: string }) {
   const thread = threadOf(data);
   // Then what this page asked that the server's conversation does not hold yet: it is the newest.
   const mine = mineOf(asked, data);
+  // Once the server holds both turns of a question, they are the server's for good.
+  const left = unsettled(asked, data);
+  if (left.length !== asked.length) setAsked(left);
   // The newest read failed. What is drawn is the last answer, or a frame the stream pushed since;
   // either withdraws this. A refusal is the server's word on this session, so Send goes off with it.
   const refused = msgs.isError && refusedRead(msgs.error);

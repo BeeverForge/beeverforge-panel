@@ -68,3 +68,8 @@ export function mineOf(asked: Asked[], data: MessagesRead | undefined): Mine[] {
   }
   return out;
 }
+
+/** What this page asked that the server's conversation does not hold in full yet. One it holds is
+ *  forgotten: the server keeps only its newest rows, and a later read that no longer holds an older
+ *  row of the same words must not bring a turn back that was already drawn as the server's. */
+export const unsettled = (asked: Asked[], data: MessagesRead | undefined): Asked[] => asked.filter((a) => mineOf([a], data).length > 0);

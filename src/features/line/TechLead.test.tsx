@@ -273,6 +273,24 @@ describe("asking", () => {
     expect(turns(thread)[2]!.querySelector("time")!.getAttribute("title")).toBe("2026-12-03T10:03:00Z");
   });
 
+  it("does not draw a turn the server held again when a later read has dropped an older row of the same words", async () => {
+    const old = row("told", "Status?", "2026-12-03T09:00:00Z");
+    serve([old, ...before]);
+    server.ask = async (question) => {
+      serve([old, ...before, row("told", question, "2026-12-03T10:01:00Z"), row("said", "All quiet.", "2026-12-03T10:02:00Z")]);
+      return { ok: true, message: "All quiet.", code: "", data: {} };
+    };
+    const thread = await draw();
+    askIt("Status?");
+    await waitFor(() => expect(within(thread).getByText("All quiet.").closest("li")!.querySelector("time")!.getAttribute("title")).toBe("2026-12-03T10:02:00Z"));
+    // The server keeps its newest rows: the oldest falls out of the window.
+    serve([...before, row("told", "Status?", "2026-12-03T10:01:00Z"), row("said", "All quiet.", "2026-12-03T10:02:00Z")]);
+    await readAgain();
+    await waitFor(() => expect(turns(thread)).toHaveLength(3));
+    expect(within(thread).getAllByText("Status?")).toHaveLength(1);
+    expect(within(thread).getAllByText("All quiet.")).toHaveLength(1);
+  });
+
   it("draws a question asked again in the same words a second time", async () => {
     const once = [...before, row("told", "Status?", "2026-12-03T10:01:00Z"), row("said", "Quiet.", "2026-12-03T10:02:00Z")];
     serve(once);
@@ -328,6 +346,19 @@ describe("a read that fails after the conversation was shown", () => {
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
     expect(box().disabled).toBe(false);
     expect(send().disabled).toBe(false);
+  });
+
+  it("withdraws a refusal, and turns Send back on, when the stream pushes the conversation", async () => {
+    serve(shown);
+    await draw();
+    server.failing = new Refusal(403, { detail: "this credential is scoped to product" });
+    await readAgain();
+    await screen.findByRole("status");
+    // A frame of the floor socket is an answer to a credential its gate still accepts (live/floorSocket.ts).
+    act(() => void client.setQueryData(keys.messages("acme"), { project: "acme", messages: [...shown, row("said", "Merged #7.", "2026-12-03T10:05:00Z")], pending: [], suggestion: null }));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    expect(screen.getByText("Merged #7.")).toBeTruthy();
+    expect(box().disabled).toBe(false);
   });
 
   it("turns Send off for a first read that is refused too", async () => {
