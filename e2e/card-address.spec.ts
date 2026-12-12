@@ -111,6 +111,20 @@ test("a card's read that answers after the person moved on opens nothing, paints
     // The page may have stopped waiting for it; an answer to a request it cancelled goes nowhere.
     await route.fallback().catch(() => undefined);
   });
+  // Every title a drawer shows, recorded as it is drawn. A late answer painted into the wrong
+  // drawer is put right by the board's next read a few seconds later, so a check made after that
+  // sees nothing wrong: measured, with one cache entry for every card the second drawer showed the
+  // first card's title until the next poll, and a retrying assertion passed.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { drawerTitles: string[] }).drawerTitles = seen;
+    new MutationObserver(() => {
+      for (const h of document.querySelectorAll('[role="dialog"] h2')) {
+        const said = h.textContent ?? "";
+        if (seen.at(-1) !== said) seen.push(said);
+      }
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
   await page.locator(`[data-card="${a}"]`).click();
   await expect(drawerOf(page, a!)).toBeVisible();
   await page.keyboard.press("Escape");
@@ -119,11 +133,14 @@ test("a card's read that answers after the person moved on opens nothing, paints
   release();
   await expect.poll(() => late).toBe(true);
   // Long enough for an answer that was coming to be drawn.
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(1000);
   await expect(drawerOf(page, a!)).toHaveCount(0);
-  // The drawer open is the second card's, holding its own card and not the one that answered late.
+  // The drawer open is the second card's, holding its own card and not the one that answered late,
+  // and it never held that one for a moment either.
   await expect(drawerOf(page, b!)).toHaveAccessibleName(`#${b} — ${titleB}`);
   await expect(drawerOf(page, b!)).not.toContainText(titleA);
+  const drawn = await page.evaluate(() => (window as unknown as { drawerTitles: string[] }).drawerTitles);
+  expect(drawn.filter((said) => said.startsWith(`#${b} `) && said.includes(titleA))).toEqual([]);
   await expect(page).toHaveURL((url) => cardIn(url) === b);
   await page.unrouteAll({ behavior: "wait" });
 });
