@@ -16,12 +16,15 @@ import { ENGINE_LINK_UNREADABLE } from "../../ui/EngineLink";
 import { Line } from "../logs/LogFeed";
 import { RunBriefing } from "./RunBriefing";
 
-const server = vi.hoisted(() => ({ detail: {} as unknown, events: [] as unknown[], previews: [] as string[] }));
+const server = vi.hoisted(() => ({ detail: {} as unknown, events: [] as unknown[] | Error, previews: [] as string[] }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
     if (path === "/api/v1/jobs/acme/7/detail") return server.detail;
-    if (path === "/api/jobs/acme/7/events") return server.events;
+    if (path === "/api/jobs/acme/7/events") {
+      if (server.events instanceof Error) throw server.events;
+      return server.events;
+    }
     if (path.startsWith("/api/v1/preview/")) {
       server.previews.push(path);
       return { unit: "7", state: "", live: false, headline: "A preview of this change can be started — it takes minutes.", can_start: true };
@@ -209,6 +212,18 @@ describe("the log's cut", () => {
     server.events = Array.from({ length: 450 }, (_, i) => ({ kind: "note", message: `line ${i}` }));
     await brief(DETAIL);
     expect(await screen.findByText(/Showing the last 400 of 450 lines/)).toBeTruthy();
+    server.events = [];
+  });
+});
+
+// The core's tests/test_a_read_that_failed_is_not_an_empty_floor.py (#14): a log the briefing could
+// not read says so, with why, and is not a run that wrote no journal.
+describe("a log that could not be read", () => {
+  it("says so in the server's words, and never that the run wrote none", async () => {
+    server.events = new Error("503 the box is away");
+    await brief(DETAIL);
+    expect(await screen.findByText("This run's log could not be read — 503 the box is away")).toBeTruthy();
+    expect(screen.queryByText(/No journal/i)).toBeNull();
     server.events = [];
   });
 });

@@ -104,6 +104,16 @@ describe("sending a card back with words of one's own", () => {
     expect(screen.queryByText(/2000/)).toBeNull();
   });
 
+  // The core's tests/test_a_hostile_value_stays_data.py (#14): an instruction of blanks reaches no one.
+  it("sends nothing while it holds only blanks", async () => {
+    const box = await openAdjust();
+    fireEvent.change(box, { target: { value: "  \n\t " } });
+    expect((screen.getByRole("button", { name: "Send back" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.submit(box.closest("form")!);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(server.gates).toEqual([]);
+  });
+
   it("sends all of it", async () => {
     const box = await openAdjust();
     fireEvent.change(box, { target: { value: long } });
