@@ -80,7 +80,12 @@ export const q = {
   engine: () =>
     queryOptions({
       queryKey: keys.engine,
-      queryFn: async ({ signal, client }) => mergeEngineFrame(client.getQueryData<EngineRead>(keys.engine), await get<EngineRead>("/api/v1/temporal/jobs", signal)),
+      queryFn: async ({ signal, client }) => {
+        const answer = await get<EngineRead>("/api/v1/temporal/jobs", signal);
+        // What is kept is read once the answer is in, not when the read was asked: a stream frame
+        // that landed meanwhile is the newest list, and a read that could not read one keeps it.
+        return mergeEngineFrame(client.getQueryData<EngineRead>(keys.engine), answer);
+      },
     }),
   floor: (project = "") =>
     queryOptions({

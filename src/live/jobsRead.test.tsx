@@ -96,6 +96,19 @@ describe("the engine read the query client makes", () => {
     expect(Object.keys(client.getQueryData<EngineRead>(keys.engine)!)).not.toContain("0");
   });
 
+  // Found by e2e/reads.spec.ts in CI (#245): the read took what it keeps when it was asked, so a
+  // stream frame that landed while it travelled was overwritten by "no list was ever read".
+  it("keeps a list a stream frame brought while the read that could not read one was on its way", async () => {
+    let answer!: (r: Response) => void;
+    answers.push(() => new Promise<Response>((resolve) => (answer = resolve)) as unknown as Response);
+    const asked = ask();
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    client.setQueryData<EngineRead>(keys.engine, (prev) => mergeEngineFrame(prev, { connected: true, jobs: [job()] }, 1_000));
+    answer(new Response(JSON.stringify(BLIP)));
+    await asked;
+    expect(read()).toMatchObject({ state: "kept", jobs: [job()], why: DEADLINE, at: 1_000 });
+  });
+
   it("is current again once a read answers, and the mark goes", async () => {
     answers.push(ok(BLIP), ok({ connected: true, jobs: [] }));
     await ask();
