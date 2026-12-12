@@ -38,16 +38,37 @@ test("every line says its box beside its pickup switch, as the server gives it",
 });
 
 test("a box the poller refuses and one nobody could read are told apart, in word and in colour", async ({ page }) => {
-  await page.route("**/api/v1/projects", async (route) => {
-    const rows = (await (await route.fetch()).json()) as Row[];
-    rows[0]!.box = { state: "unproven", detail: `the box for ${rows[0]!.name} has never been proven — run \`beeverforge box prove ${rows[0]!.name}\`` };
-    rows[1]!.box = { state: "unknown", detail: "the proof could not be read from here" };
-    await route.fulfill({ json: rows });
-  });
   const rows = (await (await page.request.get("/api/v1/projects")).json()) as Row[];
+  const [refused, unread] = [rows[0]!.name, rows[1]!.name];
+  const rewrite = (list: Row[]) =>
+    list.map((row) =>
+      row.name === refused
+        ? { ...row, box: { state: "unproven", detail: `the box for ${refused} has never been proven — run \`beeverforge box prove ${refused}\`` } }
+        : row.name === unread
+          ? { ...row, box: { state: "unknown", detail: "the proof could not be read from here" } }
+          : row,
+    );
+  await page.route("**/api/v1/projects", async (route) => route.fulfill({ json: rewrite((await (await route.fetch()).json()) as Row[]) }));
+  // The floor's socket pushes the project list too (`live/floorSocket.ts`): its frames are rewritten
+  // the same way, or the server's own rows replace the ones above as soon as one lands. On the first
+  // run only Linux was slow enough for that to happen before the marks were read.
+  await page.routeWebSocket(/\/api\/stream(\?|$)/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((message) => {
+      if (typeof message !== "string") return ws.send(message);
+      try {
+        const frame = JSON.parse(message) as { projects?: Row[] | null };
+        if (Array.isArray(frame.projects)) frame.projects = rewrite(frame.projects);
+        ws.send(JSON.stringify(frame));
+      } catch {
+        ws.send(message);
+      }
+    });
+    ws.onMessage((message) => server.send(message));
+  });
   await page.goto("/");
-  const unproven = boxMark(lineLabel(page, rows[0]!.name), "unproven");
-  const unknown = boxMark(lineLabel(page, rows[1]!.name), "unknown");
+  const unproven = boxMark(lineLabel(page, refused), "unproven");
+  const unknown = boxMark(lineLabel(page, unread), "unknown");
   await expect(unproven).toBeVisible();
   await expect(unknown).toBeVisible();
   await expect(unknown).toHaveAttribute("title", "the proof could not be read from here");
