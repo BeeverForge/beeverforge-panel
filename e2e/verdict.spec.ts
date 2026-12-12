@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { seriousViolations } from "./a11y";
 
 // BeeverForge/beeverforge-panel#81. The floor and a line's page say why nothing moves and how to fix
@@ -56,11 +56,35 @@ test("the floor gives the command, the poller's facts, what else is true and the
   await expect(floor.getByText("Tracker budget low: github graphql, 12 of 5000 left, refills at 14:20 UTC")).toBeVisible();
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await seriousViolations(page)).toEqual([]);
+});
 
-  // A long command wraps on a phone instead of pushing the page sideways.
+/** Holds until `what`, and everything drawn in it, sits inside the window's width. Measured until it
+ *  holds, as e2e/floor.spec.ts measures a card: a box still settling reads as too wide, and one that
+ *  really is never passes. Only `what` is measured: the cabinet below fits a phone by its own tests,
+ *  and whatever card an earlier test left on it is not this one's to answer for. */
+async function fitsTheWidth(page: Page, what: Locator) {
+  await expect(async () => {
+    const box = await what.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, overflow: el.scrollWidth - el.clientWidth };
+    });
+    expect(box.overflow, "something in it is wider than it is").toBeLessThanOrEqual(0);
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(page.viewportSize()!.width);
+  }).toPass({ timeout: 10_000 });
+}
+
+test("on a 320px phone the floor's longest command wraps inside the screen", async ({ page }) => {
+  // The installation's command, the longest the server sends: about 90 characters with no room to
+  // stand on one line at this width.
+  await over(page, "/api/v1/floor", { ...SPLIT, meta: "the poller last fired 3s ago" });
   await page.setViewportSize({ width: 320, height: 800 });
-  await expect(floor.locator("code", { hasText: PROVE })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await page.goto("/");
+  const floor = page.getByRole("region", { name: "The floor" });
+  const command = floor.locator("code", { hasText: PULL });
+  await expect(command).toBeVisible();
+  await fitsTheWidth(page, floor);
+  await fitsTheWidth(page, command);
 });
 
 test("a line's page gives the command and what else is true while a job runs on it", async ({ page }) => {
@@ -104,5 +128,6 @@ test("two halves on different builds are said on a line's board, each that diffe
   await expect(banner.locator("code", { hasText: PULL })).toBeVisible();
   await expect(banner.getByText(CHECKOUT)).toBeVisible();
   await expect(banner.getByRole("button", { name: "Reload" })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await fitsTheWidth(page, banner);
+  await fitsTheWidth(page, banner.locator("code", { hasText: PULL }));
 });
