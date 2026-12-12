@@ -313,15 +313,44 @@ function RecentRuns({ project, onOpen }: { project: string; onOpen: (issue: stri
   );
 }
 
+/** A setting the server left empty, said as that rather than as a blank (`what` is how). */
+const Unsaid = ({ what }: { what: string }) => <span className={s.sub}>{what}</span>;
+
 function Cockpit({ project }: { project: string }) {
   const c = useQuery(q.cockpit(project));
   const d = c.data;
   const engineAt = safeHref(d?.links?.temporal);
+  // The tracker, the forge and the board are the project row's, not the cockpit's: they are said
+  // whether or not the line's settings could be read.
+  const projects = useProjects();
+  const row = projects.data?.find((p) => p.name === project);
+  const board = row?.board;
   return (
     <section className={s.panel} aria-labelledby="cockpit-title">
       <h2 id="cockpit-title" className={s.panelTitle}>
         How this line runs
       </h2>
+      <dl className={s.cockpit}>
+        {(
+          [
+            ["Tracker", row?.tracker],
+            ["Forge", row?.forge],
+          ] as const
+        ).map(([label, kind]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{projects.isPending ? <Skeleton w="40%" h={12} /> : kind || <Unsaid what="unknown" />}</dd>
+          </div>
+        ))}
+        <div>
+          <dt>Board</dt>
+          {/* The tracker's board option as the registry holds it, a number or a name; a tracker
+              with no such option (the panel's own board) has none. */}
+          {/* "None named" is the registry's answer, so it needs the row: a list never read, or one
+              without this line, says nothing of the board (#64). */}
+          <dd>{projects.isPending ? <Skeleton w="40%" h={12} /> : !row ? <Unsaid what="unknown" /> : board != null && board !== "" ? String(board) : <Unsaid what="none named" />}</dd>
+        </div>
+      </dl>
       {c.isPending ? (
         <Skeleton w="100%" h={90} />
       ) : !d ? (
@@ -343,15 +372,38 @@ function Cockpit({ project }: { project: string }) {
             </div>
           ))}
           <div>
+            <dt>Auth route</dt>
+            <dd>{d.auth_format || <Unsaid what="unknown" />}</dd>
+          </div>
+          <div>
             <dt>Credentials</dt>
             <dd>
               {d.tokens?.count ?? 0} in the pool {d.tokens?.source ? `· ${d.tokens.source}` : ""}
             </dd>
           </div>
           <div>
+            {/* Which of them pays: a subscription and an API key are two very different bills.
+                Empty when the API cannot see which one is set from where it runs. */}
+            <dt>Paid with</dt>
+            <dd>{d.auth_credential || <Unsaid what="unknown" />}</dd>
+          </div>
+          <div>
             <dt>Review</dt>
             <dd>{d.review_mode ?? "—"}</dd>
           </div>
+          <div>
+            <dt>Box image</dt>
+            <dd>{d.box_image ? <code>{d.box_image}</code> : <Unsaid what="the deployment's default" />}</dd>
+          </div>
+          {/* A region is a cloud's word. A deployment with none sends "", and nothing is drawn:
+              filling it with somebody else's region would name a cloud this one never configured
+              (the core's tests/test_a_local_deployment_names_no_vendor.py). */}
+          {d.region ? (
+            <div>
+              <dt>Region</dt>
+              <dd>{d.region}</dd>
+            </div>
+          ) : null}
           {d.links?.temporal ? (
             <div>
               <dt>Engine</dt>
@@ -381,6 +433,19 @@ function Cockpit({ project }: { project: string }) {
         <p>
           The agent and its models are the registry's (<code>beeverforge project set-model {project} …</code>); how the project builds and checks itself is its own{" "}
           <code>.beeverforge/project.yaml</code>, committed on its base branch.
+        </p>
+        <p>
+          The tracker, the forge and the board are the project's registry entry: <code>beeverforge project add</code> chose them, and{" "}
+          <code>beeverforge project update {project} …</code> changes them (<code>--board-number</code> for the board).
+        </p>
+        {/* `box prove`, not the whole command: a stopped box's verdict writes that, and the page writes it once. */}
+        <p>
+          The box image is <code>beeverforge project set-box-image {project} &lt;image&gt;</code>; an empty image goes back to the deployment&apos;s default. Changing it
+          marks the box&apos;s proof stale, so the next job, or <code>box prove</code> by hand, proves it in the new image.
+        </p>
+        <p>
+          The auth route and which credential pays are the deployment&apos;s, from its environment (<code>.env.compose</code>), not the project&apos;s. A region shows
+          only once the deployment runs in a cloud; a local one has none.
         </p>
       </details>
     </section>
