@@ -13,7 +13,7 @@ class Socket {
   onopen: (() => void) | null = null;
   onmessage: ((ev: { data: string }) => void) | null = null;
   onclose: (() => void) | null = null;
-  constructor() {
+  constructor(readonly url = "") {
     Socket.all.push(this);
   }
   send() {}
@@ -28,6 +28,38 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+// The core's tests/test_the_panel_is_pushed_to.py and test_a_stream_ends_when_its_credential_does.py
+// (#14): a handshake carries no header, so the socket carries in its address the credential every
+// read carries; and a socket that merely dropped is backed off and reopened without asking anyone.
+describe("the floor socket", () => {
+  afterEach(() => {
+    localStorage.clear();
+    document.cookie = "beeverforge_token=; path=/; max-age=0";
+  });
+
+  it("carries the credential the reads carry", () => {
+    localStorage.setItem("beeverforge_token", "s3cret");
+    const floor = startFloorSocket(new QueryClient());
+    expect(new URL(Socket.all[0]!.url).searchParams.get("token")).toBe("s3cret");
+    expect(new URL(Socket.all[0]!.url).pathname).toBe("/api/stream");
+    floor.close();
+  });
+
+  it("that merely dropped is opened again after a wait, and asks no gate", async () => {
+    const gate = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", gate);
+    const floor = startFloorSocket(new QueryClient());
+    Socket.all[0]!.onmessage!({ data: JSON.stringify({ kind: "bye", reason: "the server is restarting" }) });
+    Socket.all[0]!.onclose!();
+    expect(useLive.getState().floor).toBe("reconnecting");
+    expect(Socket.all).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(Socket.all).toHaveLength(2);
+    expect(gate).not.toHaveBeenCalled();
+    floor.close();
+  });
 });
 
 describe("the floor socket after the server ends it", () => {
