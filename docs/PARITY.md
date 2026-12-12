@@ -38,13 +38,13 @@ Rows marked `post-pin` or `needs newer contract` also need `contract/core-ref` t
 
 | area | rows | same | changed | partial | missing | unclear |
 |---|---|---|---|---|---|---|
-| A. Shell, sign-in and the floor | 64 | 23 | 8 | 24 | 8 | 1 |
+| A. Shell, sign-in and the floor | 64 | 24 | 8 | 23 | 8 | 1 |
 | B. A line's page and the tech lead | 70 | 30 | 3 | 24 | 13 | 0 |
 | C. The board, cards, previews and pull requests | 73 | 27 | 3 | 25 | 18 | 0 |
 | D. Logs and costs | 59 | 28 | 7 | 16 | 8 | 0 |
 | E. The product room and its chat | 88 | 24 | 5 | 29 | 30 | 0 |
 | X. Found through the core's guard tests | 5 | 1 | 0 | 3 | 1 | 0 |
-| **All** | **359** | **133** | **26** | **121** | **78** | **1** |
+| **All** | **359** | **134** | **26** | **120** | **78** | **1** |
 
 ## Gaps and the issues that close them
 
@@ -73,7 +73,7 @@ Every `partial` and `missing` row is in exactly one issue.
 | [#80](https://github.com/BeeverForge/beeverforge-panel/issues/80) | Medium | A product-only or board-only credential meets failing reads and loses the link it was sent | A16, A17, A19, C66, E4, E6, E7, E8 |
 | [#81](https://github.com/BeeverForge/beeverforge-panel/issues/81) | Medium | The floor and a line's page do not say why nothing moves or how to fix it | A29, A30, A33, A35, B2, B7 |
 | [#82](https://github.com/BeeverForge/beeverforge-panel/issues/82) | Medium | A line does not show its box, providers, credential, region or board columns | A47, A48, A49, B29, B33, B34, B35, B41 |
-| [#83](https://github.com/BeeverForge/beeverforge-panel/issues/83) | Medium | The tech lead is out of reach away from the line page, and waiting, failing or new messages go unsaid | B46, B47, A27 |
+| [#83](https://github.com/BeeverForge/beeverforge-panel/issues/83) | Medium | The tech lead is out of reach away from the line page, and waiting, failing or new messages go unsaid | B46, B47 |
 | [#84](https://github.com/BeeverForge/beeverforge-panel/issues/84) | Medium | Searching a run's log misses lines and then says there is no journal; long logs are cut silently | D14, D18, D19, D21, D25, B66 |
 | [#85](https://github.com/BeeverForge/beeverforge-panel/issues/85) | Medium | The runs list and an empty log lost the count, the date and what to do next | D4, D5, D8, D11, D13, D23, D24, B23, B25 |
 | [#86](https://github.com/BeeverForge/beeverforge-panel/issues/86) | Medium | Product-role calls are counted as tasks and their spend is not shown apart | D35, D38, D39, D40, D42, D43 |
@@ -137,7 +137,7 @@ New paths are under `src/` unless they start with `docker/` or are root document
 | A24 | A silently wedged stream heals without a reload | 1209-1214 | live/useLiveQueries.ts:7-22 | partial | Polling only while a stream reports down (README.md:148). An open but silent EventSource stays "live": no timer, no stale mark. Only a refocus or a page change rereads. | test_the_panel_is_pushed_to.py |
 | A25 | A stream the server ends is closed, the gate re-asked, and reopened | 1375-1380, 1536-1572, 1618-1620 | live/engine.ts:99-121; live/jobLog.ts:62-74; live/floorSocket.ts:57-65 | partial | Jobs stream: yes. Run log reopens once after 10 s; if refused then, it stays dead until the view is reopened. Label is always "signed out", also for `not_allowed` and `unavailable`; the stored reason is never shown. | test_a_stream_ends_when_its_credential_does.py |
 | A26 | Elapsed times tick every second | 1040-1044, 1215 | live/clock.ts:8-25 | same |  |  |
-| A27 | Tech lead's narration (pickup, merge, deploy) as notifications | 1420-1434 | app/Narration.tsx:7-23; live/useLiveQueries.ts:36-38 | partial | Ids are per project (core: runtime/temporal/workflow.py:700,713). New keeps one set of seen ids, so a message whose id another project already used is never shown; old tracked a high-water mark per project. Failures no longer toned as errors. The simulator numbers globally (sim/factory.ts:607). | test_a_refusal_is_not_an_answer.py |
+| A27 | Tech lead's narration (pickup, merge, deploy) as notifications | 1420-1434 | app/Narration.tsx:8-19; app/news.ts:13-36; live/useLiveQueries.ts:36-38 | same | Since #263. A high-water mark per project, as old kept, since ids are per project (core: runtime/temporal/workflow.py:700,713); the first read is the baseline, and a project first heard of later has all it says announced. Failures are errors, which stay until dismissed: `needs_action` (a job stopped for a person, a release that did not complete) and a `deploy` whose status word is `failure` or `timeout`, the word old read. A flagged merge (`review_finding`) is a warning. The simulator numbers per project and keeps 50 each, as the core (sim/factory.ts:622-632). | test_a_refusal_is_not_an_answer.py |
 | A28 | Outcome of an action said as a toast, refusals in server words | 6407-6411 and callers | ui/toast.tsx:25-60; features/answer/useAnswer.ts:19-36 | same | Errors stay until dismissed, but only four toasts are kept. |  |
 | A29 | Tracker API budget: share, refill time, unread, none, refused | 1436-1475, 1687 | api/queries.ts:86 (never used) | partial | Only the server's "budget is spent" floor cause appears. `q.budget` has no caller (searched `budget`). Route is in the pinned contract. The old page has no money budget here. | test_a_refusal_is_not_an_answer.py |
 | A30 | Floor verdict sentence with level, detail, remedy command and tick facts | 877-883, 1674-1697 | app/Shell.tsx:179-194 | partial | `cmd` is never drawn in the floor headline (e.g. `beeverforge box prove <p>`, the compose pull command). `meta` (poller last fired, first scan) is not drawn. Backticks in the clause show literally. Line page shows `cmd` only when idle. | test_the_panel_says_whether_work_is_picked_up.py, test_the_floor_is_a_platform_capability.py |
