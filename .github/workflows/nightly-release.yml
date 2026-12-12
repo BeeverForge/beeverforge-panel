@@ -20,7 +20,8 @@
 # then `0.1.1`. A minor, a candidate and a release branch are made by hand.
 #
 # A RELEASE A PERSON STARTED HAS A RELEASE MANAGER'S GO. Anybody who can write here can start this
-# workflow, and the App would tag for them. The night needs no go, and an admin's start is one;
+# workflow, and the App would tag for them. The night needs no go, whether the schedule or the
+# night's trigger started it (below), and an admin's start is one;
 # anybody else's waits in the job `go`, whose environment `release-by-hand` asks the team
 # `release-managers` for a review. `scripts/nightly-release.ts go` says which, and stops when that
 # environment would let anybody through.
@@ -58,6 +59,29 @@
 # and in winter. `scripts/nightly-release.ts due` lets through the first run to start after 02:00
 # in Lisbon, however late, and stops every later run of a night that one already took. A test
 # holds this line to that script.
+#
+# THE NIGHT'S TRIGGER (#307). Nine runs did not help: GitHub has created one of them a night, 7 to
+# 14 hours late, and on some days none. So a trigger outside GitHub starts the night: an EventBridge
+# rule (`beeverforge-infra`, `distribution/aws`) calls `workflow_dispatch` on this workflow at 02:05
+# UTC, as a machine account whose fine-grained token has `Actions: write` alone. Its run is the
+# night's, as a scheduled run is: the environment `release` with no go to wait for, and held by
+# `due` to the first run of its night. `scripts/nightly-release.ts` decides it; this file only gives
+# it the variable.
+#   - WHY A VARIABLE. A dispatch is anybody's start who can write here, and only the actor's login
+#     tells the machine from a person. The repository variable `NIGHTLY_TRIGGER` names the account:
+#     only an admin can set one, the role whose start is a go anyway, and it is empty until the
+#     account exists. Empty, no dispatch is the night, and every run decides what it did before.
+#     It never names `github-actions[bot]`, which any workflow's own token dispatches as: every
+#     run stops while it does.
+#   - WHY THE FIRST ATTEMPT ONLY. A run started again is the start of whoever started it again,
+#     as a scheduled run started again is: an admin's goes on, anybody else's waits for a release
+#     manager.
+#   - WHY THE SCHEDULE STAYS, as the fallback. When the trigger's dispatch does not come, or its
+#     run stops before its plan step, the next scheduled run takes the night as before; when it
+#     came, the scheduled runs after it stop at `due`.
+#   - WHY THE VARIABLE IS SET BEFORE THE RULE IS TURNED ON. Until it names the account, the
+#     trigger's dispatch is the start of somebody who is not an admin: it waits for a release
+#     manager in `release-by-hand`, and the night's scheduled run waits behind it (`concurrency`).
 name: nightly release
 
 on:
@@ -121,19 +145,18 @@ jobs:
           node-version-file: .nvmrc
 
       # `due` reads this workflow's runs since the night before (`actions: read`): one that ran the
-      # plan step took its night. A run started by hand is always due, and checks no night.
+      # plan step took its night, whatever started it. A scheduled run and the night's trigger's run
+      # are held to their night; a run a person started is always due, and asks nothing. The script
+      # decides which from what this step gives it, so no shell here lets a run around it.
       - id: due
         name: is tonight's release still to make
         env:
           SCHEDULE: ${{ github.event.schedule }}
+          TRIGGER: ${{ vars.NIGHTLY_TRIGGER }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
-            node scripts/nightly-release.ts due --schedule "$SCHEDULE" --run "$GITHUB_RUN_ID" | tee -a "$GITHUB_OUTPUT"
-          else
-            echo "due=true" | tee -a "$GITHUB_OUTPUT"
-          fi
+          node scripts/nightly-release.ts due --event "$GITHUB_EVENT_NAME" --attempt "$GITHUB_RUN_ATTEMPT" --actor "$GITHUB_TRIGGERING_ACTOR" --trigger "$TRIGGER" --schedule "$SCHEDULE" --run "$GITHUB_RUN_ID" | tee -a "$GITHUB_OUTPUT"
 
-      # A NIGHT GITHUB DID NOT START WRITES NOTHING BY ITSELF. The run that takes a night names the
+      # A NIGHT NOTHING STARTED WRITES NOTHING BY ITSELF. The run that takes a night names the
       # night before when no run went past `due` then, in the issue a night that could not release
       # writes in. It does not hold the release up: a comment that fails is in this run's log.
       - id: missed
@@ -147,7 +170,7 @@ jobs:
           {
             echo "**$MISSED: no run of the nightly release went past \`due\`, so that night released nothing.**"
             echo
-            echo "GitHub started none of its scheduled runs that night, or each one it started stopped before it could ask. This run takes the next night, and releases what \`main\` carries now."
+            echo "Neither the night's trigger nor GitHub's schedule started a run that night, or each one they started stopped before it could ask. This run takes the next night, and releases what \`main\` carries now."
             echo
             echo "$RUN"
           } > "$RUNNER_TEMP/missed.md"
@@ -176,8 +199,10 @@ jobs:
       - id: go
         name: whose go this release has
         if: steps.plan.outputs.release == 'true'
+        env:
+          TRIGGER: ${{ vars.NIGHTLY_TRIGGER }}
         run: |
-          node scripts/nightly-release.ts go --event "$GITHUB_EVENT_NAME" --attempt "$GITHUB_RUN_ATTEMPT" --actor "$GITHUB_TRIGGERING_ACTOR" | tee -a "$GITHUB_OUTPUT"
+          node scripts/nightly-release.ts go --event "$GITHUB_EVENT_NAME" --attempt "$GITHUB_RUN_ATTEMPT" --actor "$GITHUB_TRIGGERING_ACTOR" --trigger "$TRIGGER" | tee -a "$GITHUB_OUTPUT"
 
   # THE RELEASE WRITES NOTHING BEFORE THIS JOB PASSES: no tracking issue, no pull request, no tag.
   # It checks nothing out and runs nothing of the repository's: its environment is the go. Only the
