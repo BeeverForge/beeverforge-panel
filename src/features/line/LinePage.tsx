@@ -330,6 +330,12 @@ function Cockpit({ project }: { project: string }) {
   // A list never read (its first read failed) reported nothing: the box is unknown, not "not
   // reported", which would say the server was read and named none.
   const box = projects.data ? boxOf(row?.box, !projects.isError) : projects.isError ? UNREAD_BOX : null;
+  // A box the poller refuses is the line's verdict too ("<line> will be refused — <reason>"), and a
+  // line's page writes a stopped box's command once (#81). Where the verdict above already says the
+  // reason, the Box row points there rather than writing it, and its command, a second time.
+  const floor = useFloor(project);
+  const verdict = floor.isError ? undefined : floor.data;
+  const echoed = Boolean(box?.reason && [verdict?.clause, verdict?.detail].some((t) => t?.includes(box.reason!)));
   return (
     <section className={s.panel} aria-labelledby="cockpit-title">
       <h2 id="cockpit-title" className={s.panelTitle}>
@@ -366,11 +372,7 @@ function Cockpit({ project }: { project: string }) {
                 <span className={s.boxState} data-tone={box.tone}>
                   {box.state}
                 </span>
-                {box.reason && (
-                  <span className={s.boxWhy}>
-                    <Said text={box.reason} />
-                  </span>
-                )}
+                {box.reason && <span className={s.boxWhy}>{echoed ? "the reason is the line's verdict, above" : <Said text={box.reason} />}</span>}
               </>
             ) : (
               <span className={s.sub}>not reported by the server</span>

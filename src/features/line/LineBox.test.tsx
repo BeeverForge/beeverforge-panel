@@ -6,7 +6,7 @@
 // stand-in whose project row is shaped as the core's (`box_prove.health`).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keys } from "../../api/queries";
 import { WordsContext } from "../../api/words";
@@ -19,6 +19,8 @@ const server = vi.hoisted(() => ({
   box: null as unknown,
   projectsFail: false,
   cockpitFails: false,
+  /** The line's verdict, when a test needs one other than an armed line's. */
+  floor: null as unknown,
 }));
 
 vi.mock("../../api/http", async (original) => {
@@ -30,7 +32,7 @@ vi.mock("../../api/http", async (original) => {
         if (server.projectsFail) throw new http.Refusal(500, { detail: "the registry is locked" });
         return [{ name: "acme", enabled: true, ...(server.box === undefined ? {} : { box: server.box }) }];
       }
-      if (path === "/api/v1/floor/acme") return { word: "Armed", clause: "nothing is running", level: "ok" };
+      if (path === "/api/v1/floor/acme") return server.floor ?? { word: "Armed", clause: "nothing is running", level: "ok" };
       if (path === "/api/v1/temporal/jobs") return { connected: true, jobs: [] };
       if (path.startsWith("/api/factory/")) {
         if (server.cockpitFails) throw new http.Refusal(500, { detail: "the registry is locked" });
@@ -65,6 +67,7 @@ beforeEach(() => {
   server.box = null;
   server.projectsFail = false;
   server.cockpitFails = false;
+  server.floor = null;
   window.scrollTo = () => {};
   window.ResizeObserver ??= class {
     observe() {}
@@ -88,6 +91,19 @@ describe("a line's box on its page", () => {
     expect(dd.textContent).toBe("unproventhe box for acme has never been proven — run beeverforge box prove acme");
     expect(within(dd).getByText("beeverforge box prove acme").tagName).toBe("CODE");
     expect(dd.querySelector("[title]")).toBeNull();
+  });
+
+  it("points at the verdict rather than writing a stopped box's reason and command a second time", async () => {
+    // The core's ladder: "<line> will be refused — <detail>", with the command that proves it (#81
+    // draws it once, and not beside a sentence that carries it).
+    server.box = { state: "unproven", gate: UNPROVEN, detail: UNPROVEN, image: "", at: "" };
+    server.floor = { word: "Stopped", short: "Stopped", level: "err", cause: "box_gate", clause: `acme will be refused — ${UNPROVEN}`, cmd: "beeverforge box prove acme" };
+    open();
+    const dd = await boxSaid();
+    expect(await within(dd).findByText("unproven")).toBeTruthy();
+    expect(await within(dd).findByText("the reason is the line's verdict, above")).toBeTruthy();
+    await waitFor(() => expect(document.body.textContent).toContain("acme will be refused"));
+    expect(document.body.textContent!.split("beeverforge box prove acme").length - 1).toBe(1);
   });
 
   it("tells a proof nobody could read from a box with none", async () => {
