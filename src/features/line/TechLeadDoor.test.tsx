@@ -4,9 +4,10 @@
 // be asked and answered there as on the line's own page. The line page's conversation says the
 // same count.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Refusal } from "../../api/http";
+import { keys } from "../../api/queries";
 import type { MessagesRead, PendingQuestion } from "../../api/types";
 import { TechLead } from "./TechLead";
 import { TechLeadDoor } from "./TechLeadDoor";
@@ -44,8 +45,13 @@ const question = (token: string, text: string): PendingQuestion => ({ token, tex
 const serve = (pending: PendingQuestion[], more: Partial<MessagesRead> = {}) => {
   server.messages = { project: "acme", messages: [{ kind: "said", text: "Picked up #7.", ts: "2026-12-03T10:00:00Z" }], pending, suggestion: null, ...more };
 };
-const draw = (node: React.ReactNode) =>
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>);
+let client: QueryClient;
+const draw = (node: React.ReactNode) => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+};
+/** The conversation read again, as the page reads it after a change or from its timer. */
+const readAgain = () => act(() => client.refetchQueries({ queryKey: keys.messages("acme") }));
 
 beforeEach(() => {
   server.failing = null;
@@ -76,8 +82,28 @@ describe("the button that opens the tech lead", () => {
   it("says no number when nothing waits", async () => {
     serve([]);
     draw(<TechLeadDoor project="acme" />);
-    await waitFor(() => expect(server.reads).toContain("/api/v1/messages/acme"));
+    // Read, not still being read: the page holds the conversation, and it says nothing waits.
+    await waitFor(() => expect(client.getQueryData(keys.messages("acme"))).toBeDefined());
     await waitFor(() => expect(screen.getByRole("button", { name: "Tech lead" }).textContent).toBe("Tech lead "));
+  });
+
+  it("says the count is the one last read when the conversation could not be read again", async () => {
+    serve([question("t1", "Merge #7?"), question("t2", "Merge #8?")]);
+    draw(<TechLeadDoor project="acme" />);
+    await screen.findByRole("button", { name: "Tech lead 2 questions wait on you" });
+    server.failing = new Refusal(500, { detail: "the message store did not answer" });
+    await readAgain();
+    const door = await screen.findByRole("button", { name: "Tech lead 2 questions waited on you when last read; the conversation could not be read again" });
+    expect(door.querySelector("[data-stale]")).not.toBeNull();
+  });
+
+  it("says it could not read again, rather than that nothing waits, when nothing waited when last read", async () => {
+    serve([]);
+    draw(<TechLeadDoor project="acme" />);
+    await waitFor(() => expect(client.getQueryData(keys.messages("acme"))).toBeDefined());
+    server.failing = new Refusal(500, { detail: "the message store did not answer" });
+    await readAgain();
+    expect(await screen.findByRole("button", { name: "Tech lead not read again" })).toBeTruthy();
   });
 
   it("says the conversation was not read, rather than that nothing waits, when it could not be", async () => {
