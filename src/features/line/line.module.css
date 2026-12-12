@@ -15,10 +15,18 @@
     font-weight: 700;
     letter-spacing: -0.02em;
   }
+  .said {
+    min-width: 0;
+    max-width: 80ch;
+  }
   .verdict {
     margin-top: 4px;
     color: var(--text-2);
     max-width: 80ch;
+  }
+  .detail {
+    margin-top: 4px;
+    color: var(--text-2);
   }
   .verdict b {
     color: var(--text);
@@ -292,13 +300,6 @@
   }
   .sub {
     color: var(--text-3);
-  }
-  .cmd {
-    justify-self: start;
-    padding: 4px 8px;
-    border-radius: var(--r-1);
-    background: var(--ground);
-    color: var(--text);
   }
 
   /* runs */

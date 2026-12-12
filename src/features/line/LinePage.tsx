@@ -26,6 +26,7 @@ import { WaitedFor } from "../answer/WaitedFor";
 import { waitedFrom } from "../answer/waiting";
 import { usePickup, useScan } from "../answer/useAnswer";
 import { placeOf, stationTimes } from "../floor/model";
+import { AlsoCauses, Command, commandBeside, Meta } from "../floor/Verdict";
 import { LogFeed } from "../logs/LogFeed";
 import { StationStrip } from "./StationStrip";
 import { TechLead } from "./TechLead";
@@ -69,15 +70,28 @@ export function LinePage() {
   const heard = useFloorHeard(floor);
   const f = heard ? undefined : floor.data;
   const level = heard?.level ?? f?.level ?? "unknown";
+  const detail = heard?.detail ?? f?.detail;
+  // The verdict is said once, under the line's name, whether a job is on the line or not: its
+  // command, why, the poller's facts and the causes it demoted (#81). The command is written once,
+  // and not again where the sentence or its detail already carries it.
+  const cmd = commandBeside(f?.cmd, f?.clause, f?.detail);
 
   return (
     <div className={s.page}>
       <header className={s.header}>
-        <div>
+        <div className={s.said}>
           <h1 className={s.title}>{project}</h1>
           <p className={s.verdict} data-level={level}>
-            {floor.isPending ? <Skeleton w={300} h={14} /> : heard ? <><b>{heard.word}</b> — {heard.clause}</> : f ? <><b>{f.word}</b> — {f.clause}</> : "This line's verdict could not be read."}
+            {floor.isPending ? <Skeleton w={300} h={14} /> : heard ? <><b>{heard.word}</b> — {heard.clause}</> : f ? <><b>{f.word}</b> — <Said text={f.clause ?? ""} /></> : "This line's verdict could not be read."}
           </p>
+          {cmd && <Command cmd={cmd} />}
+          {detail && (
+            <p className={s.detail}>
+              <Said text={detail} />
+            </p>
+          )}
+          <Meta meta={f?.meta} />
+          <AlsoCauses also={f?.also} more={f?.also_more} />
         </div>
         <div className={s.headerActions}>
           <label className={s.pickup} title={pickupWord === "unknown" ? `The project list ${projects.isError ? `could not be read — ${(projects.error as Error).message}` : "has not been read yet"}, so this line's pickup is not known.` : undefined}>
@@ -166,17 +180,14 @@ export function LinePage() {
                 <LogFeed events={log.events} follow height={340} label={`Live log of #${job.issue}`} empty={log.link === "connecting" ? "Connecting to the run's log…" : "The run has not written a line yet."} />
               </>
             ) : (
+              // The header above says why and how to fix it; this card says only that no card is on
+              // the line, and repeats none of it (B7 counted one command written three times here).
               <div className={s.idle}>
                 <p className={s.idleWord} data-level={level}>
                   {heard?.word ?? f?.word ?? "…"}
                 </p>
-                <p>{heard?.clause ?? f?.clause}</p>
-                {(heard?.detail ?? f?.detail) && (
-                  <p className={s.sub}>
-                    <Said text={(heard?.detail ?? f?.detail)!} />
-                  </p>
-                )}
-                {f?.cmd && <code className={s.cmd}>{f.cmd}</code>}
+                {/* A list nobody could read says nothing of this line (the mark above says why). */}
+                {jobsRead.state !== "never" && <p>No card is on this line.</p>}
               </div>
             )}
           </section>

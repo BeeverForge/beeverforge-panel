@@ -22,6 +22,8 @@ const server = vi.hoisted(() => ({
   projects: "row" as "row" | "pending" | "fails",
   enabled: true,
   floor: "ok" as "ok" | "fails" | "refused",
+  /** The line's verdict as the server words it, where a test needs more than the sentence. */
+  verdict: null as Record<string, unknown> | null,
   /** The jobs the engine reads, `null` for a read it could not make, "refused" for a declined session. */
   jobs: [] as unknown[] | null | "refused",
   /** What the inbox holds, the run's own log, and what each card's preview answers. */
@@ -48,7 +50,7 @@ vi.mock("../../api/http", async (original) => {
       if (path === "/api/v1/floor/acme") {
         if (server.floor === "fails") throw new http.Refusal(500, { detail: "the floor store is locked" });
         if (server.floor === "refused") throw new http.Refusal(403, { detail: "this credential may not read the floor" });
-        return { word: "Armed", clause: "nothing is running — the next card will be picked up", level: "ok" };
+        return server.verdict ?? { word: "Armed", clause: "nothing is running — the next card will be picked up", level: "ok" };
       }
       if (path === "/api/v1/temporal/jobs") {
         if (server.jobs === "refused") throw new http.Refusal(403, { detail: "this credential may not read the floor" });
@@ -99,6 +101,7 @@ beforeEach(() => {
   server.projects = "row";
   server.enabled = true;
   server.floor = "ok";
+  server.verdict = null;
   server.jobs = [];
   server.inbox = [];
   server.journal = [];
@@ -189,6 +192,102 @@ describe("a line's verdict", () => {
     expect(screen.queryByText(/^Armed$/)).toBeNull();
     // A refused session is not offered a scan either.
     expect(scan()).toBeNull();
+  });
+});
+
+// BeeverForge/beeverforge-panel#81. Beside its sentence a line's verdict says how to fix what it
+// names, what the poller last did and what else is true, and says it whether a job is on the line or
+// not. A command is written once on the page.
+describe("what a line's verdict says beside its sentence", () => {
+  const SPLIT = "docker compose --env-file .env.compose pull && docker compose --env-file .env.compose up -d";
+  const PROVE = "beeverforge box prove acme";
+  /** How many times the page writes `text`, wherever it is. */
+  const written = (text: string) => document.body.textContent!.split(text).length - 1;
+  const others = () => screen.getByRole("list", { name: "Also true" });
+
+  it.each([
+    ["while a job runs on the line", [running]],
+    ["while the line is idle", []],
+  ])("gives the command that fixes it, why, and the poller's facts %s", async (_when, jobs) => {
+    server.jobs = jobs;
+    server.verdict = {
+      word: "Unknown",
+      level: "unknown",
+      clause: "this page was served by build abc123; the worker is running a different one, so nothing here can be trusted",
+      cmd: SPLIT,
+      detail: "from a checkout, rebuild from its own source instead: docker compose --env-file .env.compose --profile build up -d --build",
+      meta: "the poller last fired 3s ago · it ticks every 20s",
+    };
+    open();
+    await waitFor(() => expect(verdict()).toContain("Unknown — this page was served by build abc123"));
+    if (jobs.length) expect(screen.getByRole("heading", { name: "Add a login" })).toBeTruthy();
+    expect(written(SPLIT)).toBe(1);
+    expect(screen.getByText(SPLIT).tagName).toBe("CODE");
+    expect(screen.getByText(/^from a checkout, rebuild from its own source instead/)).toBeTruthy();
+    expect(screen.getByText("the poller last fired 3s ago · it ticks every 20s")).toBeTruthy();
+  });
+
+  it.each([
+    ["while a job runs on the line", [running]],
+    ["while the line is idle", []],
+  ])("lists the causes its headline demoted, each with its command, and how many more %s", async (_when, jobs) => {
+    server.jobs = jobs;
+    server.verdict = {
+      word: "Working",
+      level: "ok",
+      clause: "acme #7 · Add a login",
+      also: [
+        { level: "err", word: "Stopped", clause: "acme will be refused — the box was never proven", cause: "box_gate", project: "acme", cmd: PROVE, pinned: true },
+        { level: "clock", word: "Waiting on a clock", clause: "the tracker's budget is spent — pickups wait until 14:20", cause: "budget_low", project: "", cmd: "", pinned: false },
+      ],
+      also_more: 2,
+    };
+    open();
+    await waitFor(() => expect(within(others()).getAllByRole("listitem")).toHaveLength(3));
+    const items = within(others()).getAllByRole("listitem").map((li) => li.textContent);
+    expect(items).toEqual([`Also — acme will be refused — the box was never proven ${PROVE}`, "Also — the tracker's budget is spent — pickups wait until 14:20", "and 2 more"]);
+    expect(within(others()).getByText(PROVE).tagName).toBe("CODE");
+  });
+
+  it("writes a stopped box's command once on an idle line, where its sentence carries it too", async () => {
+    server.verdict = {
+      word: "Stopped",
+      level: "err",
+      clause: `acme will be refused — the box was never proven: run \`${PROVE}\``,
+      cause: "box_gate",
+      cmd: PROVE,
+      detail: "no proof recorded for this image",
+    };
+    open();
+    await waitFor(() => expect(verdict()).toBe(`Stopped — acme will be refused — the box was never proven: run ${PROVE}`));
+    expect(written(PROVE)).toBe(1);
+    // The backticks mark the command: drawn as code, never as punctuation.
+    expect(document.body.textContent).not.toContain("`");
+    expect(screen.getByText(PROVE).tagName).toBe("CODE");
+    // The idle card says no card is on the line, and repeats none of what the header says.
+    expect(screen.getByText("No card is on this line.")).toBeTruthy();
+    expect(written("the box was never proven")).toBe(1);
+    expect(written("no proof recorded for this image")).toBe(1);
+  });
+
+  it("does not say no card is on a line whose job list was never read", async () => {
+    server.jobs = null;
+    open();
+    await screen.findByText(/The job list could not be read/);
+    await waitFor(() => expect(verdict()).toContain("Armed"));
+    expect(screen.queryByText("No card is on this line.")).toBeNull();
+  });
+
+  it("says none of the verdict it kept once the newest read failed", async () => {
+    server.verdict = { word: "Stopped", level: "err", clause: "acme will be refused", cmd: PROVE, meta: "the poller last fired 3s ago", also: [{ level: "warn", word: "Needs you", clause: "acme #7 waits for you", cause: "needs_you", project: "acme", cmd: "", pinned: true }] };
+    open();
+    await waitFor(() => expect(written(PROVE)).toBe(1));
+    server.floor = "fails";
+    await askAgain(keys.floor("acme"));
+    await waitFor(() => expect(verdict()).toContain("Unknown — this page could not reach its own API"));
+    expect(written(PROVE)).toBe(0);
+    expect(written("the poller last fired")).toBe(0);
+    expect(screen.queryByRole("list", { name: "Also true" })).toBeNull();
   });
 });
 

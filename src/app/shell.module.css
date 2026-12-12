@@ -168,6 +168,7 @@
     row-gap: 6px;
     padding: 16px 24px 14px;
   }
+  .said,
   .sentence {
     min-width: 0;
   }
@@ -201,8 +202,16 @@
     gap: 8px;
     flex-wrap: wrap;
   }
-  .fresh {
+  /* How fresh this view is, and the trackers' budget: facts about the machinery, at the side. */
+  .status {
     justify-self: end;
+    display: grid;
+    justify-items: end;
+    gap: 2px;
+    max-width: 52ch;
+    text-align: right;
+  }
+  .fresh {
     font-size: var(--t-12);
     color: var(--text-3);
     white-space: nowrap;
@@ -227,25 +236,10 @@
     font-weight: 600;
     cursor: pointer;
   }
-  .also {
+  /* The grid's row gap spaces it here. */
+  .floor .also {
     grid-column: 1 / -1;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: var(--t-12);
-    color: var(--text-2);
-  }
-  .also li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .also code {
-    color: var(--text-3);
-  }
-  .more {
-    color: var(--text-3);
-    padding-left: 15px;
+    margin-top: 0;
   }
   .who {
     flex: 0 1 auto;
@@ -268,6 +262,39 @@
     background: var(--alarm-wash);
     border-radius: var(--r-3);
     font-size: var(--t-13);
+  }
+  /* The split builds' banner says more than a line: the halves, the commands, and Reload. */
+  .buildSplit {
+    align-items: flex-start;
+  }
+  .buildSplit > svg {
+    flex: none;
+    margin-top: 2px;
+  }
+  .splitSaid {
+    display: grid;
+    gap: 4px;
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .splitSaid > p:first-child code {
+    font-weight: 600;
+  }
+  .splitReload {
+    flex: none;
+    height: 28px;
+    padding: 0 12px;
+    border-radius: var(--r-2);
+    border: 1px solid var(--text);
+    background: none;
+    color: var(--text);
+    font-size: var(--t-12);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .splitReload:hover {
+    background: color-mix(in srgb, var(--text) 8%, transparent);
   }
   .main {
     flex: 1;
@@ -372,8 +399,13 @@
       grid-template-columns: 1fr;
       padding: 12px;
     }
-    .fresh {
+    .status {
       justify-self: start;
+      justify-items: start;
+      text-align: left;
+    }
+    .buildSplit {
+      flex-wrap: wrap;
     }
     .sentence h1 {
       font-size: var(--t-18);
