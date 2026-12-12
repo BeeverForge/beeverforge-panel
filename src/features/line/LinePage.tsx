@@ -438,9 +438,10 @@ function Cockpit({ project }: { project: string }) {
           The tracker, the forge and the board are the project's registry entry: <code>beeverforge project add</code> chose them, and{" "}
           <code>beeverforge project update {project} …</code> changes them (<code>--board-number</code> for the board).
         </p>
+        {/* `box prove`, not the whole command: a stopped box's verdict writes that, and the page writes it once. */}
         <p>
           The box image is <code>beeverforge project set-box-image {project} &lt;image&gt;</code>; an empty image goes back to the deployment&apos;s default. Changing it
-          marks the box&apos;s proof stale, so the next job or <code>beeverforge box prove {project}</code> proves it in the new image.
+          marks the box&apos;s proof stale, so the next job, or <code>box prove</code> by hand, proves it in the new image.
         </p>
         <p>
           The auth route and which credential pays are the deployment&apos;s, from its environment (<code>.env.compose</code>), not the project&apos;s. A region shows
