@@ -289,8 +289,17 @@ test.describe("the tech lead's conversation", () => {
     const SIM = process.env.SIM_URL ?? "http://127.0.0.1:8790";
     const text = `Merge the held card? (${Date.now()})`;
     const { token } = (await (await fetch(`${SIM}/__sim/confirm?project=${LINE}&text=${encodeURIComponent(text)}`, { method: "POST" })).json()) as { token: string };
-    // The page reads the question once and is told nothing more, as a tab whose socket has not caught up.
+    // The page reads the question once and is told nothing more, as a tab that has not caught up:
+    // its socket hears nothing, and every later read of the conversation answers what the first one
+    // did. The socket alone was not enough: the running line's engine frames make the page read the
+    // conversation again (`live/engine.ts`), and a read after the answer below took the question,
+    // and its button, away before the click (#304).
     await page.routeWebSocket(/\/api\/stream/, () => {});
+    let firstRead: string | null = null;
+    await page.route(new RegExp(`/api/v1/messages/${LINE}$`), async (route) => {
+      firstRead ??= await (await route.fetch()).text();
+      await route.fulfill({ body: firstRead, contentType: "application/json" });
+    });
     await page.goto(`/p/${LINE}`);
     const question = techLead(page).locator("li").filter({ hasText: text });
     await expect(question.getByRole("button", { name: "approve · Approve" })).toBeVisible();
@@ -299,7 +308,8 @@ test.describe("the tech lead's conversation", () => {
     expect(elsewhere.ok).toBe(true);
     await question.getByRole("button", { name: "approve · Approve" }).click();
     const toasts = page.getByRole("region", { name: "Notifications" });
-    await expect(toasts.locator('[data-tone="alarm"]')).toContainText("that question is not open");
+    // Another alarm may be up (since #279 a narration failure is one): the refusal is the one in the server's words.
+    await expect(toasts.locator('[data-tone="alarm"]').filter({ hasText: "that question is not open" })).toBeVisible();
     await expect(toasts.locator('[data-tone="ok"]').filter({ hasText: "Answered" }), "a refusal was drawn as done").toHaveCount(0);
   });
 });
