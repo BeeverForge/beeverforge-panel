@@ -25,7 +25,8 @@ async function engineSays(page: Page, frame: Frame) {
   return answered;
 }
 
-const split = (page: Page) => page.getByRole("alert").filter({ hasText: "nothing here can be trusted" });
+/** The banner, by what it says rather than how: since #81 its words are "…nothing on this screen can be trusted until they match". */
+const split = (page: Page) => page.getByRole("alert").filter({ hasText: /can be trusted until they match/ });
 
 // The core's tests/test_the_panel_reads_as_a_control_room.py: the first question an operator asks is
 // answered on the floor itself, without a click, and "nothing needs you" is an answer it says.
@@ -58,7 +59,8 @@ test("a cause behind the floor's verdict is said under it, in the server's words
 
 // The core's tests/test_the_two_halves_agree_on_which_code_they_run.py, its banner: a proven split is
 // said on every view, naming the half that differs even when the page has never heard of its role,
-// and any other answer says nothing. Which halves, with times and the fix, is #81's.
+// and any other answer says nothing. Each half's build time and the commands that fix it are held by
+// src/app/FloorBar.test.tsx and e2e/verdict.spec.ts (#81).
 test("a split build is said on every view, naming the other half", async ({ page }) => {
   await engineSays(page, { connected: true, jobs: [], build: { agree: false, stamp: "a1b2c3d", others: { "ledger-sync": { stamp: "e4f5a6b" } } } });
   for (const path of ["/", "/p/harbour-ledger/board", "/p/harbour-ledger/logs"]) {
