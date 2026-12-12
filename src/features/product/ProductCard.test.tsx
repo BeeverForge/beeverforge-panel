@@ -4,7 +4,7 @@
 // the head shown (`product_accept_change`), send it back for another pass with its criteria only
 // where they may be corrected (`product_adjust`), and queue it after the server's question about
 // spending (`product_promote`). A control not offered shows the server's sentence; each outcome
-// stays on the card; an empty board says so. The page is the real one, opened on its Cards tab;
+// stays on the card; an empty board says so. The page is the real one, opened on its Cards view;
 // the server is a stand-in with the shapes of `catalog._product_board` and the module's views.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -44,6 +44,9 @@ vi.mock("../../api/actions", async () => {
         server.after[name]?.();
         return { ok: true, message: `${name} said it was done` };
       }
+      // What waits for the person, counted in the conversation's head (#225): nothing, as the core
+      // lists it, so no read of it is said to have failed.
+      if (name === "product_agenda") return { ok: true, message: "", data: { items: [] } };
       return { ok: true, message: "", data: {} };
     },
   };
@@ -93,7 +96,8 @@ const STARTED: RoomCard = {
 
 function open() {
   localStorage.setItem("bf.prod.room", "0");
-  localStorage.setItem("bf.prod.tab", "board");
+  // The room opens on the view left open: its Cards (#225).
+  localStorage.setItem("bf.prod.panel", "cards");
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ProductPage />

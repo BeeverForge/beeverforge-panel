@@ -2,12 +2,13 @@ import { expect, test, type Page } from "@playwright/test";
 
 // BeeverForge/beeverforge-panel#49. The production server answers every address of a line, and an
 // address the panel had before lands on it.
-const requirement = "Finance can download the week's reconciled lines";
 
 const shown = {
   logs: (page: Page) => page.getByRole("heading", { level: 1, name: "Logs — harbour-ledger" }),
   costs: (page: Page) => page.getByRole("group", { name: "Filters" }),
-  product: (page: Page) => page.getByText(requirement),
+  // The room opens on its conversation, its views closed (#225): what waits for the person, read
+  // from the server and counted in its head, says the product's reads reach it.
+  product: (page: Page) => page.getByRole("navigation", { name: "The product" }).getByRole("button", { name: /^For you \d+ waiting$/ }),
 };
 
 for (const [from, to, ready] of [

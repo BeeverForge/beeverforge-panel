@@ -1,9 +1,9 @@
 // The product owner's room: talk to the product role in plain words, see what was written down,
-// what waits on you, the documents it reads, the cards being built, and the system it knows.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+// what waits on you, the documents it reads, the cards being built, and the system it knows. The
+// conversation is the page (#225); the rest opens beside it, one view at a time, when asked for.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import * as Tabs from "@radix-ui/react-tabs";
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { act } from "../../api/actions";
 import { isGatewayFailure, Refusal } from "../../api/http";
 import { q } from "../../api/queries";
@@ -16,7 +16,7 @@ import { useLive } from "../../live/status";
 import { ago, useNow } from "../../live/clock";
 import { JobsStale } from "../../live/JobsStale";
 import { holdsLine, useJobsRead } from "../../live/jobsRead";
-import { Button, Note, Skeleton } from "../../ui/Button";
+import { Button, Dot, Note, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { Markdown } from "../../ui/Markdown";
 import { toast } from "../../ui/toast";
@@ -26,6 +26,8 @@ import { PreviewWalk } from "./PreviewWalk";
 import { SystemMap } from "./SystemMap";
 import { ProductDocuments } from "./ProductDocuments";
 import { PresenceLine } from "./PresenceLine";
+import { asPanel, fitNow, keep, kept, KEPT, keptWidth, PANEL, PANEL_TITLE, useFit, useRoomTop, VIEWS, widest, type Fit, type PanelId } from "./frame";
+import { ResizeHandle } from "./ResizeHandle";
 import s from "./product.module.css";
 
 interface Requirement {
@@ -39,7 +41,9 @@ interface Requirement {
   unfiled?: string[];
 }
 
-const useAct = <T,>(name: string, project: string, extra: Record<string, unknown> = {}) =>
+type Read<T> = UseQueryResult<ActResult & { data?: T }>;
+
+const useAct = <T,>(name: string, project: string, extra: Record<string, unknown> = {}): Read<T> =>
   useQuery({
     queryKey: ["product-act", name, project, extra],
     queryFn: () => act(name, { project, ...extra }) as Promise<ActResult & { data?: T }>,
@@ -79,22 +83,29 @@ interface Linked {
 
 export function ProductPage({ card, preview = false, onCardAddress }: Linked = {}) {
   const { project } = useParams({ from: "/p/$project/product" });
+  const fit = useFit();
   const [room, setRoom] = useState(() => localStorage.getItem("bf.prod.room") !== "0");
   // A conversation belongs to one product, so the one left open is remembered per product.
-  const kept = `bf.prod.session.${project}`;
-  const [session, setSession] = useState(() => localStorage.getItem(kept) ?? "");
-  // A card a link named is open on the Cards tab, and on a narrow screen the product side shows.
-  const [tab, setTab] = useState(() => (card ? "board" : (localStorage.getItem("bf.prod.tab") ?? "reqs")));
-  // Below the width where the product sits beside the conversation, one of the two shows at a time.
-  // Both stay mounted, so a half-written message is still there when the person comes back.
-  const [view, setView] = useState<"chat" | "product">(card ? "product" : "chat");
+  const keptSession = `bf.prod.session.${project}`;
+  const [session, setSession] = useState(() => localStorage.getItem(keptSession) ?? "");
+  // THE CONVERSATION IS THE PAGE (#225). The conversations sit beside it where the screen is wide,
+  // unless the person hid them, which is remembered; narrower, they are a drawer opened on request.
+  const [docked, setDocked] = useState(() => kept(KEPT.rail) !== "0");
+  const [drawer, setDrawer] = useState(false);
+  const railShown = fit === "wide" ? docked : drawer;
+  // One view of the product at a time, closed until asked for. The one left open is opened again
+  // on the next visit, except on a phone, where it would cover the conversation the person came to.
+  // A card a link named (#248) is opened in the Cards view, on a phone too: it is what was asked for.
+  const [panel, setPanel] = useState<PanelId | "">(() => (card ? "cards" : fitNow() === "phone" ? "" : asPanel(kept(KEPT.panel))));
+  const [width, setWidth] = useState(keptWidth);
+  const [roomWidth, setRoomWidth] = useState(0);
   // A link followed while the room is already open names another card.
   const [linked, setLinked] = useState(card);
   if (card !== linked) {
     setLinked(card);
     if (card) {
-      setTab("board");
-      setView("product");
+      setPanel("cards");
+      setDrawer(false);
     }
   }
   // THE WALK INTO THE PREVIEW IS TAKEN ONCE: the address forgets it at once and keeps the card, so
@@ -106,130 +117,304 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
   const [seed, setSeed] = useState<{ text: string; n: number }>({ text: "", n: 0 });
   // The newest "Ask" start already put in a box, per page: a conversation opened again does not take it twice.
   const seeded = useRef(0);
-  const status = useAct<{ requirements?: number }>("product_status", project);
-  const sessions = useAct<{ sessions?: { session: string; title: string; last: string; last_ts: string }[]; agent?: string }>("product_sessions", project);
+  const sessions = useAct<{ sessions?: SessionRow[]; room?: { text?: string; ts?: string }; agent?: string }>("product_sessions", project);
+  const agenda = useAct<{ items?: Record<string, string>[] }>("product_agenda", project);
   const agent = sessions.data?.data?.agent || "the product role";
+  const roomRef = useRef<HTMLDivElement>(null);
+  useRoomTop(roomRef);
+  // Where focus goes once the next render has drawn what it is going to: the panel's title as it
+  // opens, the control that opened it as it closes, the message box once a conversation is picked.
+  const focusNext = useRef<string>("");
 
   useEffect(() => localStorage.setItem("bf.prod.room", room ? "1" : "0"), [room]);
-  useEffect(() => localStorage.setItem(kept, session), [kept, session]);
-  useEffect(() => localStorage.setItem("bf.prod.tab", tab), [tab]);
+  useEffect(() => localStorage.setItem(keptSession, session), [keptSession, session]);
+  useLayoutEffect(() => {
+    const el = roomRef.current;
+    if (!el) return;
+    const measure = () => setRoomWidth(el.clientWidth);
+    measure();
+    const seen = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    seen?.observe(el);
+    return () => seen?.disconnect();
+  }, []);
+  useEffect(() => {
+    const target = focusNext.current;
+    if (!target) return;
+    focusNext.current = "";
+    document.querySelector<HTMLElement>(target)?.focus();
+  });
 
-  // "Ask" lands on the conversation, so the filled message box is the one the person sees.
+  const max = widest(roomWidth || PANEL.max + 420, fit === "wide" && docked ? RAIL_WIDTH : 0);
+  const shownWidth = Math.min(width, max);
+
+  const openPanel = (id: PanelId) => {
+    if (panel === id) return closePanel();
+    setPanel(id);
+    keep(KEPT.panel, id);
+    setDrawer(false);
+    focusNext.current = "#product-panel-title";
+  };
+  function closePanel() {
+    if (!panel) return;
+    focusNext.current = `[data-panel="${panel}"]`;
+    setPanel("");
+    keep(KEPT.panel, "");
+  }
+  const toggleRail = () => {
+    if (fit === "wide") {
+      keep(KEPT.rail, docked ? "0" : "1");
+      setDocked(!docked);
+      focusNext.current = docked ? "#product-rail-toggle" : "#product-rail-hide";
+      return;
+    }
+    focusNext.current = drawer ? "#product-rail-toggle" : "#product-rail [aria-current]";
+    setDrawer(!drawer);
+  };
+  const pick = (shared: boolean, id: string) => {
+    setRoom(shared);
+    if (!shared) setSession(id);
+    if (fit !== "wide") {
+      setDrawer(false);
+      focusNext.current = "#say";
+    }
+  };
+  // "Ask" lands on the conversation, so the filled message box is the one the person sees: a sheet
+  // over it on a phone is closed first.
   const prefill = (text: string) => {
-    setView("chat");
+    if (fit === "phone") setPanel("");
     setSeed((st) => ({ text, n: st.n + 1 }));
   };
 
+  const list = sessions.data?.data?.sessions;
+  const open = list?.find((x) => x.session === session);
+  const title = room ? "Project room" : !session ? "Your first conversation" : open ? open.title || "Untitled conversation" : "New conversation";
+  const drawerOpen = drawer && fit !== "wide";
+  const sheet = Boolean(panel) && fit === "phone";
+
   return (
-    <div className={s.room} data-view={view}>
-      <div className={s.views} role="group" aria-label="Show">
-        <button type="button" className={s.view} aria-label="Conversation" aria-pressed={view === "chat"} onClick={() => setView("chat")}>
-          Conversation
-        </button>
-        <button
-          type="button"
-          className={s.view}
-          aria-label="Product: requirements, pending, documents, cards, system"
-          aria-pressed={view === "product"}
-          onClick={() => setView("product")}
-        >
-          Product
-        </button>
-      </div>
-      <aside className={s.rail} aria-label="Conversations">
-        <div className={s.railHead}>
-          <span className={s.avatar} aria-hidden="true">
-            {agent.charAt(0).toUpperCase()}
-          </span>
-          <div>
-            <b>{project}</b>
-            <span className={s.sub}>with {agent}</span>
+    // Escape closes the nearest thing that was opened, where the person is: the drawer from inside
+    // it, the panel from inside it or from its switch. A field that answers Escape itself (a name
+    // being written) says so first, and nothing else closes.
+    <div
+      ref={roomRef}
+      className={s.room}
+      data-fit={fit}
+      role="presentation"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || e.defaultPrevented) return;
+        const at = e.target as HTMLElement;
+        if (drawerOpen && at.closest("#product-rail")) toggleRail();
+        else if (panel && (at.closest("#product-panel") || at.closest("[data-panel]"))) closePanel();
+        else return;
+        e.preventDefault();
+      }}
+    >
+      {railShown && (
+        <Rail
+          project={project}
+          agent={agent}
+          room={room}
+          session={session}
+          sessions={sessions}
+          fit={fit}
+          onPick={pick}
+          onNew={() => pick(false, newSession())}
+          onHide={toggleRail}
+          onGone={(id) => session === id && setSession("")}
+        />
+      )}
+      {drawerOpen && <div className={s.scrim} aria-hidden="true" onClick={toggleRail} />}
+
+      <Conversation
+        key={`${project}:${room ? "#room" : session}`}
+        draftKey={`${project}:${room ? "#room" : session}`}
+        project={project}
+        agent={agent}
+        room={room}
+        session={session}
+        title={title}
+        seed={seed}
+        seededRef={seeded}
+        covered={sheet}
+        inert={drawerOpen || sheet}
+        lead={
+          !(fit === "wide" && docked) && (
+            <Button id="product-rail-toggle" tier="quiet" icon="sidebar" aria-label="Show the conversations" aria-expanded={railShown} aria-controls="product-rail" onClick={toggleRail} />
+          )
+        }
+        tools={<PanelSwitch panel={panel} agenda={agenda} onOpen={openPanel} />}
+      />
+
+      {panel && (
+        <aside id="product-panel" className={s.panel} aria-labelledby="product-panel-title" style={{ width: fit === "phone" ? undefined : shownWidth }} inert={drawerOpen}>
+          {fit !== "phone" && <ResizeHandle width={shownWidth} max={max} onWidth={setWidth} onDone={(w) => keep(KEPT.width, String(w))} />}
+          <div className={s.panelHead}>
+            {fit === "phone" && <Button tier="quiet" icon="arrowLeft" aria-label="Back to the conversation" onClick={closePanel} />}
+            <h2 id="product-panel-title" tabIndex={-1}>
+              {PANEL_TITLE[panel]}
+            </h2>
+            {fit !== "phone" && <Button tier="quiet" icon="close" aria-label="Close the panel" className={s.panelClose} onClick={closePanel} />}
           </div>
+          <div className={s.panelBody}>
+            {panel === "you" && <Agenda project={project} />}
+            {panel === "reqs" && (
+              <>
+                <ProductStatus project={project} />
+                {/* Offered whatever the read below came to: the page says why it cannot list them. */}
+                <Link to="/p/$project/product/requirements" params={{ project }} className={s.allReqs}>
+                  <Icon name="requirements" size={14} />
+                  All requirements, with filters
+                </Link>
+                <Requirements project={project} onAsk={(n, t) => prefill(`About requirement ${n} (${t}): `)} />
+              </>
+            )}
+            {panel === "cards" && (
+              <Cards
+                project={project}
+                card={card}
+                walk={walk}
+                onLeave={() => {
+                  setWalk("");
+                  onCardAddress?.(undefined);
+                }}
+              />
+            )}
+            {panel === "docs" && <ProductDocuments project={project} onAsk={(p) => prefill(`About ${p}: `)} />}
+            {panel === "system" && <SystemMap project={project} />}
+          </div>
+        </aside>
+      )}
+    </div>
+  );
+}
+
+interface SessionRow {
+  session: string;
+  title: string;
+  last: string;
+  last_ts: string;
+}
+
+/** The docked rail's width; the panel's widest leaves the conversation its room beside it. */
+const RAIL_WIDTH = 264;
+
+/** The status sentence about what the product knows, at the head of its requirements. */
+function ProductStatus({ project }: { project: string }) {
+  const status = useAct<{ requirements?: number }>("product_status", project);
+  if (!status.data?.message) return null;
+  return (
+    <div className={s.status}>
+      <Markdown>{status.data.message}</Markdown>
+    </div>
+  );
+}
+
+/** The switch for the product's views, in the conversation's head. For you first, with what waits
+ *  for the person counted; the others are named, and drop their words where the head is narrow. */
+function PanelSwitch({ panel, agenda, onOpen }: { panel: PanelId | ""; agenda: Read<{ items?: Record<string, string>[] }>; onOpen: (id: PanelId) => void }) {
+  const items = agenda.data?.data?.items;
+  const unread = !agenda.isPending && !items;
+  const count = items?.length ?? 0;
+  // The panel is drawn only while open: a closed one is not named as what the buttons control.
+  const controls = panel ? "product-panel" : undefined;
+  return (
+    <nav className={s.panelSwitch} aria-label="The product">
+      <button type="button" className={`${s.pbtn} ${s.forYou}`} data-panel="you" data-waiting={count > 0 || undefined} aria-pressed={panel === "you"} aria-controls={controls} onClick={() => onOpen("you")}>
+        {unread ? <Icon name="alert" size={14} /> : <Dot tone={count ? "alarm" : "idle"} />}
+        <span className={s.lbl}>For you</span>
+        {agenda.isPending ? (
+          <>
+            <Skeleton w={12} h={10} />
+            <span className="sr-only">: reading what waits</span>
+          </>
+        ) : unread ? (
+          <span className="sr-only">: what waits could not be read</span>
+        ) : (
+          <>
+            {/* The space keeps the name "For you 2 waiting": a name runs inline words together. */}{" "}
+            <b>{count}</b>
+            <span className="sr-only"> waiting</span>
+          </>
+        )}
+      </button>
+      {VIEWS.map((v) => (
+        <button key={v.id} type="button" className={s.pbtn} data-panel={v.id} aria-label={v.label} title={v.label} aria-pressed={panel === v.id} aria-controls={controls} onClick={() => onOpen(v.id)}>
+          <Icon name={v.icon} size={16} />
+          <span className={s.lbl} aria-hidden="true">
+            {v.label}
+          </span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+/** The conversations: the project's room, then the person's own. Docked beside the conversation on
+ *  a wide screen, a drawer over it on a narrower one, a sheet on a phone. */
+function Rail({
+  project,
+  agent,
+  room,
+  session,
+  sessions,
+  fit,
+  onPick,
+  onNew,
+  onHide,
+  onGone,
+}: {
+  project: string;
+  agent: string;
+  room: boolean;
+  session: string;
+  sessions: Read<{ sessions?: SessionRow[]; room?: { text?: string; ts?: string } }>;
+  fit: Fit;
+  onPick: (shared: boolean, id: string) => void;
+  onNew: () => void;
+  onHide: () => void;
+  onGone: (id: string) => void;
+}) {
+  const now = useNow();
+  const said = sessions.data?.data?.room;
+  return (
+    <aside id="product-rail" className={s.rail} data-fit={fit} aria-labelledby="product-rail-title">
+      <div className={s.railHead}>
+        <div>
+          <h2 id="product-rail-title">Conversations</h2>
+          <span className={s.sub}>with {agent}</span>
         </div>
         <Button
-          icon="plus"
-          size="sm"
-          onClick={() => {
-            setRoom(false);
-            setSession(newSession());
-          }}
-        >
+          id="product-rail-hide"
+          tier="quiet"
+          icon={fit === "wide" ? "sidebar" : "close"}
+          aria-label={fit === "wide" ? "Hide the conversations" : "Close the conversations"}
+          aria-expanded="true"
+          aria-controls="product-rail"
+          onClick={onHide}
+        />
+      </div>
+      <div className={s.railBody}>
+        <Button icon="plus" size="sm" className={s.newConv} onClick={onNew}>
           New conversation
         </Button>
-        <h2 className={s.railSec}>Shared with the project</h2>
-        <button type="button" className={s.conv} aria-current={room || undefined} onClick={() => setRoom(true)}>
+        <h3 className={s.railSec}>Shared with the project</h3>
+        <button type="button" className={s.conv} aria-current={room || undefined} onClick={() => onPick(true, "")}>
           <b># Project room</b>
-          <span>everybody on the project</span>
+          <span>{said?.text ? `${said.text}${said.ts ? ` · ${ago(said.ts, now)}` : ""}` : "everybody on the project"}</span>
         </button>
-        <h2 className={s.railSec}>Only you</h2>
-        <button type="button" className={s.conv} aria-current={(!room && !session) || undefined} onClick={() => (setRoom(false), setSession(""))}>
+        <h3 className={s.railSec}>Only you</h3>
+        <button type="button" className={s.conv} aria-current={(!room && !session) || undefined} onClick={() => onPick(false, "")}>
           <b>Your first conversation</b>
           <span>private — only you</span>
         </button>
         {(sessions.data?.data?.sessions ?? [])
           .filter((x) => x.session)
           .map((x) => (
-            <Session key={x.session} project={project} x={x} on={!room && session === x.session} onOpen={() => (setRoom(false), setSession(x.session))} onGone={() => session === x.session && setSession("")} />
+            <Session key={x.session} project={project} x={x} on={!room && session === x.session} onOpen={() => onPick(false, x.session)} onGone={() => onGone(x.session)} />
           ))}
-        <p className={s.railNote}>{room ? "The project room: everybody on the project reads and writes here, and the role answers what names it." : "Only you can read this conversation."}</p>
-      </aside>
-
-      <Conversation key={`${project}:${room ? "#room" : session}`} draftKey={`${project}:${room ? "#room" : session}`} project={project} agent={agent} room={room} session={session} seed={seed} seededRef={seeded} />
-
-      <aside className={s.side} aria-label="The product">
-        {status.data?.message && (
-          <div className={s.status}>
-            <Markdown>{status.data.message}</Markdown>
-          </div>
-        )}
-        <Tabs.Root value={tab} onValueChange={setTab}>
-          <Tabs.List className={s.tabs} aria-label="The product">
-            <Tabs.Trigger value="reqs" className={s.tab}>
-              Requirements
-            </Tabs.Trigger>
-            <Tabs.Trigger value="agenda" className={s.tab}>
-              Pending
-            </Tabs.Trigger>
-            <Tabs.Trigger value="docs" className={s.tab}>
-              Documents
-            </Tabs.Trigger>
-            <Tabs.Trigger value="board" className={s.tab}>
-              Cards
-            </Tabs.Trigger>
-            <Tabs.Trigger value="system" className={s.tab}>
-              System
-            </Tabs.Trigger>
-          </Tabs.List>
-          <Tabs.Content value="reqs" className={s.pane}>
-            {/* Offered whatever the read below came to: the page says why it cannot list them. */}
-            <Link to="/p/$project/product/requirements" params={{ project }} className={s.allReqs}>
-              All requirements, with filters
-            </Link>
-            <Requirements project={project} onAsk={(n, t) => prefill(`About requirement ${n} (${t}): `)} />
-          </Tabs.Content>
-          <Tabs.Content value="agenda" className={s.pane}>
-            <Agenda project={project} />
-          </Tabs.Content>
-          <Tabs.Content value="docs" className={s.pane}>
-            <ProductDocuments project={project} onAsk={(p) => prefill(`About ${p}: `)} />
-          </Tabs.Content>
-          <Tabs.Content value="board" className={s.pane}>
-            <Cards
-              project={project}
-              card={card}
-              walk={walk}
-              onLeave={() => {
-                setWalk("");
-                onCardAddress?.(undefined);
-              }}
-            />
-          </Tabs.Content>
-          <Tabs.Content value="system" className={s.pane}>
-            <SystemMap project={project} />
-          </Tabs.Content>
-        </Tabs.Root>
-      </aside>
-    </div>
+      </div>
+      <p className={s.railNote}>{room ? "The project room: everybody on the project reads and writes here, and the role answers what names it." : "Only you can read this conversation."}</p>
+    </aside>
   );
 }
 
@@ -261,7 +446,11 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
           onBlur={(e) => (setRenaming(false), rename.mutate(e.target.value.trim()))}
           onKeyDown={(e) => {
             if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-            if (e.key === "Escape") setRenaming(false);
+            if (e.key === "Escape") {
+              // Escape here gives the name up, and nothing else: the drawer around it stays open.
+              e.preventDefault();
+              setRenaming(false);
+            }
           }}
         />
       ) : (
@@ -289,7 +478,35 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
   );
 }
 
-function Conversation({ draftKey, project, agent, room, session, seed, seededRef }: { draftKey: string; project: string; agent: string; room: boolean; session: string; seed: { text: string; n: number }; seededRef: { current: number } }) {
+function Conversation({
+  draftKey,
+  project,
+  agent,
+  room,
+  session,
+  title,
+  seed,
+  seededRef,
+  covered,
+  inert,
+  lead,
+  tools,
+}: {
+  draftKey: string;
+  project: string;
+  agent: string;
+  room: boolean;
+  session: string;
+  title: string;
+  seed: { text: string; n: number };
+  seededRef: { current: number };
+  /** A sheet is over it (a phone's panel): kept, with its draft, and out of sight. */
+  covered: boolean;
+  /** Something is open over it, and only that thing answers until it closes. */
+  inert: boolean;
+  lead: ReactNode;
+  tools: ReactNode;
+}) {
   const chat = useProductConversation(project, room, session);
   const composer = useRef<HTMLTextAreaElement>(null);
   const client = useQueryClient();
@@ -408,6 +625,8 @@ function Conversation({ draftKey, project, agent, room, session, seed, seededRef
     <main
       className={s.chat}
       data-dropping={dropping || undefined}
+      data-covered={covered || undefined}
+      inert={inert}
       onDragOver={(e) => {
         // Only files are dropped here; the box shows it will take them while they are held over it.
         if (![...e.dataTransfer.types].includes("Files")) return;
@@ -425,18 +644,23 @@ function Conversation({ draftKey, project, agent, room, session, seed, seededRef
       }}
     >
       <header className={s.chatHead}>
-        <h1>{room ? "Project room" : "Your conversation"}</h1>
-        <span className={s.scope}>{room ? "Shared" : "Private"}</span>
-        {/* The page's own session first: a conversation the server ended, or one out of reconnect
-            attempts, is said as that. Anything else is the role's presence (PresenceLine), which
-            also says "connecting…" while the socket reopens. */}
-        {link === "ended" || link === "offline" ? (
-          <span className={s.presence} data-state="offline" role="status">
-            {link === "ended" ? endedWord(productEnded) : "offline"}
-          </span>
-        ) : (
-          <PresenceLine presence={chat.presence} agent={agent} />
-        )}
+        {lead}
+        {/* The head names the conversation open (#102), and says who reads it. */}
+        <div className={s.titleBox}>
+          <h1>{title}</h1>
+          <span className={s.scope}>{room ? "Shared" : "Private"}</span>
+          {/* The page's own session first: a conversation the server ended, or one out of reconnect
+              attempts, is said as that. Anything else is the role's presence (PresenceLine), which
+              also says "connecting…" while the socket reopens. */}
+          {link === "ended" || link === "offline" ? (
+            <span className={s.presence} data-state="offline" role="status">
+              {link === "ended" ? endedWord(productEnded) : "offline"}
+            </span>
+          ) : (
+            <PresenceLine presence={chat.presence} agent={agent} />
+          )}
+        </div>
+        {tools}
       </header>
       <div
         className={s.thread}

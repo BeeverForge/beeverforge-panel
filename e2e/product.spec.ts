@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { seriousViolations } from "./a11y";
+import { productView, viewButton } from "./conversation";
 
 for (const choice of [
   { button: "Do not record", answer: "reject", result: "Not recorded. Nothing was written." },
@@ -40,15 +41,16 @@ test("a file attached in a new conversation is kept for it and goes with the mes
 
 test("the requirements are the product's own", async ({ page }) => {
   await page.goto("/p/harbour-ledger/product");
-  await expect(page.getByText("Finance can download the week's reconciled lines")).toBeVisible();
-  await expect(page.getByText("read from the code", { exact: false })).toBeVisible();
+  const requirements = await productView(page, "Requirements");
+  await expect(requirements.getByText("Finance can download the week's reconciled lines")).toBeVisible();
+  await expect(requirements.getByText("read from the code", { exact: false })).toBeVisible();
 });
 
 // BeeverForge/beeverforge-panel#73. A card the seed put on harbour-ledger's board, opened in the
 // product room and read by the core's own `product_board`.
 test("a card opens in the product room with its text and the controls the server offers", async ({ page }) => {
   await page.goto("/p/harbour-ledger/product");
-  await page.getByRole("tab", { name: "Cards" }).click();
+  await productView(page, "Cards");
   await page.getByRole("button", { name: /Flag duplicate supplier invoices/ }).click();
   const card = page.getByRole("article");
   await expect(card.getByRole("heading", { name: /^#\S+ Flag duplicate supplier invoices$/ })).toBeVisible();
@@ -59,28 +61,40 @@ test("a card opens in the product room with its text and the controls the server
   await expect(page.getByRole("button", { name: /Flag duplicate supplier invoices/ })).toBeVisible();
 });
 
-test("the product room has no serious accessibility violation", async ({ page }) => {
+test("the product room has no serious accessibility violation, with its panel closed or open", async ({ page }) => {
   await page.goto("/p/harbour-ledger/product");
-  await page.getByText("Finance can download the week's reconciled lines").waitFor();
+  await expect(page.getByRole("complementary", { name: "Conversations" }).getByRole("button", { name: /# Project room/ })).toBeVisible();
+  await expect(viewButton(page, "For you")).toHaveAccessibleName(/^For you \d+ waiting$/);
+  expect(await seriousViolations(page)).toEqual([]);
+  const requirements = await productView(page, "Requirements");
+  await requirements.getByText("Finance can download the week's reconciled lines").waitFor();
   expect(await seriousViolations(page)).toEqual([]);
 });
 
-// #33. Below the width where the product sits beside the conversation, a named control switches
-// between the two, and a half-written message survives the switch.
-for (const width of [375, 930]) test(`at ${width}px the conversation and the product are two named views and the draft is kept`, async ({ page }) => {
+// #33, and #225's frame. On every width the product's five views are reached from the
+// conversation's head: beside the conversation where there is room for both, a sheet over it on a
+// phone, with a way back. A half-written message survives either.
+const VIEWS = ["For you", "Requirements", "Cards", "Documents", "System"] as const;
+const PHONE = 760;
+for (const width of [375, 930]) test(`at ${width}px the conversation and the product's views are each reached by name and the draft is kept`, async ({ page }) => {
   await page.setViewportSize({ width, height: 800 });
   await page.goto("/p/harbour-ledger/product");
   const box = page.getByLabel(/^Message /);
   await box.fill("A draft I have not sent");
-  await page.getByRole("button", { name: "Product: requirements, pending, documents, cards, system", exact: true }).click();
-  await expect(box).toBeHidden();
-  for (const name of ["Requirements", "Pending", "Documents", "Cards", "System"]) await expect(page.getByRole("tab", { name })).toBeVisible();
-  await page.getByRole("button", { name: "Conversation", exact: true }).click();
+  for (const name of VIEWS) {
+    await productView(page, name);
+    // A phone holds one of the two at a time; wider, the conversation stays beside the view.
+    if (width <= PHONE) await expect(box).toBeHidden();
+    else await expect(box).toBeVisible();
+    if (width <= PHONE) await page.getByRole("button", { name: "Back to the conversation" }).click();
+  }
+  if (width > PHONE) await page.getByRole("button", { name: "Close the panel" }).click();
+  await expect(page.getByRole("complementary", { name: /^(For you|Requirements|Cards|Documents|System)$/ })).toHaveCount(0);
+  await expect(box).toBeVisible();
   await expect(box).toHaveValue("A draft I have not sent");
   await expect(page.getByText("counterparty's VAT number")).toHaveCount(0);
 });
 
-const PRODUCT = "Product: requirements, pending, documents, cards, system";
 for (const width of [375, 930]) {
   test(`at ${width}px the message box is on screen`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
@@ -93,42 +107,83 @@ for (const width of [375, 930]) {
     await page.goto("/p/harbour-ledger/product");
     const box = page.getByLabel(/^Message /);
     await box.fill("A draft I have not sent");
-    await page.getByRole("button", { name: PRODUCT, exact: true }).click();
-    await expect(box).toBeHidden();
-    await page.getByRole("button", { name: /^Ask/ }).first().click();
+    const requirements = await productView(page, "Requirements");
+    if (width <= PHONE) await expect(box).toBeHidden();
+    await requirements.getByRole("button", { name: /^Ask/ }).first().click();
     await expect(box).toBeVisible();
     await expect(box).toBeFocused();
     await expect(box).toHaveValue(/^A draft I have not sent\nAbout /);
     await expect(box).toBeInViewport();
   });
 
-  test(`at ${width}px the switch and the tabs work from the keyboard`, async ({ page }) => {
+  test(`at ${width}px the switch works from the keyboard, and Escape gives the focus back`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/p/harbour-ledger/product");
-    const product = page.getByRole("button", { name: PRODUCT, exact: true });
-    await product.focus();
-    await page.keyboard.press("Enter");
-    await expect(product).toHaveAttribute("aria-pressed", "true");
-    const reqs = page.getByRole("tab", { name: "Requirements" });
+    const reqs = viewButton(page, "Requirements");
     await reqs.focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(page.getByRole("tab", { name: "Pending" })).toBeFocused();
-    await expect(page.getByRole("tab", { name: "Pending" })).toHaveAttribute("aria-selected", "true");
-    const chat = page.getByRole("button", { name: "Conversation", exact: true });
-    await chat.focus();
+    await page.keyboard.press("Enter");
+    // On a phone the view is a sheet over the conversation, its switch out of reach behind it.
+    if (width > PHONE) await expect(reqs).toHaveAttribute("aria-pressed", "true");
+    // The view takes the focus on its title, so what is read next is what it holds.
+    await expect(page.getByRole("heading", { name: "Requirements", level: 2 })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("complementary", { name: "Requirements", exact: true })).toHaveCount(0);
+    await expect(reqs).toBeFocused();
+    await expect(reqs).toHaveAttribute("aria-pressed", "false");
+    const forYou = viewButton(page, "For you");
+    await forYou.focus();
     await page.keyboard.press("Space");
-    await expect(chat).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("heading", { name: "For you", level: 2 })).toBeFocused();
+    if (width > PHONE) await expect(forYou).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
+    await expect(forYou).toBeFocused();
     await expect(page.getByLabel(/^Message /)).toBeVisible();
   });
 }
 
-test("at 1440px there is no view switch and both sides show", async ({ page }) => {
+test("at 1440px the conversations, the conversation and an opened view stand side by side", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/p/harbour-ledger/product");
-  await expect(page.getByRole("button", { name: "Conversation", exact: true })).toBeHidden();
-  await expect(page.getByRole("button", { name: PRODUCT, exact: true })).toBeHidden();
-  await expect(page.getByLabel(/^Message /)).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Requirements" })).toBeVisible();
+  const rail = page.getByRole("complementary", { name: "Conversations" });
+  const box = page.getByLabel(/^Message /);
+  await expect(rail).toBeVisible();
+  await expect(box).toBeVisible();
+  // Nothing of the product is open until it is asked for.
+  await expect(page.getByRole("complementary", { name: "Requirements", exact: true })).toHaveCount(0);
+  const requirements = await productView(page, "Requirements");
+  await expect(box).toBeVisible();
+  // The conversation is the page's inner landmark, inside the shell's own.
+  const conversation = page.getByRole("main").last();
+  const [left, middle, right] = await Promise.all([rail.boundingBox(), conversation.boundingBox(), requirements.boundingBox()]);
+  expect(left!.x + left!.width).toBeLessThanOrEqual(middle!.x + 1);
+  expect(middle!.x + middle!.width).toBeLessThanOrEqual(right!.x + 1);
+  expect(right!.width).toBeGreaterThanOrEqual(440 - 1);
+});
+
+// #225. The panel's edge is a separator a pointer drags and the keyboard moves, between 320 and
+// 720 px, and its width is kept for the next visit.
+test("the panel is resized by its edge, by pointer and by keyboard, and keeps its width", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/p/harbour-ledger/product");
+  const panel = await productView(page, "System");
+  const edge = page.getByRole("separator", { name: "Resize the panel" });
+  await expect(edge).toHaveAttribute("aria-valuenow", "440");
+  const at = (await edge.boundingBox())!;
+  const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+  // To the left widens it: the panel is on the right.
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 120, y, { steps: 4 });
+  await page.mouse.up();
+  await expect(edge).toHaveAttribute("aria-valuenow", "560");
+  await expect.poll(async () => Math.round((await panel.boundingBox())!.width)).toBe(560);
+  await edge.focus();
+  await page.keyboard.press("Home");
+  await expect(edge).toHaveAttribute("aria-valuenow", "320");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await expect(edge).toHaveAttribute("aria-valuenow", "384");
+  await page.reload();
+  await expect(page.getByRole("separator", { name: "Resize the panel" })).toHaveAttribute("aria-valuenow", "384");
 });
 
 // Earlier messages put above the one being read leave it where it was: the page adds the height

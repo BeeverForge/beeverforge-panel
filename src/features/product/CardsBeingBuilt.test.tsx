@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// BeeverForge/beeverforge-panel#132. The Cards tab says "being built" only for a card a job is
+// BeeverForge/beeverforge-panel#132. The Cards view says "being built" only for a card a job is
 // running on; a card in In progress with nothing running says so, and a floor nobody could read
 // claims neither.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -51,7 +51,8 @@ function open() {
 beforeEach(() => {
   localStorage.clear();
   localStorage.setItem("bf.prod.room", "0");
-  localStorage.setItem("bf.prod.tab", "board");
+  // The room opens on the view left open: its Cards (#225).
+  localStorage.setItem("bf.prod.panel", "cards");
   Element.prototype.scrollTo = () => {};
 });
 afterEach(cleanup);

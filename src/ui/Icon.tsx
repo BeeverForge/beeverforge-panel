@@ -35,6 +35,10 @@ const PATHS = {
   user: <><circle cx="8" cy="5.5" r="2.5" /><path d="M3 13.5c.8-2.3 2.7-3.5 5-3.5s4.2 1.2 5 3.5" /></>,
   menu: <><path d="M2.5 4h11" /><path d="M2.5 8h11" /><path d="M2.5 12h11" /></>,
   link: <><path d="M7 9a2.5 2.5 0 0 0 3.5 0l2-2a2.5 2.5 0 0 0-3.5-3.5L8.5 4" /><path d="M9 7a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 7 12.5l.5-.5" /></>,
+  // The product page's (#225): the conversations' rail, a product's requirements and its system.
+  sidebar: <><rect x="2" y="2.5" width="12" height="11" rx="1.5" /><path d="M6.5 2.5v11" /></>,
+  requirements: <><rect x="3.25" y="2" width="9.5" height="12" rx="1" /><path d="m5.75 8.25 1.5 1.5 3-3.25" /></>,
+  system: <><circle cx="4" cy="4" r="1.75" /><circle cx="12" cy="4" r="1.75" /><circle cx="8" cy="12" r="1.75" /><path d="M5.75 4h4.5" /><path d="m4.9 5.6 2.2 4.8" /><path d="m11.1 5.6-2.2 4.8" /></>,
 } as const;
 
 export type IconName = keyof typeof PATHS;

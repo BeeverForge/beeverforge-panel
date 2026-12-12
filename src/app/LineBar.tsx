@@ -7,7 +7,7 @@ import { useFloor, useProjects } from "../live/useLiveQueries";
 import { Dot, Note, Skeleton } from "../ui/Button";
 import { Drop } from "../ui/Drop";
 import { Icon } from "../ui/Icon";
-import { LINE_PAGES, linePage, linePageOf, mayHaveProduct, samePageOn, type LinePage } from "./lines";
+import { isProductPage, LINE_PAGES, linePage, linePageOf, mayHaveProduct, samePageOn, type LinePage } from "./lines";
 import { useProducts } from "./useProducts";
 import { toneOfVerdict } from "./tone";
 import s from "./linebar.module.css";
@@ -25,8 +25,8 @@ export function LineBar({ line, path, productOnly }: { line: string; path: strin
   const asked = scope.floor;
   const floor = useFloor("", asked);
   const offered = LINE_PAGES.filter((p) =>
-    p.page === "product"
-      ? !scope.noProduct && (productOnly || page === "product" || mayHaveProduct(line, products.names))
+    isProductPage(p.page)
+      ? !scope.noProduct && (productOnly || isProductPage(page) || mayHaveProduct(line, products.names))
       : !productOnly || p.page === "board",
   );
   const current = page ? linePage(page) : undefined;
@@ -69,7 +69,7 @@ export function LineBar({ line, path, productOnly }: { line: string; path: strin
         label={`Pages of ${line}`}
         width={220}
         trigger={
-          <button type="button" className={s.pages} aria-label={`${current?.label ?? "Pages"} — choose another page`}>
+          <button type="button" className={s.pages} data-page={current?.page} aria-label={`${current?.label ?? "Pages"} — choose another page`}>
             {current && <Icon name={current.icon} size={14} />}
             <span>{current?.label ?? "Pages"}</span>
             <Icon name="chevronDown" size={13} />
@@ -91,7 +91,9 @@ export function LineBar({ line, path, productOnly }: { line: string; path: strin
 function PageLink({ line, page, className, onClick }: { line: string; page: LinePage; className?: string; onClick?: () => void }) {
   const p = linePage(page);
   return (
-    <Link to={p.to} params={{ project: line }} className={className} onClick={onClick} activeOptions={{ exact: page === "line", includeSearch: false }} activeProps={{ "aria-current": "page" }}>
+    // Exact for the pages another lies under: the requirements are not the product room, which
+    // would otherwise be marked current beside them.
+    <Link to={p.to} params={{ project: line }} className={className} onClick={onClick} activeOptions={{ exact: page === "line" || page === "product", includeSearch: false }} activeProps={{ "aria-current": "page" }}>
       <Icon name={p.icon} size={15} />
       <span>{p.label}</span>
     </Link>

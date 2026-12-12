@@ -78,21 +78,27 @@ describe("a draft typed in a conversation", () => {
 describe("Ask on a requirement", () => {
   const box = () => screen.getByLabelText("Message the product role") as HTMLTextAreaElement;
   const ask = async () => fireEvent.click(await screen.findByRole("button", { name: "Ask" }));
+  // The requirements are a view of the panel, opened from the conversation's head (#225).
+  const requirements = () => fireEvent.click(screen.getByRole("button", { name: "Requirements" }));
 
   it("fills the box again when the page is opened a second time", async () => {
     open("ask-twice");
+    requirements();
     await ask();
     await waitFor(() => expect(box().value).toBe("About requirement 7 (Export): "));
     fireEvent.change(box(), { target: { value: "" } });
     fireEvent.input(box());
     cleanup();
+    // The view left open is opened again on the next visit.
     open("ask-twice");
+    expect(screen.getByRole("button", { name: "Requirements" }).getAttribute("aria-pressed")).toBe("true");
     await ask();
     await waitFor(() => expect(box().value).toBe("About requirement 7 (Export): "));
   });
 
   it("counts as a draft that survives switching conversation and back", async () => {
     open("ask-draft");
+    requirements();
     await ask();
     await waitFor(() => expect(box().value).toBe("About requirement 7 (Export): "));
     fireEvent.click(screen.getByText("# Project room"));
@@ -105,7 +111,8 @@ describe("Ask on a requirement", () => {
 // The head of the conversation says what the session is when the server ended it, in the server's
 // own words, and not the role's presence or "reconnecting" for good.
 describe("the head of the conversation when the session ended", () => {
-  const head = () => screen.getByRole("heading", { name: "Your conversation" }).parentElement!;
+  // The head names the conversation open (#225): here the person's first.
+  const head = () => screen.getByRole("heading", { name: "Your first conversation" }).parentElement!;
   afterEach(() => useLive.getState().set({ product: "connecting", productEnded: null }));
 
   it("says signed out when the server said the session was", () => {

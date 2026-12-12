@@ -59,15 +59,17 @@ const pages = [
   { url: "/p/tidepool-mobile", ready: (page: Page) => page.getByRole("heading", { name: "tidepool-mobile", level: 1 }) },
   { url: "/p/harbour-ledger/board", ready: (page: Page) => page.getByRole("region", { name: /^Backlog/ }) },
   { url: "/logs", ready: (page: Page) => page.getByRole("complementary", { name: "Runs" }).locator("ol li").first() },
-  { url: "/product/harbour-ledger", ready: (page: Page) => page.getByText("Finance can download the week's reconciled lines") },
+  // The product room with the view left open opened again (#225), so its panel is drawn under the policy too.
+  { url: "/product/harbour-ledger", ready: (page: Page) => page.getByText("Finance can download the week's reconciled lines"), kept: { "bf.prod.panel": "reqs" } },
   { url: "/p/harbour-ledger/logs", ready: (page: Page) => page.getByRole("complementary", { name: "Runs" }).locator("ol li").first() },
   { url: "/p/quarry-api/costs", ready: (page: Page) => page.getByRole("group", { name: /Filters/ }) },
-  { url: "/p/harbour-ledger/product", ready: (page: Page) => page.getByText("Finance can download the week's reconciled lines") },
+  { url: "/p/harbour-ledger/product", ready: (page: Page) => page.getByText("Finance can download the week's reconciled lines"), kept: { "bf.prod.panel": "reqs" } },
 ];
 
 for (const target of pages) {
   test(`${target.url} draws with nothing refused`, async ({ page }) => {
     await watch(page);
+    if (target.kept) await page.addInitScript((kept) => Object.entries(kept).forEach(([k, v]) => localStorage.setItem(k, v)), target.kept);
     const response = await page.goto(target.url);
     expect(response?.headers()["content-security-policy"], "the policy is what this test is about").toContain("default-src 'self'");
     await expect(target.ready(page)).toBeVisible();

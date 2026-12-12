@@ -1,46 +1,85 @@
 @layer components {
+  /* THE CONVERSATION IS THE PAGE (#225). It fills the screen under the top bar (`--room-top` is
+     measured, the bar takes a second row on a narrow line page), with the conversations on a rail
+     to its left and one view of the product to its right, each closed until asked for. */
   .room {
-    display: grid;
-    grid-template-columns: 250px minmax(0, 1fr) 400px;
-    gap: 0;
-    height: calc(100dvh - var(--topbar) - 16px);
+    position: relative;
+    display: flex;
+    height: calc(100dvh - var(--room-top, var(--topbar)));
     margin: 0 -24px -40px;
     border-top: 1px solid transparent;
   }
 
-  /* conversations */
+  /* the conversations */
   .rail {
+    flex: none;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 16px 14px;
+    width: 264px;
+    min-height: 0;
     border-right: 1px solid var(--rule);
-    overflow: auto;
+    background: var(--ground);
+  }
+  /* Narrower than the wide screen, the rail is a drawer over the conversation: it has left the
+     field, so it is raised and casts the Pop shadow; on a phone it is the whole screen. */
+  .rail:not([data-fit="wide"]) {
+    position: fixed;
+    top: var(--room-top, var(--topbar));
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    width: min(320px, 88vw);
+    border-right-color: var(--rule-strong);
+    background: var(--raised);
+    box-shadow: var(--shadow-pop);
+  }
+  .rail[data-fit="phone"] {
+    width: 100%;
+    border-right: 0;
+    box-shadow: none;
+  }
+  .scrim {
+    position: fixed;
+    top: var(--room-top, var(--topbar));
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 19;
+    background: var(--scrim);
   }
   .railHead {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 8px;
+    gap: 8px;
+    min-height: 52px;
+    padding: 6px 10px 6px 16px;
+    border-bottom: 1px solid var(--rule);
   }
   .railHead > div {
     display: flex;
     flex-direction: column;
     min-width: 0;
+    margin-right: auto;
   }
-  .avatar {
-    display: grid;
-    place-items: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    background: var(--card);
-    color: var(--card-ink);
-    font-weight: 700;
-    flex: none;
+  .railHead h2 {
+    font-size: var(--t-15);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .railBody {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px 10px 16px;
+  }
+  .newConv {
+    width: 100%;
   }
   .railSec {
-    margin: 14px 4px 2px;
+    margin: 14px 6px 4px;
     font-size: var(--t-11);
     font-weight: 600;
     color: var(--text-3);
@@ -51,7 +90,7 @@
     gap: 2px;
     width: 100%;
     padding: 8px 10px;
-    border: 1px solid transparent;
+    border: 0;
     border-radius: var(--r-3);
     background: none;
     text-align: left;
@@ -75,9 +114,12 @@
   .conv:hover {
     background: color-mix(in srgb, var(--text) 5%, transparent);
   }
+  /* The open conversation holds the nav's current wash; its faint print steps up to hold 4.5:1 on it. */
   .conv[aria-current] {
-    background: var(--cabinet);
-    border-color: var(--rule-strong);
+    background: color-mix(in srgb, var(--text) 9%, transparent);
+  }
+  .conv[aria-current] span {
+    color: var(--text-2);
   }
   .convRow {
     position: relative;
@@ -114,32 +156,55 @@
     color: var(--text);
   }
   .railNote {
-    margin-top: auto;
-    padding-top: 14px;
+    flex: none;
+    padding: 12px 16px 14px;
+    border-top: 1px solid var(--rule);
     font-size: var(--t-12);
     color: var(--text-3);
     line-height: 1.45;
   }
 
-  /* the conversation */
+  /* the conversation, in focus: it takes whatever the rail and the panel leave */
   .chat {
+    position: relative;
+    flex: 1;
     display: flex;
     flex-direction: column;
     min-width: 0;
     min-height: 0;
+    container: chat / inline-size;
   }
   .chatHead {
+    flex: none;
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 14px 24px;
+    min-height: 52px;
+    padding: 6px 16px 6px 24px;
     border-bottom: 1px solid var(--rule);
   }
+  /* With the rail's button before it, the title keeps the page's gutter from the button, not the edge. */
+  .chatHead > button:first-child {
+    margin-left: -12px;
+  }
+  .titleBox {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    min-width: 0;
+  }
   .chatHead h1 {
+    min-width: 0;
     font-size: var(--t-15);
     font-weight: 600;
+    letter-spacing: -0.01em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .scope {
+    flex: none;
     padding: 1px 8px;
     border-radius: var(--r-pill);
     border: 1px solid var(--rule-strong);
@@ -147,7 +212,6 @@
     color: var(--text-2);
   }
   .presence {
-    margin-left: auto;
     font-size: var(--t-12);
     color: var(--text-2);
   }
@@ -408,14 +472,89 @@
     border-radius: var(--r-3);
   }
 
-  /* the product */
-  .side {
+  /* the product, one view at a time beside the conversation; its left edge is the handle */
+  .panel {
+    position: relative;
+    flex: none;
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 16px 18px;
+    min-height: 0;
     border-left: 1px solid var(--rule);
+    background: var(--ground);
+  }
+  .handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -1px;
+    z-index: 4;
+    width: 1px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  /* A hit area wider than the hairline it is drawn as. */
+  .handle::before {
+    content: "";
+    position: absolute;
+    inset: 0 -5px;
+  }
+  .handle i {
+    position: absolute;
+    top: 50%;
+    left: -3px;
+    width: 7px;
+    height: 36px;
+    margin-top: -18px;
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--r-pill);
+    background: var(--ground);
+    opacity: 0;
+    transition: opacity var(--dur-1) var(--ease-out);
+  }
+  .handle:hover,
+  .handle[data-dragging] {
+    background: var(--rule-strong);
+  }
+  .handle:hover i,
+  .handle:focus-visible i,
+  .handle[data-dragging] i {
+    opacity: 1;
+  }
+  .handle:focus-visible {
+    outline: none;
+    background: var(--focus);
+  }
+  .handle:focus-visible i {
+    border-color: var(--focus);
+  }
+  .panelHead {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 52px;
+    padding: 0 10px 0 18px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .panelHead h2 {
+    font-size: var(--t-15);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .panelHead h2:focus {
+    outline: none;
+  }
+  .panelClose {
+    margin-left: auto;
+  }
+  .panelBody {
+    flex: 1;
+    min-height: 0;
     overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 18px 24px;
   }
   .status {
     padding: 10px 12px;
@@ -424,37 +563,107 @@
     border-radius: var(--r-3);
     font-size: var(--t-13);
   }
-  /* One line, whatever the width: the strip scrolls rather than wrapping a tab onto its own row. */
-  .tabs {
+
+  /* the switch for the product's views, in the conversation's head */
+  .panelSwitch {
     display: flex;
+    align-items: center;
     gap: 2px;
-    margin-bottom: 12px;
-    overflow-x: auto;
-    scrollbar-width: thin;
+    margin-left: auto;
   }
-  .tab {
-    flex: none;
-    white-space: nowrap;
-    padding: 6px 9px;
-    border: 0;
-    border-radius: var(--r-pill);
+  .pbtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: var(--r-3);
     background: none;
     color: var(--text-2);
-    font-size: var(--t-12);
-    font-weight: 600;
+    font-size: var(--t-13);
+    font-weight: 500;
+    white-space: nowrap;
     cursor: pointer;
   }
-  .tab:hover {
+  .pbtn:hover {
+    color: var(--text);
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+  }
+  .pbtn[aria-pressed="true"] {
+    color: var(--text);
+    background: color-mix(in srgb, var(--text) 9%, transparent);
+  }
+  /* For you: the Needs-you chip as a button, its outline coral-tinted while anything waits. */
+  .forYou {
+    margin-right: 6px;
+    border-color: var(--rule);
+    border-radius: var(--r-pill);
     color: var(--text);
   }
-  .tab[data-state="active"] {
-    background: var(--text);
-    color: var(--ground);
+  .forYou[data-waiting] {
+    border-color: color-mix(in srgb, var(--alarm) 55%, transparent);
   }
-  .pane {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+  .forYou b {
+    font-weight: 700;
+  }
+  .forYou svg {
+    color: var(--alarm);
+  }
+  /* The switch names each view where the head is wide enough, and keeps the icons where it is not;
+     For you keeps its count. The word stays as the button's name either way. */
+  @container chat (max-width: 820px) {
+    .pbtn:not(.forYou) .lbl {
+      display: none;
+    }
+    .pbtn:not(.forYou) {
+      width: 32px;
+      padding: 0;
+      justify-content: center;
+    }
+  }
+  @container chat (max-width: 520px) {
+    .chatHead {
+      gap: 6px;
+      padding: 0 8px;
+    }
+    .titleBox {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+    }
+    .titleBox h1 {
+      font-size: var(--t-14);
+    }
+    .scope {
+      align-self: flex-start;
+      padding: 0;
+      border: 0;
+      color: var(--text-3);
+    }
+    .forYou {
+      margin-right: 2px;
+      padding: 0 9px;
+    }
+    .forYou .lbl {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+    .panelSwitch {
+      gap: 0;
+    }
+    .pbtn:not(.forYou) {
+      width: 30px;
+    }
+  }
+  @container chat (max-width: 340px) {
+    .pbtn:not(.forYou) {
+      width: 28px;
+    }
   }
   .about {
     font-size: var(--t-12);
@@ -571,8 +780,12 @@
   }
   /* The requirements' own page, at the head of their tab. */
   .allReqs {
-    align-self: flex-end;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
     font-size: var(--t-12);
+    font-weight: 600;
   }
   .refresh {
     align-self: flex-start;
@@ -663,92 +876,32 @@
     color: var(--alarm);
   }
 
-  .room {
-    /* the view switch: 44px button, 8px padding above and below, 1px rule */
-    --views-h: 61px;
-  }
-  .views {
-    display: none;
-  }
-  .view {
-    flex: 1;
-    min-height: 44px;
-    padding: 6px 12px;
-    background: transparent;
-    border: 1px solid var(--rule);
-    border-radius: var(--r-3);
-    color: var(--text-2, var(--text));
-    font: inherit;
-    cursor: pointer;
-  }
-  .view[aria-pressed="true"] {
-    background: var(--text);
-    color: var(--ground);
-  }
-
-  @media (max-width: 1180px) {
-    .views {
-      display: flex;
-      gap: 6px;
-      grid-column: 1 / -1;
-      padding: 8px 12px;
-      border-bottom: 1px solid var(--rule);
-    }
-    .room[data-view="chat"] .side,
-    .room[data-view="product"] .rail,
-    .room[data-view="product"] .chat {
-      display: none;
-    }
+  /* the page's gutter is 12px on a phone, so the room reaches the screen's edges again */
+  @media (max-width: 700px) {
     .room {
-      grid-template-columns: 220px minmax(0, 1fr);
-    }
-    .side {
-      grid-column: 1 / -1;
-      border-left: 0;
-      border-top: 1px solid var(--rule);
-    }
-    .room {
-      height: auto;
-    }
-    .chat {
-      height: calc(100dvh - var(--topbar) - 16px - var(--views-h));
-    }
-  }
-  @media (max-width: 760px) {
-    .room {
-      grid-template-columns: minmax(0, 1fr);
       margin: 0 -12px -32px;
     }
-    /* On a phone the conversations are one strip to swipe, so the composer stays on screen. */
-    .rail {
-      flex-direction: row;
-      align-items: stretch;
-      gap: 6px;
-      padding: 8px 12px;
-      border-right: 0;
-      border-bottom: 1px solid var(--rule);
-      overflow-x: auto;
-      overflow-y: hidden;
+  }
+  /* A phone: one screen at a time. The panel is a sheet over the conversation, which keeps its
+     draft and is out of sight and out of reach behind it. */
+  @media (max-width: 760px) {
+    .panel {
+      position: fixed;
+      top: var(--room-top, var(--topbar));
+      right: 0;
+      bottom: 0;
+      left: 0;
+      z-index: 20;
+      border-left: 0;
     }
-    .railHead,
-    .railSec,
-    .railNote {
-      display: none;
+    .panelHead {
+      padding: 0 8px;
     }
-    .rail > button,
-    .convRow {
-      flex: none;
-      width: auto;
-      max-width: 200px;
+    .panelBody {
+      padding: 12px 14px 24px;
     }
-    .conv {
-      padding: 6px 10px;
-    }
-    .conv span {
-      display: none;
-    }
-    .chat {
-      height: calc(100dvh - var(--topbar) - 60px - var(--views-h));
+    .chat[data-covered] {
+      visibility: hidden;
     }
     .chatHead,
     .thread {
@@ -756,7 +909,7 @@
       padding-right: 14px;
     }
     .composer {
-      margin: 0 12px 12px;
+      margin: 0 10px 10px;
     }
   }
 }
