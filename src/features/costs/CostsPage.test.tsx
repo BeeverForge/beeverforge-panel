@@ -210,6 +210,17 @@ describe("the knowledge-map A/B", () => {
     expect([...delta.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["tokens 20.0% lower", "cost 37.5% lower", "time 20.0% higher", "turns 60.0% higher"]);
   });
 
+  it("takes “map unavailable” as the control when no arm is off, and says a measure that did not move is the same", async () => {
+    seed([
+      task("1", "injected", { tokens: 100_000, cost_usd: 1, wall_s: 600, turns: 10 }),
+      task("2", "unavailable", { tokens: 100_000, cost_usd: 2, wall_s: 600, turns: 20 }),
+    ]);
+    await open();
+    const delta = within(section()).getByText(/^Medians with the map/).parentElement!;
+    expect(delta.querySelector("p")!.textContent).toBe("Medians with the map (n = 1) against “map unavailable” (n = 1):");
+    expect([...delta.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["tokens the same", "cost 50.0% lower", "time the same", "turns 50.0% lower"]);
+  });
+
   it("says no difference with nothing to compare, and still says how to read the arm", async () => {
     seed([task("1", "injected", { tokens: 100_000, cost_usd: 1, turns: 10 })]);
     await open();
