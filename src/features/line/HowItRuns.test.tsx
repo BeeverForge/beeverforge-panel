@@ -147,6 +147,49 @@ describe("the auth route, the credential that pays and the box image", () => {
   });
 });
 
+// BeeverForge/beeverforge-panel#238 (part of #14), the core's
+// tests/test_a_refusal_is_not_an_answer.py::test_a_field_the_answer_did_not_carry_reads_UNKNOWN_and_never_blank.
+// An answer thinner than the page expects (an older core) leaves the shape, the models and the
+// credentials out; each is said as unknown, never as the value a missing field would read as.
+describe("the shape, the models and the credentials", () => {
+  it("are unknown when the answer carries none of them, never 'a planner, then the executor' or '0 in the pool'", async () => {
+    server.cockpit = {};
+    open();
+    expect(await said("Shape")).toBe("unknown");
+    expect(await said("Models")).toBe("unknown");
+    expect(await said("Credentials")).toBe("unknown");
+    const text = (await panel()).textContent;
+    expect(text).not.toContain("a planner, then the executor");
+    expect(text).not.toContain("one agent plans and codes");
+    expect(text).not.toContain("in the pool");
+  });
+
+  it("are unknown when a credential pool came without its count", async () => {
+    server.cockpit = { ...COCKPIT, tokens: { source: "env" } };
+    open();
+    expect(await said("Credentials")).toBe("unknown");
+  });
+
+  it("are drawn as the server sent them", async () => {
+    server.cockpit = { ...COCKPIT, single_agent: false, models: { planner: "opus", executor: "sonnet" }, tokens: { count: 2, source: "env" } };
+    open();
+    expect(await said("Shape")).toBe("a planner, then the executor");
+    expect(await said("planner")).toBe("opus");
+    expect(await said("executor")).toBe("sonnet");
+    expect(await said("Credentials")).toBe("2 in the pool · env");
+    expect(within(await panel()).queryByText("Models", { selector: "dt" })).toBeNull();
+  });
+
+  it("say what the server sent even when it is nothing: one agent, no models named, a pool of none", async () => {
+    server.cockpit = { ...COCKPIT, single_agent: true, models: {}, tokens: { count: 0 } };
+    open();
+    expect(await said("Shape")).toBe("one agent plans and codes");
+    expect((await said("Credentials"))?.trim()).toBe("0 in the pool");
+    // The server named no model: that is its answer, so no row is drawn for one, and none says unknown.
+    expect(within(await panel()).queryByText("Models", { selector: "dt" })).toBeNull();
+  });
+});
+
 describe("the region", () => {
   it("is said where the deployment has one", async () => {
     server.cockpit = { ...COCKPIT, region: "eu-west-2" };

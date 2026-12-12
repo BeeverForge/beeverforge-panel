@@ -394,14 +394,25 @@ function Cockpit({ project }: { project: string }) {
           </div>
           <div>
             <dt>Shape</dt>
-            <dd>{d.single_agent ? "one agent plans and codes" : "a planner, then the executor"}</dd>
+            {/* A field the server did not send is not "false", "none" or "0": an answer thinner than
+                this page expects (an older core) is said as unknown, never drawn as a value (#238). */}
+            <dd>{typeof d.single_agent !== "boolean" ? <Unsaid what="unknown" /> : d.single_agent ? "one agent plans and codes" : "a planner, then the executor"}</dd>
           </div>
-          {Object.entries(d.models ?? {}).map(([role, model]) => (
-            <div key={role}>
-              <dt>{role}</dt>
-              <dd>{model}</dd>
+          {d.models ? (
+            Object.entries(d.models).map(([role, model]) => (
+              <div key={role}>
+                <dt>{role}</dt>
+                <dd>{model}</dd>
+              </div>
+            ))
+          ) : (
+            <div>
+              <dt>Models</dt>
+              <dd>
+                <Unsaid what="unknown" />
+              </dd>
             </div>
-          ))}
+          )}
           <div>
             <dt>Auth route</dt>
             <dd>{d.auth_format || <Unsaid what="unknown" />}</dd>
@@ -409,7 +420,13 @@ function Cockpit({ project }: { project: string }) {
           <div>
             <dt>Credentials</dt>
             <dd>
-              {d.tokens?.count ?? 0} in the pool {d.tokens?.source ? `· ${d.tokens.source}` : ""}
+              {typeof d.tokens?.count !== "number" ? (
+                <Unsaid what="unknown" />
+              ) : (
+                <>
+                  {d.tokens.count} in the pool {d.tokens.source ? `· ${d.tokens.source}` : ""}
+                </>
+              )}
             </dd>
           </div>
           <div>
