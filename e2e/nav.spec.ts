@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { seriousViolations } from "./a11y";
+import { WHOAMI_TRACE_HEADER, traceWhoami } from "../scripts/whoami-trace";
 
 // BeeverForge/beeverforge-panel#49. The top bar inside a line, and the floor's without page links.
 // A product's requirements are a page of the line beside its room (#225, decision 7).
@@ -80,6 +81,7 @@ async function fits(page: Page) {
 
 // A long name is what has to give way; no line need be registered under it to draw its bar.
 const LONG = "a-production-line-with-a-very-long-registered-name";
+let traceSequence = 0;
 
 for (const width of [320, 375, 768, 899, 900, 1024, 1100, 1101, 1440]) {
   test(`a line's pages fit ${width}px, and each destination is named`, async ({ page }) => {
@@ -129,8 +131,17 @@ for (const width of [320, 700, 768, 1024, 1101, 1440]) {
   test(`signing out is named at ${width}px, on the floor and in a line`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.route("**/api/v1/whoami", async (route) => {
-      const response = await route.fetch();
-      await route.fulfill({ response, json: { ...((await response.json()) as object), logout: "/auth/logout" } });
+      const id = process.env.PANEL_TRACE_WHOAMI === "1" ? `pw-${process.pid}-${++traceSequence}` : undefined;
+      traceWhoami(id, "playwright", "fetch-started");
+      try {
+        const response = await route.fetch(id ? { headers: { ...route.request().headers(), [WHOAMI_TRACE_HEADER]: id } } : {});
+        traceWhoami(id, "playwright", "fetch-answered", { status: response.status() });
+        await route.fulfill({ response, json: { ...((await response.json()) as object), logout: "/auth/logout" } });
+        traceWhoami(id, "playwright", "fulfilled");
+      } catch (error) {
+        traceWhoami(id, "playwright", "failed");
+        throw error;
+      }
     });
     for (const [path, folded] of [
       ["/", width <= 700],

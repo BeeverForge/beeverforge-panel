@@ -14,6 +14,7 @@ import { decisions, engineFrame, engineRow, engineUi, floor, inbox, jobDetail, j
 import { PREVIEW_VERBS, Previews, type PreviewVerb } from "./previews.ts";
 import { ProductRoom } from "./product.ts";
 import type { Outcome } from "./types.ts";
+import { traceIncoming, traceOutgoing } from "../scripts/whoami-trace.ts";
 
 const BACKEND = process.env.PANEL_TARGET ?? "http://127.0.0.1:8788";
 const PORT = Number(process.env.SIM_PORT ?? 8790);
@@ -73,6 +74,7 @@ async function json(req: http.IncomingMessage): Promise<Record<string, unknown>>
 // ── pass-through ─────────────────────────────────────────────────────────────────────────────
 
 function forward(req: http.IncomingMessage, res: http.ServerResponse, raw?: Buffer, after?: () => void) {
+  const trace = traceIncoming(req, res, "simulator");
   const target = new URL(req.url ?? "/", BACKEND);
   const headers = { ...req.headers, host: target.host };
   delete headers["content-length"];
@@ -81,6 +83,7 @@ function forward(req: http.IncomingMessage, res: http.ServerResponse, raw?: Buff
     up.pipe(res);
     up.on("end", () => after?.());
   });
+  traceOutgoing(out, trace);
   out.on("error", (e) => send(res, 502, { detail: `the rig at ${BACKEND} did not answer (${e.message}) — npm run rig:serve` }));
   if (raw) {
     out.setHeader("content-length", raw.length);

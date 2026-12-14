@@ -14,7 +14,9 @@ const image = process.env.PANEL_IMAGE;
 const shared = process.platform === "linux";
 const imagePort = shared ? 8080 : Number(process.env.PANEL_IMAGE_PORT ?? 8080);
 const container = `panel-e2e-${process.pid}`;
-const env = { ...process.env, PANEL_URL: `http://127.0.0.1:${image ? imagePort : 4173}` };
+// Only the failing CI path needs the temporary request-boundary diagnostics (panel#344).
+const trace = process.platform === "win32" && process.env.CI ? { PANEL_TRACE_WHOAMI: "1" } : {};
+const env = { ...process.env, ...trace, PANEL_URL: `http://127.0.0.1:${image ? imagePort : 4173}` };
 const rigUrl = env.PANEL_TARGET ?? "http://127.0.0.1:8788";
 const simulatorUrl = env.SIM_URL ?? "http://127.0.0.1:8790";
 
