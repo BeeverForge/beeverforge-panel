@@ -40,10 +40,55 @@ function over(control: Locator) {
 async function newCard(page: Page) {
   await page.goto("/p/atlas-docs/board?create=true");
   const form = page.getByRole("dialog", { name: "New card" });
+  // THE FORM OPENS BEFORE THE BOARD IS READ and takes from that read what it names: the backlog's
+  // column, which is the one a card is sent to, and the queue's row, which makes the form taller.
+  // A press on Create before the read arrives sends the card with no column, so that the second
+  // send, made once it has arrived, differs from the first; on a phone the form is then taller by
+  // the queue's row and a press at the centre of the button just pressed reaches nothing at all
+  // (#342). In the traces of two failed Windows runs the read took 438 and 436 ms, and the first
+  // press came about 70 ms before it ended. So the form is used once it names where a card goes.
+  await expect(form.getByRole("radio", { name: /Backlog/ })).toBeVisible();
   await form.getByLabel("Title").fill("Kept through a refusal");
   await form.getByLabel(/Objective/).fill("Readers print the setup guide for site visits.");
   await form.getByLabel("Criterion 1").fill("printing a guide page drops the navigation");
   return form;
+}
+
+/** A new card refused and sent again from the same button, the board read after `boardHeldMs` more
+ *  than it takes. The form must have the board's columns before it is used (`newCard`), so a read
+ *  held for a second and a half changes nothing for it: without that wait the first press goes out
+ *  with no column and the second with the backlog's, whatever the runner's speed (#342). */
+async function refusedNewCardIsSentAgain(page: Page, boardHeldMs: number) {
+  const sent: unknown[] = [];
+  if (boardHeldMs) {
+    await page.route("**/api/v1/board/atlas-docs", async (route) => {
+      await new Promise((done) => setTimeout(done, boardHeldMs));
+      await route.continue();
+    });
+  }
+  await page.route("**/api/act/card_create", async (route) => {
+    sent.push((route.request().postDataJSON() as { params: unknown }).params);
+    await route.fulfill(sent.length === 1 ? refused("the board is not available just now") : { json: { ok: true, message: "opened #9286", code: "", data: { issue: "9286" } } });
+  });
+  const form = await newCard(page);
+  const create = form.getByRole("button", { name: "Create card" });
+  await create.click();
+  // Found by its role, so it is in the tree a screen reader reads while the form is open.
+  const refusal = toasts(page).filter({ hasText: "Creating the card — not done" });
+  await expect(refusal).toContainText("the board is not available just now");
+  await expect(create).toBeEnabled();
+
+  await expect.poll(() => overlaps(page), { message: "no toast lies over the form" }).toEqual([]);
+  await expect.poll(() => over(create), { message: "what a press on Create card reaches, when it is not the button" }).toBe("");
+  await create.click();
+  await expect(page.getByRole("dialog", { name: /^#9286\b/ })).toBeVisible();
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual(sent[0]);
+  // The card goes to the column the board names, both times: the form was ready when it was used.
+  expect(sent[0]).toMatchObject({ column: "Backlog" });
+  // Nothing was dismissed to reach the button.
+  await expect(refusal).toBeVisible();
+  await page.unrouteAll({ behavior: "wait" });
 }
 
 // The issue was measured in a 1440 by 900 window, the suite's own. On a phone the drawer is the
@@ -56,28 +101,11 @@ for (const [where, viewport] of [
     test.use({ viewport });
 
     test("a refused new card is sent again from its own button, with the refusal still on screen", async ({ page }) => {
-      const sent: unknown[] = [];
-      await page.route("**/api/act/card_create", async (route) => {
-        sent.push((route.request().postDataJSON() as { params: unknown }).params);
-        await route.fulfill(sent.length === 1 ? refused("the board is not available just now") : { json: { ok: true, message: "opened #9286", code: "", data: { issue: "9286" } } });
-      });
-      const form = await newCard(page);
-      const create = form.getByRole("button", { name: "Create card" });
-      await create.click();
-      // Found by its role, so it is in the tree a screen reader reads while the form is open.
-      const refusal = toasts(page).filter({ hasText: "Creating the card — not done" });
-      await expect(refusal).toContainText("the board is not available just now");
-      await expect(create).toBeEnabled();
+      await refusedNewCardIsSentAgain(page, 0);
+    });
 
-      await expect.poll(() => overlaps(page), { message: "no toast lies over the form" }).toEqual([]);
-      await expect.poll(() => over(create), { message: "what a press on Create card reaches, when it is not the button" }).toBe("");
-      await create.click();
-      await expect(page.getByRole("dialog", { name: /^#9286\b/ })).toBeVisible();
-      expect(sent).toHaveLength(2);
-      expect(sent[1]).toEqual(sent[0]);
-      // Nothing was dismissed to reach the button.
-      await expect(refusal).toBeVisible();
-      await page.unrouteAll({ behavior: "wait" });
+    test("a refused new card is sent again from its own button when the board is read late", async ({ page }) => {
+      await refusedNewCardIsSentAgain(page, 1500);
     });
 
     test("a refused close keeps its dialog over the card's drawer, both clear of the toast", async ({ page }) => {
