@@ -58,6 +58,16 @@ function Item({ t }: { t: Toast }) {
   );
 }
 
+/** A body read to its end: its last row is in sight. The padding after that row is not a thing to
+ *  read, so a body that stops only that far short is at its end for the person, as it is when a
+ *  press scrolled its button flush with the foot (a click that retries scrolls it there): left
+ *  there, the button was out of sight once the foot rose, 105 px short of it in the failed run of
+ *  #342. Two pixels more for the browser's rounding. */
+function readToItsEnd(el: HTMLElement) {
+  const padding = parseFloat(getComputedStyle(el).paddingBottom) || 0;
+  return el.scrollHeight > el.clientHeight && el.scrollTop + el.clientHeight >= el.scrollHeight - padding - 2;
+}
+
 /** Stands the toasts clear of every open overlay, and gives the overlays the room the toasts ask of
  *  them (toastPlace.ts). The region is moved by its style, never rendered again: the live region
  *  is the same element from first to last, so a screen reader keeps announcing what is added. */
@@ -72,7 +82,7 @@ function stand(region: HTMLElement, list: HTMLElement) {
   // toasts or falls back: on a phone, the button just pressed stays in sight to press again.
   const ends = open
     .flatMap((el) => Array.from(el.querySelectorAll<HTMLElement>("[data-scrolls]")))
-    .filter((el) => el.scrollHeight > el.clientHeight && el.scrollTop + el.clientHeight >= el.scrollHeight - 2);
+    .filter(readToItsEnd);
   if (room) root.style.setProperty("--toast-room", room);
   else root.style.removeProperty("--toast-room");
   for (const el of ends) el.scrollTop = el.scrollHeight;

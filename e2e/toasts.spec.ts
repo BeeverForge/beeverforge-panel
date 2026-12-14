@@ -133,6 +133,30 @@ for (const [where, viewport] of [
   });
 }
 
+// On a phone the toast takes a strip at the foot of the form, and the form stays at its end so that
+// the button just pressed is still in sight (toast.tsx). A person, or a click that retries, leaves the
+// button in sight a few pixels short of that end: the padding after it. #342: the strip then took the
+// button, which a failed run showed 20 px short of the end with the strip's 105 px taken.
+test.describe("on a phone, the form stops short of its end", () => {
+  test.use({ viewport: { width: 375, height: 800 } });
+  for (const short of [3, 10, 20]) {
+    test(`${short}px short of it, the refused button is still in sight to press again`, async ({ page }) => {
+      await page.route("**/api/act/card_create", (route) => route.fulfill(refused("the board is not available just now")));
+      const form = await newCard(page);
+      // The verdict is the last thing that moves the form; the press is made once it has.
+      await expect(form.getByRole("status")).toContainText("Pickup would take this card");
+      await form.locator("[data-scrolls]").evaluate((body, left) => {
+        body.scrollTop = body.scrollHeight - body.clientHeight - left;
+      }, short);
+      const create = form.getByRole("button", { name: "Create card" });
+      await create.click();
+      await expect(toasts(page).filter({ hasText: "Creating the card — not done" })).toBeVisible();
+      await expect.poll(() => over(create), { message: `what a press on Create card reaches, ${short}px short of the form's end` }).toBe("");
+      await page.unrouteAll({ behavior: "wait" });
+    });
+  }
+});
+
 test("dismissing a toast leaves the form open, with what was typed in it", async ({ page }) => {
   await page.route("**/api/act/card_create", (route) => route.fulfill(refused("the board is not available just now")));
   const form = await newCard(page);
