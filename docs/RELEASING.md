@@ -93,8 +93,14 @@ What a run does:
 2. **The version pull request**, `The package declares x.y.z`, from `version/x.y.z` to `main`, as
    the release App: `package.json` and `package-lock.json`, the version alone. Its description
    names [#218](https://github.com/BeeverForge/beeverforge-panel/issues/218), what a release's pull
-   request may contain, with a closing word: that is the scope the review reads it against. It
-   merges when every check of its head passed and the review passed, and never otherwise:
+   request may contain, with a closing word. **The review checks it against #218 by its contents,
+   without the model** (#349): `scripts/nightly-release.ts own` reads its commits, and anything
+   but the version, written as `declare` writes it, is "changes requested", naming each file.
+   Asked of the model, that review stopped two nights on a pull request the release had written
+   itself: on 2026-12-13 it was "inconclusive" for #328 because CI had not finished on the head,
+   and on 2026-12-15 the model could not be reached for #347. The development version's pull
+   request is checked the same way. It merges when every check of its head passed and the review
+   passed, and never otherwise:
    - a check that fails is run again once, and a second failure stops the release;
    - the review not passing stops the release;
    - `main` moving while it is checked stops the merge, so the commit tagged is the tree every
@@ -202,6 +208,9 @@ the two builds can differ. The `arm64` image is not tested.
   `contents: write`, `pull requests: write`, `actions: write`, and `checks` and `commit statuses`
   read. It is a bypass actor of `release tag creation` and of no other ruleset: its pull requests
   merge under `main`'s rules like anybody's.
+  The review knows its bot by name: `RELEASE_APP` in `.github/workflows/opus-semantic-review.yml`
+  is `beeverforge-release[bot]`, and a pull request of that bot from a `version/…` branch into
+  `main` is checked by its contents (#349).
 - **The environment `release`**, deployed from `main` only, holds the App's id as the variable
   `RELEASE_APP_ID` and its private key as the secret `RELEASE_APP_PRIVATE_KEY`. A workflow on
   another branch cannot read the key.

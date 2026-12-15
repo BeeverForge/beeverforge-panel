@@ -37,7 +37,8 @@
 // Node's own modules only, run by Node's type stripping (`node scripts/nightly-release.ts`): the
 // plan runs before anything is installed.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -780,6 +781,93 @@ export function merge(number: number, head: string, { repo, base = "", run = com
   return merged.sha;
 }
 
+// ── the review of the release's own pull requests ────────────────────────────────────────────────
+
+/** The title `open` gives a release's own pull request, before its merge adds the number. */
+const DECLARES = /^The package declares (\S+)$/;
+/** The development version `nextDevelopment` writes. */
+const DEVELOPMENT = /^\d+\.\d+\.\d+-dev\.0$/;
+/** A commit id, and nothing git could read as a name or an option. */
+const COMMIT = /^[0-9a-f]{40}$/;
+/** What git's `--name-status` letters say a pull request did to a file. */
+const DID: Record<string, string> = { A: "adds", C: "copies", D: "removes", M: "changes", R: "renames", T: "changes the type of", U: "leaves unmerged" };
+
+/** The version one of the release's own pull requests declares, and one sentence for each thing it
+ *  holds that `open` does not write: none when it holds exactly that (#349).
+ *
+ *  READ FROM ITS COMMITS, NOT FROM WHAT IT SAYS. The review used to ask the model whether such a
+ *  pull request held what #218 lists, and the model's answer depends on things the pull request
+ *  does not: on 2026-12-13 it was "inconclusive" for #328 because CI had not finished on the head,
+ *  and on 2026-12-15 it could not be reached for #347. Either way a night stopped on a pull request
+ *  the release had written itself. What #218 lists is exact, so it is checked here the way the
+ *  release writes it: `package.json` and `package-lock.json` are what `declare` writes over them,
+ *  and nothing else is added, changed or removed.
+ *
+ *  `base` and `head` are commit ids in the checkout at `root`, compared from their merge base, as
+ *  GitHub compares a pull request. Every file is read from git's objects, never from the checkout's
+ *  tree, so nothing the pull request wrote runs or decides what is read. */
+export function ownPullRequest(
+  title: string,
+  branch: string,
+  base: string,
+  head: string,
+  { root = ".", run = command }: { root?: string; run?: Run } = {},
+): { version: string; problems: string[] } {
+  const version = DECLARES.exec(title)?.[1] ?? "";
+  if (!FINAL.test(version) && !DEVELOPMENT.test(version)) {
+    return { version, problems: [`its title, ${JSON.stringify(title)}, is not \`The package declares x.y.z\` or \`The package declares x.y.z-dev.0\``] };
+  }
+  if (!COMMIT.test(base) || !COMMIT.test(head)) throw new Stop(`the base ${JSON.stringify(base)} and the head ${JSON.stringify(head)} have to be commit ids`);
+  const problems: string[] = [];
+  if (branch !== `version/${version}`) problems.push(`its branch is \`${branch}\`, where the release writes \`version/${version}\``);
+  const git = ["git", "-C", root];
+  const start = run([...git, "merge-base", base, head]).trim();
+  const show = (commit: string, file: string) => run([...git, "cat-file", "blob", `${commit}:${file}`]);
+  // `-z`: each status and each path end in a NUL, so the last of them is followed by nothing.
+  const listed = run([...git, "diff", "--name-status", "--no-renames", "--ignore-submodules=none", "-z", start, head]).split("\0").slice(0, -1);
+  const changed = new Map<string, string>();
+  for (let at = 0; at + 1 < listed.length; at += 2) changed.set(listed[at + 1]!, listed[at]!);
+  const writes = [PACKAGE, LOCK];
+  for (const [file, did] of changed) {
+    if (writes.includes(file) && did === "M") continue;
+    problems.push(`it ${DID[did.charAt(0)] ?? "changes"} \`${file}\`, which the release does not write`);
+  }
+  for (const file of writes) if (!changed.has(file)) problems.push(`it does not change \`${file}\`, where the release writes ${version}`);
+
+  const scratch = mkdtempSync(join(tmpdir(), "panel-own-"));
+  try {
+    for (const file of writes) writeFileSync(join(scratch, file), show(start, file));
+    let declared = true;
+    try {
+      declare(scratch, version);
+    } catch (error) {
+      if (!(error instanceof Stop)) throw error;
+      declared = false;
+      problems.push(`its base cannot have the version written as the release writes it: ${error.message}`);
+    }
+    for (const file of writes) {
+      if (declared && changed.get(file) === "M" && readFileSync(join(scratch, file), "utf8") !== show(head, file)) {
+        problems.push(`\`${file}\` changes more than its version, or sets it to another version than ${version}`);
+      }
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+  return { version, problems };
+}
+
+/** The review's verdict on one of the release's own pull requests, and its report, from what
+ *  `ownPullRequest` found. */
+export function ownReport(version: string, problems: string[]): { verdict: string; report: string } {
+  const what = `what #${SCOPE} lists for \`${version}\`: \`version\` in \`${PACKAGE}\`, and \`version\` and \`packages[""].version\` in \`${LOCK}\`, set to that version.`;
+  const read = "Read from its commits by `scripts/nightly-release.ts own`, without the model (#349). CI is not read here: the nightly release merges it only once every check of its head has passed.";
+  if (!problems.length) return { verdict: "pass", report: `**Verdict: pass.** One of the release's own pull requests, which holds exactly ${what}\n\n${read}` };
+  return {
+    verdict: "changes_requested",
+    report: `**Verdict: changes requested.** One of the release's own pull requests may hold only ${what} This one does not:\n\n${problems.map((problem) => `- ${problem}`).join("\n")}\n\n${read}`,
+  };
+}
+
 // ── the command line ─────────────────────────────────────────────────────────────────────────────
 
 function option(args: string[], name: string): string {
@@ -795,7 +883,7 @@ function positional(args: string[], index: number, what: string): string {
 }
 
 /** The commands the workflow may name: a test holds every one it names to this list. */
-export const COMMANDS: readonly string[] = ["due", "plan", "go", "rerun", "ci", "open", "wait", "merge", "push", "published", "next-dev", "declare"];
+export const COMMANDS: readonly string[] = ["due", "plan", "go", "rerun", "ci", "open", "wait", "merge", "push", "published", "next-dev", "declare", "own"];
 
 const USAGE = `usage: node scripts/nightly-release.ts <command>
   due --event <e> --attempt <n> --actor <login> --trigger <login> [--schedule <cron>] --run <id>
@@ -810,7 +898,9 @@ const USAGE = `usage: node scripts/nightly-release.ts <command>
   push <ref>                           push a tag, trying again what the network drops
   published <tag>                      release.yml published the tag, and it is Latest
   next-dev <version>                   the development version after a release
-  declare <version>                    write a version in package.json and package-lock.json`;
+  declare <version>                    write a version in package.json and package-lock.json
+  own --title <t> --branch <b> --base <sha> --head <sha> [--root <dir>]
+                                       the review of a release's own pull request, as key=value lines`;
 
 export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): number {
   const [name = "", ...args] = argv;
@@ -886,6 +976,13 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): numb
       case "declare":
         declare(".", positional(args, 0, "the version"));
         break;
+      case "own": {
+        // THE REPORT IS ONE LINE OF JSON, as the review's step outputs carry the model's.
+        const found = ownPullRequest(option(args, "--title"), option(args, "--branch"), option(args, "--base"), option(args, "--head"), { root: option(args, "--root") || "." });
+        const { verdict, report } = ownReport(found.version, found.problems);
+        print(`verdict=${verdict}\nreport=${JSON.stringify(report)}`);
+        break;
+      }
     }
   } catch (error) {
     if (error instanceof Moved) {

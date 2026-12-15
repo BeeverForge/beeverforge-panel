@@ -53,6 +53,9 @@ env:
   # can only be that app's, so the issue it filed is scope, as a maintainer's is. Its comments
   # are not: they narrate the job and can quote anyone.
   FACTORY_APP: "beeverforge-oss[bot]"
+  # The release App's bot, which opens the nightly release's own pull requests (#217). One of them
+  # is checked by its contents, not by the model (#349; `Is this one of the release's own`).
+  RELEASE_APP: "beeverforge-release[bot]"
 
 jobs:
   # The pull request to review, read from the API whatever started the run: its number, its head,
@@ -168,8 +171,9 @@ jobs:
       statuses: read
     outputs:
       needed: ${{ steps.need.outputs.needed }}
-      verdict: ${{ steps.opus.outputs.verdict }}
-      report: ${{ steps.opus.outputs.report }}
+      # The release's own pull request has its verdict from its contents, any other from Opus.
+      verdict: ${{ steps.contents.outputs.verdict || steps.opus.outputs.verdict }}
+      report: ${{ steps.contents.outputs.report || steps.opus.outputs.report }}
     steps:
       # ASKED HERE, AFTER THE WAIT IN THE GROUP, because the answer changes while waiting. A run
       # nobody asked for by number (an event's, or one the workflow started) reviews only a head
@@ -206,6 +210,10 @@ jobs:
         with:
           ref: ${{ needs.target.outputs.head_sha }}
           path: source
+          # THE WHOLE HISTORY (#349): one of the release's own pull requests is read from its
+          # merge base with its base commit, and a checkout of one commit holds neither. This
+          # repository's history was 5.6 MiB on 2026-12-15.
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Collect PR, issue and prior review context
@@ -319,8 +327,83 @@ jobs:
             fi
           done <<< "$closing"
 
-      - name: Install verified Claude Code
+      # THE RELEASE'S OWN PULL REQUESTS ARE CHECKED BY THEIR CONTENTS, NOT BY THE MODEL (#349).
+      # The nightly release opens two a night, as the release App, from `version/<version>`, and
+      # merges each only when this review passes. Asked of the model, the review of such a pull
+      # request depended on things the pull request does not: on 2026-12-13 it answered
+      # "inconclusive" for #328 because CI had not finished on the head, and on 2026-12-15 the
+      # model could not be reached for #347; both nights stopped on a pull request the release had
+      # written itself. What #218 lets one hold is exact, so `scripts/nightly-release.ts own` reads
+      # it from the commits: the version in `package.json` and `package-lock.json`, written as
+      # `declare` writes it, and nothing else. Anything more, whoever pushed it, is "changes
+      # requested", naming each file.
+      #
+      # ONE OF THE RELEASE'S OWN: opened by the release App, from a branch of this repository named
+      # `version/…`, into the default branch. Any other pull request, the App's included, is the
+      # model's to review.
+      - name: Is this one of the release's own pull requests
         if: steps.need.outputs.needed == 'true'
+        id: own
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/own.json"
+          if ! jq -e --arg app "$RELEASE_APP" --arg repo "$GITHUB_REPOSITORY" \
+              --arg main "$DEFAULT_BRANCH" '
+              .user.login == $app and .user.type == "Bot" and .base.ref == $main
+              and .head.repo.full_name == $repo and (.head.ref | startswith("version/"))' \
+              "$RUNNER_TEMP/own.json" > /dev/null; then
+            echo "own=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$(jq -r .head.sha "$RUNNER_TEMP/own.json")" != "$HEAD_SHA" ]]; then
+            echo "The PR changed while the review was starting."
+            exit 1
+          fi
+          {
+            echo "own=true"
+            echo "title=$(jq -r .title "$RUNNER_TEMP/own.json")"
+            echo "branch=$(jq -r .head.ref "$RUNNER_TEMP/own.json")"
+            echo "base=$(jq -r .base.sha "$RUNNER_TEMP/own.json")"
+          } >> "$GITHUB_OUTPUT"
+
+      # THE SCRIPT IS THIS WORKFLOW'S OWN, FROM THE SAME COMMIT, never the pull request's: the pull
+      # request's tree stays data (`source`). No `ref`: the checkout takes the commit this workflow
+      # was read from. Node's type stripping runs it, so the Node `.nvmrc` names comes with it.
+      - name: Read the release's script from this workflow's commit
+        if: steps.own.outputs.own == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: trusted
+          sparse-checkout: |
+            scripts/nightly-release.ts
+            .nvmrc
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Set up the Node the release's script runs on
+        if: steps.own.outputs.own == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: trusted/.nvmrc
+
+      - name: Check the release's own pull request by its contents
+        if: steps.own.outputs.own == 'true'
+        id: contents
+        shell: bash
+        env:
+          TITLE: ${{ steps.own.outputs.title }}
+          BRANCH: ${{ steps.own.outputs.branch }}
+          BASE_SHA: ${{ steps.own.outputs.base }}
+        run: |
+          node trusted/scripts/nightly-release.ts own --root source --title "$TITLE" \
+            --branch "$BRANCH" --base "$BASE_SHA" --head "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          echo "#$PR_NUMBER is one of the release's own pull requests: $(grep '^verdict=' "$GITHUB_OUTPUT" | tail -n 1)"
+
+      - name: Install verified Claude Code
+        if: steps.need.outputs.needed == 'true' && steps.own.outputs.own != 'true'
         shell: bash
         run: |
           version=2.1.332
@@ -345,7 +428,7 @@ jobs:
       # ends as a failure and `publish` says "Review unavailable". Stopped by the job's limit it
       # would end as cancelled, which is what a replaced review is, and nothing would be said.
       - name: Review with Opus
-        if: steps.need.outputs.needed == 'true'
+        if: steps.need.outputs.needed == 'true' && steps.own.outputs.own != 'true'
         id: opus
         timeout-minutes: 15
         shell: bash

@@ -156,7 +156,9 @@ live-service validation in the pull request.
 The Opus workflow reviews eligible pull requests once CI has finished on their head, with CI's
 result for that head (the run, its conclusion and each job's) as evidence, and posts its findings
 and an `opus/semantic-review` commit status. It reviews open, non-draft pull requests from branches in
-this repository, excluding Dependabot; it does not review forks. A maintainer can request another
+this repository, excluding Dependabot; it does not review forks. The nightly release's own pull
+requests are checked by their contents instead, without the model ([docs/RELEASING.md](docs/RELEASING.md)).
+A maintainer can request another
 review with `gh workflow run opus-semantic-review.yml -R BeeverForge/beeverforge-panel -f pr=NUMBER`.
 The review requires a linked issue authored by a repository writer or the BeeverForge factory app,
 or a linked issue with a maintainer's scope-confirming comment; otherwise a pass is inconclusive.

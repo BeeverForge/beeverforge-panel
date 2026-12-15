@@ -2,7 +2,8 @@
 // The nightly release's decisions (BeeverForge/beeverforge-panel#217). Each is asked here with
 // GitHub and git replaced by a script of answers; the workflow is read, parsed, and held to the
 // names the script uses.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -42,6 +43,8 @@ import {
   nextDevelopment,
   nightOf,
   open,
+  ownPullRequest,
+  ownReport,
   plan,
   published,
   rerunGo,
@@ -991,5 +994,264 @@ describe("the workflow", () => {
     const step = nightly.jobs.tag!.steps.find((one) => /git tag -a/.test(one.run ?? ""))!;
     expect(step.run!.indexOf('node scripts/release-version.mjs "$TAG"')).toBeGreaterThanOrEqual(0);
     expect(step.run!.indexOf("release-version.mjs")).toBeLessThan(step.run!.indexOf("git tag -a"));
+  });
+});
+
+// ── the review of the release's own pull requests (#349) ────────────────────────────────────────
+
+const RELEASE_BOT = "beeverforge-release[bot]";
+
+function gitIn(root: string, ...args: string[]): string {
+  const done = spawnSync("git", ["-c", `user.name=${RELEASE_BOT}`, "-c", `user.email=1+${RELEASE_BOT}@users.noreply.github.com`, "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
+  if (done.status !== 0) throw new Error(`git ${args.join(" ")}: ${done.stderr}`);
+  return done.stdout.trim();
+}
+
+function committed(root: string, message: string) {
+  gitIn(root, "add", "-A");
+  gitIn(root, "commit", "-q", "-m", message);
+}
+
+/** A file of the package, changed by `edit` and written as npm writes it. */
+function rewritten(root: string, file: string, edit: (json: Record<string, Record<string, unknown>>) => void) {
+  const json = JSON.parse(readFileSync(join(root, file), "utf8"));
+  edit(json);
+  writeFileSync(join(root, file), `${JSON.stringify(json, null, 2)}\n`);
+}
+
+/** The release's own pull requests as `open` writes them, with `declare`, and pull requests that
+ *  hold more or less, in one repository:
+ *    · `main`, which declares 0.1.4-dev.0; `main-moved`, one commit past it;
+ *    · `version/0.1.4`, the version pull request, and `version/0.1.5-dev.0` on it;
+ *    · `more/…`, the version pull request and one commit more (`more/submodule` adds a submodule
+ *      and a `.gitmodules` that says to ignore it), and `fewer/lock`, which leaves the lockfile out. */
+function releases(): string {
+  const root = folder();
+  gitIn(root, "init", "-q", "-b", "main");
+  packageAt(root, "0.1.4-dev.0");
+  writeFileSync(join(root, "app.ts"), "export const answer = 42;\n");
+  committed(root, "the panel, before its release");
+  gitIn(root, "switch", "-q", "-c", "main-moved");
+  writeFileSync(join(root, "later.ts"), "export const later = true;\n");
+  committed(root, "merged after the version branch was made");
+  gitIn(root, "switch", "-q", "-c", "version/0.1.4", "main");
+  declare(root, "0.1.4");
+  committed(root, "The package declares 0.1.4");
+  gitIn(root, "switch", "-q", "-c", "version/0.1.5-dev.0");
+  declare(root, "0.1.5-dev.0");
+  committed(root, "The package declares 0.1.5-dev.0");
+  const more = (branch: string, change: () => void) => {
+    gitIn(root, "switch", "-q", "-c", branch, "version/0.1.4");
+    change();
+    committed(root, `The package declares 0.1.4, and ${branch}`);
+  };
+  more("more/code", () => writeFileSync(join(root, "app.ts"), "export const answer = 43;\n"));
+  more("more/dependency", () => rewritten(root, PACKAGE_FILE, (json) => void (json.dependencies!["left-pad"] = "^1.3.0")));
+  more("more/lock", () => rewritten(root, LOCK_FILE, (json) => void ((json.packages!["node_modules/react"] as Record<string, string>).version = "19.0.1")));
+  gitIn(root, "switch", "-q", "-c", "fewer/lock", "main");
+  declare(root, "0.1.4");
+  gitIn(root, "checkout", "main", "--", LOCK_FILE);
+  committed(root, "The package declares 0.1.4, with the lockfile left behind");
+  gitIn(root, "switch", "-q", "-c", "more/submodule", "version/0.1.4");
+  writeFileSync(join(root, ".gitmodules"), '[submodule "lib"]\n\tpath = lib\n\turl = https://example.invalid/lib.git\n\tignore = all\n');
+  gitIn(root, "add", "--", ".gitmodules");
+  gitIn(root, "update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},lib`);
+  gitIn(root, "commit", "-q", "-m", "The package declares 0.1.4, and a submodule to be ignored");
+  gitIn(root, "switch", "-q", "--detach", "main");
+  return root;
+}
+
+const PACKAGE_FILE = "package.json";
+const LOCK_FILE = "package-lock.json";
+
+describe("the review of one of the release's own pull requests", () => {
+  const own = (root: string, head: string, { base = "main", title = "The package declares 0.1.4", branch = "version/0.1.4" } = {}) =>
+    ownPullRequest(title, branch, gitIn(root, "rev-parse", base), gitIn(root, "rev-parse", head), { root });
+
+  it("finds nothing more in the version pull request the release writes", () => {
+    expect(own(releases(), "version/0.1.4")).toEqual({ version: "0.1.4", problems: [] });
+  });
+
+  it("finds nothing more in the development version's", () => {
+    expect(own(releases(), "version/0.1.5-dev.0", { base: "version/0.1.4", title: "The package declares 0.1.5-dev.0", branch: "version/0.1.5-dev.0" })).toEqual({ version: "0.1.5-dev.0", problems: [] });
+  });
+
+  it("reads a version pull request main moved past from its merge base, as GitHub compares it", () => {
+    expect(own(releases(), "version/0.1.4", { base: "main-moved" }).problems).toEqual([]);
+  });
+
+  it.each([
+    ["more/code", "it changes `app.ts`, which the release does not write"],
+    ["more/dependency", "`package.json` changes more than its version, or sets it to another version than 0.1.4"],
+    ["more/lock", "`package-lock.json` changes more than its version, or sets it to another version than 0.1.4"],
+    ["fewer/lock", "it does not change `package-lock.json`, where the release writes 0.1.4"],
+  ])("names what %s holds more or less", (head, said) => {
+    expect(own(releases(), head).problems).toEqual([said]);
+  });
+
+  it("names a submodule its own .gitmodules says to ignore, standing at its head as the review's checkout does", () => {
+    const root = releases();
+    gitIn(root, "switch", "-q", "--detach", "more/submodule");
+    expect(own(root, "more/submodule").problems).toEqual(["it adds `.gitmodules`, which the release does not write", "it adds `lib`, which the release does not write"]);
+  });
+
+  it("names each file of a pull request that says another version than it writes", () => {
+    expect(own(releases(), "version/0.1.4", { title: "The package declares 0.1.5", branch: "version/0.1.5" })).toEqual({
+      version: "0.1.5",
+      problems: ["`package.json` changes more than its version, or sets it to another version than 0.1.5", "`package-lock.json` changes more than its version, or sets it to another version than 0.1.5"],
+    });
+  });
+
+  it("names a branch that is not its version's", () => {
+    expect(own(releases(), "version/0.1.4", { branch: "fix/the-version" }).problems).toEqual(["its branch is `fix/the-version`, where the release writes `version/0.1.4`"]);
+  });
+
+  it.each(["Fix the version", "The package declares 0.1.4-rc.1", "The package declares 0.1.4 (#347)"])("reads nothing for a title that is not a release's own: %s", (title) => {
+    const { run, calls } = scripted([]);
+    expect(ownPullRequest(title, "version/x", "a".repeat(40), "b".repeat(40), { run }).problems).toEqual([
+      `its title, ${JSON.stringify(title)}, is not \`The package declares x.y.z\` or \`The package declares x.y.z-dev.0\``,
+    ]);
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    ["main", "b".repeat(40)],
+    ["a".repeat(40), "--output=x"],
+    ["A".repeat(40), "b".repeat(40)],
+  ])("asks git nothing about a base %s or a head %s that is not a commit id", (base, head) => {
+    const { run, calls } = scripted([]);
+    expect(() => ownPullRequest("The package declares 0.1.4", "version/0.1.4", base, head, { run })).toThrow(/have to be commit ids/);
+    expect(calls).toEqual([]);
+  });
+
+  it("reports what was read, and each thing it found", () => {
+    const passed = ownReport("0.1.4", []);
+    expect(passed.verdict).toBe("pass");
+    expect(passed.report.startsWith(`**Verdict: pass.** One of the release's own pull requests, which holds exactly what #${SCOPE} lists for \`0.1.4\``)).toBe(true);
+    expect(passed.report).toContain("without the model");
+    expect(passed.report).toContain("CI is not read here");
+    const refused = ownReport("0.1.4", ["one thing", "another"]);
+    expect(refused.verdict).toBe("changes_requested");
+    expect(refused.report).toContain("This one does not:\n\n- one thing\n- another\n\n");
+  });
+
+  it("writes the verdict and the report as the review's outputs: key=value lines, the report one line of JSON", () => {
+    const root = releases();
+    const said: string[] = [];
+    const write = vi.spyOn(process.stdout, "write").mockImplementation((text) => (said.push(String(text)), true));
+    try {
+      expect(main(["own", "--root", root, "--title", "The package declares 0.1.4", "--branch", "version/0.1.4", "--base", gitIn(root, "rev-parse", "main"), "--head", gitIn(root, "rev-parse", "version/0.1.4")], {})).toBe(0);
+    } finally {
+      write.mockRestore();
+    }
+    const [verdictLine, reportLine, ...rest] = said.join("").split("\n");
+    expect(verdictLine).toBe("verdict=pass");
+    expect(JSON.parse(reportLine!.replace(/^report=/, ""))).toBe(ownReport("0.1.4", []).report);
+    expect(rest).toEqual([""]);
+  });
+});
+
+interface ReviewStep extends Omit<Step, "with"> { with?: Record<string, string | boolean | number> }
+const review = parse(readFileSync(new URL("../.github/workflows/opus-semantic-review.yml", import.meta.url), "utf8")) as {
+  env: Record<string, string>;
+  jobs: Record<string, { outputs: Record<string, string>; steps: ReviewStep[] }>;
+};
+const reviewStep = (name: string) => review.jobs.review!.steps.find((step) => step.name === name)!;
+
+describe("the review's workflow, for one of the release's own pull requests", () => {
+  it("knows the release App's bot by its name", () => {
+    expect(review.env.RELEASE_APP).toBe(RELEASE_BOT);
+  });
+
+  it("checks it with this workflow's own script before the model is installed, and takes its verdict", () => {
+    const names = review.jobs.review!.steps.map((step) => step.name ?? "");
+    const order = ["Read the PR tree", "Is this one of the release's own pull requests", "Read the release's script from this workflow's commit", "Set up the Node the release's script runs on", "Check the release's own pull request by its contents", "Install verified Claude Code", "Review with Opus"].map((name) => names.indexOf(name));
+    expect(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1]!))).toBe(true);
+    expect(reviewStep("Read the PR tree").with?.["fetch-depth"]).toBe(0);
+    expect(reviewStep("Read the release's script from this workflow's commit").with).toEqual({
+      path: "trusted", "sparse-checkout": "scripts/nightly-release.ts\n.nvmrc\n", "sparse-checkout-cone-mode": false, "persist-credentials": false,
+    });
+    expect(reviewStep("Set up the Node the release's script runs on").uses).toMatch(/^actions\/setup-node@[0-9a-f]{40}$/);
+    expect(reviewStep("Set up the Node the release's script runs on").with).toEqual({ "node-version-file": "trusted/.nvmrc" });
+    for (const name of ["Read the release's script from this workflow's commit", "Set up the Node the release's script runs on", "Check the release's own pull request by its contents"]) {
+      expect(reviewStep(name).if).toBe("steps.own.outputs.own == 'true'");
+    }
+    for (const name of ["Install verified Claude Code", "Review with Opus"]) {
+      expect(reviewStep(name).if).toBe("steps.need.outputs.needed == 'true' && steps.own.outputs.own != 'true'");
+    }
+    expect(review.jobs.review!.outputs.verdict).toBe("${{ steps.contents.outputs.verdict || steps.opus.outputs.verdict }}");
+    expect(review.jobs.review!.outputs.report).toBe("${{ steps.contents.outputs.report || steps.opus.outputs.report }}");
+  });
+});
+
+// The two steps' own scripts, run by bash as the runner runs them. Linux only, which is where the
+// workflow runs: a Windows machine's `bash` may be anything.
+describe.skipIf(process.platform === "win32")("the review's steps, for one of the release's own pull requests", () => {
+  /** A step's script, with `gh api` answering pull request 9 from `pull`, its outputs read back. */
+  function ran(name: string, env: Record<string, string>, pull?: unknown) {
+    const work = folder();
+    const answer = join(work, "pull.json");
+    writeFileSync(answer, JSON.stringify(pull ?? {}));
+    const output = join(work, "github-output");
+    writeFileSync(output, "");
+    const done = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", `gh() { cat "$ANSWER"; }\n${reviewStep(name).run}`], {
+      cwd: env.CWD ?? work,
+      encoding: "utf8",
+      env: { PATH: process.env.PATH, HOME: work, RUNNER_TEMP: work, GITHUB_OUTPUT: output, GITHUB_REPOSITORY: REPO, PR_NUMBER: "9", RELEASE_APP: review.env.RELEASE_APP!, ANSWER: answer, ...env },
+    });
+    const outputs = Object.fromEntries(readFileSync(output, "utf8").split("\n").filter(Boolean).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
+    return { done, outputs };
+  }
+
+  const pull = (more: { login?: string; type?: string; branch?: string; into?: string; repo?: string; head?: string } = {}) => ({
+    number: 9, title: "The package declares 0.1.4",
+    user: { login: more.login ?? RELEASE_BOT, type: more.type ?? "Bot" },
+    head: { ref: more.branch ?? "version/0.1.4", sha: more.head ?? "c".repeat(40), repo: { full_name: more.repo ?? REPO } },
+    base: { ref: more.into ?? "main", sha: "d".repeat(40) },
+  });
+  const isItOwn = (more: Parameters<typeof pull>[0] = {}) => ran("Is this one of the release's own pull requests", { HEAD_SHA: "c".repeat(40), DEFAULT_BRANCH: "main" }, pull(more));
+
+  it("says one of the release's own is, with what the check reads", () => {
+    const { done, outputs } = isItOwn();
+    expect(done.status, done.stderr).toBe(0);
+    expect(outputs).toEqual({ own: "true", title: "The package declares 0.1.4", branch: "version/0.1.4", base: "d".repeat(40) });
+  });
+
+  it.each([
+    ["a person's", { login: "ana", type: "User" }],
+    ["not a bot", { type: "User" }],
+    ["the factory's", { login: "beeverforge-oss[bot]" }],
+    ["not a version branch", { branch: "fix/the-version" }],
+    ["into a release branch", { into: "release/0.1" }],
+    ["from a fork", { repo: "someone/fork" }],
+  ])("leaves %s pull request to the model", (_who, more) => {
+    const { done, outputs } = isItOwn(more);
+    expect(done.status, done.stderr).toBe(0);
+    expect(outputs).toEqual({ own: "false" });
+  });
+
+  it("reviews nothing of a pull request that moved", () => {
+    const { done, outputs } = isItOwn({ head: "e".repeat(40) });
+    expect(done.status).toBe(1);
+    expect(done.stdout).toContain("The PR changed while the review was starting.");
+    expect(outputs).toEqual({});
+  });
+
+  it.each([
+    ["version/0.1.4", "pass"],
+    ["more/code", "changes_requested"],
+  ])("checks %s with the script beside the checkout: %s", (head, verdict) => {
+    const work = folder();
+    const source = releases();
+    mkdirSync(join(work, "trusted", "scripts"), { recursive: true });
+    copyFileSync(new URL("./nightly-release.ts", import.meta.url), join(work, "trusted", "scripts", "nightly-release.ts"));
+    symlinkSync(source, join(work, "source"));
+    const { done, outputs } = ran("Check the release's own pull request by its contents", {
+      CWD: work, HEAD_SHA: gitIn(source, "rev-parse", head), TITLE: "The package declares 0.1.4", BRANCH: "version/0.1.4", BASE_SHA: gitIn(source, "rev-parse", "main"),
+    });
+    expect(done.status, done.stderr).toBe(0);
+    expect(outputs.verdict).toBe(verdict);
+    expect(JSON.parse(outputs.report!).startsWith(`**Verdict: ${verdict === "pass" ? "pass" : "changes requested"}.**`)).toBe(true);
+    expect(done.stdout).toContain(`#9 is one of the release's own pull requests: verdict=${verdict}`);
   });
 });
