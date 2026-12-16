@@ -1001,8 +1001,12 @@ describe("the workflow", () => {
 
 const RELEASE_BOT = "beeverforge-release[bot]";
 
+// THE FILES AS THE RELEASE WRITES THEM, ON EVERY MACHINE: Git for Windows checks text out with CRLF
+// (`core.autocrlf=true`), and `declare` then refuses a package.json npm did not write, as it
+// should. The 11 tests here that build a repository failed so on windows-latest (#350's first CI
+// run).
 function gitIn(root: string, ...args: string[]): string {
-  const done = spawnSync("git", ["-c", `user.name=${RELEASE_BOT}`, "-c", `user.email=1+${RELEASE_BOT}@users.noreply.github.com`, "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
+  const done = spawnSync("git", ["-c", `user.name=${RELEASE_BOT}`, "-c", `user.email=1+${RELEASE_BOT}@users.noreply.github.com`, "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", ...args], { cwd: root, encoding: "utf8" });
   if (done.status !== 0) throw new Error(`git ${args.join(" ")}: ${done.stderr}`);
   return done.stdout.trim();
 }
