@@ -17,6 +17,9 @@ const container = `panel-e2e-${process.pid}`;
 // Only the failing CI path needs the temporary request-boundary diagnostics (panel#344).
 const trace = process.platform === "win32" && process.env.CI ? { PANEL_TRACE_WHOAMI: "1" } : {};
 const env = { ...process.env, ...trace, PANEL_URL: `http://127.0.0.1:${image ? imagePort : 4173}` };
+// The preview's own record of it comes from a configuration beside the panel's, not from the
+// panel's, which the image builds (panel#344).
+const traced = env.PANEL_TRACE_WHOAMI === "1" ? ["--config", "scripts/whoami-trace.vite.config.ts"] : [];
 const rigUrl = env.PANEL_TARGET ?? "http://127.0.0.1:8788";
 const simulatorUrl = env.SIM_URL ?? "http://127.0.0.1:8790";
 
@@ -70,7 +73,7 @@ try {
   await ready("simulator", `${simulatorUrl}/__sim`, simulator);
   const panel = image
     ? start("panel image", imageArgs(), "docker")
-    : start("production panel", ["node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1", "--strictPort"]);
+    : start("production panel", ["node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1", "--strictPort", ...traced]);
   // Through the panel to its core: the page alone would answer before the core could be reached.
   await ready(image ? "panel image" : "production panel", `${env.PANEL_URL}/api/v1/projects`, panel);
   // Any argument this script was given goes to `playwright test`: specs, a reporter, a filter.

@@ -77,7 +77,7 @@ describe("the temporary whoami diagnostics", () => {
     }));
     vi.stubEnv("PANEL_API", `http://127.0.0.1:${backend}`);
     const server = await preview({
-      configFile: resolve(import.meta.dirname, "../vite.config.ts"),
+      configFile: resolve(import.meta.dirname, "whoami-trace.vite.config.ts"),
       logLevel: "silent",
       preview: { host: "127.0.0.1", port: 0 },
     });
@@ -90,6 +90,28 @@ describe("the temporary whoami diagnostics", () => {
       const lines = log.mock.calls.map(([line]) => String(line)).join("\n");
       expect(lines).toContain('"id":"pw-42-2","boundary":"preview","event":"received"');
       expect(lines).toContain('"id":"pw-42-2","boundary":"preview","event":"response-finished"');
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("leaves the panel's own configuration, the one the image builds, without the diagnostics", async () => {
+    vi.stubEnv("PANEL_TRACE_WHOAMI", "1");
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const backend = await listen(createServer((_req, res) => res.end("ok")));
+    vi.stubEnv("PANEL_API", `http://127.0.0.1:${backend}`);
+    const server = await preview({
+      configFile: resolve(import.meta.dirname, "../vite.config.ts"),
+      logLevel: "silent",
+      preview: { host: "127.0.0.1", port: 0 },
+    });
+    try {
+      const port = (server.httpServer.address() as AddressInfo).port;
+      const response = await fetch(`http://127.0.0.1:${port}/api/v1/whoami`, {
+        headers: { [WHOAMI_TRACE_HEADER]: "pw-42-4" },
+      });
+      expect(await response.text()).toBe("ok");
+      expect(log.mock.calls.map(([line]) => String(line)).join("\n")).not.toContain("[whoami-trace]");
     } finally {
       await server.close();
     }
@@ -109,7 +131,7 @@ describe("the temporary whoami diagnostics", () => {
     }));
     vi.stubEnv("PANEL_API", `http://127.0.0.1:${sim}`);
     const server = await preview({
-      configFile: resolve(import.meta.dirname, "../vite.config.ts"),
+      configFile: resolve(import.meta.dirname, "whoami-trace.vite.config.ts"),
       logLevel: "silent",
       preview: { host: "127.0.0.1", port: 0 },
     });

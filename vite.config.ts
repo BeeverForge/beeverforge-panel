@@ -1,19 +1,6 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { notices } from "./scripts/notices.ts";
-import { traceIncoming } from "./scripts/whoami-trace.ts";
-import type { Plugin } from "vite";
-
-// Before Vite's proxy, including in preview: record only the explicitly marked e2e request.
-const tracePreview = (): Plugin => ({
-  name: "trace-e2e-whoami",
-  configurePreviewServer(server) {
-    server.middlewares.use((req, res, next) => {
-      traceIncoming(req, res, "preview");
-      next();
-    });
-  },
-});
 
 // Where the API is. By default the factory simulator (npm run sim), which answers the engine's
 // routes itself and passes the rest to the rig; `--mode live` reads .env.live and points at a real
@@ -26,7 +13,7 @@ export default defineConfig(({ mode }) => {
   const proxied = { target: api, changeOrigin: true };
   return {
     // notices(): the build writes THIRD-PARTY-NOTICES, the licence of every package it holds (#275).
-    plugins: [react(), notices(), tracePreview()],
+    plugins: [react(), notices()],
     server: {
       // One address on every machine. Vite's default host is `localhost`, which on Windows 11 with
       // Node 24 is `::1` alone: `127.0.0.1:5173` was refused, and it is what `npm run e2e`,
