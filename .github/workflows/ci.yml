@@ -3,7 +3,11 @@
 name: CI
 
 on:
+  # AND WHEN A DRAFT IS MADE READY (#353): the Opus review follows this workflow's runs
+  # (`opus-semantic-review.yml`), and GitHub blocks the `pull_request_target` trigger the review
+  # had of its own for a draft made ready, in a public repository.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 

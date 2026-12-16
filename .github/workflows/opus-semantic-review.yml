@@ -15,11 +15,11 @@ on:
   workflow_run:
     workflows: [CI]
     types: [completed]
-  # A draft made ready starts no `CI` run. GitHub reads this trigger from the base branch, so it
-  # covers pull requests into `main`; a draft into a release branch made ready is reviewed at
-  # its next push, or by hand.
-  pull_request_target:
-    types: [ready_for_review]
+  # A DRAFT MADE READY IS A `CI` RUN TOO (#353): `CI` runs on `ready_for_review`, into any branch,
+  # and this review follows that run as it follows any other. GitHub blocks `pull_request_target`
+  # in a public repository unless an Actions event policy allows it: from 2026-12-11 every run of
+  # the trigger this file had for a draft made ready ended in `startup_failure`, with no job and
+  # no log. No workflow here may name it (`scripts/workflow-events.test.ts`).
   # By hand, any open pull request by number: one opened before this file, or a second look.
   workflow_dispatch:
     inputs:
@@ -61,10 +61,17 @@ jobs:
   # The pull request to review, read from the API whatever started the run: its number, its head,
   # and whether this review runs on it (open, not a draft, a branch of this repository, and for a
   # `CI` run the head that run is for). `CI`'s pushes to `main` and its re-runs are not reviews.
+  #
+  # NOR IS A `CI` RUN THAT WAS CANCELLED (#353). A newer run of the pull request replaced it: a
+  # push, whose own run reviews the new head, or the draft made ready, whose run is for the same
+  # head. Reviewed, the cancelled run would give that head a status with no CI result to read, and
+  # the run that replaced it would then find the head already reviewed. One a person cancelled is
+  # reviewed by hand.
   target:
     if: >-
       github.event_name != 'workflow_run' || (
         github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.conclusion != 'cancelled' &&
         github.event.workflow_run.run_attempt == 1 &&
         github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
@@ -82,7 +89,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          ASKED: ${{ github.event.pull_request.number || inputs.pr || github.event.workflow_run.pull_requests[0].number }}
+          ASKED: ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number }}
           RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           BY_HAND: ${{ github.event_name == 'workflow_dispatch' && !inputs.only_if_missing && !inputs.started_by_workflow }}
         run: |
@@ -202,8 +209,7 @@ jobs:
           fi
           echo "needed=$needed" >> "$GITHUB_OUTPUT"
 
-      # The workflow comes from `main` (or, for a draft made ready, the base branch). The PR
-      # checkout is input data only.
+      # The workflow comes from `main`. The PR checkout is input data only.
       - name: Read the PR tree
         if: steps.need.outputs.needed == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -221,8 +227,8 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          # The CI run that started this review; empty for a review asked by hand or by
-          # ready_for_review, which reads the latest CI run of the head instead.
+          # The CI run that started this review; empty for a review asked by hand, which reads
+          # the latest CI run of the head instead.
           CI_RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           mkdir context
@@ -758,7 +764,7 @@ jobs:
           else
             gh api --method POST "$endpoint" -F "body=@$RUNNER_TEMP/review.md" --silent
           fi
-          # pull_request_target runs against the base ref, so attach the verdict to the PR head explicitly.
+          # This run is not the pull request's own, so attach the verdict to the PR head explicitly.
           state=failure
           if [[ "$REVIEW_RESULT:$VERDICT" == "success:pass" ]]; then
             state=success
