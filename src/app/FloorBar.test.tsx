@@ -213,6 +213,7 @@ describe("the floor's sentence, held to its first lines", () => {
     expect(heading.hasAttribute("data-held")).toBe(true);
     const whole = await within(frame()).findByRole("button", { name: "Show all" });
     expect(whole.getAttribute("aria-expanded")).toBe("false");
+    expect(whole.getAttribute("aria-controls")).toBe(heading.id);
     await act(async () => whole.click());
     expect(heading.hasAttribute("data-held")).toBe(false);
     expect(within(frame()).getByRole("button", { name: "Show less" }).getAttribute("aria-expanded")).toBe("true");

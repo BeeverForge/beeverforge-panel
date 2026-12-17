@@ -49,10 +49,13 @@ test("the floor gives the command, the poller's facts, what else is true and the
   await expect(floor.locator("code", { hasText: PROVE })).toHaveCount(1);
   await expect(floor.locator("code", { hasText: PROVE })).toBeVisible();
   await expect(floor.getByText("the poller last fired 3s ago · it ticks every 20s")).toBeVisible();
-  await expect(floor.getByRole("list", { name: "Also true" }).getByRole("listitem")).toHaveText([
-    "Also — the tracker's budget is spent — pickups wait until it refills",
-    "and 2 more",
-  ]);
+  const also = floor.getByRole("list", { name: "Also true" });
+  await expect(also.getByRole("listitem")).toHaveText(["Also — the tracker's budget is spent — pickups wait until it refills"]);
+  // The server's count is of causes of every kind, so it is said after all of them, not as one of
+  // the factory's own (#359).
+  const more = floor.getByText("and 2 more", { exact: true });
+  await expect(more).toBeVisible();
+  expect(await also.evaluate((list, after) => Boolean(list.compareDocumentPosition(after!) & Node.DOCUMENT_POSITION_FOLLOWING), await more.elementHandle())).toBe(true);
   await expect(floor.getByText("Tracker budget low: github graphql, 12 of 5000 left, refills at 14:20 UTC")).toBeVisible();
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await seriousViolations(page)).toEqual([]);

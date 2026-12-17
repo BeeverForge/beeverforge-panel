@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { q } from "../api/queries";
 import { useScope } from "../api/scope";
 import { useWords } from "../api/words";
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { endedWord } from "../live/gate";
 import { useLive, STALE_AFTER_MS } from "../live/status";
 import { useFloorHeard } from "../live/heard";
@@ -278,6 +278,7 @@ function BuildSplit() {
  *  is given all of it either way. A new sentence starts held again. */
 function Headline({ children, text }: { children: ReactNode; text: string }) {
   const ref = useRef<HTMLHeadingElement>(null);
+  const id = useId();
   const [whole, setWhole] = useState(false);
   const [over, setOver] = useState(false);
   const [said, setSaid] = useState(text);
@@ -296,11 +297,11 @@ function Headline({ children, text }: { children: ReactNode; text: string }) {
   }, [text, whole]);
   return (
     <>
-      <h1 ref={ref} data-held={whole ? undefined : ""}>
+      <h1 ref={ref} id={id} data-held={whole ? undefined : ""}>
         {children}
       </h1>
       {(over || whole) && (
-        <button type="button" className={s.whole} aria-expanded={whole} onClick={() => setWhole((w) => !w)}>
+        <button type="button" className={s.whole} aria-expanded={whole} aria-controls={id} onClick={() => setWhole((w) => !w)}>
           {whole ? "Show less" : "Show all"}
         </button>
       )}
