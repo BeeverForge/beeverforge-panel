@@ -166,6 +166,18 @@ components:
     rounded: "{rounded.pill}"
     padding: "0 11px"
     height: "26px"
+  line-tag:
+    backgroundColor: "transparent"
+    textColor: "{colors.text}"
+    typography: "{typography.label}"
+    rounded: "{rounded.r-1}"
+    padding: "0 9px"
+    height: "24px"
+  census-tile:
+    backgroundColor: "{colors.idle}"
+    rounded: "{rounded.r-1}"
+    width: "10px"
+    height: "18px"
   cabinet:
     backgroundColor: "{colors.cabinet}"
     textColor: "{colors.text}"
@@ -275,7 +287,7 @@ Confirmed rejections: gradients, glows and grain; a second reversed plate; decor
 A near-neutral ink and cream kit with four state colours that each mean one thing; nothing on the floor is coloured for decoration.
 
 ### Primary
-- **Kanban Gold** (#d4a24c): a card that is moving, and nothing else. The running card's 5px band and its blinking foot dot, the running line's state word, the census "working" dot, the line page's current station band and mark, the band on board cards in In progress and In review. It is the brand gold, so it is spent only on motion.
+- **Kanban Gold** (#d4a24c): a card that is moving, and nothing else. The running card's 5px band and its blinking foot dot, the running line's state word, the census's "working" tiles, the line page's current station band and mark, the band on board cards in In progress and In review. It is the brand gold, so it is spent only on motion.
 
 ### Secondary
 - **Reversed-Plate Red** (#c2372d): the one red plate for the oldest ask, the 3px band and bold kind word on every other ask strip, the held card's band and dot, the held pip, the line page's held station. Also every red mark printed on cream stock (a failed gate, a review warning on a strip), because it holds AA on cream.
@@ -316,13 +328,13 @@ A near-neutral ink and cream kit with four state colours that each mean one thin
 **Character:** One sturdy grotesque does all the work. The interface sets it at normal width; card stock sets the same family narrow, at 84% on the width axis, so a card reads as printed matter without a second typeface. Numerals are tabular everywhere, so ticking times and costs never shift.
 
 ### Hierarchy
-- **Display** (600, 24px, 1.2, -0.02em): the floor sentence, balanced across lines; page titles (Board, a line's name, Costs) use the same size at 700. Drops to 18px under 700px.
+- **Display** (600, 24px, 1.2, -0.02em): the floor sentence, balanced across lines and held to two (three on a phone) with a Show all link under it, since a held card's note can be the whole of it; page titles (Board, a line's name, Costs) use the same size at 700. Drops to 18px under 700px.
 - **Headline** (600, 18px, 1.25, -0.01em): the live station's card title on the line page, the idle line's state word (700), section figures.
 - **Title** (600, 15px, 1.3, -0.01em): section heads (Needs you, Recently finished, Runs, Tech lead), dialog titles, the brand name (700), and the plate's question.
 - **Subtitle** (600, 14px, -0.01em): line names in the cabinet; the Needs you question uses 14px at 400 with 1.38 leading.
 - **Body** (400, 13px, 1.4): the interface default. Notes and explanations open to 1.45–1.5; long sentences cap between 62ch (the plate question) and 90ch (the floor detail).
 - **Label** (600, 12px): buttons, state words, chip counts, field labels.
-- **Small** (400, 12px): times, freshness, census chips, secondary meta.
+- **Small** (400, 12px): times, freshness, the census's counts, secondary meta.
 - **Caption** (600, 11px, 1.3): definition labels (Running for, Spent), table headers, the card number; sentence case.
 - **Card title** (600, 13px, 1.18, width 84%): kanban and board card titles; clamped to three lines, two when held.
 - **Card meta** (400, 11px, 1.3, width 84%): the card's top line (number, cost) and its one detail line.
@@ -334,7 +346,7 @@ A near-neutral ink and cream kit with four state colours that each mean one thin
 
 ## Layout
 
-A fixed shell, then a two-column floor. The top bar is 56px, sticky, on Night Floor with a hairline beneath, and there is only one. Outside a line it holds the mark and name, then on the right the live-link pill, Sign out, the theme button and a 280px Find field with its shortcut: no page links, because the floor is the list of lines. Inside a line the same bar holds the mark with “Floor” beside it (the way back, named; not for a product credential, which has no floor), the line picker, and the line's pages (Line, Board, Logs, Costs, Product, Requirements), then the same right-hand side with a 200px Find, 130px below 1280px so the line's name shows whole. Under it, on the floor, the floor sentence row (16px top, 24px sides) carries the server's sentence at display size, the census chips, and freshness pushed to the right.
+A fixed shell, then a two-column floor. The top bar is 56px, sticky, on Night Floor with a hairline beneath, and there is only one. Outside a line it holds the mark and name, then on the right the live-link pill, Sign out, the theme button and a 280px Find field with its shortcut: no page links, because the floor is the list of lines. Inside a line the same bar holds the mark with “Floor” beside it (the way back, named; not for a product credential, which has no floor), the line picker, and the line's pages (Line, Board, Logs, Costs, Product, Requirements), then the same right-hand side with a 200px Find, 130px below 1280px so the line's name shows whole. Under it, on the floor, the floor's verdict (18px top, 24px sides) carries the server's sentence at display size (68ch) with its command, the poller's facts and the pickup action beneath it; the census strip; and freshness pushed to the right. Below them, across the full width, come the factory's own demoted causes in full and then, under a hairline, the lines that the line-bound causes name (see The Floor's Verdict).
 
 The floor grid is the cabinet in a flexible column and a 340px Needs you column, 22px apart, inside a 24px page gutter. The cabinet's grid is a 172px line column plus eight equal station columns. A row holding a card is at least 148px tall, an idle row 64px, the head 34px; every pigeonhole pads its content by 6px. A held line adds a second grid row under its stations for the plate or strip. Recently finished runs list below the cabinet as ruled rows, number, title, when, state and a right-aligned cost.
 
@@ -346,7 +358,7 @@ The rhythm is literal pixels on a 2px grid: 6 inside pigeonholes, 10 between lis
 
 Responsive changes:
 - **1280px:** below it the product room's rail is a drawer over the conversation, opened from the conversation's head, with a scrim; the panel still sits beside the conversation.
-- **1180px:** floor and line grids stack to one column; Needs you moves above the cabinet.
+- **1180px:** floor and line grids stack to one column; Needs you moves above the cabinet. The floor's census strip moves under the sentence, freshness stays at the right.
 - **1100px:** the top bar's Find text becomes screen-reader-only; its icon remains. A line's bar moves the theme and Sign out under More, with The floor, each by name, and drops the word beside the mark; a line's pages keep their names, and down to 900px drop their icons, so the six fit beside the line's name.
 - **900px:** the cabinet folds to one strip per line. The station head hides, empty and passed cells hide, the line's stations show as a row of 16×6px pips (green passed, gold here, red held, outlined ahead), the plate or strip runs full width without its notch, and a held card's own slot hides because the pips already say where it is. Below 900px a line's bar lists its pages under the current page's name and shrinks the live pill to its dot while the page is live, or for the first two seconds of connecting; anything else says so in words on a row of its own.
 - **760px:** line pages go single column; the station strip scrolls. In the product room the rail and the panel become sheets over the conversation, each with a way back, and the conversation keeps its draft behind them. A view left open is not opened again on a phone, where it would cover the conversation.
@@ -394,7 +406,7 @@ Compact, typographic and colourless: the decision is filled in the text colour, 
 
 ### Chips
 - **Style:** pill outline in Hairline, 26px tall, 12px Warm Grey text with the count in semibold Cream Print and a 7px state dot leading.
-- **State:** census chips on the floor sentence (working in gold, needs you in coral); the Needs you count chip takes a coral-tinted outline when anything is waiting. Board labels on cream stock are pill tints of Black Print at 8%.
+- **State:** the Needs you count chip takes a coral-tinted outline when anything is waiting. Board labels on cream stock are pill tints of Black Print at 8%.
 - **For you:** the Needs you chip made a button, in the product room's head: a dot (coral while anything waits, idle otherwise), the words and the count, with the coral-tinted outline while anything waits. When what waits could not be read it shows an alert icon and no count, and says so to a screen reader; it never shows 0 for an unread list.
 
 ### Cards / Containers
@@ -418,6 +430,12 @@ Compact, typographic and colourless: the decision is filled in the text colour, 
 
 ### The Cabinet (signature)
 One Cabinet Ink field with a 6px corner and a Hairline border, ruled into a grid: a 172px line column and eight station columns divided by hairlines. Its head row names the stations in 11px semibold capitals, tracked 0.06em, in Muted Pewter. These are the pigeonhole column headers, the only uppercase text in the system, and they belong to the cabinet alone. Each line's label cell holds the line name (14px semibold link), its state word (12px semibold; gold only while running, coral for warn and error, Pause Blue for clock, Warm Grey otherwise), where its card is, and the pickup switch at the foot. A passed station shows the 18px Tick Green circle top-left and its duration bottom-right; an empty station is a faint Slot Edge outline at 55%; a station a single-agent line skips shows an em dash; an idle line is one dashed slot across all eight columns with the server's clause in it.
+
+### The Floor's Verdict
+The factory's one answer, above the cabinet: the server's sentence, the command that fixes it, the census, freshness and what else is true. The sentence is held to two lines (three under 700px); "Show all" (12px semibold Warm Grey, underlined, `aria-expanded`) gives the rest, and a new sentence starts held again. Held is a look: the heading carries the whole sentence for a screen reader. It speaks for the factory only. **A demoted cause the server ties to a line (one with a `project`) is not written again here**, because that line's row in the cabinet and the Needs you column already say it.
+- **Factory causes** (no `project`: the poller, the engine, the builds, the budget, the slots) are listed in full under the sentence, each with its dot, "Also —", the server's clause and its command written once. The server's "and N more" counts causes of every kind, so it is said last, under all of the bar, and never as part of this list.
+- **Line tags:** under a Hairline, "Also on their lines" in 12px Muted Pewter, then one group per server word ("Stopped", "Needs you", "Waiting on a clock") with its dot and the word in its level's colour, then each line as a 24px tag (the Working group, a card that is moving, takes Kanban Gold, told from the server's `running` cause and not from its word): a 3px slot corner, Strong Rule outline, 12px semibold Cream Print, hover 8% wash. A tag is a link to the line; it carries the server's clause(s) as its tooltip and in screen-reader text. A line two causes name under one word is one tag.
+- **Census strip:** one tile per line, 10×18px with the 3px slot corner and a 2px gap, grouped by state in the order working, need you, waiting, armed, stopped, unknown, with the count in words under each group ("7 stopped", 12px, the number semibold in Cream Print). Filled means something is on the line: gold working, coral need you, Pause Blue waiting; Idle Pewter armed. Stopped is an alarm outline (1.5px inset), unknown a Muted Pewter outline, and a state with no line is one dashed Slot Edge slot. Working and need you are always shown, the others only when they have a line. The tiles are aria-hidden; the counts are what is read. Tiles narrow to 7, 4 and 2px past 16, 32 and 64 lines.
 
 ### The Kanban Card (signature)
 Cream stock with a 5px Kanban Gold band, sitting in the slot of the station it is at, set at 84% width. Top line: the card number (11px bold Stock Grey, a link) left, the cost right. Then the title (13px semibold, three lines), then one detail line: the newest log line, or, while validating, the gates passing in Printed Green with failures in plate red. The foot right-aligns the time at this station in semibold and the run's time after a slash in Stock Faint, with a 6px gold dot on the left that blinks every 1.6s while it works. Paused on a usage limit: band and dot turn Pause Blue and stop. Held: band and dot turn plate red, and the title clamps to two lines. When the server says it moved, the card travels to the next pigeonhole as one shared-layout spring (stiffness 420, damping 38).
@@ -454,6 +472,10 @@ Two ink columns beside the conversation, on Night Floor with a Hairline toward i
 **The Three Tiers Rule.** Primary decides, plain redirects, quiet ends or dismisses. No fourth tier and no coloured buttons; an ask's answers keep these tiers on ink, on the plate and on stock.
 
 **The Answer In Place Rule.** Answers are drawn on the ask itself (the plate, the strip, the Needs you item, the line page) with the same buttons in the same order; answering never opens another page.
+
+**The Named Tile Rule.** A census tile never stands alone: every group is named under its tiles in words, and stopped is an outline where need you is filled, because gold and the two coral states are not told apart by colour alone.
+
+**The Line Speaks For Itself Rule.** The floor's verdict speaks for the factory. A cause the server ties to a line is said on that line's row and in Needs you; the verdict names the line as a tag and does not write its sentence again.
 
 ## Do's and Don'ts
 

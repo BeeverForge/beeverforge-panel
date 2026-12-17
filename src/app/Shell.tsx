@@ -6,20 +6,20 @@ import { useQuery } from "@tanstack/react-query";
 import { q } from "../api/queries";
 import { useScope } from "../api/scope";
 import { useWords } from "../api/words";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { endedWord } from "../live/gate";
 import { useLive, STALE_AFTER_MS } from "../live/status";
 import { useFloorHeard } from "../live/heard";
 import { useEngine, useFloor } from "../live/useLiveQueries";
 import { ago, exactly, useNow } from "../live/clock";
-import { Chip, Dot, Skeleton } from "../ui/Button";
+import { Dot, Skeleton } from "../ui/Button";
 import { Icon, Mark } from "../ui/Icon";
 import { Said } from "../ui/text";
 import { safeHref } from "../ui/safeHref";
 import { Toaster } from "../ui/toast";
 import { usePickup } from "../features/answer/useAnswer";
 import { Budget } from "../features/floor/Budget";
-import { AlsoCauses, Command, commandBeside, Meta } from "../features/floor/Verdict";
+import { AlsoCauses, CensusStrip, Command, commandBeside, FactoryCauses, Meta, MoreCauses, OnTheirLines } from "../features/floor/Verdict";
 // Loaded the first time somebody opens it: most visits never do.
 const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ default: m.CommandPalette })));
 import type { FloorRead } from "../api/types";
@@ -273,6 +273,41 @@ function BuildSplit() {
   );
 }
 
+/** The floor's sentence, held to a few lines. The server words it, and a held card's own note can
+ *  be the whole of it, a paragraph at headline size; the rest is a button away, and a screen reader
+ *  is given all of it either way. A new sentence starts held again. */
+function Headline({ children, text }: { children: ReactNode; text: string }) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  const [whole, setWhole] = useState(false);
+  const [over, setOver] = useState(false);
+  const [said, setSaid] = useState(text);
+  if (said !== text) {
+    setSaid(text);
+    setWhole(false);
+  }
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setOver(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [text, whole]);
+  return (
+    <>
+      <h1 ref={ref} data-held={whole ? undefined : ""}>
+        {children}
+      </h1>
+      {(over || whole) && (
+        <button type="button" className={s.whole} aria-expanded={whole} onClick={() => setWhole((w) => !w)}>
+          {whole ? "Show less" : "Show all"}
+        </button>
+      )}
+    </>
+  );
+}
+
 /** The factory's verdict, as the server words it: the sentence, the command that fixes what it
  *  names, what the poller last did and the causes it demoted (#81); how fresh this page's view of it
  *  is, and the trackers' budget, which can hold a card in TO-DO when nothing else does. */
@@ -310,9 +345,9 @@ function FloorBar({ project }: { project: string }) {
           ) : !f ? (
             <h1>Unknown — this page could not read the floor.</h1>
           ) : (
-            <h1>
+            <Headline text={`${f.word} — ${f.clause ?? ""}`}>
               <span className={s.word}>{f.word}</span> — <Said text={f.clause ?? ""} />
-            </h1>
+            </Headline>
           )}
           {cmd && <Command cmd={cmd} />}
           {(heard?.detail ?? f?.detail) && (
@@ -323,19 +358,19 @@ function FloorBar({ project }: { project: string }) {
         </div>
         {/* Outside the live region: it changes with every read, and is evidence, not news. */}
         <Meta meta={f?.meta} />
+        {f?.actions?.some((a) => a.key === "enable") && (
+          <div className={s.floorActions}>
+            {f.actions
+              .filter((a) => a.key === "enable" && a.project)
+              .map((a) => (
+                <button key={a.project} type="button" className={s.floorAction} onClick={() => pickup.mutate({ project: a.project!, enabled: true })}>
+                  {a.label}
+                </button>
+              ))}
+          </div>
+        )}
       </div>
-      {census && !project && (
-        <div className={s.chips}>
-          {(["working", "needs", "clock", "armed", "stopped"] as const)
-            .filter((k) => census[k] || k === "working" || k === "needs")
-            .map((k) => (
-              <Chip key={k}>
-                <Dot tone={k === "working" ? "run" : k === "needs" || k === "stopped" ? "alarm" : k === "clock" ? "clock" : "idle"} />
-                <b>{census[k] ?? 0}</b> {{ working: "working", needs: "need you", clock: "waiting", armed: "armed", stopped: "stopped" }[k]}
-              </Chip>
-            ))}
-        </div>
-      )}
+      {census && !project && <CensusStrip census={census} className={s.census} />}
       <div className={s.status}>
         <div className={s.fresh} data-stale={stale || undefined}>
           {stale
@@ -350,18 +385,17 @@ function FloorBar({ project }: { project: string }) {
         </div>
         <Budget />
       </div>
-      {f?.actions?.some((a) => a.key === "enable") && (
-        <div className={s.floorActions}>
-          {f.actions
-            .filter((a) => a.key === "enable" && a.project)
-            .map((a) => (
-              <button key={a.project} type="button" className={s.floorAction} onClick={() => pickup.mutate({ project: a.project!, enabled: true })}>
-                {a.label}
-              </button>
-            ))}
-        </div>
+      {/* The factory's own causes are said here in full; a line's are on its row below, so here
+          they are only the lines they name (#81). On a line's page every cause is that line's. */}
+      {project ? (
+        <AlsoCauses also={f?.also} more={f?.also_more} className={s.also} />
+      ) : (
+        <>
+          <FactoryCauses also={f?.also} className={s.also} />
+          <OnTheirLines also={f?.also} className={s.onLines} />
+          <MoreCauses more={f?.also_more} className={s.onLines} />
+        </>
       )}
-      <AlsoCauses also={f?.also} more={f?.also_more} className={s.also} />
     </section>
   );
 }

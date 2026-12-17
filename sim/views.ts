@@ -209,6 +209,8 @@ interface Cause {
   detail?: string;
   meta?: string;
   actions?: Record<string, unknown>[];
+  /** A line's stop seen from the whole floor while another line takes cards: said, never leading. */
+  demoted?: boolean;
 }
 
 const WORDS: Record<Cause["kind"], [string, string, string]> = {
@@ -233,14 +235,23 @@ function causes(f: Factory, project = ""): Cause[] {
   const out: Cause[] = [];
   const jobs = f.jobs.filter((j) => !project || j.project === project);
   const rows = (f.projects ?? []).filter((p) => !project || p.name === project);
+  const lineStops: Cause[] = [];
   for (const p of rows) {
     if (p.enabled === false) {
-      out.push({
+      lineStops.push({
         rung: 4, cause: "pickup_off", kind: "stopped", project: p.name, pinned: true,
         clause: `pickup for ${p.name} is off — a card in TO-DO will not be taken, whatever the engine is doing`,
         actions: [{ key: "enable", label: "Turn pickup on", tone: "primary", project: p.name }],
       });
     }
+  }
+  out.push(...lineStops);
+  // The factory is not its first line by name (`floor.ladder`): from the whole floor a line's stop
+  // leads only when no line takes a card, and then once, counted, naming none.
+  if (!project && lineStops.length) {
+    if (lineStops.length < rows.length) for (const c of lineStops) c.demoted = true;
+    else if (rows.length > 1)
+      out.push({ rung: 4, cause: "lines_stopped", kind: "stopped", project: "", clause: `pickup is off on all ${rows.length} lines — a card in TO-DO will not be taken, whatever the engine is doing` });
   }
   const needs = waiting(jobs).filter((j) => j.action?.kind !== "rate_limit");
   if (needs.length) {
@@ -276,7 +287,7 @@ function causes(f: Factory, project = ""): Cause[] {
     const one = reallyRunning[0]!;
     out.push({ rung: 7, cause: "running", kind: "working", project: one.project, clause: `${one.project} #${one.issue} · ${one.title}` });
   }
-  if (!out.length || out.every((c) => c.rung >= 8)) {
+  if (out.every((c) => c.rung >= 8 || c.demoted)) {
     const where = project ? ` in ${project}'s TO-DO` : " in TO-DO";
     out.push({
       rung: 9, cause: "armed", kind: "armed", project,
@@ -288,7 +299,7 @@ function causes(f: Factory, project = ""): Cause[] {
 }
 
 function state(f: Factory, project = "") {
-  const found = causes(f, project).sort((a, b) => a.rung - b.rung || a.project.localeCompare(b.project));
+  const found = causes(f, project).sort((a, b) => Number(Boolean(a.demoted)) - Number(Boolean(b.demoted)) || a.rung - b.rung || a.project.localeCompare(b.project));
   const win = found[0]!;
   const rest = found.slice(1);
   const pinned = rest.filter((c) => c.pinned);

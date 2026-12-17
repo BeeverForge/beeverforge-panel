@@ -159,25 +159,54 @@
     padding: 2px 5px;
   }
 
-  /* the floor's verdict */
+  /* the floor's verdict: the sentence, what fixes it and the factory's own causes on the left; the
+     lines by state and how fresh this view is on the right; the lines the demoted causes name below */
   .floor {
     display: grid;
-    grid-template-columns: minmax(0, auto) auto 1fr;
-    align-items: center;
-    column-gap: 22px;
-    row-gap: 6px;
-    padding: 16px 24px 14px;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: start;
+    column-gap: 32px;
+    row-gap: 12px;
+    padding: 18px 24px 16px;
   }
   .said,
   .sentence {
     min-width: 0;
   }
   .sentence h1 {
+    max-width: 68ch;
     font-size: var(--t-24);
     font-weight: 600;
     letter-spacing: -0.02em;
     line-height: 1.2;
     text-wrap: balance;
+  }
+  /* Held to two lines (three on a phone); the button under it gives the rest. */
+  .sentence h1[data-held] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+  .whole {
+    margin-top: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: var(--t-12);
+    font-weight: 600;
+    color: var(--text-2);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .whole:hover {
+    color: var(--text);
+  }
+  .whole:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
   .floor[data-level="warn"] .word,
   .floor[data-level="err"] .word {
@@ -197,10 +226,8 @@
     color: var(--text-2);
     max-width: 90ch;
   }
-  .chips {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
+  .census {
+    padding-top: 4px;
   }
   /* How fresh this view is, and the trackers' budget: facts about the machinery, at the side. */
   .status {
@@ -208,7 +235,8 @@
     display: grid;
     justify-items: end;
     gap: 2px;
-    max-width: 52ch;
+    max-width: 36ch;
+    padding-top: 4px;
     text-align: right;
   }
   .fresh {
@@ -221,9 +249,9 @@
     font-weight: 600;
   }
   .floorActions {
-    grid-column: 1 / -1;
     display: flex;
     gap: 8px;
+    margin-top: 12px;
   }
   .floorAction {
     height: 28px;
@@ -235,9 +263,21 @@
     font-size: var(--t-12);
     font-weight: 600;
     cursor: pointer;
+    transition: background 140ms var(--ease-out);
   }
-  /* The grid's row gap spaces it here. */
-  .floor .also {
+  .floorAction:hover {
+    background: color-mix(in srgb, var(--text) 86%, var(--ground));
+  }
+  .floorAction:active {
+    translate: 0 1px;
+  }
+  .floorAction:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  /* The grid's row gap spaces these. */
+  .floor .also,
+  .onLines {
     grid-column: 1 / -1;
     margin-top: 0;
   }
@@ -360,6 +400,17 @@
       margin: 0 0 8px;
     }
   }
+  @media (max-width: 1180px) {
+    /* The sentence keeps its measure: the lines by state go under it. */
+    .floor {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .census {
+      grid-column: 1;
+      grid-row: 2;
+      padding-top: 0;
+    }
+  }
   @media (max-width: 700px) {
     .top {
       padding: 0 12px;
@@ -397,7 +448,14 @@
     }
     .floor {
       grid-template-columns: 1fr;
-      padding: 12px;
+      row-gap: 14px;
+      padding: 14px 12px;
+    }
+    .census {
+      grid-row: auto;
+    }
+    .status {
+      padding-top: 0;
     }
     .status {
       justify-self: start;
@@ -409,6 +467,10 @@
     }
     .sentence h1 {
       font-size: var(--t-18);
+    }
+    .sentence h1[data-held] {
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
     }
     .main {
       padding: 0 12px 32px;

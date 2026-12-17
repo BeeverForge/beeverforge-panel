@@ -120,12 +120,13 @@ describe("the floor's verdict, beside its sentence", () => {
     expect(frame().textContent).not.toContain("`");
   });
 
-  it("lists the causes it demoted, each with its command written once, and how many more", async () => {
+  it("lists the factory's own causes it demoted, each with its command written once, and how many more", async () => {
+    const PULL = "docker compose --env-file .env.compose pull";
     server.floor = {
       ...ARMED,
       also: [
-        { level: "err", word: "Stopped", clause: "acme will be refused", cause: "box_gate", project: "acme", cmd: PROVE, pinned: true },
-        { level: "err", word: "Stopped", clause: `borea will be refused — run \`beeverforge box prove borea\``, cause: "box_gate", project: "borea", cmd: "beeverforge box prove borea", pinned: true },
+        { level: "err", word: "Stopped", clause: "the poller is paused — no card in TO-DO will be picked up anywhere", cause: "poller_paused", project: "", cmd: "beeverforge schedule resume", pinned: false },
+        { level: "unknown", word: "Unknown", clause: `this page was served by build a1b2c3d — run \`${PULL}\``, cause: "builds_disagree", project: "", cmd: PULL, pinned: false },
       ],
       also_more: 3,
     };
@@ -133,11 +134,117 @@ describe("the floor's verdict, beside its sentence", () => {
     const others = await screen.findByRole("list", { name: "Also true" });
     expect(frame().contains(others)).toBe(true);
     expect(within(others).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      `Also — acme will be refused ${PROVE}`,
-      "Also — borea will be refused — run beeverforge box prove borea",
-      "and 3 more",
+      "Also — the poller is paused — no card in TO-DO will be picked up anywhere beeverforge schedule resume",
+      `Also — this page was served by build a1b2c3d — run ${PULL}`,
     ]);
-    expect(written("beeverforge box prove borea")).toBe(1);
+    // The server's count is of causes of every kind, so it is said after all of them, not as more of these.
+    const more = within(frame()).getByText("and 3 more");
+    expect(others.contains(more)).toBe(false);
+    expect(others.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(written(PULL)).toBe(1);
+    expect(screen.queryByRole("list", { name: "Also on their lines" })).toBeNull();
+  });
+
+  // The user's floor of 2026-12-16: seven lines with pickup off and a held card, and the bar said
+  // each line's sentence again above the rows that already say it. A line's cause is said on its
+  // row; the bar names the line, under the server's word, and the link carries the sentence.
+  it("names the lines its demoted causes belong to, under the server's word, without a sentence of their own", async () => {
+    const off = (project: string) => `pickup for ${project} is off — a card in TO-DO will not be taken, whatever the engine is doing`;
+    server.floor = {
+      ...ARMED,
+      word: "Stopped",
+      level: "err",
+      clause: off("acme"),
+      also: [
+        { level: "err", word: "Stopped", clause: "borea will be refused — the box was never proven", cause: "box_gate", project: "borea", cmd: "beeverforge box prove borea", pinned: true },
+        { level: "err", word: "Stopped", clause: off("borea"), cause: "pickup_off", project: "borea", cmd: "", pinned: true },
+        { level: "err", word: "Stopped", clause: off("cedar"), cause: "pickup_off", project: "cedar", cmd: "", pinned: true },
+        { level: "warn", word: "Needs you", clause: "acme #7 — its pull request waits for your review and merge", cause: "needs_you", project: "acme", cmd: "", pinned: true },
+        { level: "ok", word: "Working", clause: "dune #3 · Add a login", cause: "running", project: "dune", cmd: "", pinned: false },
+      ],
+      also_more: 2,
+    };
+    open("/");
+    const lines = await screen.findByRole("list", { name: "Also on their lines" });
+    expect(frame().contains(lines)).toBe(true);
+    // Nothing of the factory's own was demoted, so there is no list of sentences at all.
+    expect(screen.queryByRole("list", { name: "Also true" })).toBeNull();
+    const stopped = within(lines).getByRole("list", { name: "Stopped" });
+    expect(within(stopped).getAllByRole("link").map((a) => a.childNodes[0]!.textContent)).toEqual(["borea", "cedar"]);
+    // A line two causes name is one link, carrying both of the server's sentences.
+    expect(within(stopped).getByRole("link", { name: /^borea/ }).textContent).toBe(`borea — borea will be refused — the box was never proven — ${off("borea")}`);
+    expect(within(stopped).getByRole("link", { name: /^cedar/ }).getAttribute("href")).toBe("/p/cedar");
+    const needs = within(lines).getByRole("list", { name: "Needs you" });
+    expect(within(needs).getByRole("link").getAttribute("href")).toBe("/p/acme");
+    // Its command is the line's row's to give: the bar does not write it.
+    expect(written("beeverforge box prove borea")).toBe(0);
+    // A card that is moving is gold, as on the cabinet, told from the server's cause and not its word;
+    // the others take the colour of their level.
+    const tone = (word: string) => within(lines).getByText(word).closest("li")?.getAttribute("data-tone");
+    expect([tone("Stopped"), tone("Needs you"), tone("Working")]).toEqual(["alarm", "alarm", "run"]);
+    // The server's count of what it left out comes after the lines, and counts causes of every kind.
+    expect(lines.compareDocumentPosition(within(frame()).getByText("and 2 more")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("the floor's sentence, held to its first lines", () => {
+  const NOTE =
+    "the documents this card delivers are written, and nothing found that they meet every criterion: Review approved it, with flags — the reviewer approved the change (score 87), and left things a person should confirm";
+
+  /** jsdom lays nothing out: a heading taller than it is shown is stated here. */
+  function overflowing(on: boolean) {
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get: () => (on ? 120 : 0) });
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => (on ? 58 : 0) });
+  }
+  afterEach(() => {
+    delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight;
+    delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+  });
+
+  it("holds a sentence longer than its lines, gives the rest a button away, and reads all of it", async () => {
+    overflowing(true);
+    server.floor = { ...ARMED, word: "Needs you", level: "warn", clause: `tar #263 — ${NOTE}` };
+    open("/");
+    await screen.findByRole("region", { name: "The floor" });
+    const heading = await within(frame()).findByRole("heading", { level: 1 });
+    await waitFor(() => expect(heading.textContent).toContain("tar #263"));
+    // Held is a look, not a cut: the whole of the server's sentence is in the heading.
+    expect(heading.textContent).toBe(`Needs you — tar #263 — ${NOTE}`);
+    expect(heading.hasAttribute("data-held")).toBe(true);
+    const whole = await within(frame()).findByRole("button", { name: "Show all" });
+    expect(whole.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => whole.click());
+    expect(heading.hasAttribute("data-held")).toBe(false);
+    expect(within(frame()).getByRole("button", { name: "Show less" }).getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("offers no button for a sentence that fits", async () => {
+    overflowing(false);
+    server.floor = { ...ARMED };
+    open("/");
+    await waitFor(() => expect(within(frame()).getByRole("heading").textContent).toBe("Armed — nothing is running"));
+    expect(within(frame()).queryByRole("button", { name: "Show all" })).toBeNull();
+  });
+});
+
+describe("the floor's lines by state", () => {
+  const states = () => within(screen.getByRole("list", { name: "Lines by state" })).getAllByRole("listitem");
+
+  it("counts the lines in each state in words, one tile for each line, and says none where none is an answer", async () => {
+    server.floor = { ...ARMED, census: { working: 0, needs: 1, clock: 0, armed: 4, stopped: 7, unknown: 1, total: 13 } };
+    open("/");
+    await waitFor(() => expect(states().map((li) => li.textContent)).toEqual(["0 working", "1 need you", "4 armed", "7 stopped", "1 unknown"]));
+    const tiles = (li: HTMLElement) => li.querySelectorAll("i:not([data-none])").length;
+    expect(states().map(tiles)).toEqual([0, 1, 4, 7, 1]);
+    // The tiles are a picture of the words beside them, not a second telling.
+    for (const li of states()) expect(li.querySelector("[aria-hidden='true']")).toBeTruthy();
+  });
+
+  it("is not drawn when the server sent no census", async () => {
+    server.floor = { ...ARMED, census: null };
+    open("/");
+    await waitFor(() => expect(within(frame()).getByRole("heading").textContent).toBe("Armed — nothing is running"));
+    expect(screen.queryByRole("list", { name: "Lines by state" })).toBeNull();
   });
 });
 
