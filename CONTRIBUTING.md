@@ -57,6 +57,12 @@ API and a real engine ([#22](https://github.com/BeeverForge/beeverforge-panel/is
 removed with the core's `panel.html` ([#21](https://github.com/BeeverForge/beeverforge-panel/issues/21)),
 as the core's ADR-0059 D8 decided.
 
+The **stage** is the other backend, and the one the simulator is to give way to: a real core, a real
+engine and a worker whose agent calls no model, started from an empty environment by
+`bash scripts/stage.bash up` (Linux, or WSL). `npm run e2e:stage` runs the specs under `e2e/stage/`
+against it, and CI's `stage` job does the same through the panel's image. [stage/README.md](stage/README.md)
+says what it starts and how a card chooses its outcome.
+
 `npm run dev:live` serves the panel in front of a real deployment instead of the simulator: the
 address is `PANEL_API` in `.env.live` (`http://127.0.0.1:8787`), and the environment's `PANEL_API`
 wins over it.
