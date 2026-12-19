@@ -199,6 +199,14 @@ test("the Cards view is read again when it is opened again, and never on a clock
   await expect.poll(boardReads, { message: "opening the view again showed what the page read when it first opened" }).toBe(2);
 });
 
+// Core: tests/test_a_refusal_is_not_an_answer.py (a read the server refused says its sentence, #97)
+test("a list of conversations the server refused says its sentence, not no conversations", async ({ page }) => {
+  const said = "the product role is not set up for this project";
+  await page.route("**/api/act/product_sessions", (r) => r.fulfill({ json: { ok: false, message: said, data: {} } }));
+  await page.goto(`/p/${PRODUCT}/product`);
+  await expect(rail(page).getByText(said)).toBeVisible();
+});
+
 // Core: tests/test_the_product_role_lives_outside_slack.py
 test.describe("the product role's reading buttons", () => {
   for (const [button, row] of [["Triage the board", "product_triage"], ["What is waiting on me", "product_pending"]] as const) {
@@ -216,7 +224,10 @@ test.describe("the product role's reading buttons", () => {
       const again = page.waitForRequest((r) => pathOf(r.url()) === `/api/act/${row}`);
       await press.click();
       await again;
-      await expect(page.getByRole("region", { name: "Notifications" })).toContainText(`${row} answered`);
+      // The report is a line of the conversation, which stays: a toast left after a few seconds (#97).
+      await expect(bubbles(page, "agent", `${row} answered`)).toBeVisible();
+      await viewButton(page, "Requirements").click();
+      await expect(bubbles(page, "agent", `${row} answered`), "the report did not stay").toBeVisible();
     });
   }
 
@@ -245,7 +256,7 @@ test.describe("the product role's reading buttons", () => {
     stream.toServer = (f) => (f.kind === "say" ? null : f);
     const paths = asked(page);
     await page.goto(`/p/${PRODUCT}/product`);
-    await page.getByRole("button", { name: /Your first conversation/ }).click();
+    await page.locator("[data-first]").click();
     await page.getByLabel(/^Message /).fill("Triage the board, please.");
     await page.getByLabel(/^Message /).press("Enter");
     await expect.poll(() => stream.says().length).toBe(1);
@@ -420,7 +431,7 @@ test.describe("the product owner's conversation", () => {
     const stream = await productStream(page);
     stream.toServer = (f) => (f.kind === "say" ? null : f);
     await page.goto(`/p/${PRODUCT}/product`);
-    await page.getByRole("button", { name: /Your first conversation/ }).click();
+    await page.locator("[data-first]").click();
     await expect(page.getByLabel(/^Message /)).toBeVisible();
     // The conversation the click opened has been handed its history: a line told before that
     // arrives is repainted away with the conversation the page left.
@@ -492,6 +503,26 @@ test.describe("the product owner's conversation", () => {
     expect(asked[0]).toMatch(/erased/);
     expect(asked[0]).toMatch(/stays/);
     expect(paths.filter((p) => p === "/api/act/product_session_delete"), "a declined delete erased the conversation").toEqual([]);
+  });
+
+  // Core: tests/test_the_product_owner_s_page.py (one's conversations are searched, #102)
+  test("one's conversations are searched by what they are called and what was last said", async ({ page }) => {
+    const stream = await productStream(page);
+    await page.goto(`/p/${PRODUCT}/product`);
+    await page.getByRole("button", { name: "New conversation" }).click();
+    const TITLE = `Quarter close questions (${Date.now()})`;
+    await page.getByLabel(/^Message /).fill(TITLE);
+    await page.getByLabel(/^Message /).press("Enter");
+    await expect.poll(() => stream.says().length).toBe(1);
+    await page.reload();
+    const conversations = rail(page);
+    await expect(conversations.getByRole("button", { name: TITLE })).toBeVisible({ timeout: 20_000 });
+    const find = conversations.getByRole("searchbox", { name: "Search your conversations" });
+    await find.fill("no conversation says this");
+    await expect(conversations.getByText("No conversation of yours matches.")).toBeVisible();
+    await expect(conversations.getByRole("button", { name: TITLE })).toHaveCount(0);
+    await find.fill("quarter close");
+    await expect(conversations.getByRole("button", { name: TITLE })).toBeVisible();
   });
 
   test("a new conversation is named by an id of its own, random, that names nobody", async ({ page }) => {

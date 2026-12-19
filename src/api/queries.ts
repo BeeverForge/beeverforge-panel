@@ -65,7 +65,9 @@ export const keys = {
   budget: ["budget"] as const,
   cockpit: (project: string) => ["cockpit", project] as const,
   boardColumns: (project: string) => ["board-columns", project] as const,
-  board: (project: string, card?: string, pr?: string) => ["board", project, card ?? "", pr ?? ""] as const,
+  // `done` is the page of delivered cards read past the window (`done=all&done_offset=`): its own key, under the board's.
+  board: (project: string, card?: string, pr?: string, done?: number) =>
+    (done === undefined ? ["board", project, card ?? "", pr ?? ""] : ["board", project, card ?? "", pr ?? "", `done:${done}`]) as readonly (string | number)[],
   journal: ["journal"] as const,
   jobDetail: (project: string, issue: string) => ["job", project, issue] as const,
   jobEvents: (project: string, issue: string) => ["job-events", project, issue] as const,
@@ -128,13 +130,17 @@ export const q = {
       queryFn: () => act("project_board_columns", { project }),
       staleTime: 60_000,
     }),
-  board: (project: string, card?: string, pr?: string) =>
+  board: (project: string, card?: string, pr?: string, done?: number) =>
     queryOptions({
-      queryKey: keys.board(project, card, pr),
+      queryKey: keys.board(project, card, pr, done),
       queryFn: ({ signal }) => {
         const search = new URLSearchParams();
         if (card) search.set("card", card);
         if (pr) search.set("pr", pr);
+        if (done !== undefined) {
+          search.set("done", "all");
+          search.set("done_offset", String(done));
+        }
         const tail = search.size ? `?${search}` : "";
         return get<BoardRead>(`/api/v1/board/${seg(project)}${tail}`, signal);
       },

@@ -57,7 +57,7 @@ describe("the tree", () => {
 
   it("fails on a weak copyleft nobody reviewed, and says how to review it", () => {
     expect(judge([pkg("axe-core", "MPL-2.0")], [])).toEqual([
-      "axe-core (development tree, node_modules/axe-core) is under MPL-2.0, which is compatible with Apache-2.0 only for a package used unmodified: add it to licence-reviews.json with the reason it is used as it is",
+      "axe-core (development tree, node_modules/axe-core) is under MPL-2.0, which is compatible with Apache-2.0 only for a package used unmodified: add it to scripts/licence-reviews.json with the reason it is used as it is",
     ]);
   });
 
@@ -67,34 +67,34 @@ describe("the tree", () => {
 
   it("fails a review that no longer matches the package's licence", () => {
     expect(judge([pkg("axe-core", "MPL-2.0 AND GPL-3.0-only")], [review("axe-core", "MPL-2.0")])).toEqual([
-      "axe-core (development tree, node_modules/axe-core) is now under MPL-2.0 AND GPL-3.0-only, and its review in licence-reviews.json is for MPL-2.0: read the new licence and review it again",
+      "axe-core (development tree, node_modules/axe-core) is now under MPL-2.0 AND GPL-3.0-only, and its review in scripts/licence-reviews.json is for MPL-2.0: read the new licence and review it again",
     ]);
   });
 
   it("fails a review made for the build once the package ships in the bundle", () => {
     expect(judge([pkg("lightningcss", "MPL-2.0", false)], [review("lightningcss", "MPL-2.0")])).toEqual([
-      "lightningcss (runtime tree, in the bundle, node_modules/lightningcss) is in the runtime tree, and its review in licence-reviews.json is for the development tree: review it again for where it is now",
+      "lightningcss (runtime tree, in the bundle, node_modules/lightningcss) is in the runtime tree, and its review in scripts/licence-reviews.json is for the development tree: review it again for where it is now",
     ]);
   });
 
   it("never lets a review make a strong copyleft compatible", () => {
     const failures = judge([pkg("left-gpl", "GPL-3.0-only")], [review("left-gpl", "GPL-3.0-only")]);
     expect(failures).toContain("left-gpl (development tree, node_modules/left-gpl) is under GPL-3.0-only, which is not compatible with Apache-2.0: replace it, or remove what depends on it");
-    expect(failures).toContain("the review of left-gpl in licence-reviews.json is for GPL-3.0-only, which no review can make compatible with Apache-2.0: remove it");
+    expect(failures).toContain("the review of left-gpl in scripts/licence-reviews.json is for GPL-3.0-only, which no review can make compatible with Apache-2.0: remove it");
   });
 
   it("fails a review the tree no longer needs, or of a package it no longer holds", () => {
     expect(judge([pkg("react", "MIT")], [review("react", "MIT"), review("gone", "MPL-2.0")])).toEqual([
-      "the review of react in licence-reviews.json is not needed: its licence is compatible as it is, so remove it",
-      "the review of gone in licence-reviews.json names a package the tree no longer holds: remove it",
+      "the review of react in scripts/licence-reviews.json is not needed: its licence is compatible as it is, so remove it",
+      "the review of gone in scripts/licence-reviews.json names a package the tree no longer holds: remove it",
     ]);
   });
 
   it("fails a review with no reason or no tree", () => {
     const bare = { package: "axe-core", licence: "MPL-2.0", reason: " " } as Review;
     expect(judge([pkg("axe-core", "MPL-2.0")], [bare])).toEqual([
-      "the review of axe-core in licence-reviews.json gives no reason",
-      'the review of axe-core in licence-reviews.json names no tree: say "development" or "runtime"',
+      "the review of axe-core in scripts/licence-reviews.json gives no reason",
+      'the review of axe-core in scripts/licence-reviews.json names no tree: say "development" or "runtime"',
     ]);
   });
 });
@@ -115,7 +115,7 @@ describe("node scripts/licences.ts", { timeout: 60_000 }, () => {
   it("fails, by name, a package the lockfile records under an incompatible licence, and one the lockfile misstates", () => {
     const copy = mkdtempSync(join(tmpdir(), "panel-licences-"));
     try {
-      for (const f of ["package-lock.json", "licence-reviews.json", "scripts/licences.ts"]) cpSync(join(root, f), join(copy, f));
+      for (const f of ["package-lock.json", "scripts/licence-reviews.json", "scripts/licences.ts"]) cpSync(join(root, f), join(copy, f));
       // Installed: one package whose lockfile entry is changed, so its own package.json is read too.
       cpSync(join(root, "node_modules", "react"), join(copy, "node_modules", "react"), { recursive: true });
       const lock = JSON.parse(readFileSync(join(copy, "package-lock.json"), "utf8")) as { packages: Record<string, { license?: string }> };
@@ -126,7 +126,7 @@ describe("node scripts/licences.ts", { timeout: 60_000 }, () => {
       const out = run(copy);
       expect(out.status).toBe(1);
       expect(out.stderr).toContain("react (node_modules/react): the lockfile says GPL-3.0-only, the installed package says MIT");
-      expect(out.stderr).toContain("lightningcss-darwin-arm64 (development tree, node_modules/lightningcss-darwin-arm64) is now under AGPL-3.0-only, and its review in licence-reviews.json is for MPL-2.0");
+      expect(out.stderr).toContain("lightningcss-darwin-arm64 (development tree, node_modules/lightningcss-darwin-arm64) is now under AGPL-3.0-only, and its review in scripts/licence-reviews.json is for MPL-2.0");
     } finally {
       rmSync(copy, { recursive: true, force: true });
     }

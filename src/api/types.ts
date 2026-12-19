@@ -358,6 +358,24 @@ export interface BoardCard {
   title?: N<string>;
   labels?: N<string[]>;
   updated_at?: N<string>;
+  /** The areas the card is expected to touch, where they were read from, and the server's one
+   *  sentence about both (`areas.area_fields`, core 9d040c7d). */
+  areas?: N<string[]>;
+  areas_source?: N<string>;
+  areas_said?: N<string>;
+}
+
+/** What a column shows of everything it holds (`ColumnWindow`): Done reads the last `days` days,
+ *  at most `at_most` cards, or with `days` null a page of every delivered card from `offset`.
+ *  `total` is null when nobody could count them; `said` is the sentence the header shows. */
+export interface ColumnWindow {
+  shown?: N<number>;
+  total?: N<number>;
+  days?: N<number>;
+  at_most?: N<number>;
+  offset?: N<number>;
+  more?: N<boolean>;
+  said?: N<string>;
 }
 
 /** `/api/v1/board/{project}` — `columns`/`cards` are null when the board could not be read. */
@@ -371,6 +389,9 @@ export interface BoardRead {
   /** The column of a card nobody queued; null on a board that has none. */
   backlog_column?: N<string>;
   cards?: N<BoardCard[]>;
+  /** What a column shows of its whole, by stage (`done`). A stage with no entry could not be
+   *  counted: that is not a column of none. Absent on a server that does not say. */
+  windows?: N<Record<string, ColumnWindow>>;
   poll_seconds?: N<number>;
   board?: N<boolean>;
   card?: N<CardDetail>;

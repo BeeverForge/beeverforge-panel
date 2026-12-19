@@ -5,10 +5,20 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { retryRead } from "../../app/queryClient";
 import { useLive } from "../../live/status";
+import { useToasts } from "../../ui/toast";
 import { ProductPage } from "./ProductPage";
 
+type Row = { session: string; title: string; last: string; last_ts: string };
 const room = vi.hoisted(() => ({
+  sessions: [] as Row[],
+  calls: [] as { name: string; params: Record<string, unknown> }[],
+  refuse: "",
+  turns: [] as { id: string; who: string; text: string; local?: boolean }[],
+  notes: [] as { text: string; label?: string }[],
+  asked: [] as string[],
+  refused: {} as Record<string, string>,
   project: "",
   opened: [] as string[],
   presence: { state: "idle", ahead: 0 } as { state: string; ahead: number },
@@ -16,11 +26,9 @@ const room = vi.hoisted(() => ({
   findings: [] as Record<string, unknown>[],
   docs: {} as Record<string, unknown>,
   confirmed: [] as string[],
-  /** The reads the server refuses: an action's name, or "documents". */
-  refuse: [] as string[],
 }));
 vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => {
-    if (room.refuse.includes("documents")) {
+    if (room.refused.documents) {
       const { Refusal } = await import("../../api/http");
       throw new Refusal(409, { ok: false, message: "the documents are not readable by this session" });
     }
@@ -28,19 +36,29 @@ vi.mock("../../api/http", async (original) => ({ ...(await original<typeof impor
   },
 }));
 vi.mock("../../api/actions", () => ({
-  act: async (name: string) => {
-    if (room.refuse.includes(name)) {
+  act: async (name: string, params: Record<string, unknown> = {}) => {
+    room.asked.push(name);
+    room.calls.push({ name, params });
+    if (room.refuse && name === "product_session_rename") {
       const { Refusal } = await import("../../api/http");
-      throw new Refusal(409, { ok: false, message: "the requirements are not readable by this session" });
+      throw new Refusal(409, { ok: false, message: room.refuse });
     }
-    return { ok: true, message: "", data: name === "product_requirements" ? { requirements: room.reqs, findings: room.findings } : {} };
+    if (room.refused[name]) {
+      const { Refusal } = await import("../../api/http");
+      throw new Refusal(409, { ok: false, message: room.refused[name] });
+    }
+    return {
+      ok: true,
+      message: name === "product_triage" ? "Two cards wait for triage." : "",
+      data: name === "product_requirements" ? { requirements: room.reqs, findings: room.findings } : name === "product_sessions" ? { sessions: room.sessions } : name === "product_agenda" ? { items: [] } : {},
+    };
   },
 }));
 vi.mock("../../live/productSocket", () => ({
   newSession: () => "new",
   useProductConversation: (project: string, shared: boolean, session: string) => {
     room.opened.push(`${project} ${shared ? "room" : session || "first"}`);
-    return { turns: [], presence: room.presence, ready: true, earlier: false, refusal: "", staged: null, setStaged: () => {}, say: () => true, loadEarlier: () => {} };
+    return { turns: room.turns, presence: room.presence, ready: true, earlier: false, refusal: "", staged: null, setStaged: () => {}, say: () => true, note: (text: string, how: { label?: string } = {}) => room.notes.push({ text, label: how.label }), loadEarlier: () => {} };
   },
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -52,21 +70,30 @@ vi.mock("@tanstack/react-router", () => ({
 const open = (project: string) => {
   room.project = project;
   room.opened = [];
-  render(
-    <QueryClientProvider client={new QueryClient()}>
+  room.asked = [];
+  const client = new QueryClient({ defaultOptions: { queries: { retry: retryRead } } });
+  const tree = (
+    <QueryClientProvider client={client}>
       <ProductPage />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(tree);
+  return { again: () => view.rerender(tree) };
 };
 
 beforeEach(() => {
   localStorage.clear();
   room.presence = { state: "idle", ahead: 0 };
+  room.sessions = [];
+  room.calls = [];
+  room.refuse = "";
+  room.turns = [];
+  room.notes = [];
+  room.refused = {};
   room.reqs = [{ number: 7, title: "Export", status: "draft" }];
   room.findings = [];
   room.docs = {};
   room.confirmed = [];
-  room.refuse = [];
   localStorage.setItem("bf.prod.room", "0");
   Element.prototype.scrollTo = () => {};
 });
@@ -136,6 +163,184 @@ describe("Ask on a requirement", () => {
   });
 });
 
+// BeeverForge/beeverforge-panel#102. The conversations' rail: search, the first conversation, rename.
+describe("the conversations of one's own", () => {
+  const FIRST = { session: "", title: "What does the export do?", last: "It writes a csv.", last_ts: "2026-12-01T10:00:00Z" };
+  const OTHER = { session: "s2", title: "Month-end questions", last: "Who closes the books?", last_ts: "2026-12-02T10:00:00Z" };
+  const rail = () => within(screen.getByRole("complementary", { name: "Conversations" }));
+  const calls = (name: string) => room.calls.filter((c) => c.name === name);
+
+  it("are searched by title and last line, and the first stays where it is", async () => {
+    room.sessions = [FIRST, OTHER, { session: "s3", title: "Releases", last: "Friday at five", last_ts: "2026-12-03T10:00:00Z" }];
+    open("search");
+    await rail().findByText("Month-end questions");
+    const box = rail().getByRole("searchbox", { name: "Search your conversations" });
+    fireEvent.change(box, { target: { value: "books" } });
+    expect(rail().queryByText("Releases")).toBeNull();
+    expect(rail().getByText("Month-end questions")).toBeTruthy();
+    expect(rail().getByText("What does the export do?")).toBeTruthy();
+    fireEvent.change(box, { target: { value: "nothing like it" } });
+    expect(rail().getByText("No conversation of yours matches.")).toBeTruthy();
+    expect(rail().queryByText("Month-end questions")).toBeNull();
+  });
+
+  it("offers the first one its title, last line, rename and delete", async () => {
+    room.sessions = [FIRST];
+    open("first");
+    expect(await rail().findByText("What does the export do?")).toBeTruthy();
+    expect(rail().getByText(/It writes a csv\./)).toBeTruthy();
+    expect(rail().queryByText("Your first conversation")).toBeNull();
+    expect(rail().getByRole("button", { name: "Rename" })).toBeTruthy();
+    expect(rail().getByRole("button", { name: "Delete" })).toBeTruthy();
+  });
+
+  it("deletes the first when the person confirms, naming no session", async () => {
+    room.sessions = [FIRST];
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    open("first-delete");
+    await rail().findByText("What does the export do?");
+    fireEvent.click(rail().getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(calls("product_session_delete")).toEqual([{ name: "product_session_delete", params: { project: "first-delete", session: "" } }]));
+    confirm.mockRestore();
+  });
+
+  it("does not keep what was half typed in the first conversation once it is deleted", async () => {
+    room.sessions = [FIRST];
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    open("first-draft");
+    await rail().findByText("What does the export do?");
+    const box = () => screen.getByLabelText("Message the product role") as HTMLTextAreaElement;
+    fireEvent.change(box(), { target: { value: "half a thought" } });
+    fireEvent.input(box());
+    fireEvent.click(rail().getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(box().value).toBe(""));
+    fireEvent.click(screen.getByText("# Project room"));
+    fireEvent.click(rail().getByText("What does the export do?"));
+    expect(box().value).toBe("");
+    confirm.mockRestore();
+  });
+
+  it("leaves the room as it was when a conversation is deleted while the room is open", async () => {
+    room.sessions = [FIRST];
+    localStorage.setItem("bf.prod.room", "1");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    open("room-delete");
+    await rail().findByText("What does the export do?");
+    const box = () => screen.getByLabelText("Message the product role") as HTMLTextAreaElement;
+    fireEvent.change(box(), { target: { value: "to the room" } });
+    fireEvent.input(box());
+    const before = box();
+    fireEvent.click(rail().getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(calls("product_session_delete")).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 30));
+    // the room's own box, not one opened again (that would restore the draft and hide the difference)
+    expect(box()).toBe(before);
+    expect(box().value).toBe("to the room");
+    expect(room.opened.at(-1)).toBe("room-delete room");
+    confirm.mockRestore();
+  });
+
+  it("does not save a name left as it was, and saves a changed one", async () => {
+    room.sessions = [FIRST];
+    open("rename");
+    await rail().findByText("What does the export do?");
+    fireEvent.click(rail().getByRole("button", { name: "Rename" }));
+    const box = rail().getByLabelText("Conversation name");
+    fireEvent.blur(box);
+    expect(calls("product_session_rename")).toEqual([]);
+    fireEvent.click(rail().getByRole("button", { name: "Rename" }));
+    const again = rail().getByLabelText("Conversation name");
+    fireEvent.change(again, { target: { value: "Export" } });
+    fireEvent.blur(again);
+    await waitFor(() => expect(calls("product_session_rename")).toEqual([{ name: "product_session_rename", params: { project: "rename", session: "", title: "Export" } }]));
+  });
+
+  it("says why a rename was refused", async () => {
+    room.sessions = [OTHER];
+    room.refuse = "a conversation is not renamed while it is answered";
+    open("refused");
+    await rail().findByText("Month-end questions");
+    fireEvent.click(rail().getByRole("button", { name: "Rename" }));
+    const box = rail().getByLabelText("Conversation name");
+    fireEvent.change(box, { target: { value: "Other" } });
+    fireEvent.blur(box);
+    await waitFor(() => expect(useToasts.getState().toasts.map((x) => x.body)).toContain("a conversation is not renamed while it is answered"));
+  });
+
+  it("names the first conversation in the head by its title", async () => {
+    room.sessions = [FIRST];
+    open("head");
+    expect(await screen.findByRole("heading", { name: "What does the export do?" })).toBeTruthy();
+  });
+});
+
+// BeeverForge/beeverforge-panel#97. The room does not go stale, and does not hide a failed read.
+describe("a reply of the role", () => {
+  const reads = (name: string) => room.asked.filter((n) => n === name).length;
+
+  it("reads again what waits on the person, the cards and the conversations", async () => {
+    room.turns = [{ id: "a1", who: "agent", text: "earlier" }];
+    const view = open("reply");
+    await waitFor(() => expect(reads("product_sessions")).toBe(1));
+    // the history read as the conversation opens is no reply
+    expect(reads("product_agenda")).toBe(1);
+    room.turns = [...room.turns, { id: "a2", who: "agent", text: "done" }];
+    view.again();
+    await waitFor(() => expect(reads("product_sessions")).toBe(2));
+    await waitFor(() => expect(reads("product_agenda")).toBe(2));
+  });
+
+  it("is not told twice, and a line the page drew itself is no reply", async () => {
+    room.turns = [{ id: "a1", who: "agent", text: "earlier" }];
+    const view = open("reply-once");
+    await waitFor(() => expect(reads("product_sessions")).toBe(1));
+    room.turns = [...room.turns, { id: "n1", who: "agent", text: "Done.", local: true }];
+    view.again();
+    view.again();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(reads("product_sessions")).toBe(1);
+  });
+});
+
+describe("a read the server refused", () => {
+  it("says the server's sentence for the conversations", async () => {
+    room.refused.product_sessions = "the product role is not set up for this project";
+    open("refused-sessions");
+    expect(await screen.findByText(/the product role is not set up for this project/)).toBeTruthy();
+  });
+
+  it("says the server's sentence for what waits on the person", async () => {
+    room.refused.product_agenda = "the agenda is not readable by this session";
+    open("refused-agenda");
+    fireEvent.click(screen.getByRole("button", { name: /^For you/ }));
+    expect(await screen.findByText(/the agenda is not readable by this session/)).toBeTruthy();
+  });
+
+  it("says the server's sentence for the status", async () => {
+    room.refused.product_status = "the product's documents could not be counted";
+    open("refused-status");
+    fireEvent.click(screen.getByRole("button", { name: "Requirements" }));
+    expect(await screen.findByText(/the product's documents could not be counted/)).toBeTruthy();
+  });
+
+  it("says the server's sentence for the cards", async () => {
+    room.refused.product_board = "the board is not readable by this session";
+    open("refused-board");
+    fireEvent.click(screen.getByRole("button", { name: "Cards" }));
+    expect(await screen.findByText(/the board is not readable by this session/)).toBeTruthy();
+    expect(screen.queryByText(/The board could not be read just now/)).toBeNull();
+  });
+});
+
+describe("the report of the board", () => {
+  it("is a line of the conversation, not a toast that leaves", async () => {
+    open("report");
+    fireEvent.click(screen.getByRole("button", { name: "Cards" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Triage the board" }));
+    await waitFor(() => expect(room.notes).toEqual([{ text: "Two cards wait for triage.", label: "Triage" }]));
+  });
+});
+
 // BeeverForge/beeverforge-panel#265. The row a breakdown is retried from says what the last one left
 // out, from the core's `filed` (not the `unfiled` it no longer sends).
 describe("what the last breakdown left out, on the requirement's row", () => {
@@ -195,7 +400,8 @@ describe("the requirements of the product", () => {
   });
 
   it("say no count for a read the server refused, never 0", async () => {
-    room.refuse = ["product_requirements", "documents"];
+    room.refused.product_requirements = "the requirements are not readable by this session";
+    room.refused.documents = "the documents are not readable by this session";
     open("no-counts");
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.getByRole("button", { name: /^Requirements( \d|$)/ }).getAttribute("title")).toBe("Requirements");
