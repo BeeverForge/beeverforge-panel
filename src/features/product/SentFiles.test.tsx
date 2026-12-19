@@ -59,7 +59,19 @@ describe("a file a message carried", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 404 })));
     render(<SentFiles at={at} files={[{ id: ID, name: "ata.pdf" }]} />);
     fireEvent.click(screen.getByRole("button", { name: /ata\.pdf/ }));
-    await waitFor(() => expect(useToasts.getState().toasts.map((t) => t.body)).toContain("ata.pdf could not be opened"));
+    await waitFor(() => expect(useToasts.getState().toasts.map((t) => [t.title, t.body])).toContainEqual(["ata.pdf could not be opened", "the API answered 404"]));
+  });
+
+  it("says the server's own sentence when it sent one for a file it would not give", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ detail: "that file was discarded" }), { status: 410 })));
+    render(<SentFiles at={at} files={[{ id: ID, name: "ata.pdf" }]} />);
+    fireEvent.click(screen.getByRole("button", { name: /ata\.pdf/ }));
+    await waitFor(() => expect(useToasts.getState().toasts.map((t) => t.body)).toContain("that file was discarded"));
+  });
+
+  it("shows a file of an image type as a thumbnail whatever its name", async () => {
+    const { container } = render(<SentFiles at={at} files={[{ id: ID, name: "scan", type: "image/jpeg" }]} />);
+    await waitFor(() => expect(container.querySelector("img")?.getAttribute("src")).toBe("blob:made"));
   });
 
   it("reads a discarded file as discarded, with nothing to open and nothing asked", () => {

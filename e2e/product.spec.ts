@@ -53,9 +53,10 @@ test("a file sent in a conversation is opened without a token in its address, an
   let discarded = false;
   await page.route(
     (url) => url.pathname === "/api/product/tidepool-mobile/attachments" && url.searchParams.has("room"),
-    (route) => route.fulfill({ json: { files: held && !discarded ? [{ id: held.id, name: "trail-map.png", type: "image/png", size: held.size, filed: "" }] : [] } }),
+    // Only the list is written in: the upload is the same address, and the core answers it.
+    (route) => route.request().method() !== "GET" ? route.fallback() : route.fulfill({ json: { files: held && !discarded ? [{ id: held.id, name: "trail-map.png", type: "image/png", size: held.size, filed: "" }] : [] } }),
   );
-  page.on("response", (r) => void (new URL(r.url()).pathname === "/api/act/product_discard_attachment" && (discarded = true)));
+  page.on("response", (r) => void (new URL(r.url()).pathname === "/api/act/product_discard_attachment" && r.ok() && (discarded = true)));
   const kept = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/product/tidepool-mobile/attachments");
   await page.locator('input[type="file"]').setInputFiles({ name: "trail-map.png", mimeType: "image/png", buffer: PNG });
   held = (await (await kept).json()) as { id: string; size: number };

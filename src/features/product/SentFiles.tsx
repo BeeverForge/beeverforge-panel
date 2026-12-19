@@ -32,19 +32,23 @@ export interface Where {
 const KEPT = /^[0-9a-f]{64}$/;
 const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
 
-async function fetchFile(at: Where, id: string): Promise<Blob | null> {
+/** The file's bytes, or why it could not be had: the server's own sentence when it sent one. */
+async function fetchFile(at: Where, id: string): Promise<{ blob: Blob } | { why: string }> {
   const res = await fetch(fileAddress(at, id), { headers: authHeaders() }).catch(() => null);
-  return res?.ok ? res.blob() : null;
+  if (!res) return { why: "the panel could not reach its API - check that the deployment is running" };
+  if (res.ok) return { blob: await res.blob() };
+  const body = (await res.json().catch(() => null)) as { detail?: unknown } | null;
+  return { why: typeof body?.detail === "string" ? body.detail : `the API answered ${res.status}` };
 }
 
 /** A file saved from memory under its own name. */
 async function open(at: Where, f: SentFile) {
-  const blob = await fetchFile(at, f.id ?? "");
-  if (!blob) {
-    toast.alarm("File", `${f.name || "the file"} could not be opened`);
+  const got = await fetchFile(at, f.id ?? "");
+  if ("why" in got) {
+    toast.alarm(`${f.name || "the file"} could not be opened`, got.why);
     return;
   }
-  const url = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(got.blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = f.name || "file";
@@ -61,9 +65,9 @@ function Thumb({ project, room, session, f }: Where & { f: SentFile }) {
     if (f.url || !KEPT.test(f.id ?? "")) return;
     let made = "";
     let stopped = false;
-    void fetchFile({ project, room, session }, f.id!).then((blob) => {
-      if (!blob || stopped) return;
-      made = URL.createObjectURL(blob);
+    void fetchFile({ project, room, session }, f.id!).then((got) => {
+      if ("why" in got || stopped) return;
+      made = URL.createObjectURL(got.blob);
       setUrl(made);
     });
     return () => {
@@ -93,7 +97,7 @@ export function SentFiles({ files, at }: { files: SentFile[]; at: Where }) {
         const kept = KEPT.test(f.id ?? "");
         const body = (
           <>
-            {PICTURE.test(name) || f.url ? <Thumb {...at} f={f} /> : <Icon name="file" size={13} />}
+            {PICTURE.test(name) || f.type?.startsWith("image/") || f.url ? <Thumb {...at} f={f} /> : <Icon name="file" size={13} />}
             <span className={s.fileName}>{name}</span>
             {f.size ? <span className={s.fileState}>{bytes(f.size)}</span> : null}
           </>
