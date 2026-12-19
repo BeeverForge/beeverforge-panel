@@ -37,7 +37,14 @@ test("a parked card is sent back or narrowed from the room, refused in the serve
     await stop.getByRole("button", { name: "Send it back with an instruction" }).click();
     const box = stop.getByLabel("What must the next attempt do differently?");
     const long = "a".repeat(2001);
-    await box.fill(long);
+    // THE BOX'S OWN CAP IS BYPASSED ON PURPOSE: it holds 2000 characters (`maxLength`), and `fill` would
+    // stop there, so the core's limit and its refusal would never be reached. The value is set past the
+    // cap through the native setter, and an `input` event lets React's `onChange` see all of it.
+    await box.evaluate((el, value) => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }, long);
+    await expect(box).toHaveValue(long);
     await stop.getByRole("button", { name: "Send", exact: true }).click();
     await expect(card.getByRole("status")).toHaveText("the instruction is 2001 characters; it may be at most 2000. Nothing changed.");
     await expect(box).toHaveValue(long);
