@@ -27,6 +27,9 @@ async function lostCreate(page: Page, { unreadable }: { unreadable: boolean }) {
     });
   });
   await page.goto(`/p/${PROJECT}/board`);
+  // The form is opened as a person opens it, once the board has been read: its cards are what was
+  // there before the draft. Opened sooner, it says it cannot tell new cards from old ones.
+  await expect(page.locator(`[data-card="${first.ref}"]`)).toBeVisible();
   await page.getByRole("button", { name: "New card" }).click();
   const form = page.getByRole("dialog", { name: "New card" });
   await form.getByLabel("Title").fill(first.title ?? "");
