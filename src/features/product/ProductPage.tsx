@@ -959,15 +959,23 @@ function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, 
 }
 
 function Agenda({ project, onCard, onTalk }: { project: string; onCard: (ref: string) => void; onTalk: (at: string, session: string) => void }) {
-  const read = useAct<{ items?: Record<string, string>[]; about?: string; empty?: string }>("product_agenda", project);
+  const read = useAct<{ items?: Record<string, string>[]; about?: string; empty?: string; unread?: string }>("product_agenda", project);
   if (read.isPending) return <Skeleton w="100%" h={80} />;
   const d = read.data?.data;
   if (!d?.items) return <Note tone="alarm">{read.data?.message || "What is owed could not be read just now."}</Note>;
+  // THE PARKED CARDS THAT COULD NOT BE READ ARE SAID, never "nothing is waiting" (core #482,
+  // ADR-0041): the server says it (`unread`) beside what it could list, and what it lists stays.
+  const unread = typeof d.unread === "string" ? d.unread : "";
   return (
     <>
       {d.about && <p className={s.about}>{d.about}</p>}
+      {unread && (
+        <div data-unread>
+          <Note tone="alarm">{unread}</Note>
+        </div>
+      )}
       {!d.items.length ? (
-        <Note>{d.empty || "Nothing is waiting on you here."}</Note>
+        unread ? null : <Note>{d.empty || "Nothing is waiting on you here."}</Note>
       ) : (
         <ol className={s.reqs}>
           {d.items.map((i, n) => (

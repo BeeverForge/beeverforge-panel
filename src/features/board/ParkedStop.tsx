@@ -1,0 +1,39 @@
+// What the stop of a parked card means, and what this viewer may do about it, in the read-only
+// board's drawer (core #482). A product credential reads the board and does not write it, so
+// nothing here is a control: the server's sentence of what the stop means (`parked.line`, in the
+// viewer's register, never the tech lead's triage, ADR-0052 D10), the server's sentence of what
+// they may do (`parked.may`), and a link to the card in the product room, where a product admin
+// answers it. The card is read through `product_board`, the product side's own read of it.
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { act } from "../../api/actions";
+import s from "./board.module.css";
+
+interface ParkedView {
+  line?: string;
+  may?: string;
+  /** The link's words ("Open it on the product page"), in the project's language. */
+  open?: string;
+}
+
+export function ParkedStop({ project, cardRef }: { project: string; cardRef: string }) {
+  const read = useQuery({
+    queryKey: ["product-act", "product_board", project, { card: cardRef }],
+    queryFn: async () => (await act("product_board", { project, card: cardRef })).data?.card as { parked?: ParkedView } | undefined,
+  });
+  if (read.isPending) return null;
+  if (read.isError) return <p className={s.sub}>Whether this card is stopped could not be read just now.</p>;
+  const p = read.data?.parked;
+  if (!p?.line) return null;
+  return (
+    <div className={s.parkedStop} data-parked>
+      <p>{p.line}</p>
+      {p.may && <p data-parked-may>{p.may}</p>}
+      <p>
+        <Link to="/p/$project/product" params={{ project }} search={{ card: cardRef }} data-parked-open>
+          {p.open || "Open it on the product page"}
+        </Link>
+      </p>
+    </div>
+  );
+}

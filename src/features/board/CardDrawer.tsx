@@ -18,6 +18,7 @@ import { CardForm } from "./CardForm";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
 import { Evidence } from "../answer/Evidence";
 import { DecisionFacts } from "../answer/DecisionFacts";
+import { ParkedStop } from "./ParkedStop";
 import { Preview } from "./Preview";
 import { previewUnit } from "./previewUnit";
 import s from "./board.module.css";
@@ -122,6 +123,7 @@ export function CardDrawer({ project, cardRef, preview, onClose, readOnly = fals
             {c.started && floor && <EngineLink href={run?.temporal_url} hint={engine.data?.ui_hint} what={`run #${ref}`} label="Engine" iconAfter size={12} className={s.engineChip} offClassName={s.engineOff} />}
           </div>
 
+          {readOnly && <ParkedStop project={project} cardRef={ref} />}
           {inbox.isError && <p className={s.sub}>What waits on this card could not be read.</p>}
           {!readOnly && need && needKind && (
             <div className={s.needAsk}>
