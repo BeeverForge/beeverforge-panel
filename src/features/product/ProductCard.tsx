@@ -77,6 +77,9 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
   const [reason, setReason] = useState("");
   const [queueing, setQueueing] = useState(false);
   const [adjusting, setAdjusting] = useState<null | { instruction: string; criteria: string }>(null);
+  /** Something to send: an instruction, or a bar that is not the one the card has. */
+  const resumeReady = (r: { how: string; instruction: string; criteria: string }, current: string[] | undefined) =>
+    Boolean(r.instruction.trim()) || (r.how === "narrow" && Boolean(r.criteria.trim()) && r.criteria.trim() !== (current ?? []).join("\n").trim());
   const [resuming, setResuming] = useState<null | { how: "instruction" | "narrow"; instruction: string; criteria: string }>(null);
 
   /** One press: the row's sentence is kept on the card, and the card and the list are read again. */
@@ -156,7 +159,7 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
                 const instruction = resuming.instruction.trim();
                 // THE BAR TRAVELS ONLY WHEN THE PERSON NARROWS IT, and only where the server offered that.
                 const narrowing = resuming.how === "narrow" && c.parked?.corrects;
-                if (!instruction && !(narrowing && resuming.criteria.trim())) return;
+                if (!resumeReady(resuming, c.parked?.criteria)) return;
                 const params: Record<string, unknown> = { number: ref, instruction };
                 if (narrowing) params.criteria = resuming.criteria;
                 void press("resume", "product_resume_parked", params, () => setResuming(null));
@@ -168,7 +171,7 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
                 <textarea className={s.cardInput} rows={4} value={resuming.criteria} onChange={(e) => setResuming({ ...resuming, criteria: e.target.value })} placeholder={c.parked.words?.criteria} aria-label={c.parked.words?.criteria ?? "What it must meet, one per line"} />
               )}
               <div className={s.confirmRow}>
-                <Button size="sm" tier="primary" type="submit" busy={busy === "resume"}>
+                <Button size="sm" tier="primary" type="submit" busy={busy === "resume"} disabled={!resumeReady(resuming, c.parked.criteria)}>
                   {c.parked.words?.send ?? "Send"}
                 </Button>
                 <Button size="sm" tier="quiet" onClick={() => setResuming(null)}>
@@ -191,16 +194,17 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
         </div>
       )}
       {c.comments === null ? (
-        <p className={s.sub} data-comments>
-          Its comments could not be read just now.
-        </p>
+        <div data-comments>
+          <Note tone="alarm">Its comments could not be read just now.</Note>
+        </div>
       ) : c.comments?.length ? (
         <section data-comments aria-label="Comments">
           <h4 className={s.sub}>Comments</h4>
           <ul className={s.comments}>
             {c.comments.map((m, n) => (
               <li key={n}>
-                <b>{m.author}</b> {m.body}
+                <b>{m.author || "unattributed"}</b>
+                <Markdown breaks>{m.body ?? ""}</Markdown>
               </li>
             ))}
           </ul>

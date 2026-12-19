@@ -353,8 +353,25 @@ describe("a parked card", () => {
     const card = await openCard({ ...PARKED, parked: { ...PARKED.parked, corrects: false } });
     expect(within(card).queryByRole("button", { name: "Narrow it" })).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "Send it back with an instruction" }));
-    fireEvent.click(within(card).getByRole("button", { name: "Send" }));
+    // Send is not offered until there is something to send, rather than doing nothing when pressed.
+    const send = within(card).getByRole("button", { name: "Send" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    fireEvent.change(within(card).getByLabelText("The instruction"), { target: { value: "  " } });
+    expect(send.disabled).toBe(true);
+    fireEvent.change(within(card).getByLabelText("The instruction"), { target: { value: "Try again" } });
+    expect(send.disabled).toBe(false);
     expect(sent("product_resume_parked")).toEqual([]);
+  });
+
+  it("does not send the bar unchanged as a narrowing", async () => {
+    const card = await openCard(PARKED);
+    fireEvent.click(within(card).getByRole("button", { name: "Narrow it" }));
+    const send = () => within(card).getByRole("button", { name: "Send" }) as HTMLButtonElement;
+    expect(send().disabled).toBe(true);
+    fireEvent.change(within(card).getByLabelText("What it must meet"), { target: { value: "The report downloads as a CSV" } });
+    expect(send().disabled).toBe(false);
+    fireEvent.change(within(card).getByLabelText("What it must meet"), { target: { value: "The report lists the month's invoices" } });
+    expect(send().disabled).toBe(true);
   });
 
   it("says a refusal in the server's words and keeps what was written", async () => {
@@ -384,7 +401,14 @@ describe("the comments on a card", () => {
   it("shows the latest ones people wrote, with their authors", async () => {
     const card = await openCard({ ...CARD, comments: [{ author: "eng-bruno-31", body: "The CSV writer leaks a file handle on retry." }, { author: "ana-asked-77", body: "Could the CSV part ship first?" }] });
     const list = within(card).getByRole("list");
-    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["eng-bruno-31 The CSV writer leaks a file handle on retry.", "ana-asked-77 Could the CSV part ship first?"]);
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["eng-bruno-31The CSV writer leaks a file handle on retry.", "ana-asked-77Could the CSV part ship first?"]);
+  });
+
+  it("keeps the line breaks a comment was written with, and names a comment with no author", async () => {
+    const card = await openCard({ ...CARD, comments: [{ author: "", body: "first line\nsecond line" }] });
+    const item = within(card).getByRole("listitem");
+    expect(within(item).getByText("unattributed")).toBeTruthy();
+    expect(item.querySelector("br")).not.toBeNull();
   });
 
   it("draws nothing for a card the server sent none for, and says when they could not be read", async () => {
@@ -392,6 +416,6 @@ describe("the comments on a card", () => {
     expect(none.querySelector("[data-comments]")).toBeNull();
     cleanup();
     const unread = await openCard({ ...CARD, comments: null });
-    expect(within(unread).getByText("Its comments could not be read just now.")).toBeTruthy();
+    expect(within(unread).getByText("Its comments could not be read just now.").closest("[role=status]")).toBeTruthy();
   });
 });
