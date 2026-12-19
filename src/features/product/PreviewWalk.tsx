@@ -6,26 +6,17 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
-import type { PreviewRead } from "../../api/types";
 import { previewUnit } from "../board/previewUnit";
+import { tryAddress } from "../board/tryAddress";
 import { Note } from "../../ui/Button";
-import { safeHref } from "../../ui/safeHref";
 import { leave } from "./leave";
 import s from "./product.module.css";
-
-/** Where the walk goes, only while the preview runs: the first service the change runs at an
- *  address that may be followed, the one "Try it" opens on the board; else the first service at
- *  such an address, as the core's page walked into. Every address passes `safeHref` (#228). */
-function walkTo(p: PreviewRead | undefined): string | null {
-  if (!p?.live) return null;
-  const services = p.services ?? [];
-  return services.map((x) => (x.from_change ? safeHref(x.url) : null)).find(Boolean) ?? services.map((x) => safeHref(x.url)).find(Boolean) ?? null;
-}
 
 export function PreviewWalk({ project, card }: { project: string; card: string }) {
   const read = useQuery({ ...q.preview(project, previewUnit(card)), staleTime: 0 });
   const p = read.data;
-  const to = walkTo(p);
+  // The address "Try it" opens on the board: the first service, in the server's order (#417).
+  const to = tryAddress(p);
   // Up, with an address the walk may not follow.
   const address = Boolean(p?.live && p.services?.some((x) => x.url));
   useEffect(() => {

@@ -97,6 +97,25 @@
     font-size: var(--t-12);
     color: var(--text-3);
   }
+  .areas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .doneWindow {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 0 2px 4px;
+    font-size: var(--t-12);
+    color: var(--text-2);
+  }
+  .donePaging {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
   .factoryHint {
     font-size: var(--t-11);
     color: var(--text-3);

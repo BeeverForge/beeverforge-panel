@@ -23,6 +23,7 @@ import { toast } from "../../ui/toast";
 import { bytes, named, useAttachments } from "./attachments";
 import type { Filed } from "../requirements/requirements";
 import { ProductCard } from "./ProductCard";
+import { useReports } from "./reports";
 import { PreviewWalk } from "./PreviewWalk";
 import { addressNow, pageContext } from "./pageContext";
 import { SystemMap } from "./SystemMap";
@@ -333,6 +334,8 @@ const RAIL_WIDTH = 264;
 /** The status sentence about what the product knows, at the head of its requirements. */
 function ProductStatus({ project }: { project: string }) {
   const status = useAct<{ requirements?: number }>("product_status", project);
+  // A refused read says the server's sentence, never nothing (E18).
+  if (status.error) return <Note tone="alarm">{status.error.message || "The product's status could not be read."}</Note>;
   if (!status.data?.message) return null;
   return (
     <div className={s.status}>
@@ -434,6 +437,7 @@ function Rail({
         <Button icon="plus" size="sm" className={s.newConv} onClick={onNew}>
           New conversation
         </Button>
+        {sessions.error && <Note tone="alarm">The conversations could not be read: {sessions.error.message || "the server gave no reason"}</Note>}
         <h3 className={s.railSec}>Shared with the project</h3>
         <button type="button" className={s.conv} aria-current={room || undefined} onClick={() => onPick(true, "")}>
           <b># Project room</b>
@@ -547,6 +551,28 @@ function Conversation({
   const chat = useProductConversation(project, room, session);
   const composer = useRef<HTMLTextAreaElement>(null);
   const client = useQueryClient();
+  // A report asked for from the Cards view is said here, once, and stays with the thread.
+  const report = useReports((st) => st.last);
+  const reported = useRef(useReports.getState().last?.n ?? 0);
+  useEffect(() => {
+    if (!report || report.n <= reported.current) return;
+    reported.current = report.n;
+    if (report.project === project) chat.note(report.text || "Done.", { label: report.label });
+  }, [report, project, chat]);
+  // EACH REPLY OF THE ROLE reads again what it may have changed: what waits on the person, the
+  // cards, and the list of conversations. The history read as the conversation opens is not one.
+  const lastReply = useRef<string | null>(null);
+  const newest = [...chat.turns].reverse().find((t) => t.who === "agent" && !t.local)?.id ?? "";
+  useEffect(() => {
+    if (!chat.ready) return;
+    if (lastReply.current === null) {
+      lastReply.current = newest;
+      return;
+    }
+    if (newest === lastReply.current) return;
+    lastReply.current = newest;
+    for (const name of ["product_agenda", "product_board", "product_sessions"]) void client.invalidateQueries({ queryKey: ["product-act", name, project] });
+  }, [chat.ready, newest, client, project]);
   // "Ask" on a requirement or a document starts the sentence here; the person finishes it.
   // The words left here when the person went to another conversation are put back.
   useEffect(() => {
@@ -967,7 +993,7 @@ function Agenda({ project, onCard, onTalk }: { project: string; onCard: (ref: st
   const read = useAct<{ items?: Record<string, string>[]; about?: string; empty?: string; unread?: string }>("product_agenda", project);
   if (read.isPending) return <Skeleton w="100%" h={80} />;
   const d = read.data?.data;
-  if (!d?.items) return <Note tone="alarm">{read.data?.message || "What is owed could not be read just now."}</Note>;
+  if (!d?.items) return <Note tone="alarm">{read.error?.message || read.data?.message || "What is owed could not be read just now."}</Note>;
   // THE PARKED CARDS THAT COULD NOT BE READ ARE SAID, never "nothing is waiting" (core #482,
   // ADR-0041): the server says it (`unread`) beside what it could list, and what it lists stays.
   const unread = typeof d.unread === "string" ? d.unread : "";
@@ -1034,7 +1060,8 @@ function Cards({ project, card, walk = "", onLeave = () => {} }: { project: stri
   }
   const look = useMutation({
     mutationFn: (name: string) => act(name, { project }),
-    onSuccess: (out) => toast.info("The product role", out.message),
+    // The report is a line of the conversation, which stays; a toast left after a few seconds.
+    onSuccess: (out, name) => useReports.getState().say(project, name === "product_triage" ? "Triage" : "Waiting on you", out.message ?? ""),
     onError: (e) => toast.alarm("Not read", (e as Error).message),
   });
   if (opened) {

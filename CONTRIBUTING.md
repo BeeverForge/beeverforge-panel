@@ -27,7 +27,7 @@ approved in `package.json`. Do not bypass that policy to make an installation wo
 
 `npm run licences` fails when a package in the tree is under a licence that is not compatible with
 Apache-2.0, or states none. A weak copyleft (MPL, OFL, EPL, CDDL) passes only for a package used as
-published, named in `licence-reviews.json` with its licence, its tree and the reason; a dependency
+published, named in `scripts/licence-reviews.json` with its licence, its tree and the reason; a dependency
 that needs one says so in its pull request. `scripts/licences.ts` lists what passes as it is.
 
 `npm run build` writes `dist/THIRD-PARTY-NOTICES`, the licence and notice files of every package

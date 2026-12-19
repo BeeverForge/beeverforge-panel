@@ -9,6 +9,11 @@ import { Link } from "@tanstack/react-router";
 import { act } from "../../api/actions";
 import s from "./board.module.css";
 
+interface StopCard {
+  readable?: boolean;
+  parked?: ParkedView;
+}
+
 interface ParkedView {
   line?: string;
   may?: string;
@@ -19,10 +24,14 @@ interface ParkedView {
 export function ParkedStop({ project, cardRef }: { project: string; cardRef: string }) {
   const read = useQuery({
     queryKey: ["product-act", "product_board", project, { card: cardRef }],
-    queryFn: async () => (await act("product_board", { project, card: cardRef })).data?.card as { parked?: ParkedView } | undefined,
+    // An answer without the card is a read that told nothing, which React Query would call an error
+    // with no sentence: it is said plainly, as the product room says it.
+    queryFn: async () => ((await act("product_board", { project, card: cardRef })).data?.card as StopCard | undefined) ?? { readable: false },
   });
   if (read.isPending) return null;
-  if (read.isError) return <p className={s.sub}>{read.error instanceof Error && read.error.message ? read.error.message : "Whether this card is stopped could not be read just now."}</p>;
+  const none = "Whether this card is stopped could not be read just now.";
+  if (read.data?.readable === false) return <p className={s.sub}>{none}</p>;
+  if (read.isError) return <p className={s.sub}>{read.error instanceof Error && read.error.message ? read.error.message : none}</p>;
   const p = read.data?.parked;
   if (!p?.line) return null;
   return (
