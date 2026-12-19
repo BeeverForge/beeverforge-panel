@@ -2,7 +2,7 @@
 // it starts, and only then. Everything else it says is the server's and is drawn when it is there:
 // who started it, the images it runs, what it no longer shows or left out, which shape it ran,
 // where its logs are, and what would make a change previewable at all.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { q, keys } from "../../api/queries";
 import { previewVerb } from "../../api/actions";
@@ -11,10 +11,32 @@ import { Button, Dot, Note } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { capitalise, Said } from "../../ui/text";
 import { toast } from "../../ui/toast";
+import { leave } from "../product/leave";
+import type { PreviewRead } from "../../api/types";
+import { RereadNote } from "./RereadNote";
+import { tryAddress } from "./tryAddress";
 import { safeHref } from "../../ui/safeHref";
 import s from "./board.module.css";
 
-export function Preview({ project, unit, autoOpen }: { project: string; unit: string; autoOpen?: boolean }) {
+/** How long a start the server accepted is waited for before the record is believed again. */
+const WAIT_MS = 120_000;
+
+/** A start the server accepted, with the start it replaces (`started_at`). The engine answers
+ *  `starting` before the worker has written a word, so the record still says what it said before the
+ *  click, `offered` or the last start's `failed`; until it names a newer start, is up, or says
+ *  it is starting itself, the section says it is starting and reads again. */
+interface Accepted {
+  was: number;
+  until: number;
+}
+const waitingFor = (a: Accepted | null, p: PreviewRead | undefined) =>
+  Boolean(a && p && Date.now() <= a.until && !p.live && p.state !== "starting" && (p.started_at ?? 0) === a.was);
+
+/** A service that was only started has not been health-checked: that is not a failure. */
+const healthTone = (health: string | null | undefined) => (health === "healthy" ? "ok" : health === "started" || !health ? "idle" : "alarm");
+const healthWords = (health: string) => (health === "started" ? "started, not health-checked" : health);
+
+export function Preview({ project, unit, autoOpen, walk = false }: { project: string; unit: string; autoOpen?: boolean; walk?: boolean }) {
   const client = useQueryClient();
   const now = useNow();
   const [askingShape, setAskingShape] = useState(false);
@@ -23,20 +45,53 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
   // Why that read failed, when it did: the read before still holds its data, so without this the
   // dialog would offer the earlier digest as if it had been confirmed.
   const [recheckFailed, setRecheckFailed] = useState("");
+  const [accepted, setAccepted] = useState<Accepted | null>(null);
+  // A link walks into the preview once: asked at the first draw, taken on the first read of it.
+  const [walkAsked] = useState(walk);
+  const walked = useRef(false);
   const read = useQuery({
     ...q.preview(project, unit),
-    refetchInterval: (query) => (query.state.data?.state === "starting" ? 3000 : false),
+    ...(walkAsked ? { staleTime: 0 } : {}),
+    refetchInterval: (query) => (query.state.data?.state === "starting" || waitingFor(accepted, query.state.data) ? 3000 : false),
   });
+  const waiting = waitingFor(accepted, read.data);
+  // The wait ends on its own: the section is drawn again when its window has gone.
+  useEffect(() => {
+    if (!accepted) return;
+    const left = accepted.until - Date.now();
+    const t = setTimeout(() => setAccepted(null), Math.max(0, left) + 1);
+    return () => clearTimeout(t);
+  }, [accepted]);
+  const to = tryAddress(read.data);
+  useEffect(() => {
+    if (!walkAsked || walked.current || !read.isFetchedAfterMount || read.isFetching) return;
+    walked.current = true;
+    if (to) leave(to);
+  }, [walkAsked, read.isFetchedAfterMount, read.isFetching, to]);
   const verb = useMutation({
     mutationFn: (v: "start" | "stop" | "rebuild" | "own_shape") => previewVerb(project, unit, v),
     onSuccess: (out) => {
       toast.ok("Preview", out.message);
+      // The start was accepted; the record may not show it yet (see `Accepted`).
+      if (out.state === "starting") setAccepted({ was: read.data?.started_at ?? 0, until: Date.now() + WAIT_MS });
       void client.invalidateQueries({ queryKey: keys.preview(project, unit) });
     },
     onError: (e) => toast.alarm("Preview — not done", (e as Error).message),
   });
   // A read that failed is said, never drawn as no preview at all: a run's briefing and a card both
   // rely on this section to say whether the change can be tried.
+  if (read.isPending) {
+    return (
+      <section className={s.preview} aria-labelledby={`pv-${unit}`}>
+        <h3 id={`pv-${unit}`} className={s.h3}>
+          Preview
+        </h3>
+        <p className={s.sub} role="status">
+          Reading the preview…
+        </p>
+      </section>
+    );
+  }
   if (read.isError && !read.data) {
     return (
       <section className={s.preview} aria-labelledby={`pv-${unit}`}>
@@ -47,11 +102,16 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
       </section>
     );
   }
-  const p = read.data;
-  if (!p) return null;
-  // "Try it" opens the first service the change runs that has a web address to open.
-  const web = p.services?.map((x) => (x.from_change ? safeHref(x.url) : null)).find(Boolean);
+  const real = read.data;
+  if (!real) return null;
+  // While a start the server accepted waits for the record, the record is not drawn as it stands:
+  // not the failure the click replaced, nor the offer to start.
+  const p: PreviewRead = waiting ? { ...real, state: "starting", live: false, why: "", can_start: false, services: [], headline: real.starting || real.headline } : real;
+  const web = to;
   const starting = p.state === "starting";
+  const failed = p.state === "failed";
+  // What is up or on its way answers to Rebuild and Take it down; the wait does not.
+  const running = real.live || real.state === "starting";
   // What to know before trying it, each kind under its own name so none reads as another: what is
   // up that no longer shows the pull request's head, what was left out, a base that moved since the
   // change branched from it, and the notes its start wrote. The sentences are the server's.
@@ -89,9 +149,10 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
         Preview
       </h3>
       <p>
-        <Dot tone={p.live ? "ok" : starting ? "run" : "idle"} pulse={starting} /> {p.headline}
+        <Dot tone={p.live ? "ok" : starting ? "run" : failed ? "alarm" : "idle"} pulse={starting} label={failed ? "Preview failed" : undefined} /> {failed ? <b>{p.headline}</b> : p.headline}
       </p>
       {p.why && <p className={s.sub}>{p.why}</p>}
+      <RereadNote read={read} what="preview" />
       {/* Who started it, in the project's language, while it starts as much as once it is up. */}
       {(p.live || starting) && p.who && (
         <p className={s.sub} data-part="who">
@@ -104,8 +165,9 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
             const href = safeHref(svc.url);
             return (
               <li key={svc.name}>
-                <Dot tone={svc.health === "healthy" ? "ok" : "alarm"} />
+                <Dot tone={healthTone(svc.health)} />
                 <b>{svc.name}</b>
+                {svc.health && <span className={s.sub}>{healthWords(svc.health)}</span>}
                 {href && svc.url ? (
                   <a href={href} target="_blank" rel="noreferrer">
                     {svc.url.replace(/^https?:\/\//, "")}
@@ -155,7 +217,7 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
       <div className={s.controls}>
         {p.can_start && (
           <Button size="sm" tier={autoOpen ? "primary" : "plain"} busy={verb.isPending && verb.variables === "start"} onClick={() => verb.mutate("start")}>
-            {p.state === "ended" ? "Start it again" : "Start a preview"}
+            {p.state === "ended" ? "Start it again" : failed ? "Start again" : "Start a preview"}
           </Button>
         )}
         {p.live && web && (
@@ -163,7 +225,7 @@ export function Preview({ project, unit, autoOpen }: { project: string; unit: st
             Try it
           </a>
         )}
-        {(p.live || starting) && (
+        {running && (
           <>
             <Button size="sm" busy={verb.isPending && verb.variables === "rebuild"} onClick={() => verb.mutate("rebuild")}>
               Rebuild from the latest change

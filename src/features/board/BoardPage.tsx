@@ -60,6 +60,13 @@ export function BoardPage() {
   if (cards !== null && active.length !== chosen.length) setChosen(active);
   const open = (ref: string) => void navigate({ search: { card: ref } });
   const closeDrawer = () => void navigate({ search: {} });
+  // THE WALK INTO A PREVIEW IS TAKEN ONCE: a preview link asks the drawer for it, and the address
+  // forgets that at once and keeps the card, so Back from the preview lands on the card and does not
+  // walk in again. The drawer keeps what it was asked for.
+  const walkAsked = Boolean(search.preview);
+  useEffect(() => {
+    if (walkAsked && search.card) void navigate({ search: { card: search.card }, replace: true });
+  }, [walkAsked, search.card, navigate]);
 
   const moved = useRef("");
   const onDragEnd = (e: DragEndEvent) => {

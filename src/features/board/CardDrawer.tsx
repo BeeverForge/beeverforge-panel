@@ -24,6 +24,9 @@ import f from "../answer/answers.module.css";
 
 export function CardDrawer({ project, cardRef, preview, onClose, readOnly = false }: { project: string; cardRef: string; preview: boolean; onClose: () => void; readOnly?: boolean }) {
   const ref = cardRef.replace(/^#/, "");
+  // A link may ask to walk into the preview. The address forgets that at once, before the card is
+  // read and its preview drawn, so what was asked is kept from the first draw.
+  const [walk] = useState(preview);
   // The read takes the reference as the board gave it; a key such as `PROJ-12` must not gain a `#`
   // that a tracker's URL would take for a fragment.
   // The board's own read (shared with the page behind) says whether, and how often, to poll; the
@@ -171,7 +174,7 @@ export function CardDrawer({ project, cardRef, preview, onClose, readOnly = fals
           {c.open === false && byProduct && <p className={s.sub}>This card was opened by the product role: ask the product role to reopen it.</p>}
           {c.open !== false && c.started && <p className={s.sub}>A job has started this card: say it on the thread below, which the job reads.</p>}
 
-          {!readOnly && <Preview project={project} unit={previewUnit(ref)} autoOpen={preview} />}
+          {!readOnly && <Preview project={project} unit={previewUnit(ref)} autoOpen={walk} walk={walk} />}
 
           <section>
             <h3 className={s.h3}>Thread</h3>

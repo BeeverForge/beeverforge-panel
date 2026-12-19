@@ -459,9 +459,18 @@ describe("a link the product role sends, followed by a floor credential", () => 
     server.scopes = ["floor", "product"];
   });
 
+  it("walks into a running preview from the board's drawer, once, and keeps the card in the address", async () => {
+    server.preview = { live: true, state: "live", services: [{ name: "db", url: "https://db-7.preview.example/?key=k", from_change: false }, { name: "web", url: "https://pv-7.preview.example/?key=k", from_change: true }] };
+    const router = await open("/p/borea/preview/7");
+    await waitFor(() => expect(left).toEqual(["https://db-7.preview.example/?key=k"]), { timeout: 5000 });
+    expect(router.state.location.pathname).toBe("/p/borea/board");
+    expect(router.state.location.search).toEqual({ card: "7" });
+  });
+
   it.each([
     ["/p/borea/card/7", { card: "7" }],
-    ["/p/borea/preview/7", { card: "7", preview: true }],
+    // The drawer is asked to walk into the preview once, and the address forgets that and keeps the card.
+    ["/p/borea/preview/7", { card: "7" }],
     ["/p/borea/pr/12", { pr: "12" }],
   ])("opens %s on the board, as it always did", async (address, search) => {
     const router = await open(address);
