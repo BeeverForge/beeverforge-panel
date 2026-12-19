@@ -87,7 +87,11 @@ test("a line's way into the engine opens nothing but a web address, on the floor
   await page.goto("/p/atlas-docs");
   const panel = page.getByRole("region", { name: "How this line runs" });
   await expect(panel.getByText("The engine's link could not be read, so it cannot be opened from here.")).toBeVisible();
-  await expect(panel.getByRole("link")).toHaveCount(0);
+  // The engine's own row: the region holds other links now (the line's journals, the tracker's board),
+  // and the promise is that this one is not drawn as a link when its address is not a web one.
+  const engine = panel.locator("dt", { hasText: /^Engine$/ }).locator("xpath=following-sibling::dd[1]");
+  await expect(engine).toContainText("could not be read");
+  await expect(engine.getByRole("link")).toHaveCount(0);
   expect(await notWeb(page)).toEqual([]);
 
   await page.goto("/");
