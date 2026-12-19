@@ -3,10 +3,10 @@
 // factory's, and the server says so if a card is dropped there.
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { q } from "../../api/queries";
-import type { BoardCard } from "../../api/types";
+import type { BoardCard, ColumnWindow } from "../../api/types";
 import { useReadOnly } from "../../api/useReadOnly";
 import { useWords } from "../../api/words";
 import { ago, useNow } from "../../live/clock";
@@ -25,8 +25,14 @@ export function BoardPage() {
   const { project } = useParams({ from: "/p/$project/board" });
   const search = useSearch({ from: "/p/$project/board" });
   const navigate = useNavigate({ from: "/p/$project/board" });
+  // The delivered cards read past the window, from which one: none while Done shows its window. It
+  // is the page's own, so the open card and the label filter stay as they are while it changes.
+  const [pastWindow, setPastWindow] = useState<{ project: string; offset: number } | null>(null);
+  const done = pastWindow?.project === project ? pastWindow.offset : undefined;
   const board = useQuery({
-    ...q.board(project),
+    ...q.board(project, undefined, undefined, done),
+    // The page that was there stays until the next one has come: Done is not drawn as loading.
+    placeholderData: keepPreviousData,
     refetchInterval: (query) => {
       const secs = query.state.data?.poll_seconds;
       return secs && secs > 0 ? secs * 1000 : false;
@@ -58,6 +64,9 @@ export function BoardPage() {
   const visible = (c: BoardCard) => active.length === 0 || (c.labels ?? []).some((l) => active.includes(l));
   // A chosen label the board no longer carries is dropped, so it cannot return unasked.
   if (cards !== null && active.length !== chosen.length) setChosen(active);
+  const windows = board.data?.windows;
+  const doneWindow = windows ? (windows.done ?? null) : undefined;
+  const readPage = (offset: number | null) => setPastWindow(offset === null ? null : { project, offset });
   const open = (ref: string) => void navigate({ search: { card: ref } });
   const closeDrawer = () => void navigate({ search: {} });
 
@@ -157,7 +166,7 @@ export function BoardPage() {
           <DndContext sensors={readOnly ? [] : sensors} onDragEnd={onDragEnd} accessibility={{ screenReaderInstructions: { draggable: "Enter opens the card. The left and right arrow keys move it to the next column." } }}>
             <div className={s.columns}>
               {columns.map((col) => (
-                <Column key={col} name={col} role={roleOf(words, board.data, col)} cards={cards.filter((c) => c.column === col && visible(c))} total={cards.filter((c) => c.column === col).length} now={now} onOpen={open} onMove={moveBy} readOnly={readOnly} />
+                <Column key={col} name={col} role={roleOf(words, board.data, col)} cards={cards.filter((c) => c.column === col && visible(c))} total={cards.filter((c) => c.column === col).length} window={doneWindow} paging={{ busy: board.isPlaceholderData, read: readPage }} now={now} onOpen={open} onMove={moveBy} readOnly={readOnly} />
               ))}
             </div>
           </DndContext>
@@ -173,17 +182,26 @@ export function BoardPage() {
   );
 }
 
-function Column({ name, role, cards, total, now, onOpen, onMove, readOnly }: { name: string; role: ColumnRole; cards: BoardCard[]; total: number; now: number; onOpen: (ref: string) => void; onMove: (c: BoardCard, step: -1 | 1) => void; readOnly: boolean }) {
+function Column({ name, role, cards, total, window, paging, now, onOpen, onMove, readOnly }: { name: string; role: ColumnRole; cards: BoardCard[]; total: number; window?: DoneWindow | null; paging: { busy: boolean; read: (offset: number | null) => void }; now: number; onOpen: (ref: string) => void; onMove: (c: BoardCard, step: -1 | 1) => void; readOnly: boolean }) {
   const { setNodeRef, isOver, active } = useDroppable({ id: name });
   const hidden = cards.length === 0 && total > 0;
+  // Done is read through a window: the header says what the server says of it, and never a count
+  // of what was read as if it were all there is. `undefined`: this server says nothing of a window.
+  const windowed = role.key === "done" && window !== undefined;
   return (
-    <section ref={setNodeRef} className={s.column} data-stage={role.key || undefined} data-over={isOver || undefined} data-dragging={active ? (role.person ? "open" : "factory") : undefined} aria-label={hidden ? `${name}, ${total} cards, none shown by the label filter` : `${name}, ${cards.length} cards`}>
+    <section ref={setNodeRef} className={s.column} data-stage={role.key || undefined} data-over={isOver || undefined} data-dragging={active ? (role.person ? "open" : "factory") : undefined} aria-label={windowed ? `${name}, ${window?.said ?? "delivered cards could not be counted"}` : hidden ? `${name}, ${total} cards, none shown by the label filter` : `${name}, ${cards.length} cards`}>
       <header className={s.colHead} title={role.hint || undefined}>
         <span className={s.colDot} />
         <h2>{name}</h2>
         {role.queue && <span className={s.colPickup}>Pickup</span>}
-        <span className={s.colCount}>{cards.length}/{total}</span>
+        {!windowed && <span className={s.colCount}>{cards.length}/{total}</span>}
       </header>
+      {windowed && (
+        <div className={s.doneWindow} data-part="window">
+          <p>{window ? window.said : "The delivered cards could not be counted - this is not evidence that none were delivered."}</p>
+          <DonePaging window={window ?? null} paging={paging} />
+        </div>
+      )}
       {!readOnly && active && !role.person && <p className={s.factoryHint}>{role.key ? "The factory moves cards here" : "Mapped to no stage — a card cannot be moved here"}</p>}
       <ol className={s.cards}>
         {cards.length === 0 ? (
@@ -193,6 +211,43 @@ function Column({ name, role, cards, total, now, onOpen, onMove, readOnly }: { n
         )}
       </ol>
     </section>
+  );
+}
+
+/** BoardRead.windows.done: what Done shows and how much there is. */
+type DoneWindow = ColumnWindow;
+
+/** Where the window holds less than the whole column, the next page of delivered cards. */
+function DonePaging({ window, paging }: { window: DoneWindow | null; paging: { busy: boolean; read: (offset: number | null) => void } }) {
+  if (!window) return null;
+  const step = window.at_most ?? 30;
+  const offset = window.offset ?? 0;
+  const all = window.days == null;
+  const less = !all && (window.total == null || window.total > (window.shown ?? 0));
+  if (!all && !less) return null;
+  return (
+    <div className={s.donePaging}>
+      {less && (
+        <Button size="sm" tier="quiet" busy={paging.busy} onClick={() => paging.read(0)}>
+          Show every delivered card
+        </Button>
+      )}
+      {all && offset > 0 && (
+        <Button size="sm" tier="quiet" busy={paging.busy} onClick={() => paging.read(Math.max(0, offset - step))}>
+          Newer
+        </Button>
+      )}
+      {all && window.more && (
+        <Button size="sm" tier="quiet" busy={paging.busy} onClick={() => paging.read(offset + step)}>
+          Older
+        </Button>
+      )}
+      {all && (
+        <Button size="sm" tier="quiet" busy={paging.busy} onClick={() => paging.read(null)}>
+          Only the recent ones
+        </Button>
+      )}
+    </div>
   );
 }
 
