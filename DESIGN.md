@@ -122,6 +122,7 @@ spacing:
   topbar: "56px"
   line-col: "172px"
   needs-col: "340px"
+  page-max: "1280px"
 components:
   button-primary:
     backgroundColor: "{colors.text}"
@@ -353,6 +354,8 @@ The floor grid is the cabinet in a flexible column and a 340px Needs you column,
 The line page reuses the same flexible-plus-340px grid: the live station panel and runs on the left, Tech lead and How this line runs on the right. The board scrolls horizontally through columns at least 178px wide with 10px gaps.
 
 The product room is one conversation in focus, filling the screen under the top bar. Its conversations sit on a 264px rail to the left, which the person can hide, and which stays hidden once hidden. The product's five views (For you, Requirements, Cards, Documents, System) share one panel to the right: closed until asked for, one view at a time, 440px wide by default and resized by its edge from 320 to 720px, never leaving the conversation less than 420px. The width, and the view left open, are kept for the next visit. Three columns are on screen only when the person opens the third, and only from 1280px. A product's requirements also have a page of their own, at full width, beside the room in the top bar.
+
+**Layout: page width.** A page that is read stops widening at 1280px (the `page-max` token) and is centred under the top bar, so a line of text or a table row never runs the length of a wide monitor. That is the floor as a whole, the floor's verdict, its cabinet and the Needs you column together, and a line's page, Logs and Costs; the top bar itself spans the screen. Three surfaces fill the screen instead. The board does, because its columns scroll sideways and a wider screen is meant to show more of them; the product room, which is one conversation in focus; and a product's requirements page, which is at full width beside it. Inside the cap the cabinet is at most 870px wide beside the Needs you column, narrower than the 1300px at which its own width shows eight stations, so on the floor it folds to one strip per line at every screen width; that is the layout this paragraph decides, and the cabinet's own fold is left as it is.
 
 The rhythm is literal pixels on a 2px grid: 6 inside pigeonholes, 10 between list items and board columns, 12–14 inside containers, 22 between the main columns, 24 for the page gutter. Density is high on purpose: 13px body, 30px buttons, one screen for the whole factory.
 

@@ -28,6 +28,11 @@ export function landingLine(names: string[]): string | undefined {
 /** Whether an address is the product owner's room: `/product`, or a line's product page. */
 export const isProductRoom = (path: string) => /^\/(p\/[^/]+\/)?product(\/|$)/.test(path);
 
+/** Whether a page uses the whole screen instead of stopping at `--page-max` (#103): the board, whose
+ *  columns scroll sideways so a wider screen shows more of them, and the product room with its
+ *  requirements page, which fill the screen under the bar. Every other page is read, and stops. */
+export const fillsTheScreen = (path: string) => isProductRoom(path) || /^\/(p\/[^/]+\/)?board\/?$/.test(path);
+
 /** The line a product room's address names; none for `/product`. */
 export function roomLine(path: string): string | undefined {
   const found = /^\/p\/([^/]+)\/product(\/|$)/.exec(path)?.[1];

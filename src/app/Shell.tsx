@@ -25,7 +25,7 @@ const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ defa
 import type { FloorRead } from "../api/types";
 import { AskingAgain } from "./AskingAgain";
 import { Narration } from "./Narration";
-import { isProductAddress, isProductRoom, roomLine } from "./lines";
+import { fillsTheScreen, isProductAddress, isProductRoom, roomLine } from "./lines";
 import { LineBar } from "./LineBar";
 import { MoreMenu } from "./MoreMenu";
 import { ProductRefused } from "./ProductRefused";
@@ -171,35 +171,38 @@ export function Shell() {
         </button>
         {more && <MoreMenu themeLabel={themeLabel} onTheme={toggleTheme} logout={logout} identity={identity} floor={more === "line" && !productOnly} className={s.moreBtn} />}
       </header>
-      {onFloor && <FloorBar project="" />}
-      {scope.floor && <BuildSplit />}
-      {moved !== undefined && (
-        <div className={s.split} role="alert">
-          <Icon name="alert" size={15} />
-          <span>This browser's session changed{moved ? ` — now ${moved}` : ""}, so this page moved to the product room.</span>
-          {logout !== undefined && <SignOut href={logout}>Sign out</SignOut>}
-          <button type="button" onClick={() => setMoved(undefined)}>
-            Stay here
-          </button>
-        </div>
-      )}
-      <AskingAgain />
-      <main id="main" className={s.main} aria-busy={!scope.known || undefined}>
-        {/* NO PAGE BEFORE THE SERVER SAYS WHO THIS IS: a page opened first asks for what it shows,
-            and for a product credential on the floor's address that was a column of 403s before
-            the move to the product room. `whoami` is asked beside the words (main.tsx), so this
-            is seldom seen. */}
-        {!scope.known || (productOnly && isProductAddress(path) && !isProductAddress(shown)) || (scope.noProduct && !isProductRoom(path) && isProductRoom(shown)) ? (
-          <Skeleton w="100%" h={300} />
-        ) : productOnly && !isProductAddress(path) ? (
-          <Navigate to="/product" replace />
-        ) : scope.noProduct && isProductRoom(path) ? (
-          // Refused before the room is drawn: none of its reads, actions or its socket is asked (#249).
-          <ProductRefused project={roomLine(path)} board={scope.board} />
-        ) : (
-          <Outlet />
+      {/* EVERYTHING UNDER THE BAR STOPS AT ONE WIDTH (#103): the floor's verdict with its cabinet, and the other pages, centred. A page that fills the screen says so (`fillsTheScreen`). */}
+      <div className={s.page} data-fill={fillsTheScreen(path) || undefined}>
+        {onFloor && <FloorBar project="" />}
+        {scope.floor && <BuildSplit />}
+        {moved !== undefined && (
+          <div className={s.split} role="alert">
+            <Icon name="alert" size={15} />
+            <span>This browser's session changed{moved ? ` — now ${moved}` : ""}, so this page moved to the product room.</span>
+            {logout !== undefined && <SignOut href={logout}>Sign out</SignOut>}
+            <button type="button" onClick={() => setMoved(undefined)}>
+              Stay here
+            </button>
+          </div>
         )}
-      </main>
+        <AskingAgain />
+        <main id="main" className={s.main} aria-busy={!scope.known || undefined}>
+          {/* NO PAGE BEFORE THE SERVER SAYS WHO THIS IS: a page opened first asks for what it shows,
+              and for a product credential on the floor's address that was a column of 403s before
+              the move to the product room. `whoami` is asked beside the words (main.tsx), so this
+              is seldom seen. */}
+          {!scope.known || (productOnly && isProductAddress(path) && !isProductAddress(shown)) || (scope.noProduct && !isProductRoom(path) && isProductRoom(shown)) ? (
+            <Skeleton w="100%" h={300} />
+          ) : productOnly && !isProductAddress(path) ? (
+            <Navigate to="/product" replace />
+          ) : scope.noProduct && isProductRoom(path) ? (
+            // Refused before the room is drawn: none of its reads, actions or its socket is asked (#249).
+            <ProductRefused project={roomLine(path)} board={scope.board} />
+          ) : (
+            <Outlet />
+          )}
+        </main>
+      </div>
       {paletteUsed && (
         <Suspense fallback={null}>
           <CommandPalette open={palette} onOpenChange={setPalette} productOnly={productOnly} />
