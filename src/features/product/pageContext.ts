@@ -40,3 +40,18 @@ export function pageContext(where: Where, project: string): PageContext {
   if (board) return { page: "board", project };
   return { page: "project", project };
 }
+
+/** The address the person is on as this moment's message is sent, read where it is sent from, so the
+ *  conversation needs no router of its own. A query value is read as the router writes it: a number
+ *  or a string, as JSON. */
+export function addressNow(): Where {
+  const search: Record<string, unknown> = {};
+  for (const [key, raw] of new URLSearchParams(window.location.search)) {
+    try {
+      search[key] = JSON.parse(raw);
+    } catch {
+      search[key] = raw;
+    }
+  }
+  return { pathname: window.location.pathname, search };
+}

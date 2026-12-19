@@ -2,7 +2,7 @@
 // what waits on you, the documents it reads, the cards being built, and the system it knows. The
 // conversation is the page (#225); the rest opens beside it, one view at a time, when asked for.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Link, Navigate, useNavigate, useParams, useRouterState, useSearch } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { act } from "../../api/actions";
 import { isGatewayFailure, Refusal } from "../../api/http";
@@ -23,7 +23,7 @@ import { toast } from "../../ui/toast";
 import { bytes, named, useAttachments } from "./attachments";
 import { ProductCard } from "./ProductCard";
 import { PreviewWalk } from "./PreviewWalk";
-import { pageContext } from "./pageContext";
+import { addressNow, pageContext } from "./pageContext";
 import { SystemMap } from "./SystemMap";
 import { ProductDocuments } from "./ProductDocuments";
 import { PresenceLine } from "./PresenceLine";
@@ -509,7 +509,6 @@ function Conversation({
   tools: ReactNode;
 }) {
   const chat = useProductConversation(project, room, session);
-  const where = useRouterState({ select: (r) => r.location });
   const composer = useRef<HTMLTextAreaElement>(null);
   const client = useQueryClient();
   // "Ask" on a requirement or a document starts the sentence here; the person finishes it.
@@ -606,7 +605,7 @@ function Conversation({
     if (!text && !carried.length) return;
     // In the room the role answers what names it; a message from this box is meant for it.
     const said = room && !/(^|[^\w@])@(po|product)(?!\w)/i.test(text) ? `@po ${text}`.trim() : text;
-    if (chat.say(said, carried, pageContext({ pathname: where.pathname, search: where.search as Record<string, unknown> }, project))) {
+    if (chat.say(said, carried, pageContext(addressNow(), project))) {
       if (box) {
         box.value = "";
         box.style.height = "";
