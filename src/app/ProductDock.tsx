@@ -19,7 +19,9 @@ export function ProductDock({ project, open, onOpen, onClose }: { project: strin
       </button>
       {open && (
         <Suspense fallback={null}>
-          <DockDrawer project={project} onClose={onClose} />
+          {/* Keyed by the project: the drawer follows the page's project, with that project's own
+              conversation, not the previous one's. */}
+          <DockDrawer key={project} project={project} onClose={onClose} />
         </Suspense>
       )}
     </>

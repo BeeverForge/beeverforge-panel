@@ -56,6 +56,8 @@ test("where the bar has no room for its button, the same drawer opens from the M
 
 test("it asks nothing while it is closed", async ({ page }) => {
   const asked: string[] = [];
+  // Requests do not include a WebSocket's opening, so sockets are listened for on their own.
+  page.on("websocket", (w) => asked.push(new URL(w.url()).pathname));
   page.on("request", (r) => asked.push(new URL(r.url()).pathname));
   await page.goto(`/p/${PRODUCT}/board`);
   await expect(dock(page)).toBeVisible();

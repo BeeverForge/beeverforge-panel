@@ -28,6 +28,7 @@ import { Narration } from "./Narration";
 import { isProductAddress, isProductRoom, productDockOffered, roomLine } from "./lines";
 import { LineBar } from "./LineBar";
 import { ProductDock } from "./ProductDock";
+import { useDockOpen } from "./useDockOpen";
 import { useProducts } from "./useProducts";
 import { MoreMenu } from "./MoreMenu";
 import { ProductRefused } from "./ProductRefused";
@@ -123,8 +124,8 @@ export function Shell() {
   // the credential has the product area and the project a product role. A list not read hides nothing,
   // as on the line's own bar.
   const products = useProducts(scope.known && !scope.noProduct && line !== undefined);
-  const [dockOpen, setDockOpen] = useState(false);
   const dockOffered = productDockOffered({ line, known: scope.known, noProduct: scope.noProduct, path, products: products.names });
+  const [dockOpen, setDockOpen] = useDockOpen(dockOffered);
   useEffect(() => {
     if (!me.data) return;
     const now = JSON.stringify([me.data.id, scopes ?? null]);

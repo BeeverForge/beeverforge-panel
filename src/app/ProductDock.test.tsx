@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
 // BeeverForge/beeverforge-panel#96 (E87; part of #16): the product role can be reached from a
-// project's other pages. Where the dock is offered, what its button says (what waits, or that it
-// could not be read), and that opening it mounts the room's own conversation, in the dock's
-// frame, for the page's project, as the room or as one's own.
+// project's other pages. Where the dock is offered, that its button is named and reads nothing
+// while closed, and that opening it mounts the room's own conversation, in the dock's frame, for
+// the page's project, as the room or as one's own. It follows the project when that changes, and
+// stays closed once the dock is no longer offered.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { productDockOffered } from "./lines";
 import { MoreMenu } from "./MoreMenu";
 import { ProductDock } from "./ProductDock";
+import { useDockOpen } from "./useDockOpen";
 
 const server = vi.hoisted(() => ({ asked: [] as string[] }));
 vi.mock("../api/http", async (original) => ({
@@ -119,5 +121,39 @@ describe("opening it", () => {
     expect((await screen.findByTestId("conversation")).dataset).toMatchObject({ room: "false", session: "s-kept" });
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("follows the page's project while open, with that project's own conversation, not the last one's", async () => {
+    localStorage.setItem("bf.prod.session.harbour", "s-harbour");
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = (project: string) => (
+      <QueryClientProvider client={client}>
+        <ProductDock project={project} open onOpen={() => {}} onClose={() => {}} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view("quayside"));
+    fireEvent.click(await screen.findByRole("button", { name: "Yours" }));
+    const mine = (await screen.findByTestId("conversation")).dataset.session!;
+    expect(mine).not.toBe("");
+    rerender(view("harbour"));
+    // Harbour's own conversation is the one it kept; quayside's private session is not carried over.
+    await waitFor(() => expect(screen.getByTestId("conversation").dataset.project).toBe("harbour"));
+    const chat = screen.getByTestId("conversation");
+    expect(chat.dataset.room).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Yours" }));
+    expect((await screen.findByTestId("conversation")).dataset.session).toBe("s-harbour");
+    expect(localStorage.getItem("bf.prod.session.quayside")).toBe(mine);
+  });
+});
+
+describe("whether the drawer is open", () => {
+  it("is closed when the dock stops being offered, and stays closed when it is offered again", () => {
+    const { result, rerender } = renderHook(({ offered }) => useDockOpen(offered), { initialProps: { offered: true } });
+    act(() => result.current[1](true));
+    expect(result.current[0]).toBe(true);
+    rerender({ offered: false });
+    expect(result.current[0]).toBe(false);
+    rerender({ offered: true });
+    expect(result.current[0]).toBe(false);
   });
 });
