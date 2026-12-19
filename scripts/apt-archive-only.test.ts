@@ -37,8 +37,8 @@ const runners = (job: Job) => [job["runs-on"]].flat().flatMap((label) => (label 
 const installers = jobs.filter(({ job }) => runners(job).some((label) => label.startsWith("ubuntu")) && (job.steps ?? []).some(installsDependencies));
 
 describe("the workflows", () => {
-  it("install Chromium's system dependencies on Linux in e2e and image, the jobs the next test reads", () => {
-    expect(installers.map(({ at }) => at)).toEqual(["ci.yml: e2e", "ci.yml: image"]);
+  it("install Chromium's system dependencies on Linux in e2e, image and stage, the jobs the next test reads", () => {
+    expect(installers.map(({ at }) => at)).toEqual(["ci.yml: e2e", "ci.yml: image", "ci.yml: stage"]);
   });
 
   it("have apt read Ubuntu's archive only first, and never install past a failure to", () => {
