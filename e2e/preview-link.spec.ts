@@ -16,7 +16,7 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "wait" });
 });
 
-test("a preview link walks into a running preview once, and Back lands on the card", async ({ page }) => {
+test("a preview link walks into a running preview, and Back lands on the card without walking in again", async ({ page }) => {
   const ref = await firstCard(page);
   await page.route(`**/api/v1/preview/${PROJECT}/*`, (route) =>
     route.fulfill({
@@ -38,8 +38,8 @@ test("a preview link walks into a running preview once, and Back lands on the ca
   await expect(page.getByRole("heading", { name: "The change, running" })).toBeVisible();
 
   await page.goBack();
-  // The card is open, and the address no longer asks for the walk.
-  const onTheCard = (url: URL) => url.pathname === `/p/${PROJECT}/board` && url.searchParams.has("card") && !url.searchParams.has("preview");
+  // The card is open, and the address keeps asking for the preview while it stays open.
+  const onTheCard = (url: URL) => url.pathname === `/p/${PROJECT}/board` && url.searchParams.has("card") && url.searchParams.get("preview") === "true";
   await expect(page).toHaveURL(onTheCard);
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Preview" })).toBeVisible();
   await page.waitForTimeout(1000);

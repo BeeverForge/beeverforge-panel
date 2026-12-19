@@ -46,8 +46,10 @@ export function Preview({ project, unit, autoOpen, walk = false }: { project: st
   // dialog would offer the earlier digest as if it had been confirmed.
   const [recheckFailed, setRecheckFailed] = useState("");
   const [accepted, setAccepted] = useState<Accepted | null>(null);
-  // A link walks into the preview once: asked at the first draw, taken on the first read of it.
-  const [walkAsked] = useState(walk);
+  // A link walks into the preview once for each entry of the history: the entry that walked is
+  // marked, so Back from the preview, or a reload, lands on the card and does not walk in again. The
+  // address keeps asking for the preview while the card stays open.
+  const [walkAsked] = useState(() => walk && !(window.history.state as { previewWalked?: boolean } | null)?.previewWalked);
   const walked = useRef(false);
   const read = useQuery({
     ...q.preview(project, unit),
@@ -66,7 +68,9 @@ export function Preview({ project, unit, autoOpen, walk = false }: { project: st
   useEffect(() => {
     if (!walkAsked || walked.current || !read.isFetchedAfterMount || read.isFetching) return;
     walked.current = true;
-    if (to) leave(to);
+    if (!to) return;
+    window.history.replaceState({ ...(window.history.state as object | null), previewWalked: true }, "");
+    leave(to);
   }, [walkAsked, read.isFetchedAfterMount, read.isFetching, to]);
   const verb = useMutation({
     mutationFn: (v: "start" | "stop" | "rebuild" | "own_shape") => previewVerb(project, unit, v),

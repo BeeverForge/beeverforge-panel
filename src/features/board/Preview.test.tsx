@@ -51,6 +51,7 @@ afterEach(() => {
   fixture.refusal = "";
   fixture.held = null;
   left.length = 0;
+  window.history.replaceState(null, "");
 });
 
 it("does not treat the starting sentence as a starting state", async () => {
@@ -528,6 +529,17 @@ describe("a preview that starts, fails or cannot be read", () => {
         post.mockRestore();
       }
     }, 12_000);
+
+    it("marks the history entry that walked, and does not walk in again from it", async () => {
+      show(UP, { walk: true, autoOpen: true });
+      await waitFor(() => expect(left).toHaveLength(1));
+      expect((window.history.state as { previewWalked?: boolean }).previewWalked).toBe(true);
+      // Back from the preview, or a reload, draws this entry again.
+      cleanup();
+      show(UP, { walk: true, autoOpen: true });
+      await screen.findByRole("link", { name: "Try it" });
+      expect(left).toHaveLength(1);
+    });
 
     it("does nothing when the link did not ask", async () => {
       show(UP);
