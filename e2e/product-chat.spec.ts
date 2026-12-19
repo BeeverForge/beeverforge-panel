@@ -94,7 +94,7 @@ test.describe("a message in the project room is addressed to the role", () => {
     expect(String(stream.says()[0]!.text)).toMatch(/^@\S+ About requirement \d+ .*is it in the next release\?$/);
     expect(await sent(page, stream, "@Product I asked already")).toBe("@Product I asked already");
 
-    await page.getByRole("button", { name: /Your first conversation/ }).click();
+    await page.locator("[data-first]").click();
     expect(await sent(page, stream, "only me")).toBe("only me");
   });
 });
@@ -226,7 +226,7 @@ test.describe("the product chat is a socket", () => {
     const subscribes = () => stream.sent.filter((f) => f.kind === "subscribe");
     await page.getByRole("button", { name: /# Project room/ }).click();
     await expect.poll(() => subscribes().some((f) => f.room === true)).toBe(true);
-    await page.getByRole("button", { name: /Your first conversation/ }).click();
+    await page.locator("[data-first]").click();
     await expect.poll(() => subscribes().some((f) => f.room === false && !f.session)).toBe(true);
     await page.getByRole("button", { name: "New conversation", exact: true }).click();
     await expect.poll(() => subscribes().some((f) => Boolean(f.session))).toBe(true);
@@ -314,7 +314,7 @@ test.describe("the room and the private conversation", () => {
   test("both are offered, and the one chosen is the one this browser opens next time", async ({ page }) => {
     await page.goto(`/p/${PRODUCT}/product`);
     const room = page.getByRole("button", { name: /# Project room/ });
-    const mine = page.getByRole("button", { name: /Your first conversation/ });
+    const mine = page.locator("[data-first]");
     await mine.click();
     await page.reload();
     await expect(mine).toHaveAttribute("aria-current", "true");
@@ -338,7 +338,7 @@ test.describe("the room and the private conversation", () => {
     await them.getByLabel(/^Message /).fill(WORDS);
     await them.getByLabel(/^Message /).press("Enter");
     await expect(thread(page).getByText(WORDS), "the room is a mailbox: what the other person said never arrived").toBeVisible();
-    await page.getByRole("button", { name: /Your first conversation/ }).click();
+    await page.locator("[data-first]").click();
     await expect(thread(page).getByText(WORDS)).toHaveCount(0);
     await page.getByRole("button", { name: /# Project room/ }).click();
     await expect(thread(page).getByText(WORDS), "the room opened again lost what was said there").toBeVisible();

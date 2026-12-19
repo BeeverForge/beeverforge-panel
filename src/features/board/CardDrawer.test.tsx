@@ -26,6 +26,8 @@ const server = vi.hoisted(() => ({
   inbox: [] as unknown[] | null,
   scopes: undefined as string[] | undefined,
   acts: [] as { name: string; params: Record<string, unknown> }[],
+  /** What `product_board` answers as a card's `parked`, by card; `"fails"` is a read that could not be made. */
+  parked: {} as Record<string, unknown>,
 }));
 
 import { usePending } from "../answer/pending";
@@ -55,6 +57,13 @@ vi.mock("../../api/actions", () => ({
   },
   act: (name: string, params: { issue: string; message: string; [k: string]: unknown }) => {
     server.acts.push({ name, params });
+    if (name === "product_board") {
+      const parked = server.parked[String(params.card)];
+      if (parked === "fails") return Promise.reject(new Error(""));
+      if (parked === "no card") return Promise.resolve({ ok: true, message: "", data: {} });
+      if (parked === "refused") return Promise.reject(new Error("The board is closed to this credential."));
+      return Promise.resolve({ ok: true, message: "", data: { card: { ref: String(params.card), readable: true, ...(parked ? { parked } : {}) } } });
+    }
     if (name !== "card_comment") return Promise.resolve({ ok: true, message: "" });
     server.posts.push({ issue: params.issue, message: params.message });
     return new Promise((resolve, reject) => {
@@ -64,7 +73,11 @@ vi.mock("../../api/actions", () => ({
   },
 }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+  Link: ({ children, to, params, search }: { children: ReactNode; to?: string; params?: unknown; search?: unknown }) => (
+    <a href="/" data-to={to} data-params={JSON.stringify(params)} data-search={JSON.stringify(search)}>
+      {children}
+    </a>
+  ),
   useNavigate: () => async () => {},
   useParams: () => ({ project: "acme" }),
   useSearch: () => server.search,
@@ -99,6 +112,7 @@ beforeEach(() => {
   server.inbox = [];
   server.scopes = undefined;
   server.acts.length = 0;
+  server.parked = {};
   usePending.setState({ byJob: {} });
   ({ rerender } = render(page()));
 });
@@ -292,5 +306,70 @@ describe("a card opened by a credential for the product area alone", () => {
     await waitFor(() => expect(screen.getByText("Thread")).toBeTruthy());
     for (const name of ["Edit", "Close card", "Remove from the board", "Reopen", "Post comment"]) expect(screen.queryByRole("button", { name })).toBeNull();
     expect(box()).toBeNull();
+  });
+});
+
+
+// BeeverForge/beeverforge-panel#369 (core #482). A read-only viewer's drawer of a parked card says
+// what the stop means and what they may do about it, in the server's words, and links to the card
+// in the product room, where it is answered. No control is drawn.
+describe("a parked card in the read-only board's drawer", () => {
+  const PARKED = {
+    line: "The work on #7 stopped and waits on a person's decision.",
+    may: "Ask po-admin-12 to send it back from the product page.",
+    open: "Open it on the product page",
+  };
+  async function asProductOwner() {
+    server.scopes = ["product"];
+    cleanup();
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    ({ rerender } = render(page()));
+    await openCard("7");
+  }
+
+  it("says what the stop means and what the viewer may do, and links to the card", async () => {
+    server.parked = { "7": PARKED };
+    await asProductOwner();
+    expect(await screen.findByText(PARKED.line)).toBeTruthy();
+    expect(screen.getByText(PARKED.may)).toBeTruthy();
+    const link = screen.getByRole("link", { name: PARKED.open });
+    expect(link.getAttribute("data-to")).toBe("/p/$project/product");
+    expect(JSON.parse(link.getAttribute("data-params")!)).toEqual({ project: "acme" });
+    expect(JSON.parse(link.getAttribute("data-search")!)).toEqual({ card: "7" });
+    for (const name of ["Edit", "Close card", "Send it back with an instruction", "Narrow it"]) expect(screen.queryByRole("button", { name })).toBeNull();
+  });
+
+  it("says nothing of a stop for a card that is not parked", async () => {
+    await asProductOwner();
+    await waitFor(() => expect(server.acts.some((a) => a.name === "product_board")).toBe(true));
+    await waitFor(() => expect(screen.getByText("Thread")).toBeTruthy());
+    expect(document.querySelector("[data-parked]")).toBeNull();
+  });
+
+  it("says when whether it is stopped could not be read", async () => {
+    server.parked = { "7": "fails" };
+    await asProductOwner();
+    expect(await screen.findByText("Whether this card is stopped could not be read just now.")).toBeTruthy();
+  });
+
+  it("says the server's reason when it refused the read", async () => {
+    server.parked = { "7": "refused" };
+    await asProductOwner();
+    expect(await screen.findByText("The board is closed to this credential.")).toBeTruthy();
+    expect(screen.queryByText("Whether this card is stopped could not be read just now.")).toBeNull();
+  });
+
+  it("says plainly that it could not be read when the answer carries no card", async () => {
+    server.parked = { "7": "no card" };
+    await asProductOwner();
+    expect(await screen.findByText("Whether this card is stopped could not be read just now.")).toBeTruthy();
+  });
+
+  it("is not asked for a viewer who works the board", async () => {
+    server.parked = { "7": PARKED };
+    await openCard("7");
+    await waitFor(() => expect(screen.getByText("Thread")).toBeTruthy());
+    expect(server.acts.some((a) => a.name === "product_board")).toBe(false);
+    expect(screen.queryByText(PARKED.line)).toBeNull();
   });
 });
