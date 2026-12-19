@@ -17,12 +17,13 @@ import { Line } from "../logs/LogFeed";
 import { WORKER_OUTPUT } from "../logs/workerOutput";
 import { RunBriefing } from "./RunBriefing";
 
-const server = vi.hoisted(() => ({ detail: {} as unknown, events: [] as unknown[] | Error, previews: [] as string[] }));
+const server = vi.hoisted(() => ({ detail: {} as unknown, events: [] as unknown[] | Error, previews: [] as string[], hold: null as Promise<void> | null }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
     if (path === "/api/v1/jobs/acme/7/detail") return server.detail;
     if (path === "/api/jobs/acme/7/events") {
+      if (server.hold) await server.hold;
       if (server.events instanceof Error) throw server.events;
       return server.events;
     }
@@ -225,6 +226,18 @@ describe("an empty log", () => {
     const box = (await screen.findByText(/No journal for this run on this machine/)).closest("div")!;
     expect(within(box).getByText("docker compose logs -f worker").tagName).toBe("CODE");
     expect(box.textContent).toContain(WORKER_OUTPUT.replaceAll("`", ""));
+  });
+  it("does not name it while the log is still being read", async () => {
+    let release = () => {};
+    server.hold = new Promise<void>((r) => (release = r));
+    server.events = [];
+    await brief(DETAIL);
+    expect(await screen.findByText(/Reading the log/)).toBeTruthy();
+    expect(screen.queryByText("docker compose logs -f worker")).toBeNull();
+    expect(screen.queryByText(/No journal/)).toBeNull();
+    release();
+    server.hold = null;
+    expect(await screen.findByText("docker compose logs -f worker")).toBeTruthy();
   });
 });
 
