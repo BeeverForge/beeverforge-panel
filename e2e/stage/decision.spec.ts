@@ -56,4 +56,12 @@ test("a parked decision is put with what each answer does and the tech lead's ta
   // The job carries on with the answer and arrives at the merge gate; nothing asks for a decision.
   await expect.poll(async () => card.state(), { timeout: 60_000 }).toBe("awaiting_your_merge");
   expect((await inboxItem(request, card))?.kind).toBe("merge");
+
+  // And the run that got there took the person's answer: the scripted agent reports the decision the
+  // core handed it, and the journal says it. The picked key is in it, and no other option's.
+  const events = (await (await request.get(`/api/jobs/${project}/${card.issue}/events`)).json()) as { kind: string; message: string }[];
+  const finished = events.filter((e) => e.kind === "note" && e.message.includes("scripted change delivered")).map((e) => e.message);
+  expect(finished, "the run after the answer delivered").toHaveLength(1);
+  expect(finished[0]).toContain(`decision: DECISION ${pick.key}`);
+  for (const o of sent.options!) if (o.key !== pick.key) expect(finished[0]).not.toContain(`DECISION ${o.key}`);
 });

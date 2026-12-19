@@ -38,6 +38,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import sys
 import time
 from collections.abc import Callable
@@ -115,12 +116,13 @@ def _reviewed_approved(prompt: str) -> AgentRunResult:
     return _said(json.dumps(verdict))
 
 
-def _delivered(run: "Run") -> AgentRunResult:
+def _delivered(run: "Run", note: str = "") -> AgentRunResult:
     # One file, written and committed inside the box, as a person's own commit would be. The
     # platform publishes the branch and opens the pull request itself.
     directory, _, _name = CHANGED_FILE.rpartition("/")
+    line = f"scripted change for {run.ticket_id}" + (f" ({note})" if note else "")
     script = (
-        f"mkdir -p {directory} && echo 'scripted change for {run.ticket_id}' > {CHANGED_FILE} "
+        f"mkdir -p {directory} && echo {shlex.quote(line)} > {CHANGED_FILE} "
         f"&& git add -A {directory} "
         f"&& git -c user.name=scripted -c user.email=scripted@stage.invalid "
         f"commit -q -m 'scripted: {run.ticket_id}'"
@@ -129,7 +131,7 @@ def _delivered(run: "Run") -> AgentRunResult:
     if code != 0:
         return AgentRunResult(ok=False, summary=f"the scripted change could not be committed: {out}",
                               raw_output=out, model="scripted", harness="scripted")
-    return _said("scripted change delivered", actions=[f"Write {CHANGED_FILE}"])
+    return _said("scripted change delivered" + (f" ({note})" if note else ""), actions=[f"Write {CHANGED_FILE}"])
 
 
 class Run:
@@ -170,7 +172,9 @@ def _decides(run: Run) -> AgentRunResult:
     holds a decision (`question` and two to four `options`) as a decision parked for a person, and
     carries the answer into the next run as `context.decision`: with one, the card is delivered."""
     if run.context.decision:
-        return _delivered(run)
+        # What the core carried in is written into the change, so a spec can tell the run took the
+        # person's answer and not some other one.
+        return _delivered(run, note=f"decision: {run.context.decision}")
     asked = {
         "stage": "execute", "question": "Which colour should the marker be?",
         "context": "The card does not say which colour the marker file names.",

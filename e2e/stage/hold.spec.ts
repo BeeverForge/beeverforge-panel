@@ -28,6 +28,10 @@ test("a held card says why it stopped, and Retry from the top runs it again to t
 });
 
 test("a held card is skipped, and the lane is free for the next card", async ({ page, request, stage }) => {
+  // Three waits in one test (to the hold, to the skip, then the next card to the gate) can add up
+  // past the configuration's 120 s on a slow engine, so the budget is the sum of the waits below
+  // (60 + 60 + 60 + 90 s) and a slow run fails on an assertion, not on the clock.
+  test.setTimeout(300_000);
   const card = await stage({ project, title: `Held, skipped ${Date.now()}`, outcome: "holds" });
   await expect.poll(async () => card.state(), { timeout: 60_000 }).toBe("on_hold");
   expect((await inboxItem(request, card))?.note).toBeTruthy();
