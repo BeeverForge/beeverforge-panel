@@ -16,10 +16,25 @@ const room = vi.hoisted(() => ({
   findings: [] as Record<string, unknown>[],
   docs: {} as Record<string, unknown>,
   confirmed: [] as string[],
+  /** The reads the server refuses: an action's name, or "documents". */
+  refuse: [] as string[],
 }));
-vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => room.docs }));
+vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => {
+    if (room.refuse.includes("documents")) {
+      const { Refusal } = await import("../../api/http");
+      throw new Refusal(409, { ok: false, message: "the documents are not readable by this session" });
+    }
+    return room.docs;
+  },
+}));
 vi.mock("../../api/actions", () => ({
-  act: async (name: string) => ({ ok: true, message: "", data: name === "product_requirements" ? { requirements: room.reqs, findings: room.findings } : {} }),
+  act: async (name: string) => {
+    if (room.refuse.includes(name)) {
+      const { Refusal } = await import("../../api/http");
+      throw new Refusal(409, { ok: false, message: "the requirements are not readable by this session" });
+    }
+    return { ok: true, message: "", data: name === "product_requirements" ? { requirements: room.reqs, findings: room.findings } : {} };
+  },
 }));
 vi.mock("../../live/productSocket", () => ({
   newSession: () => "new",
@@ -51,6 +66,7 @@ beforeEach(() => {
   room.findings = [];
   room.docs = {};
   room.confirmed = [];
+  room.refuse = [];
   localStorage.setItem("bf.prod.room", "0");
   Element.prototype.scrollTo = () => {};
 });
@@ -91,7 +107,7 @@ describe("Ask on a requirement", () => {
   const box = () => screen.getByLabelText("Message the product role") as HTMLTextAreaElement;
   const ask = async () => fireEvent.click(await screen.findByRole("button", { name: "Ask" }));
   // The requirements are a view of the panel, opened from the conversation's head (#225).
-  const requirements = () => fireEvent.click(screen.getByRole("button", { name: "Requirements" }));
+  const requirements = () => fireEvent.click(screen.getByRole("button", { name: /^Requirements( \d|$)/ }));
 
   it("fills the box again when the page is opened a second time", async () => {
     open("ask-twice");
@@ -103,7 +119,7 @@ describe("Ask on a requirement", () => {
     cleanup();
     // The view left open is opened again on the next visit.
     open("ask-twice");
-    expect(screen.getByRole("button", { name: "Requirements" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: /^Requirements( \d|$)/ }).getAttribute("aria-pressed")).toBe("true");
     await ask();
     await waitFor(() => expect(box().value).toBe("About requirement 7 (Export): "));
   });
@@ -129,7 +145,7 @@ describe("what the last breakdown left out, on the requirement's row", () => {
   ];
   const rows = async () => {
     open("left-out");
-    fireEvent.click(screen.getByRole("button", { name: "Requirements" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Requirements( \d|$)/ }));
     return (await screen.findAllByRole("listitem"))[0]!;
   };
 
@@ -174,16 +190,31 @@ describe("the requirements of the product", () => {
       unreadable: [{ path: "c.pdf", reason: "protected" }],
     };
     open("counts");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Requirements" }).getAttribute("title")).toBe("Requirements: 2 written down"));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Documents" }).getAttribute("title")).toBe("Documents: 2 read, 1 could not be read"));
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Requirements( \d|$)/ }).getAttribute("title")).toBe("Requirements: 2 written down"));
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Documents( \d|$)/ }).getAttribute("title")).toBe("Documents: 2 read, 1 could not be read"));
   });
 
-  it("say no count for documents the server has not read, and none for a read that failed", async () => {
-    room.reqs = undefined as unknown as Record<string, unknown>[];
+  it("say no count for a read the server refused, never 0", async () => {
+    room.refuse = ["product_requirements", "documents"];
     open("no-counts");
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.getByRole("button", { name: "Requirements" }).getAttribute("title")).toBe("Requirements");
-    expect(screen.getByRole("button", { name: "Documents" }).getAttribute("title")).toBe("Documents");
+    expect(screen.getByRole("button", { name: /^Requirements( \d|$)/ }).getAttribute("title")).toBe("Requirements");
+    expect(screen.getByRole("button", { name: /^Documents( \d|$)/ }).getAttribute("title")).toBe("Documents");
+  });
+
+  it("say no count for documents the server has not read yet", async () => {
+    room.docs = {};
+    open("not-read");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByRole("button", { name: /^Documents( \d|$)/ }).getAttribute("title")).toBe("Documents");
+  });
+
+  it("name the button by what is seen, count included, and the words after it", async () => {
+    room.reqs = [{ number: 1, title: "A", status: "accepted" }];
+    room.docs = { checked_at: "2026-12-01T10:00:00Z", documents: [{ path: "a.md" }], unreadable: [{ path: "c.pdf" }] };
+    open("names");
+    expect(await screen.findByRole("button", { name: "Requirements 1 written down" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Documents 1 read, 1 could not be read" })).toBeTruthy();
   });
 
   it("list the findings as the server said them, level, message and path", async () => {

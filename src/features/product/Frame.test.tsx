@@ -60,7 +60,7 @@ function open(card?: string) {
   );
 }
 
-const view = (name: string | RegExp) => within(screen.getByRole("navigation", { name: "The product" })).getByRole("button", { name });
+const view = (name: string | RegExp) => within(screen.getByRole("navigation", { name: "The product" })).getByRole("button", { name: typeof name === "string" ? new RegExp(`^${name}( \\d|$)`) : name });
 const panel = () => screen.queryByRole("complementary", { name: /^(For you|Requirements|Cards|Documents|System)$/ });
 const handle = () => screen.getByRole("separator", { name: "Resize the panel" });
 const conversation = () => screen.getByRole("main");
@@ -87,7 +87,7 @@ describe("the product's panel", () => {
     open();
     expect(panel()).toBeNull();
     const nav = screen.getByRole("navigation", { name: "The product" });
-    await waitFor(() => expect(within(nav).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["For you 2 waiting", "Requirements", "Cards", "Documents", "System"]));
+    await waitFor(() => expect(within(nav).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["For you 2 waiting", "Requirements 1 written down", "Cards", "Documents", "System"]));
     for (const b of within(nav).getAllByRole("button")) expect(b.getAttribute("aria-pressed")).toBe("false");
   });
 
@@ -95,10 +95,10 @@ describe("the product's panel", () => {
     open();
     fireEvent.click(view("Requirements"));
     expect(panel()?.getAttribute("aria-labelledby")).toBe("product-panel-title");
-    expect(screen.getByRole("complementary", { name: "Requirements" })).toBeTruthy();
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Requirements" })));
+    expect(screen.getByRole("complementary", { name: /^Requirements( \d|$)/ })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: /^Requirements( \d|$)/ })));
     fireEvent.click(view(/^For you/));
-    expect(screen.queryByRole("complementary", { name: "Requirements" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: /^Requirements( \d|$)/ })).toBeNull();
     expect(screen.getByRole("complementary", { name: "For you" })).toBeTruthy();
     expect(view(/^For you/).getAttribute("aria-pressed")).toBe("true");
     expect(view("Requirements").getAttribute("aria-pressed")).toBe("false");
@@ -115,7 +115,7 @@ describe("the product's panel", () => {
     fireEvent.click(view("Documents"));
     cleanup();
     open();
-    expect(screen.getByRole("complementary", { name: "Documents" })).toBeTruthy();
+    expect(screen.getByRole("complementary", { name: /^Documents( \d|$)/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close the panel" }));
     expect(panel()).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(view("Documents")));

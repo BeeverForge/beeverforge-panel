@@ -170,7 +170,7 @@ test("accepting a requirement read from the code says no work is filed, and the 
   const said: string[] = [];
   page.on("dialog", (d) => void (said.push(d.message()), d.dismiss()));
   await page.goto(`/p/${PRODUCT}/product`);
-  await expect(viewButton(page, "Requirements")).toHaveAttribute("title", /^Requirements: \d+ written down$/);
+  await expect(viewButton(page, "Requirements")).toHaveAccessibleName(/^Requirements \d+ written down$/);
   const requirements = await part(page, "Requirements");
   await requirements.getByRole("listitem").filter({ hasText: "read from the code" }).getByRole("button", { name: "Accept" }).click();
   await expect.poll(() => said.length).toBe(1);

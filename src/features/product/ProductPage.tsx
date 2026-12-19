@@ -352,9 +352,11 @@ function PanelSwitch({ project, panel, agenda, onOpen }: { project: string; pane
   // views' own reads, so opening a view does not ask twice.
   const reqs = useAct<{ requirements?: unknown[] }>("product_requirements", project).data?.data?.requirements;
   const docs = documentCounts(useDocuments(project).data);
-  const held: Partial<Record<PanelId, { badge: string; said: string; unread?: boolean }>> = {
-    ...(reqs ? { reqs: { badge: String(reqs.length), said: `${reqs.length} written down` } } : {}),
-    ...(docs ? { docs: { badge: String(docs.read), said: `${docs.read} read${docs.unread ? `, ${docs.unread} could not be read` : ""}`, unread: docs.unread > 0 } } : {}),
+  // `badge` is what is seen beside the name; `rest` the words that follow it in the button's name, so the
+  // name holds what is seen ("Requirements 3 written down", as "For you 2 waiting" does).
+  const held: Partial<Record<PanelId, { badge: string; rest: string; unread?: boolean }>> = {
+    ...(reqs ? { reqs: { badge: String(reqs.length), rest: "written down" } } : {}),
+    ...(docs ? { docs: { badge: String(docs.read), rest: `read${docs.unread ? `, ${docs.unread} could not be read` : ""}`, unread: docs.unread > 0 } } : {}),
   };
   // The panel is drawn only while open: a closed one is not named as what the buttons control.
   const controls = panel ? "product-panel" : undefined;
@@ -381,19 +383,17 @@ function PanelSwitch({ project, panel, agenda, onOpen }: { project: string; pane
       {VIEWS.map((v) => {
         const has = held[v.id];
         return (
-          <button key={v.id} type="button" className={s.pbtn} data-panel={v.id} aria-label={v.label} aria-describedby={has ? `product-count-${v.id}` : undefined} title={has ? `${v.label}: ${has.said}` : v.label} aria-pressed={panel === v.id} aria-controls={controls} onClick={() => onOpen(v.id)}>
+          <button key={v.id} type="button" className={s.pbtn} data-panel={v.id} title={has ? `${v.label}: ${has.badge} ${has.rest}` : v.label} aria-pressed={panel === v.id} aria-controls={controls} onClick={() => onOpen(v.id)}>
             <Icon name={v.icon} size={16} />
-            <span className={s.lbl} aria-hidden="true">
-              {v.label}
-            </span>
+            <span className={s.lbl}>{v.label}</span>
             {has && (
               <>
-                <span className={s.pcount} data-unread={has.unread || undefined} aria-hidden="true">
+                {" "}
+                <b className={s.pcount} data-unread={has.unread || undefined}>
                   {has.badge}
-                </span>
-                <span id={`product-count-${v.id}`} className="sr-only">
-                  {has.said}
-                </span>
+                </b>
+                {" "}
+                <span className="sr-only">{has.rest}</span>
               </>
             )}
           </button>

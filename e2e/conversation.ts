@@ -75,7 +75,7 @@ export type ProductView = "For you" | "Requirements" | "Cards" | "Documents" | "
 /** The switch for the product's views, in the conversation's head. */
 export const viewButton = (page: Page, name: ProductView) =>
   // For you's name carries its count ("For you 2 waiting"); the others are their name alone.
-  page.getByRole("navigation", { name: "The product" }).getByRole("button", name === "For you" ? { name: /^For you/ } : { name, exact: true });
+  page.getByRole("navigation", { name: "The product" }).getByRole("button", name === "For you" ? { name: /^For you/ } : { name: new RegExp(`^${name}( \\d|$)`) });
 
 /** One of the product's views, opened as a person opens it, in the panel beside the conversation.
  *  THE ONE PLACE THAT KNOWS HOW THE PAGE LAYS THE VIEWS OUT: what is in a view is found inside what

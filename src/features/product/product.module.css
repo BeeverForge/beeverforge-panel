@@ -595,6 +595,7 @@
     background: color-mix(in srgb, var(--text) 9%, transparent);
   }
   .pcount {
+    font-weight: 400;
     font-size: var(--t-11);
     font-variant-numeric: tabular-nums;
     color: var(--text-3);

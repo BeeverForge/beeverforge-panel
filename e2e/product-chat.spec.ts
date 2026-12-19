@@ -103,13 +103,15 @@ test.describe("a message in the project room is addressed to the role", () => {
 test.describe("the product chat is a socket", () => {
   test("it reads on no clock: an open conversation left alone asks nothing", async ({ page }) => {
     await page.clock.install();
-    // What the room reads when it opens, read once: its conversations and what waits for the
-    // person (#225); then what its Requirements view reads once opened.
-    const read = (name: string) => page.waitForResponse((r) => new URL(r.url()).pathname === `/api/act/${name}`);
-    const opened = ["product_sessions", "product_agenda"].map(read);
+    // What the room reads when it opens, read once: its conversations, what waits for the person
+    // (#225), and the requirements and documents it counts on their buttons (#102); then what its
+    // Requirements view reads once opened, which is the status alone, the requirements being held.
+    const at = (path: string) => page.waitForResponse((r) => new URL(r.url()).pathname === path);
+    const read = (name: string) => at(`/api/act/${name}`);
+    const opened = [...["product_sessions", "product_agenda", "product_requirements"].map(read), at(`/api/v1/product/${PRODUCT}/documents`)];
     await page.goto(`/p/${PRODUCT}/product`);
     await Promise.all(opened);
-    const viewed = ["product_status", "product_requirements"].map(read);
+    const viewed = [read("product_status")];
     await productView(page, "Requirements");
     await Promise.all(viewed);
     await expect(page.getByLabel(/^Message /)).toBeVisible();
