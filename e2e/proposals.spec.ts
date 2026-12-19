@@ -2,7 +2,8 @@
 // tech lead. These carry the promises the core's guards hold `panel.html` to (#16, slice a); each
 // test names the core's file it carries. The product role's replies are the simulator's
 // (README.md, "The test bed"), which records a click as the core does and sends no frame for it.
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { bubbles, type Frame, newConversation as opened, productStream } from "./conversation";
 import { simLive, simSpeed, simStage } from "./sim";
 

@@ -3,7 +3,7 @@
 // the credential that pays and the box image, with "unknown" or "the deployment's default" where
 // the server left one empty. The rig is a deployment with no cloud, so it has no region, and none
 // is drawn. Against the simulator, which passes both reads through from the rig.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 interface Row {
   name: string;

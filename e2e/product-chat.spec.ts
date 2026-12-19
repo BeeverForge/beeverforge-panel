@@ -3,7 +3,8 @@
 // role's replies are the simulator's (README.md, "The test bed"), which says every line is the
 // viewer's own.
 import { readFileSync } from "node:fs";
-import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
+import { type Page, type WebSocketRoute } from "@playwright/test";
+import { expect, test } from "./test";
 import { bubbles, type Frame, newConversation, productStream, productView } from "./conversation";
 
 const PRODUCT = "tidepool-mobile";

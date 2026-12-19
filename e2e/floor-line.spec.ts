@@ -3,7 +3,8 @@
 // why; a line's page says the box and the whole reason as text. Against the simulator, whose boxes
 // are proven; a refused box and an unread one are written over the server's own answer, since no
 // box in the test bed is either.
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { simLive, simSpeed, simStage } from "./sim";
 
 interface Row {

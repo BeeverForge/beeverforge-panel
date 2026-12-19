@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./test";
 
 // BeeverForge/beeverforge-panel#49. The production server answers every address of a line, and an
 // address the panel had before lands on it.

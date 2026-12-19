@@ -1,6 +1,7 @@
 // The panel as its image serves it (BeeverForge/beeverforge-panel#8): the Content-Security-Policy
 // is in force in a real browser, and the production build holds under it.
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { simSpeed, simStage } from "./sim";
 
 test.skip(!process.env.PANEL_IMAGE, "runs against the panel's image: PANEL_IMAGE names it");

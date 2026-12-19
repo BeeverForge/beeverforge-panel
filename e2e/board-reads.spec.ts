@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { boardRead, cardAnswer, cardRead, cardsIn, editBoard, heldBoard, isBoardRead, quietEngine } from "./board-routes";
 
 // The board as a page of the panel, held here for the core's guards that read panel.html (#15,

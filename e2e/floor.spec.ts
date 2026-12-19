@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { seriousViolations } from "./a11y";
 import { LONG_TITLE, PROJECTS } from "../sim/fixtures";
 import { simLive, simSpeed, simStage } from "./sim";

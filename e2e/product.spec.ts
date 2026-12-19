@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { seriousViolations } from "./a11y";
 import { productView, viewButton } from "./conversation";
 

@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { cardsIn, editBoard, literally, quietEngine } from "./board-routes";
 
 // How a board's columns are read and drawn, held here for the core's guards that read panel.html
