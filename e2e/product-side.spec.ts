@@ -195,6 +195,14 @@ test("the Cards view is read again when it is opened again, and never on a clock
   await reopened(3, "the view opened again within seconds showed its last read");
 });
 
+// Core: tests/test_a_refusal_is_not_an_answer.py (a read the server refused says its sentence, #97)
+test("a list of conversations the server refused says its sentence, not no conversations", async ({ page }) => {
+  const said = "the product role is not set up for this project";
+  await page.route("**/api/act/product_sessions", (r) => r.fulfill({ json: { ok: false, message: said, data: {} } }));
+  await page.goto(`/p/${PRODUCT}/product`);
+  await expect(rail(page).getByText(said)).toBeVisible();
+});
+
 // Core: tests/test_the_product_role_lives_outside_slack.py
 test.describe("the product role's reading buttons", () => {
   for (const [button, row] of [["Triage the board", "product_triage"], ["What is waiting on me", "product_pending"]] as const) {
@@ -212,7 +220,10 @@ test.describe("the product role's reading buttons", () => {
       const again = page.waitForRequest((r) => pathOf(r.url()) === `/api/act/${row}`);
       await press.click();
       await again;
-      await expect(page.getByRole("region", { name: "Notifications" })).toContainText(`${row} answered`);
+      // The report is a line of the conversation, which stays: a toast left after a few seconds (#97).
+      await expect(bubbles(page, "agent", `${row} answered`)).toBeVisible();
+      await viewButton(page, "Requirements").click();
+      await expect(bubbles(page, "agent", `${row} answered`), "the report did not stay").toBeVisible();
     });
   }
 
