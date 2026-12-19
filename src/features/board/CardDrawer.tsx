@@ -173,7 +173,7 @@ export function CardDrawer({ project, cardRef, preview, onClose, readOnly = fals
           {c.open === false && byProduct && <p className={s.sub}>This card was opened by the product role: ask the product role to reopen it.</p>}
           {c.open !== false && c.started && <p className={s.sub}>A job has started this card: say it on the thread below, which the job reads.</p>}
 
-          {!readOnly && <Preview project={project} unit={previewUnit(ref)} autoOpen={preview} />}
+          {!readOnly && <Preview project={project} unit={previewUnit(ref)} autoOpen={preview} walk={preview} />}
 
           <section>
             <h3 className={s.h3}>Thread</h3>

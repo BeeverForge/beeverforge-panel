@@ -1,0 +1,28 @@
+# The stage's coding agent: no model, no network, answers fixed and valid (see ../README.md).
+# TEST TOOLING. It is installed beside the core in the stage's own venv, never into the panel's
+# image, and the panel's runtime depends on nothing here.
+[project]
+name = "beeverforge-scripted"
+version = "0.0.1"
+description = "A scripted harness for the BeeverForge core: drives a card to a named outcome with no model."
+requires-python = ">=3.12"
+license = "Apache-2.0"
+# The core is installed BESIDE this package, never pulled by it: the stage pins the core at
+# contract/core-ref, and a dependency here could move it.
+dependencies = []
+
+# The core's public harness axis (docs/writing-an-addon.md of the core): the kind is `scripted`.
+[project.entry-points."beeverforge.adapters"]
+"harness.scripted" = "beeverforge_scripted:build"
+
+# `beeverforge doctor` and `box prove` look for a binary named after the harness kind on the PATH
+# and run `<kind> --version` in the box.
+[project.scripts]
+scripted = "beeverforge_scripted:cli"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["beeverforge_scripted"]

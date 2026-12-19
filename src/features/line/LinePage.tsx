@@ -1,7 +1,7 @@
 // One production line in depth: where its card is and what it is doing this second, what it
 // asks of you, its live log, how it is set up, and every run it finished.
 import { useState } from "react";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import * as Switch from "@radix-ui/react-switch";
 import { q } from "../../api/queries";
@@ -321,6 +321,19 @@ function RecentRuns({ project, onOpen }: { project: string; onOpen: (issue: stri
 /** A setting the server left empty, said as that rather than as a blank (`what` is how). */
 const Unsaid = ({ what }: { what: string }) => <span className={s.sub}>{what}</span>;
 
+/** A console or a tracker page the server gave an address for. An address that is not a web one is
+ *  said, never followed (the rule of the engine's link, #228). */
+function Outside({ href, label, what }: { href: string; label: string; what: string }) {
+  const to = safeHref(href, { rooted: false });
+  return to ? (
+    <a href={to} target="_blank" rel="noreferrer" title={`Open ${what} in a new tab`}>
+      {label}
+    </a>
+  ) : (
+    <span className={s.sub}>{what} came with an address that is not a web one, so it is not offered as a link.</span>
+  );
+}
+
 function Cockpit({ project }: { project: string }) {
   const c = useQuery(q.cockpit(project));
   const d = c.data;
@@ -464,6 +477,35 @@ function Cockpit({ project }: { project: string }) {
               </dd>
             </div>
           ) : null}
+          {/* Each of these is a console the server offers where this deployment has one. Where it
+              gave none, the thing is on this machine and the row says where: the capability does not
+              depend on a cloud account (the core's tests/test_a_free_deployment_can_read_its_logs.py). */}
+          <div>
+            <dt>Tracker's board</dt>
+            <dd>{d.links?.board ? <Outside href={d.links.board} label="open" what={`${project}'s board`} /> : <>none offered; this panel's own Board page is the board</>}</dd>
+          </div>
+          <div>
+            <dt>Logs</dt>
+            <dd>
+              <Link to="/p/$project/logs" params={{ project }}>
+                every run's journal
+              </Link>
+              {d.links?.cloudwatch ? (
+                <>
+                  {" · "}
+                  <Outside href={d.links.cloudwatch} label="cloud log console" what={`${project}'s cloud logs`} />
+                </>
+              ) : null}
+            </dd>
+          </div>
+          <div>
+            <dt>Parameters</dt>
+            <dd>{d.links?.ssm ? <Outside href={d.links.ssm} label="open" what={`${project}'s parameters`} /> : <><code>.env.compose</code> on this machine</>}</dd>
+          </div>
+          <div>
+            <dt>Tasks</dt>
+            <dd>{d.links?.ecs ? <Outside href={d.links.ecs} label="open" what={`${project}'s tasks`} /> : <><code>docker ps</code> on this machine: the boxes run here</>}</dd>
+          </div>
         </dl>
       )}
       <details className={s.how}>

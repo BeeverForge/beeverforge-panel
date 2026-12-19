@@ -221,3 +221,49 @@ describe("how to change any of this", () => {
     expect(how.textContent).toContain(".env.compose");
   });
 });
+
+// BeeverForge/beeverforge-panel#100 (part of #14, #15, #16): the consoles the server offers are links,
+// and where it offers none the row says where the thing is on this machine, so a deployment with no
+// cloud loses no capability (the core's tests/test_a_free_deployment_can_read_its_logs.py,
+// test_the_panel_says_where_to_change_things.py).
+describe("the board, the logs, the parameters and the tasks", () => {
+  const CLOUD = {
+    board: "https://tracker.example/acme/board",
+    cloudwatch: "https://console.example/logs",
+    ssm: "https://console.example/parameters",
+    ecs: "https://console.example/tasks",
+  };
+  const hrefOf = async (label: string, name: string) =>
+    within((await within(await panel()).findByText(label, { selector: "dt" })).nextElementSibling as HTMLElement)
+      .getByRole("link", { name })
+      .getAttribute("href");
+
+  it("are links where the server sent them", async () => {
+    server.cockpit = { ...COCKPIT, links: CLOUD };
+    open();
+    expect(await hrefOf("Tracker's board", "open")).toBe(CLOUD.board);
+    expect(await hrefOf("Logs", "cloud log console")).toBe(CLOUD.cloudwatch);
+    expect(await hrefOf("Parameters", "open")).toBe(CLOUD.ssm);
+    expect(await hrefOf("Tasks", "open")).toBe(CLOUD.ecs);
+  });
+
+  it("say where they are on this machine where the server sent none, and the journals stay a page of the panel", async () => {
+    server.cockpit = { ...COCKPIT, links: {} };
+    open();
+    expect(await said("Parameters")).toBe(".env.compose on this machine");
+    expect(await said("Tasks")).toContain("docker ps");
+    expect(await said("Tracker's board")).toContain("Board page");
+    const logs = (await within(await panel()).findByText("Logs", { selector: "dt" })).nextElementSibling as HTMLElement;
+    expect(within(logs).getByRole("link", { name: "every run's journal" }).getAttribute("href")).toBe("/p/acme/logs");
+    expect(within(logs).queryByText("cloud log console")).toBeNull();
+    expect(within(await panel()).queryByRole("link", { name: "open" })).toBeNull();
+  });
+
+  it("are said, never linked, at an address that is not a web one", async () => {
+    server.cockpit = { ...COCKPIT, links: { ...CLOUD, ssm: "javascript:alert(1)", cloudwatch: "data:text/html,x" } };
+    open();
+    expect(await said("Parameters")).toContain("not a web one");
+    expect(await said("Logs")).toContain("not a web one");
+    expect([...document.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")).filter((href) => !/^(https?:|\/)/.test(href!))).toEqual([]);
+  });
+});
