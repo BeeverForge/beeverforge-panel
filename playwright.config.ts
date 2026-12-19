@@ -4,6 +4,9 @@ import { defineConfig, devices } from "@playwright/test";
 // seed it once (npm run rig:seed), then `npm start` (simulator + panel), and `npm run e2e`.
 export default defineConfig({
   testDir: "e2e",
+  // The stage's specs meet a real core and engine, which this configuration does not start: they
+  // run under playwright.stage.config.ts (scripts/ci-stage.mjs).
+  testIgnore: "stage/**",
   timeout: 60_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,
