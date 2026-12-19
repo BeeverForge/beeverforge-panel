@@ -444,6 +444,48 @@
     display: grid;
     place-items: center;
   }
+  .here {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .hereList {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .hereRow {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    background: var(--cabinet);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-3);
+  }
+  .hereRow b {
+    overflow-wrap: anywhere;
+  }
+  .hereActs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .files .fileOpen {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: inherit;
+    font: inherit;
+  }
+  .files li[data-gone] {
+    color: var(--text-3);
+    text-decoration: line-through;
+  }
+  .files li[data-gone] .fileState {
+    text-decoration: none;
+  }
   .files li[data-status="refused"] {
     outline: 1px solid color-mix(in srgb, var(--alarm) 55%, transparent);
   }

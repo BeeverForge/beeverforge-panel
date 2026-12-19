@@ -48,6 +48,13 @@ export const bytes = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)}
  *  any other that carried it was refused. */
 export const conversationQuery = (room: boolean, session: string) => (room ? "room=1" : session ? `room=0&session=${encodeURIComponent(session)}` : "room=0");
 
+/** Where a file kept for a conversation is read from. Its address never carries the credential: the
+ *  page asks with it in a header (`authHeaders`) and shows the answer from memory. */
+export const fileAddress = (at: { project: string; room: boolean; session: string }, id: string) => `/api/product/${seg(at.project)}/attachments/${seg(id)}?${conversationQuery(at.room, at.session)}`;
+
+/** The read of a conversation's files. */
+export const filesKey = (project: string, room: boolean, session: string) => ["product-files", project, room, session] as const;
+
 /** A pasted screenshot arrives named "image.png": it is named for what it is, and when. */
 export function named(file: File, n: number, at = new Date()): File {
   if (!/^image\//.test(file.type) || !/^image\.\w+$/i.test(file.name || "image.png")) return file;

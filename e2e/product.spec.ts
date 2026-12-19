@@ -39,6 +39,32 @@ test("a file attached in a new conversation is kept for it and goes with the mes
   await expect(page.getByRole("list", { name: "Files for this message" })).toHaveCount(0);
 });
 
+// BeeverForge/beeverforge-panel#94. Core: tests/test_the_product_owner_s_page.py. A file sent in a
+// conversation is opened with the credential in a header and none in its address; the conversation's
+// files are listed, and one discarded reads as discarded in the thread.
+test("a file sent in a conversation is opened without a token in its address, and discarded", async ({ page }) => {
+  await page.goto("/p/tidepool-mobile/product");
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.locator('input[type="file"]').setInputFiles({ name: "trail-map.png", mimeType: "image/png", buffer: PNG });
+  await expect(page.getByRole("list", { name: "Files for this message" }).getByRole("listitem")).toHaveAttribute("data-status", "ready");
+  await page.getByLabel(/^Message /).press("Enter");
+  const sent = page.getByRole("main").getByRole("list", { name: "Files" });
+  await expect(sent.getByText("trail-map.png")).toBeVisible();
+
+  const fetched = page.waitForRequest((r) => r.method() === "GET" && /\/api\/product\/tidepool-mobile\/attachments\/[0-9a-f]{64}/.test(r.url()));
+  const saved = page.waitForEvent("download");
+  await sent.getByRole("button", { name: /trail-map\.png/ }).click();
+  const asked = await fetched;
+  expect(asked.url(), "a file's address carries no credential").not.toMatch(/token|access_token|authorization|key=/i);
+  expect((await saved).suggestedFilename()).toBe("trail-map.png");
+
+  await (await productView(page, "Documents")).getByRole("button", { name: "Discard" }).waitFor();
+  page.once("dialog", (d) => void d.accept());
+  await (await productView(page, "Documents")).getByRole("button", { name: "Discard" }).click();
+  await expect(sent.getByText("discarded")).toBeVisible();
+  await expect(sent.getByRole("button", { name: /trail-map\.png/ })).toHaveCount(0);
+});
+
 test("the requirements are the product's own", async ({ page }) => {
   await page.goto("/p/harbour-ledger/product");
   const requirements = await productView(page, "Requirements");
