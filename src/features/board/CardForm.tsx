@@ -245,16 +245,9 @@ export function CardForm({
       : [];
   const openOffered = (ref: string) => (onCreated ? onCreated(ref) : onClose());
 
-  // A lost edit: the cards already carrying this title are shown, as before.
+  // A lost edit lists no cards: an edit cannot make a duplicate, so another card of the same title says nothing
+  // about whether it landed. As the core's page does, it only asks to check the board before saving again.
   const lost = isUnconfirmed(writes.edit.error);
-  // Unread is not empty: with no list of cards, the board could not be checked.
-  const checked = Array.isArray(board?.cards);
-  const same =
-    lost && checked
-      ? (board?.cards ?? []).filter(
-          (c) => c.title?.trim() === title.trim() && c.ref !== editing?.ref,
-        )
-      : [];
 
   const set = (k: keyof Draft, v: string) =>
     setDraft((d) => ({ ...d, [k]: v }));
@@ -532,26 +525,7 @@ export function CardForm({
               kept.
             </p>
             {lost ? (
-              !checked ? (
-                <p>
-                  The board could not be checked for cards with this title, so
-                  look before saving again.
-                </p>
-              ) : same.length > 0 ? (
-                <>
-                  <p>Cards with this title already on the board:</p>
-                  <ul>
-                    {same.map((c) => (
-                      <li key={c.ref}>
-                        #{c.ref}
-                        {c.column ? ` — ${c.column}` : ""}
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : (
-                <p>No card with this title is on the board yet.</p>
-              )
+              <p>Check the board before saving again.</p>
             ) : rereading ? (
               <p role="status">Reading the board again…</p>
             ) : onBoardThen === null ? (
