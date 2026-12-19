@@ -441,7 +441,7 @@ test.describe("the product owner's conversation", () => {
     // A conversation the simulator holds, with a line said in it.
     const stream = await productStream(page);
     await page.goto(`/p/${PRODUCT}/product`);
-    await page.getByRole("button", { name: "New conversation" }).click();
+    await page.getByRole("button", { name: "New conversation", exact: true }).click();
     const TITLE = `A conversation to rename (${Date.now()})`;
     await page.getByLabel(/^Message /).fill(TITLE);
     await page.getByLabel(/^Message /).press("Enter");
@@ -485,7 +485,7 @@ test.describe("the product owner's conversation", () => {
   test("a new conversation is named by an id of its own, random, that names nobody", async ({ page }) => {
     const stream = await productStream(page);
     await page.goto(`/p/${PRODUCT}/product`);
-    for (let n = 0; n < 2; n++) await page.getByRole("button", { name: "New conversation" }).click();
+    for (let n = 0; n < 2; n++) await page.getByRole("button", { name: "New conversation", exact: true }).click();
     await expect.poll(() => stream.sent.filter((f) => f.kind === "subscribe" && f.session).length).toBe(2);
     const ids = stream.sent.filter((f) => f.kind === "subscribe" && f.session).map((f) => String(f.session));
     for (const id of ids) expect(id).toMatch(/^[0-9a-f]{16}$/);
@@ -497,7 +497,7 @@ test.describe("the product owner's conversation", () => {
     const stream = await productStream(page);
     stream.toServer = (f) => (f.kind === "say" ? null : f);
     await page.goto(`/p/${PRODUCT}/product`);
-    await page.getByRole("button", { name: "New conversation" }).click();
+    await page.getByRole("button", { name: "New conversation", exact: true }).click();
     const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
     const name = `${HOSTILE}.png`;
     await page.locator('input[type="file"]').setInputFiles({ name, mimeType: "image/png", buffer: PNG });

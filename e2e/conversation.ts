@@ -65,7 +65,7 @@ export async function productStream(page: Page) {
 /** A conversation of its own, so no other test's lines or proposals are in it. */
 export async function newConversation(page: Page, product: string) {
   await page.goto(`/p/${product}/product`);
-  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.getByRole("button", { name: "New conversation", exact: true }).click();
   return page.getByLabel(/^Message /);
 }
 
