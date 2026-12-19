@@ -21,7 +21,12 @@ export function PrDrawer({ project, pr, onClose, readOnly = false }: { project: 
   // A pull request is code, and the core keeps it on the floor even where a product credential may
   // read the board (`app._the_product_owners_board` refuses `?pr=`): it is not asked for one (#247).
   const scope = useScope();
-  const read = useQuery({ ...q.board(project, undefined, pr.replace(/^#/, "")), enabled: scope.floor });
+  // The board's own read (shared with the page behind) says whether, and how often, to poll; the
+  // drawer follows it as a card's does, so its checks and merge state stay current while it is
+  // open. Unset or zero: read once. Refetching keeps the data on screen until the answer lands.
+  const board = useQuery(q.board(project));
+  const secs = board.data?.poll_seconds;
+  const read = useQuery({ ...q.board(project, undefined, pr.replace(/^#/, "")), enabled: scope.floor, refetchInterval: secs && secs > 0 ? secs * 1000 : false });
   const writes = useBoardWrites(project);
   const now = useNow();
   const p = read.data?.pr;
