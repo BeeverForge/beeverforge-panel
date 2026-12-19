@@ -64,6 +64,8 @@ test("a parked card is sent back or narrowed from the room, refused in the serve
     await expect(card.locator("[data-parked]")).toHaveCount(0);
 
     // FOR YOU SAYS THE PARKS COULD NOT BE READ, and not that nothing is waiting.
+    // The page is read again first, so the agenda is not one read before the park became unreadable.
+    await page.reload();
     const you = await productView(page, "For you");
     await expect(you.locator("[data-unread]").getByText(/Whether any card stopped and waits on you could not be read just now/)).toBeVisible();
     await expect(you.getByText("Nothing is waiting on you here.")).toHaveCount(0);
