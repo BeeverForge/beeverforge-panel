@@ -18,7 +18,7 @@ export interface Turn {
   /** What the server said when it took the message in (`ack`). */
   receipt?: string;
   /** `url` is a picture drawn from memory, for a file this page sent. */
-  attachments?: { id?: string; name?: string; type?: string; size?: number; url?: string }[];
+  attachments?: { id?: string; name?: string; type?: string; size?: number; url?: string; gone?: boolean }[];
   /** Drawn by this page, not read from the conversation: what a click on a proposal came to. */
   local?: boolean;
   /** The click it answers (`message_id`): the history's reply to it replaces this one. */

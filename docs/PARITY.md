@@ -38,13 +38,13 @@ Rows marked `post-pin` or `needs newer contract` also need `contract/core-ref` t
 
 | area | rows | same | changed | partial | missing | unclear |
 |---|---|---|---|---|---|---|
-| A. Shell, sign-in and the floor | 64 | 25 | 8 | 23 | 7 | 1 |
-| B. A line's page and the tech lead | 70 | 32 | 3 | 23 | 12 | 0 |
-| C. The board, cards, previews and pull requests | 73 | 40 | 3 | 20 | 10 | 0 |
+| A. Shell, sign-in and the floor | 64 | 34 | 9 | 16 | 4 | 1 |
+| B. A line's page and the tech lead | 70 | 43 | 5 | 18 | 4 | 0 |
+| C. The board, cards, previews and pull requests | 73 | 43 | 3 | 18 | 9 | 0 |
 | D. Logs and costs | 59 | 31 | 9 | 13 | 6 | 0 |
-| E. The product room and its chat | 88 | 24 | 5 | 29 | 30 | 0 |
-| X. Found through the core's guard tests | 5 | 2 | 0 | 2 | 1 | 0 |
-| **All** | **359** | **154** | **28** | **110** | **66** | **1** |
+| E. The product room and its chat | 88 | 41 | 4 | 26 | 17 | 0 |
+| X. Found through the core's guard tests | 10 | 4 | 1 | 2 | 3 | 0 |
+| **All** | **364** | **196** | **31** | **93** | **43** | **1** |
 
 ## Gaps and the issues that close them
 
@@ -519,12 +519,12 @@ New paths are under `src/` unless they start with `docker/` or are root document
 | E78 | Paste a screenshot into the box | 3167-3174 | PP:368-373 | partial | Same session defect; pasted image keeps a generic name. | the_product_owner_s_page |
 | E79 | Told the limits (types, size, count) before a file is sent | 3147-3154, 3177-3187 | PP:265-268 | partial | No limits read; the server's refusal is shown after the upload. |  |
 | E80 | Pending files: picture, size, sending or refused state, remove; send waits for uploads | 3205-3224 | PP:237-240,337-348,380 | partial | Name and remove only. Enter while uploading sends without the files, which then stay in the box. | the_product_owner_s_page |
-| E81 | Files in the thread: image thumbnails and sizes | 3228-3253 | PP:395-402 | partial | Names only. | the_product_owner_s_page |
-| E82 | Open or download a file sent in the conversation | 3236-3238, 3254-3261 | - | missing | No GET of `attachments/<id>`. | the_product_owner_s_page |
-| E83 | A discarded file is shown as gone | 3231-3233 | - | missing | `gone` ignored. |  |
-| E84 | List this conversation's files, with size and whether filed, and where | 2682-2704 | - | missing | Searched `attachments?room`: upload only. | the_product_owner_s_page |
-| E85 | File a conversation's file into the product, with confirmation (`product_file_attachment`) | 2705-2713, 2738-2745 | - | missing | No reference to the action. | the_product_owner_s_page |
-| E86 | Discard a file, with confirmation (`product_discard_attachment`) | 2714-2737 | - | missing | No reference to the action. | the_product_owner_s_page |
+| E81 | Files in the thread: image thumbnails and sizes | 3228-3253 | `features/product/SentFiles.tsx` | same | Since #94 an image is a thumbnail (22 px) and any file shows its name and size; fetched with the credential in a header and shown from memory. | the_product_owner_s_page |
+| E82 | Open or download a file sent in the conversation | 3236-3238, 3254-3261 | `features/product/SentFiles.tsx` | same | Since #94 a click fetches the file with the credential in a header (never in the address) and saves it under its name. | the_product_owner_s_page |
+| E83 | A discarded file is shown as gone | 3231-3233 | `features/product/SentFiles.tsx`, `features/product/discarded.ts` | same | Since #94 a file discarded from the Documents view reads as discarded in the thread, with nothing to open, as old (the core marks it on the page only: its history sends no `gone`, so a page opened later draws the file as it draws any). |  |
+| E84 | List this conversation's files, with size and whether filed, and where | 2682-2704 | `features/product/ConversationFiles.tsx` | same | Since #94 the Documents view lists the open conversation's files above the documents: size, and whether and where each was filed. | the_product_owner_s_page |
+| E85 | File a conversation's file into the product, with confirmation (`product_file_attachment`) | 2705-2713, 2738-2745 | `features/product/ConversationFiles.tsx` | same | Since #94 "File into the product" asks first (the panel's own confirmation wording), says the server's sentence, and reads both lists again. | the_product_owner_s_page |
+| E86 | Discard a file, with confirmation (`product_discard_attachment`) | 2714-2737 | `features/product/ConversationFiles.tsx` | same | Since #94 "Discard" asks first, says what is erased and what stays, says the server's sentence, and reads both lists again. | the_product_owner_s_page |
 | E87 | Talk to the product role from every other page (dock): pick product, room or just me, presence, answer proposals | 3339-3345, 3584-3667, 1200 | - | missing | `useProductConversation` is used only at PP:210. Searched dock, `pchat`, "product role". COMPARISON.md:71 lists an old dock defect, not a removal. | the_panel_is_a_chat; a_card_keeps_its_address |
 | E88 | A message carries the page, card or pull request on screen | 3520-3536 | features/product/pageContext.ts; ProductPage.tsx (`send`) | partial | `pageContext` is the core's `pageContext` read from the panel's addresses: `product` (with the project), `logs`, `board`, `card` (with the card, only the chat's own project's), `pr` (the page alone, as the core sends it), `project` and `index`. The room sends it with every message (`e2e/product-chat.spec.ts:200`). Only the room sends messages until the dock (#96) puts the chat on the other pages. | the_panel_is_a_chat |
 
