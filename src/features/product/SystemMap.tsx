@@ -2,6 +2,7 @@
 // is drawn as text; a kind the product declares none of says so.
 import { Fragment, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { act } from "../../api/actions";
 import { get, seg } from "../../api/http";
 import type { components } from "../../api/generated/openapi";
 import { Note, Skeleton } from "../../ui/Button";
@@ -76,7 +77,7 @@ function MapSection<T>({
   );
 }
 
-export function SystemMap({ project }: { project: string }) {
+function MapBody({ project }: { project: string }) {
   const read = useQuery({
     queryKey: ["product-system", project],
     queryFn: () => get<Read>(`/api/v1/product/${seg(project)}/system`),
@@ -251,6 +252,71 @@ export function SystemMap({ project }: { project: string }) {
           />
         )}
       />
+    </>
+  );
+}
+
+/** One kind of thing the role reads, as `product_status` answers it (`readable.what_the_role_reads`). */
+interface Reads {
+  count?: number | null;
+  /** The day it was last read; none when it never was. */
+  at?: string | null;
+  /** Why it could not be read, when it could not. Shown whether or not it has a date. */
+  why?: string;
+  /** The repositories the bundle lacks. */
+  missing?: string[];
+}
+interface Readable {
+  documents?: Reads | null;
+  bundle?: Reads | null;
+  concepts?: Reads | null;
+}
+
+/** What the product role can read, at the head of the System tab, so an empty map is told apart
+ *  from one the role has not read yet. A kind the server did not answer is said so, never "none". */
+function Readable({ project }: { project: string }) {
+  const status = useQuery({
+    // The key the page's own status sentence reads, so one request serves both.
+    queryKey: ["product-act", "product_status", project, {}],
+    queryFn: () => act("product_status", { project }),
+    staleTime: 10_000,
+  });
+  const readable = (status.data?.data as { readable?: Readable } | undefined)?.readable;
+  const row = (title: string, x: Reads | null | undefined, counted: boolean, extra?: string) => (
+    <Row
+      key={title}
+      title={title}
+      lines={[
+        !x ? "could not be read" : x.why ? dot(x.why, x.at) : x.at || "none",
+        counted && x && typeof x.count === "number" ? `${x.count} read` : "",
+        extra,
+      ]}
+    />
+  );
+  const lacking = readable?.bundle?.missing?.length ? `no bundle: ${names(readable.bundle.missing)}` : "";
+  return (
+    <>
+      <h3 className={s.h3}>What the role can read</h3>
+      {status.isPending ? (
+        <Skeleton w="100%" h={60} />
+      ) : readable ? (
+        <ul className={s.docs}>
+          {row("Documents", readable.documents, true)}
+          {row("Knowledge bundle", readable.bundle, false, lacking)}
+          {row("Concepts", readable.concepts, true)}
+        </ul>
+      ) : (
+        <Note>What the role can read could not be read just now.</Note>
+      )}
+    </>
+  );
+}
+
+export function SystemMap({ project }: { project: string }) {
+  return (
+    <>
+      <Readable project={project} />
+      <MapBody project={project} />
     </>
   );
 }
