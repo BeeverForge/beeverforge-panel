@@ -22,8 +22,10 @@ import { Icon } from "../../ui/Icon";
 import { Markdown } from "../../ui/Markdown";
 import { toast } from "../../ui/toast";
 import { bytes, named, useAttachments } from "./attachments";
+import type { Filed } from "../requirements/requirements";
 import { ProductCard } from "./ProductCard";
 import { PreviewWalk } from "./PreviewWalk";
+import { addressNow, pageContext } from "./pageContext";
 import { SystemMap } from "./SystemMap";
 import { ProductDocuments } from "./ProductDocuments";
 import { PresenceLine } from "./PresenceLine";
@@ -39,7 +41,7 @@ interface Requirement {
   date?: string;
   came_from_the_code?: boolean;
   evidence?: string;
-  unfiled?: string[];
+  filed?: Filed;
 }
 
 type Read<T> = UseQueryResult<ActResult & { data?: T }>;
@@ -102,8 +104,12 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
   const [roomWidth, setRoomWidth] = useState(0);
   // A link followed while the room is already open names another card.
   const [linked, setLinked] = useState(card);
+  // The card a For you item opened, until a link names another. `n` is the nth time one was
+  // opened, so the same card asked for again is opened again.
+  const [asked, setAsked] = useState<{ ref: string; n: number } | null>(null);
   if (card !== linked) {
     setLinked(card);
+    setAsked(null);
     if (card) {
       setPanel("cards");
       setDrawer(false);
@@ -126,6 +132,8 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
   // Where focus goes once the next render has drawn what it is going to: the panel's title as it
   // opens, the control that opened it as it closes, the message box once a conversation is picked.
   const focusNext = useRef<string>("");
+  // Asks for one more render, so a focus wanted while nothing else changed is still given.
+  const [, setFocusTick] = useState(0);
 
   useEffect(() => localStorage.setItem("bf.prod.room", room ? "1" : "0"), [room]);
   useEffect(() => localStorage.setItem(keptSession, session), [keptSession, session]);
@@ -184,6 +192,29 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
   const prefill = (text: string) => {
     if (fit === "phone") setPanel("");
     setSeed((st) => ({ text, n: st.n + 1 }));
+  };
+
+  // EACH PENDING ITEM OPENS WHERE IT IS ANSWERED (ADR-0055 D11): the card it is about, in the
+  // Cards view, or the conversation it was asked in, with the cursor in its box. Where the server
+  // says "own" it names which of the person's conversations ("" is the first); an id the page would
+  // not mint opens none it names. A row that cannot say where keeps the conversation open. The one
+  // already open is not opened again (a conversation is keyed by it, and reopening clears it).
+  const openCard = (ref: string) => {
+    setAsked((a) => ({ ref, n: (a?.n ?? 0) + 1 }));
+    setPanel("cards");
+    setDrawer(false);
+  };
+  const openTalk = (at: string, id: string) => {
+    if (at === "room") setRoom(true);
+    else if (at === "own") {
+      setRoom(false);
+      setSession(/^[a-z0-9]{4,24}$/.test(id) ? id : "");
+    }
+    setDrawer(false);
+    // A phone's panel lies over the conversation: a conversation opened under it is one nobody sees.
+    if (fit === "phone") setPanel("");
+    focusNext.current = "#say";
+    setFocusTick((n) => n + 1);
   };
 
   const list = sessions.data?.data?.sessions;
@@ -257,7 +288,7 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
             {fit !== "phone" && <Button tier="quiet" icon="close" aria-label="Close the panel" className={s.panelClose} onClick={closePanel} />}
           </div>
           <div className={s.panelBody}>
-            {panel === "you" && <Agenda project={project} />}
+            {panel === "you" && <Agenda project={project} onCard={openCard} onTalk={openTalk} />}
             {panel === "reqs" && (
               <>
                 <ProductStatus project={project} />
@@ -271,8 +302,9 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
             )}
             {panel === "cards" && (
               <Cards
+                key={asked?.n ?? 0}
                 project={project}
-                card={card}
+                card={asked?.ref ?? card}
                 walk={walk}
                 onLeave={() => {
                   setWalk("");
@@ -605,7 +637,7 @@ function Conversation({
     if (!text && !carried.length) return;
     // In the room the role answers what names it; a message from this box is meant for it.
     const said = room && !/(^|[^\w@])@(po|product)(?!\w)/i.test(text) ? `@po ${text}`.trim() : text;
-    if (chat.say(said, carried, { page: "product", project })) {
+    if (chat.say(said, carried, pageContext(addressNow(), project))) {
       if (box) {
         box.value = "";
         box.style.height = "";
@@ -833,6 +865,36 @@ function Empty({ agent, room, onPick }: { agent: string; room: boolean; onPick: 
   );
 }
 
+/** What the last breakdown left out, on the row it is retried from: how many fronts, and each one's
+ *  title and cause a click away. Nothing is drawn when none was left out. The count is the
+ *  server's `not_filed`, the fronts its `left_out`; both come from the read as they are. */
+function LeftOut({ r }: { r: Requirement }) {
+  const out = r.filed?.left_out ?? [];
+  const count = Math.max(Number(r.filed?.not_filed) || 0, out.length);
+  if (!count) return null;
+  return (
+    <div className={s.warn}>
+      <p>
+        {count} not filed by the last breakdown
+        {r.status === "accepted" ? " — Break down… files what is missing" : ""}
+      </p>
+      {!!out.length && (
+        <details>
+          <summary>why</summary>
+          <ul>
+            {out.map((f, i) => (
+              <li key={i}>
+                {f.front ? <b>{f.front} — </b> : null}
+                {f.why || "no short reason was recorded"}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
 function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, title: string) => void }) {
   const client = useQueryClient();
   const read = useAct<{ requirements?: Requirement[]; findings?: { level?: string; message?: string; path?: string }[] }>("product_requirements", project);
@@ -864,7 +926,7 @@ function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, 
             {r.asked_by && r.asked_by !== "unrecorded" ? ` · asked by ${r.asked_by}` : ""}
             {r.date ? ` · ${r.date}` : ""}
           </p>
-          {!!r.unfiled?.length && <p className={s.warn}>Not filed by the last breakdown: {r.unfiled.join(" · ")}</p>}
+          <LeftOut r={r} />
           <div className={s.reqActs}>
             <Button size="sm" tier="quiet" onClick={() => onAsk(r.number, r.title)}>
               Ask
@@ -897,7 +959,7 @@ function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, 
   );
 }
 
-function Agenda({ project }: { project: string }) {
+function Agenda({ project, onCard, onTalk }: { project: string; onCard: (ref: string) => void; onTalk: (at: string, session: string) => void }) {
   const read = useAct<{ items?: Record<string, string>[]; about?: string; empty?: string }>("product_agenda", project);
   if (read.isPending) return <Skeleton w="100%" h={80} />;
   const d = read.data?.data;
@@ -918,10 +980,14 @@ function Agenda({ project }: { project: string }) {
               <span className={s.reqState} data-status={i.direction === "owed" ? "accepted" : "proposed"}>
                 {i.chip || i.direction}
               </span>
-              {i.card && (
-                <Link to="/p/$project/board" params={{ project }} search={{ card: String(i.card) }}>
+              {i.opens === "card" && i.card ? (
+                <Button tier="quiet" size="sm" onClick={() => onCard(String(i.card))}>
                   #{i.card}
-                </Link>
+                </Button>
+              ) : (
+                <Button tier="quiet" size="sm" aria-label={i.card ? `Open the conversation card ${i.card} was asked in` : "Open the conversation it was asked in"} onClick={() => onTalk(i.at ?? "", i.session ?? "")}>
+                  {i.card ? `#${i.card} · ` : ""}↩
+                </Button>
               )}
             </li>
           ))}

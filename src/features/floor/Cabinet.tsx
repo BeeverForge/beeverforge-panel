@@ -15,6 +15,7 @@ import { EngineLink } from "../../ui/EngineLink";
 import { boxOf } from "./box";
 import { BoxMark } from "./BoxMark";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
+import { Evidence } from "../answer/Evidence";
 import { DecisionFacts } from "../answer/DecisionFacts";
 import { GateFacts } from "../answer/GateFacts";
 import { runStartedAt } from "../../live/runClock";
@@ -363,6 +364,7 @@ function Plate({ line, kind, atLabel, events, reduce }: { line: Line; kind: stri
         </span>
       </div>
       <p className={s.question}>{questionOf(kind, line.need, job)}</p>
+      <Evidence need={line.need} job={job} onPlate />
       {kind === "decision" && <DecisionFacts need={line.need} job={job} ground="plate" />}
       <GateFacts project={line.name} issue={job.issue ?? ""} need={line.need} job={job} atMerge={kind === "merge"} ground="plate" />
       <Answers project={line.name} issue={job.issue ?? ""} kind={kind} need={line.need} job={job} onPlate />
