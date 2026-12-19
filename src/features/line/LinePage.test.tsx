@@ -639,6 +639,24 @@ describe("a run the engine forgot", () => {
     expect(row.textContent).toMatch(/past retention/i);
   });
 
+  it("says its cost and event count as the journal read them", async () => {
+    server.journal = [forgotten];
+    open();
+    const row = (await screen.findByRole("button", { name: /#41/ })).closest("li")!;
+    expect(row.textContent).toContain("$1.50");
+    expect(row.textContent).toContain("12 events");
+  });
+
+  it("says plainly what the journal does not carry, and invents none", async () => {
+    server.journal = [{ ...forgotten, cost_usd: null, events: null }];
+    open();
+    const row = (await screen.findByRole("button", { name: /#41/ })).closest("li")!;
+    expect(row.textContent).toContain("cost not recorded");
+    expect(row.textContent).toContain("event count not recorded");
+    expect(row.textContent).not.toContain("$0.00");
+    expect(row.textContent).not.toMatch(/\b0 events/);
+  });
+
   it("opens its log, not the engine's briefing", async () => {
     server.journal = [forgotten];
     open();

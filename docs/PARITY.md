@@ -55,7 +55,6 @@ The issues the audit opened for a `partial` or `missing` row ([#63](https://gith
 | issue | rows | what a person meets |
 |---|---|---|
 | [#431](https://github.com/BeeverForge/beeverforge-panel/issues/431) | A56 | The release dialog's comment is one line, where the old page's was a two-row text area for the release notes |
-| [#432](https://github.com/BeeverForge/beeverforge-panel/issues/432) | B25 | A run the engine forgot says it is past retention and opens its log, but its row has no cost or event count |
 | [#433](https://github.com/BeeverForge/beeverforge-panel/issues/433) | B66, D24 | An empty log in a run's briefing says "No journal for this run on this machine" and not where the worker's own output is, which the Logs page says |
 | [#434](https://github.com/BeeverForge/beeverforge-panel/issues/434) | C5 | A pull request's drawer is read again on a job frame, on focus or after a write, not at the board's `poll_seconds` as a card's drawer now is |
 
@@ -182,7 +181,7 @@ New paths are under `src/` unless they start with `docker/` or are root document
 | B22 | Finished runs: engine plus journals, newest first; empty vs unread | 4119-4152, 4356-4366 | line/LinePage.tsx:184-197,209-210 | same |  | test_recent_runs_outlives_the_engine.py |
 | B23 | Fields on a run row | 4414-4423 | `features/line/LinePage.tsx` | same | Since #85 (#213) each run's row shows its own exact time and its workflow id (a run the engine forgot says it has none), the workflow id is searched, and the time and id stay on a second line under the title on narrow screens. Held by `LinePage.test.tsx` ("a line's runs list") and `e2e/runs-layout.spec.ts`. | test_the_panel_reads_as_a_control_room.py |
 | B24 | Search runs, see the count, show more | 3714-3716, 4343-4374 | line/LinePage.tsx:198-208,239-243 | same | 10 then +20. Workflow id no longer matched (see B23). |  |
-| B25 | A run the engine forgot: say what the journal knows, open its log | 4394-4413 | `features/line/LinePage.tsx` | partial | Since #85 (#214) a run the engine forgot says on its row that it is past retention and opens its log, not the engine's briefing. Not here: the row carries no cost or event count ([#432](https://github.com/BeeverForge/beeverforge-panel/issues/432)). Held by `LinePage.test.tsx` ("a run the engine forgot"). | test_recent_runs_outlives_the_engine.py |
+| B25 | A run the engine forgot: say what the journal knows, open its log | 4394-4413 | `features/line/LinePage.tsx` | same | Since #85 (#214) a run the engine forgot says on its row that it is past retention and opens its log, not the engine's briefing. Since #432 its row also says the cost and event count the journal read carries, and says "cost not recorded" or "event count not recorded" for one it does not; nothing is computed. Held by `LinePage.test.tsx` ("a run the engine forgot"). | test_recent_runs_outlives_the_engine.py |
 | B26 | Open a run's briefing | 4416-4418 | line/LinePage.tsx:96-98,215 | same | Also from the running card (new). |  |
 | B27 | Settings unread or refused is said in the server's words | 3960-3968 | line/LinePage.tsx:256-259 | same | One sentence for both, with the server's message. | test_a_refusal_is_not_an_answer.py |
 | B28 | Harness | 4005 | line/LinePage.tsx:262-265 | same | "Agent". |  |
