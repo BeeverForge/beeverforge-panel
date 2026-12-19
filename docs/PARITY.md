@@ -43,8 +43,8 @@ Rows marked `post-pin` or `needs newer contract` also need `contract/core-ref` t
 | C. The board, cards, previews and pull requests | 73 | 34 | 3 | 24 | 12 | 0 |
 | D. Logs and costs | 59 | 31 | 9 | 13 | 6 | 0 |
 | E. The product room and its chat | 88 | 24 | 5 | 29 | 30 | 0 |
-| X. Found through the core's guard tests | 5 | 2 | 0 | 2 | 1 | 0 |
-| **All** | **359** | **148** | **28** | **114** | **68** | **1** |
+| X. Found through the core's guard tests | 10 | 4 | 0 | 4 | 2 | 0 |
+| **All** | **364** | **150** | **28** | **116** | **69** | **1** |
 
 ## Gaps and the issues that close them
 
@@ -90,7 +90,6 @@ Every `partial` and `missing` row is in exactly one issue.
 | [#100](https://github.com/BeeverForge/beeverforge-panel/issues/100) | Low | A line's page lost the links to its board, logs, parameters and tasks, and how to change its settings | B36, B38, B39, B40, B42, B43, B44 |
 | [#102](https://github.com/BeeverForge/beeverforge-panel/issues/102) | Low | Conversations and requirements lost search, counts, findings and what accepting will do | E13, E20, E24, E56, E57, E60 |
 | [#103](https://github.com/BeeverForge/beeverforge-panel/issues/103) | Low | The pages have no maximum width | X1 |
-| [#267](https://github.com/BeeverForge/beeverforge-panel/issues/267) | Low | The product chat repeats the role's sign-off under its name, and a message of files alone shows its placeholder | X8 |
 | [#268](https://github.com/BeeverForge/beeverforge-panel/issues/268) | Low | A new conversation is not listed, or marked as open, until its first message is stored | X9 |
 | [#269](https://github.com/BeeverForge/beeverforge-panel/issues/269) | Low | The product room reads the tech lead's narration on a 30-second clock | X10 |
 

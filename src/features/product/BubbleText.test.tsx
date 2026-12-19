@@ -49,7 +49,8 @@ describe("the role's sign-off", () => {
 
   it("is kept when it names somebody else: only the role's own name is the bubble's repeat", async () => {
     show({ who: "agent", speaker: "Clara", text: "Tudo certo.\n\n— Rui" });
-    await screen.findByText(/Tudo certo\./);
+    // Once the role's name is known, so a strip that took any name would already have run.
+    await screen.findByText("Clara");
     expect(bubble("agent").textContent).toContain("— Rui");
   });
 
