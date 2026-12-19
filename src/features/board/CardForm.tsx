@@ -2,7 +2,7 @@
 // pickup gate's own verdict on the draft as it is written (`card_check`). A card is held in fields
 // only when they hold the whole of it, as the server's parser reads it; otherwise it is edited as
 // written, and nothing a person wrote is dropped by changing how it is shown (#70).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { q } from "../../api/queries";
 import { Dialog, DialogActions } from "../../ui/Dialog";
@@ -63,7 +63,10 @@ export function CardForm({
   // from a new one.
   const [onBoardThen] = useState(() => (Array.isArray(board?.cards) ? new Set(board.cards.map((c) => c.ref ?? "")) : null));
   // The board as it was read again after a create whose answer was lost, for that failure.
-  const [reread, setReread] = useState<{ for: unknown; cards: BoardCard[] | null } | null>(null);
+  const [reread, setReread] = useState<{ for: unknown; title: string; cards: BoardCard[] | null } | null>(null);
+  // The title the last create was sent with: the cards that may be that save's carry it, not
+  // whatever is being typed since.
+  const sentTitle = useRef("");
   // Set when an edit was only partly applied: the server's sentence, shown until the next save.
   const [partial, setPartial] = useState("");
   const [title, setTitle] = useState(opened?.title ?? "");
@@ -194,7 +197,8 @@ export function CardForm({
           onError: (err) => isPartial(err) && void reload(editing.ref, said(err)),
         },
       );
-    else
+    else {
+      sentTitle.current = title.trim();
       writes.create.mutate(
         { title: title.trim(), body, column: queued ? queue : (backlog ?? "") },
         {
@@ -207,6 +211,7 @@ export function CardForm({
           },
         },
       );
+    }
   };
 
   // A create whose answer was lost may have landed: the draft stays as it is, the board is read
@@ -221,9 +226,9 @@ export function CardForm({
       timer = window.setTimeout(() => no(new Error("the read took too long")), READ_AGAIN_MS);
     });
     Promise.race([client.fetchQuery({ ...q.board(project), staleTime: 0 }), bound]).then(
-      (read) => live && setReread({ for: lostCreate, cards: Array.isArray(read.cards) ? read.cards : null }),
+      (read) => live && setReread({ for: lostCreate, title: sentTitle.current, cards: Array.isArray(read.cards) ? read.cards : null }),
       // Unread is not empty: a board that could not be read again says nothing about matches.
-      () => live && setReread({ for: lostCreate, cards: null }),
+      () => live && setReread({ for: lostCreate, title: sentTitle.current, cards: null }),
     );
     return () => {
       live = false;
@@ -236,7 +241,7 @@ export function CardForm({
   const checkedAfter = onBoardThen !== null && reread?.cards != null;
   const fresh =
     !rereading && checkedAfter
-      ? (reread?.cards ?? []).filter((c) => c.title?.trim() === title.trim() && !onBoardThen.has(c.ref ?? ""))
+      ? (reread?.cards ?? []).filter((c) => c.title?.trim() === reread?.title && !onBoardThen.has(c.ref ?? ""))
       : [];
   const openOffered = (ref: string) => (onCreated ? onCreated(ref) : onClose());
 

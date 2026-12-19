@@ -91,6 +91,7 @@ beforeEach(() => {
   server.acts.length = 0;
   server.down = false;
   server.lose = null;
+  server.hold = null;
   server.made = { issue: "99", refusal: "" };
   useToasts.setState({ toasts: [] });
   server.reads = new Map(Object.values(CARDS).map((c) => [c.body, c.fields]));
@@ -447,6 +448,15 @@ describe("a save whose answer was lost", () => {
     await lostCreate({ onCreated });
     fireEvent.click(await screen.findByRole("button", { name: "Open #5" }));
     expect(onCreated).toHaveBeenCalledWith("5");
+  });
+
+  it("offers the cards of the title that was sent, not of the one typed since", async () => {
+    await lostCreate();
+    await screen.findByRole("button", { name: "Open #5" });
+    // The person keeps editing and changes the title: the card the lost save may have made still carries the old one.
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "A different title" } });
+    expect(screen.getByRole("button", { name: "Open #5" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).not.toMatch(/No new card/);
   });
 
   it("closes the form itself when it is not told where an opened card goes", async () => {

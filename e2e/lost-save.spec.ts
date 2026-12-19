@@ -10,11 +10,17 @@ const PROJECT = "atlas-docs";
 
 /** The board as the rig reads it, with a card of `title` that appears once the create was sent, and
  *  a read that fails instead when `unreadable` says so. */
-async function lostCreate(page: Page, { unreadable }: { unreadable: boolean }) {
+async function lostCreate(page: Page, { unreadable, holdRetry = false }: { unreadable: boolean; holdRetry?: boolean }) {
   const first = ((await (await page.request.get(`/api/v1/board/${PROJECT}`)).json()) as BoardRead).cards![0]!;
   let sent = false;
+  // The first send is lost at once; a retry can be held on the wire until the test lets it go.
+  let sends = 0;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
   await page.route("**/api/act/card_create", async (route) => {
     sent = true;
+    sends++;
+    if (sends > 1 && holdRetry) await held;
     await route.abort("failed");
   });
   await page.route(boardRead(PROJECT), async (route) => {
@@ -34,7 +40,7 @@ async function lostCreate(page: Page, { unreadable }: { unreadable: boolean }) {
   const form = page.getByRole("dialog", { name: "New card" });
   await form.getByLabel("Title").fill(first.title ?? "");
   await form.getByRole("button", { name: "Create card" }).click();
-  return { first, form, notice: form.getByRole("alert") };
+  return { first, form, notice: form.getByRole("alert"), sends: () => sends, release };
 }
 
 test.afterEach(async ({ page }) => {
@@ -63,4 +69,17 @@ test("after a lost save, a board that cannot be read again says nothing about ma
   await expect(notice.getByRole("button", { name: /^Open #/ })).toHaveCount(0);
   await expect(notice).not.toContainText(new RegExp(`#${literally(first.ref ?? "")}\\b|No new card`));
   await expect(form.getByLabel("Title")).toHaveValue(first.title ?? "");
+});
+
+test("after a lost save, none of the offered cards can be opened while a retry is on its way", async ({ page }) => {
+  const { form, notice, sends, release } = await lostCreate(page, { unreadable: false, holdRetry: true });
+  const open = notice.getByRole("button", { name: "Open #9001" });
+  await expect(open).toBeEnabled();
+  // Saved again: the send is held on the wire, so the retry is on its way.
+  await form.getByRole("button", { name: "Create card" }).click();
+  await expect.poll(sends).toBe(2);
+  await expect(open).toBeDisabled();
+  // Let go: its answer is lost too, and the card can be opened again.
+  release();
+  await expect(open).toBeEnabled();
 });
