@@ -15,7 +15,10 @@ const room = vi.hoisted(() => ({
   asked: [] as string[],
   refused: {} as Record<string, string>,
   project: "",
-  opened: [] as string[], presence: { state: "idle", ahead: 0 } as { state: string; ahead: number } }));
+  opened: [] as string[],
+  presence: { state: "idle", ahead: 0 } as { state: string; ahead: number },
+  reqs: [{ number: 7, title: "Export", status: "draft" }] as Record<string, unknown>[],
+}));
 vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => ({}) }));
 vi.mock("../../api/actions", () => ({
   act: async (name: string) => {
@@ -27,7 +30,7 @@ vi.mock("../../api/actions", () => ({
     return {
       ok: true,
       message: name === "product_triage" ? "Two cards wait for triage." : "",
-      data: name === "product_requirements" ? { requirements: [{ number: 7, title: "Export", status: "draft" }] } : name === "product_agenda" ? { items: [] } : {},
+      data: name === "product_requirements" ? { requirements: room.reqs } : name === "product_agenda" ? { items: [] } : {},
     };
   },
 }));
@@ -64,6 +67,7 @@ beforeEach(() => {
   room.turns = [];
   room.notes = [];
   room.refused = {};
+  room.reqs = [{ number: 7, title: "Export", status: "draft" }];
   localStorage.setItem("bf.prod.room", "0");
   Element.prototype.scrollTo = () => {};
 });
@@ -197,6 +201,46 @@ describe("the report of the board", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cards" }));
     fireEvent.click(await screen.findByRole("button", { name: "Triage the board" }));
     await waitFor(() => expect(room.notes).toEqual([{ text: "Two cards wait for triage.", label: "Triage" }]));
+  });
+});
+
+// BeeverForge/beeverforge-panel#265. The row a breakdown is retried from says what the last one left
+// out, from the core's `filed` (not the `unfiled` it no longer sends).
+describe("what the last breakdown left out, on the requirement's row", () => {
+  const LEFT = [
+    { front: "Export the audit trail", why: "the review refused the card" },
+    { front: "", why: "" },
+  ];
+  const rows = async () => {
+    open("left-out");
+    fireEvent.click(screen.getByRole("button", { name: "Requirements" }));
+    return (await screen.findAllByRole("listitem"))[0]!;
+  };
+
+  it("says how many fronts, beside the retry, and each one's title and cause a click away", async () => {
+    room.reqs = [{ number: 7, title: "Export", status: "accepted", filed: { cards: [], not_filed: 2, left_out: LEFT } }];
+    const row = await rows();
+    expect(within(row).getByText(/2 not filed by the last breakdown/)).toBeTruthy();
+    expect(within(row).getByRole("button", { name: "Break down…" })).toBeTruthy();
+    const why = row.querySelector("details")!;
+    expect(why.open).toBe(false);
+    expect(within(why).getByText("Export the audit trail —")).toBeTruthy();
+    expect(why.textContent).toContain("the review refused the card");
+    expect(why.textContent).toContain("no short reason was recorded");
+  });
+
+  it("says nothing of it when none was left out", async () => {
+    room.reqs = [{ number: 7, title: "Export", status: "accepted", filed: { cards: [], not_filed: 0, left_out: [] } }];
+    const row = await rows();
+    expect(within(row).getByRole("button", { name: "Break down…" })).toBeTruthy();
+    expect(row.textContent).not.toMatch(/not filed/);
+    expect(row.querySelector("details")).toBeNull();
+  });
+
+  it("says nothing of it when the row carries no `filed`", async () => {
+    room.reqs = [{ number: 7, title: "Export", status: "accepted" }];
+    const row = await rows();
+    expect(row.textContent).not.toMatch(/not filed/);
   });
 });
 
