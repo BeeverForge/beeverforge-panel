@@ -114,6 +114,8 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
   useEffect(() => {
     if (preview) onCardAddress?.(card);
   }, [preview, card, onCardAddress]);
+  // How many times the first conversation was erased while open: its key, so it opens empty.
+  const [erased, setErased] = useState(0);
   const [seed, setSeed] = useState<{ text: string; n: number }>({ text: "", n: 0 });
   // The newest "Ask" start already put in a box, per page: a conversation opened again does not take it twice.
   const seeded = useRef(0);
@@ -187,7 +189,8 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
 
   const list = sessions.data?.data?.sessions;
   const open = list?.find((x) => x.session === session);
-  const title = room ? "Project room" : !session ? "Your first conversation" : open ? open.title || "Untitled conversation" : "New conversation";
+  const first = list?.find((x) => !x.session);
+  const title = room ? "Project room" : !session ? first?.title || "Your first conversation" : open ? open.title || "Untitled conversation" : "New conversation";
   const drawerOpen = drawer && fit !== "wide";
   const sheet = Boolean(panel) && fit === "phone";
 
@@ -220,13 +223,18 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
           onPick={pick}
           onNew={() => pick(false, newSession())}
           onHide={toggleRail}
-          onGone={(id) => session === id && setSession("")}
+          onGone={(id) => {
+            if (session !== id || room) return;
+            setSession("");
+            // The first conversation has no id to change: it is opened again, empty, under a new key.
+            if (!id) setErased((n) => n + 1);
+          }}
         />
       )}
       {drawerOpen && <div className={s.scrim} aria-hidden="true" onClick={toggleRail} />}
 
       <Conversation
-        key={`${project}:${room ? "#room" : session}`}
+        key={`${project}:${room ? "#room" : session}:${erased}`}
         draftKey={`${project}:${room ? "#room" : session}`}
         project={project}
         agent={agent}
@@ -376,6 +384,11 @@ function Rail({
 }) {
   const now = useNow();
   const said = sessions.data?.data?.room;
+  const [find, setFind] = useState("");
+  const all = sessions.data?.data?.sessions ?? [];
+  const first = all.find((x) => !x.session);
+  const needle = find.trim().toLowerCase();
+  const mine = all.filter((x) => x.session && (!needle || x.title?.toLowerCase().includes(needle) || x.last?.toLowerCase().includes(needle)));
   return (
     <aside id="product-rail" className={s.rail} data-fit={fit} aria-labelledby="product-rail-title">
       <div className={s.railHead}>
@@ -403,15 +416,19 @@ function Rail({
           <span>{said?.text ? `${said.text}${said.ts ? ` · ${ago(said.ts, now)}` : ""}` : "everybody on the project"}</span>
         </button>
         <h3 className={s.railSec}>Only you</h3>
-        <button type="button" className={s.conv} aria-current={(!room && !session) || undefined} onClick={() => onPick(false, "")}>
-          <b>Your first conversation</b>
-          <span>private — only you</span>
-        </button>
-        {(sessions.data?.data?.sessions ?? [])
-          .filter((x) => x.session)
-          .map((x) => (
+        <input type="search" className={s.findBox} value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search your conversations" aria-label="Search your conversations" />
+        {first ? (
+          <Session project={project} x={first} on={!room && !session} onOpen={() => onPick(false, "")} onGone={() => onGone("")} />
+        ) : (
+          <button type="button" className={s.conv} data-first="" aria-current={(!room && !session) || undefined} onClick={() => onPick(false, "")}>
+            <b>Your first conversation</b>
+            <span>private — only you</span>
+          </button>
+        )}
+        {needle && !mine.length && all.some((x) => x.session) && <p className={s.sub}>No conversation of yours matches.</p>}
+        {mine.map((x) => (
             <Session key={x.session} project={project} x={x} on={!room && session === x.session} onOpen={() => onPick(false, x.session)} onGone={() => onGone(x.session)} />
-          ))}
+        ))}
       </div>
       <p className={s.railNote}>{room ? "The project room: everybody on the project reads and writes here, and the role answers what names it." : "Only you can read this conversation."}</p>
     </aside>
@@ -433,6 +450,7 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
   });
   const rename = useMutation({
     mutationFn: (title: string) => act("product_session_rename", { project, session: x.session, title }),
+    onError: (e) => toast.alarm("Not renamed", (e as Error).message),
     onSettled: () => void client.invalidateQueries({ queryKey: ["product-act", "product_sessions", project] }),
   });
   return (
@@ -443,7 +461,11 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
           defaultValue={x.title}
           ref={(el) => el?.focus()}
           aria-label="Conversation name"
-          onBlur={(e) => (setRenaming(false), rename.mutate(e.target.value.trim()))}
+          onBlur={(e) => {
+            setRenaming(false);
+            // A name left as it was is not saved as a chosen one; an empty one gives the title back.
+            if (e.target.value.trim() !== x.title) rename.mutate(e.target.value.trim());
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter") (e.target as HTMLInputElement).blur();
             if (e.key === "Escape") {
@@ -454,8 +476,8 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
           }}
         />
       ) : (
-        <button type="button" className={s.conv} aria-current={on || undefined} onClick={onOpen}>
-          <b>{x.title || "Untitled conversation"}</b>
+        <button type="button" className={s.conv} data-first={x.session ? undefined : ""} aria-current={on || undefined} onClick={onOpen}>
+          <b>{x.title || (x.session ? "Untitled conversation" : "Your first conversation")}</b>
           <span>
             {x.last} · {ago(x.last_ts, now)}
           </span>

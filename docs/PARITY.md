@@ -88,7 +88,7 @@ Every `partial` and `missing` row is in exactly one issue.
 | [#266](https://github.com/BeeverForge/beeverforge-panel/issues/266) | Medium | The System tab does not say what the product role can read | X7 |
 | [#99](https://github.com/BeeverForge/beeverforge-panel/issues/99) | Low | A person cannot see who they are signed in as, or why the page changed under them | A13, A15, E9, E10 |
 | [#100](https://github.com/BeeverForge/beeverforge-panel/issues/100) | Low | A line's page lost the links to its board, logs, parameters and tasks, and how to change its settings | B36, B38, B39, B40, B42, B43, B44 |
-| [#102](https://github.com/BeeverForge/beeverforge-panel/issues/102) | Low | Conversations and requirements lost search, counts, findings and what accepting will do | E13, E20, E24, E56, E57, E60 |
+| [#102](https://github.com/BeeverForge/beeverforge-panel/issues/102) | Low | Conversations and requirements lost search, counts, findings and what accepting will do | E13, E20, E24 (E56, E57, E60 done) |
 | [#103](https://github.com/BeeverForge/beeverforge-panel/issues/103) | Low | The pages have no maximum width | X1 |
 | [#267](https://github.com/BeeverForge/beeverforge-panel/issues/267) | Low | The product chat repeats the role's sign-off under its name, and a message of files alone shows its placeholder | X8 |
 | [#268](https://github.com/BeeverForge/beeverforge-panel/issues/268) | Low | A new conversation is not listed, or marked as open, until its first message is stored | X9 |
@@ -495,11 +495,11 @@ New paths are under `src/` unless they start with `docker/` or are root document
 | E53 | Choose the project room or your private conversation, told who reads it | 2294-2300, 2840-2854, 3001-3007 | PP:88-97,103,286-287 | same |  | the_web_offers_the_room_and_the_private_chat |
 | E54 | Room entry shows its last line and time | 3054-3056 | `features/product/ProductPage.tsx` (`Rail`) | same | Since #225 (a): the server's `room.text` and `room.ts`; "everybody on the project" while it sends none. |  |
 | E55 | List your own conversations: title, last line, time | 3024-3037, 3063-3068 | PP:98-102,185-190 | same | A not-yet-used new one has no entry. | the_product_owner_s_page |
-| E56 | First conversation: title and last line, rename, delete | 3057-3061, 3074-3083 | PP:94-99 | partial | Fixed label; filtered out of the list, so it cannot be renamed or deleted (its content cannot be erased). |  |
-| E57 | Search your conversations | 2291, 3052, 3064-3069 | - | missing | The only search box in the room is for documents. |  |
+| E56 | First conversation: title and last line, rename, delete | 3057-3061, 3074-3083 | PP:94-99 | same | Since #102 the first conversation is listed by its title, last line and time once it holds something, and is renamed and deleted like the others; before that it is "Your first conversation". Deleting it opens it again, empty. |  |
+| E57 | Search your conversations | 2291, 3052, 3064-3069 | `features/product/ProductPage.tsx` (`Rail`) | same | Since #102 a search box filters one's own conversations by title and last line; the room and the first are not filtered, as old. |  |
 | E58 | Start a new conversation | 2290, 3264-3267 | PP:78-87 | same |  |  |
 | E59 | Header names the open conversation | 2989-2993, 3003 | `features/product/ProductPage.tsx` (`Conversation`) | same | Since #225 (a): the conversation's title, or "Your first conversation", "New conversation" before its first message, "Project room". |  |
-| E60 | Rename a conversation; empty name restores the default; failure said | 3092-3114 | PP:166-182 | partial | A refused rename is silent. Leaving the box unchanged still saves the derived title as a chosen name (old skipped it). |  |
+| E60 | Rename a conversation; empty name restores the default; failure said | 3092-3114 | PP:166-182 | same | Since #102 a refused rename is said (a toast with the server's sentence) and a name left as it was is not saved; an empty one is sent and the server titles the conversation by its first question again. |  |
 | E61 | Delete a conversation after being told what is erased and what stays | 3117-3139 | PP:157-165,196-203 | same |  |  |
 | E62 | Failed read of the conversation list is said | 3033-3035, 3070 | PP:98 | missing | A failed read draws as no conversations. | a_refusal_is_not_an_answer |
 | E63 | Read the thread: who, when, formatted answers, text stays data | 2879-2940, 3396-3402 | PP:390-407; src/ui/Markdown.tsx:28-46 | partial | Others' room messages and single line breaks in answers collapse (only own bubble has `pre-wrap`, CSS:204; no breaks plugin). Role signature and files-only placeholder repeat. | the_product_owner_s_page |
