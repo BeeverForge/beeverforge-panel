@@ -220,6 +220,14 @@ describe("how to change any of this", () => {
     expect(how.textContent).toContain("beeverforge project update acme …");
     expect(how.textContent).toContain(".env.compose");
   });
+  // The how-to says the Board columns panel is "below": the page draws the settings first.
+  it("is drawn before the Board columns panel, which its text calls below", async () => {
+    open();
+    const how = (await within(await panel()).findByText("How to change any of this")).closest("details")!;
+    const columns = await screen.findByRole("region", { name: "Board columns" });
+    expect(how.compareDocumentPosition(columns) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(how.textContent).toContain("Board columns panel below");
+  });
 });
 
 // BeeverForge/beeverforge-panel#100 (part of #14, #15, #16): the consoles the server offers are links,
