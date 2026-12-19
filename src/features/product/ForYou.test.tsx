@@ -66,7 +66,7 @@ describe("For you, when something waits", () => {
   it("says each item's own date, who said it and its chip", async () => {
     server.agenda = {
       items: [
-        { what: "avisar quando o problema estiver corrigido", said: "você", when: "29 set", direction: "owed", chip: "devido", card: "500" },
+        { what: "avisar quando o problema estiver corrigido", said: "você", when: "29 set", direction: "owed", chip: "devido", card: "500", opens: "card" },
         { what: "Qual banco primeiro?", said: "Nina", since: "ontem", direction: "awaited", chip: "aguardando" },
       ],
       empty: "Nada espera por você aqui.",
@@ -77,6 +77,6 @@ describe("For you, when something waits", () => {
     expect(items.map((li) => li.querySelector("b")?.textContent)).toEqual(["avisar quando o problema estiver corrigido", "Qual banco primeiro?"]);
     expect(items.map((li) => li.querySelector("span")?.textContent)).toEqual(["devido", "aguardando"]);
     expect(within(panel).queryByText("Nada espera por você aqui.")).toBeNull();
-    await waitFor(() => expect(within(panel).getByRole("link", { name: "#500" })).toBeTruthy());
+    await waitFor(() => expect(within(panel).getByRole("button", { name: "#500" })).toBeTruthy());
   });
 });
