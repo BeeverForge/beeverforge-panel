@@ -16,9 +16,24 @@ import s from "./answers.module.css";
  *  while the inbox is not read. `null` when nobody is asked. */
 export const kindOf = (need: InboxItem | undefined, job: EngineJob | undefined): string | null => need?.kind || job?.need || null;
 
+/** A note is a first line, which is the question, and the lines under it, which are what the server
+ *  kept to back it up (a failing check, its step, a link to the run, an excerpt of its log). The
+ *  first line is the first one with words in it. */
+export function splitNote(note: string): { first: string; rest: string[] } {
+  const lines = note.split(/\r?\n/);
+  const at = lines.findIndex((l) => l.trim());
+  if (at < 0) return { first: "", rest: [] };
+  const rest = lines.slice(at + 1);
+  while (rest.length && !rest.at(-1)?.trim()) rest.pop();
+  return { first: (lines[at] ?? "").trim(), rest };
+}
+
+/** The lines under the question, as the server wrote them; none when the note is one line. */
+export const evidenceOf = (need: InboxItem | undefined, job: EngineJob | undefined): string[] => splitNote(need?.note || job?.action?.note || "").rest;
+
 /** The question, in one sentence, for whichever kind of ask this is. */
 export function questionOf(kind: string, need: InboxItem | undefined, job: EngineJob | undefined): string {
-  const note = need?.note || job?.action?.note || "";
+  const note = splitNote(need?.note || job?.action?.note || "").first;
   switch (kind) {
     case "decision":
       return need?.decision?.question || job?.action?.decision?.question || "A decision is waiting for your answer.";
