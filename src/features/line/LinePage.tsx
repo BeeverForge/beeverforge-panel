@@ -22,6 +22,7 @@ import { Said } from "../../ui/text";
 import { EngineLink } from "../../ui/EngineLink";
 import { safeHref } from "../../ui/safeHref";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
+import { Evidence } from "../answer/Evidence";
 import { WaitedFor } from "../answer/WaitedFor";
 import { waitedFrom } from "../answer/waiting";
 import { usePickup, useScan } from "../answer/useAnswer";
@@ -146,6 +147,7 @@ export function LinePage() {
                     </>
                   )}
                 </p>
+                {kind && kind !== "rate_limit" && <Evidence need={need} job={job} />}
                 {job.action?.kind === "merge_wait" && (job.action.auto || job.action.working) && <MergeWatch action={job.action} />}
                 <StationStrip stations={stations} position={position} times={times} singleAgent={singleAgent} />
                 <dl className={s.tele}>
