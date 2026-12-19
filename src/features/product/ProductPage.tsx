@@ -345,16 +345,19 @@ function ProductStatus({ project }: { project: string }) {
  *  for the person counted; the others are named, and drop their words where the head is narrow. */
 function PanelSwitch({ panel, agenda, onOpen }: { panel: PanelId | ""; agenda: Read<{ items?: Record<string, string>[]; unread?: string }>; onOpen: (id: PanelId) => void }) {
   const items = agenda.data?.data?.items;
-  // Nothing listed beside a server that says the parked cards could not be read is not "0 waiting":
-  // it is unread. What it did list is still a count of at least that many, as the page below says.
-  const unread = !agenda.isPending && (!items || (!items.length && !!agenda.data?.data?.unread));
+  // The read failed outright: there is no count to give. Where the server lists and says the parked
+  // cards could not be read (`partial`), the count stays what was listed and the mark and the
+  // server's sentence stand beside it, so the button keeps its name "For you N waiting".
+  const unread = !agenda.isPending && !items;
+  const said = agenda.data?.data?.unread;
+  const partial = !!items && typeof said === "string" && said !== "";
   const count = items?.length ?? 0;
   // The panel is drawn only while open: a closed one is not named as what the buttons control.
   const controls = panel ? "product-panel" : undefined;
   return (
     <nav className={s.panelSwitch} aria-label="The product">
-      <button type="button" className={`${s.pbtn} ${s.forYou}`} data-panel="you" data-waiting={count > 0 || undefined} aria-pressed={panel === "you"} aria-controls={controls} onClick={() => onOpen("you")}>
-        {unread ? <Icon name="alert" size={14} /> : <Dot tone={count ? "alarm" : "idle"} />}
+      <button type="button" className={`${s.pbtn} ${s.forYou}`} data-panel="you" data-waiting={count > 0 || undefined} aria-pressed={panel === "you"} aria-controls={controls} aria-description={partial ? said : undefined} onClick={() => onOpen("you")}>
+        {unread || partial ? <Icon name="alert" size={14} /> : <Dot tone={count ? "alarm" : "idle"} />}
         <span className={s.lbl}>For you</span>
         {agenda.isPending ? (
           <>

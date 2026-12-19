@@ -3,7 +3,7 @@
 // For you says so in the server's words and never that nothing is waiting; what it could list stays,
 // and a read that says nothing about it draws the server's "nothing waits" sentence as before.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductPage } from "./ProductPage";
@@ -64,17 +64,21 @@ describe("For you when the parked cards could not be read", () => {
     expect(document.querySelector("[data-unread]")).toBeNull();
   });
 
-  it("does not count an unreadable park as nothing waiting", async () => {
+  it("keeps the button named by what was listed, with the unread beside it", async () => {
     server.agenda = { items: [], unread: UNREAD };
     await forYou();
-    const sw = screen.getByRole("button", { name: /^For you/ });
-    expect(sw.textContent).toContain("what waits could not be read");
-    expect(sw.querySelector("b")).toBeNull();
+    // The name the e2e specs hold, "For you N waiting", is made of this text; jsdom does not compute it.
+    const sw = (await within(screen.getByRole("navigation", { name: "The product" })).findAllByRole("button"))[0];
+    expect(sw.getAttribute("data-panel")).toBe("you");
+    expect(sw.textContent?.replace(/\s+/g, " ").trim()).toBe("For you 0 waiting");
+    expect(sw.querySelector("svg")).not.toBeNull();
+    expect(sw.getAttribute("aria-description")).toBe(UNREAD);
   });
 
   it("counts what it could list beside an unreadable park", async () => {
     server.agenda = { items: [ITEM], unread: UNREAD };
     await forYou();
-    expect(screen.getByRole("button", { name: /^For you/ }).querySelector("b")?.textContent).toBe("1");
+    const sw = (await within(screen.getByRole("navigation", { name: "The product" })).findAllByRole("button"))[0];
+    expect(sw.textContent?.replace(/\s+/g, " ").trim()).toBe("For you 1 waiting");
   });
 });
