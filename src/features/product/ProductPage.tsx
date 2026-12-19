@@ -1,7 +1,7 @@
 // The product owner's room: talk to the product role in plain words, see what was written down,
 // what waits on you, the documents it reads, the cards being built, and the system it knows. The
 // conversation is the page (#225); the rest opens beside it, one view at a time, when asked for.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { act } from "../../api/actions";
@@ -44,14 +44,24 @@ interface Requirement {
   filed?: Filed;
 }
 
+/** How old the room's count read of the agenda may be for For you's first opening to take it as its own,
+ *  compared when the view opens, never on a timer: an older one is read again. */
+const ROOM_READ_SHARED_MS = 60_000;
+
 type Read<T> = UseQueryResult<ActResult & { data?: T }>;
 
-const useAct = <T,>(name: string, project: string, extra: Record<string, unknown> = {}): Read<T> =>
+/** A view is read again each time it is opened, and shows what it held until the answer lands (the
+ *  core's page read a tab whenever it was opened). Never on a clock. The agenda is no exception: the
+ *  room's count read is its first opening's read (the view opened beside it does not ask twice), and
+ *  every opening after that reads again, as the core's tab opening did. `onMount` is for the
+ *  first: a read never made is still made. */
+const useAct = <T,>(name: string, project: string, extra: Record<string, unknown> = {}, onMount: boolean | ((read: { state: { dataUpdatedAt: number } }) => boolean) = true): Read<T> =>
   useQuery({
     queryKey: ["product-act", name, project, extra],
     queryFn: () => act(name, { project, ...extra }) as Promise<ActResult & { data?: T }>,
     enabled: Boolean(project),
-    staleTime: 10_000,
+    staleTime: 0,
+    refetchOnMount: typeof onMount === "function" ? (query) => onMount(query) : onMount,
   });
 
 export function ProductIndex() {
@@ -117,6 +127,8 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
   }
   // THE WALK INTO THE PREVIEW IS TAKEN ONCE: the address forgets it at once and keeps the card, so
   // Back from the preview lands on the card and does not walk in again.
+  // The projects whose For you has been opened and closed: its next opening reads again.
+  const agendaSeen = useRef<Set<string>>(new Set());
   const [walk, setWalk] = useState(() => (preview && card ? card : ""));
   useEffect(() => {
     if (preview) onCardAddress?.(card);
@@ -298,7 +310,7 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
             {fit !== "phone" && <Button tier="quiet" icon="close" aria-label="Close the panel" className={s.panelClose} onClick={closePanel} />}
           </div>
           <div className={s.panelBody}>
-            {panel === "you" && <Agenda project={project} onCard={openCard} onTalk={openTalk} />}
+            {panel === "you" && <Agenda project={project} seen={agendaSeen} onCard={openCard} onTalk={openTalk} />}
             {panel === "reqs" && (
               <>
                 <ProductStatus project={project} />
@@ -1019,8 +1031,11 @@ function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, 
   );
 }
 
-function Agenda({ project, onCard, onTalk }: { project: string; onCard: (ref: string) => void; onTalk: (at: string, session: string) => void }) {
-  const read = useAct<{ items?: Record<string, string>[]; about?: string; empty?: string; unread?: string }>("product_agenda", project);
+function Agenda({ project, seen, onCard, onTalk }: { project: string; seen: MutableRefObject<Set<string>>; onCard: (ref: string) => void; onTalk: (at: string, session: string) => void }) {
+  // The first opening takes the room's count read as its own; each one after it reads again (#371).
+  const first = !seen.current.has(project);
+  useEffect(() => () => void seen.current.add(project), [seen, project]);
+  const read = useAct<{ items?: Record<string, string>[]; about?: string; empty?: string; unread?: string }>("product_agenda", project, {}, (q) => !first || Date.now() - q.state.dataUpdatedAt > ROOM_READ_SHARED_MS);
   if (read.isPending) return <Skeleton w="100%" h={80} />;
   const d = read.data?.data;
   if (!d?.items) return <Note tone="alarm">{read.error?.message || read.data?.message || "What is owed could not be read just now."}</Note>;

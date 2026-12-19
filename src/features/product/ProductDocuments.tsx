@@ -60,7 +60,9 @@ async function download(project: string, path: string) {
 }
 
 export function ProductDocuments({ project, onAsk }: { project: string; onAsk: (path: string) => void }) {
-  const read = useQuery({ queryKey: ["product-docs", project], queryFn: () => get<DocumentsRead>(`/api/v1/product/${seg(project)}/documents`) });
+  // Opened again, the tab is read again at once, however soon, and shows what it held until the
+  // answer lands; never on a clock (#371).
+  const read = useQuery({ queryKey: ["product-docs", project], queryFn: () => get<DocumentsRead>(`/api/v1/product/${seg(project)}/documents`), staleTime: 0 });
   const [find, setFind] = useState("");
 
   const entries = useMemo<Entry[]>(() => {
