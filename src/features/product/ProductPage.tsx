@@ -376,6 +376,8 @@ function Rail({
 }) {
   const now = useNow();
   const said = sessions.data?.data?.room;
+  const listed = sessions.data?.data?.sessions;
+  const fresh = !room && Boolean(session) && Array.isArray(listed) && !listed.some((x) => x.session === session);
   return (
     <aside id="product-rail" className={s.rail} data-fit={fit} aria-labelledby="product-rail-title">
       <div className={s.railHead}>
@@ -407,6 +409,18 @@ function Rail({
           <b>Your first conversation</b>
           <span>private — only you</span>
         </button>
+        {/* A conversation just started has said nothing yet, so the server does not list it: it is
+            listed here, marked as the one open, and offers no rename or delete until it holds
+            something (the core page does the same). Only once the list was read: before that, the
+            open one may be a kept conversation the list has not named yet. */}
+        {fresh && (
+          <div className={s.convRow}>
+            <button type="button" className={s.conv} aria-current="true" onClick={() => onPick(false, session)}>
+              <b>New conversation</b>
+              <span>say something to start it</span>
+            </button>
+          </div>
+        )}
         {(sessions.data?.data?.sessions ?? [])
           .filter((x) => x.session)
           .map((x) => (
