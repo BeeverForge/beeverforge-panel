@@ -44,15 +44,14 @@ interface Requirement {
 type Read<T> = UseQueryResult<ActResult & { data?: T }>;
 
 /** A view is read again each time it is opened, and shows what it held until the answer lands (the
- *  core's page read a tab whenever it was opened). Never on a clock. The agenda alone keeps a short
- *  `staleTime`: the room reads it for the count in its head, and its view opened beside that read
- *  is the same read, not a second one. */
-const useAct = <T,>(name: string, project: string, extra: Record<string, unknown> = {}, staleTime = 0): Read<T> =>
+ *  core's page read a tab whenever it was opened). Never on a clock. The agenda is no exception: the
+ *  room's count read is one, and its view opened is read again, as the core's tab opening did. */
+const useAct = <T,>(name: string, project: string, extra: Record<string, unknown> = {}): Read<T> =>
   useQuery({
     queryKey: ["product-act", name, project, extra],
     queryFn: () => act(name, { project, ...extra }) as Promise<ActResult & { data?: T }>,
     enabled: Boolean(project),
-    staleTime,
+    staleTime: 0,
   });
 
 export function ProductIndex() {
@@ -122,7 +121,7 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
   // The newest "Ask" start already put in a box, per page: a conversation opened again does not take it twice.
   const seeded = useRef(0);
   const sessions = useAct<{ sessions?: SessionRow[]; room?: { text?: string; ts?: string }; agent?: string }>("product_sessions", project);
-  const agenda = useAct<{ items?: Record<string, string>[] }>("product_agenda", project, {}, 10_000);
+  const agenda = useAct<{ items?: Record<string, string>[] }>("product_agenda", project);
   const agent = sessions.data?.data?.agent || "the product role";
   const roomRef = useRef<HTMLDivElement>(null);
   useRoomTop(roomRef);
@@ -901,7 +900,7 @@ function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, 
 }
 
 function Agenda({ project }: { project: string }) {
-  const read = useAct<{ items?: Record<string, string>[]; about?: string; empty?: string }>("product_agenda", project, {}, 10_000);
+  const read = useAct<{ items?: Record<string, string>[]; about?: string; empty?: string }>("product_agenda", project);
   if (read.isPending) return <Skeleton w="100%" h={80} />;
   const d = read.data?.data;
   if (!d?.items) return <Note tone="alarm">{read.data?.message || "What is owed could not be read just now."}</Note>;

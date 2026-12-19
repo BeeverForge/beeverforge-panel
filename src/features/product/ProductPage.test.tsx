@@ -129,10 +129,14 @@ describe("a view opened again", () => {
     expect(reads("product_requirements")).toBe(1);
     view("Cards");
     await waitFor(() => expect(reads("product_board")).toBe(1));
+    // the second answer is held back, so what the view held is shown while it is on its way
+    let land!: () => void;
+    room.hold.product_requirements = new Promise<void>((r) => (land = r));
     view("Requirements");
     await waitFor(() => expect(reads("product_requirements")).toBe(2));
-    // what it held is drawn, not a blank, while the answer lands
     expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy();
+    expect(screen.queryByText(/Reading/)).toBeNull();
+    land();
   });
 
   // The browser run that found this: a view reopened while its read was still on its way joins that
@@ -158,12 +162,16 @@ describe("a view opened again", () => {
     await waitFor(() => expect(reads("product_board")).toBe(3));
   });
 
-  it("reads the agenda once for the room's count and its view opened beside it", async () => {
+  // For you is a view like the others: opened, closed and opened again, it asks again each time (#371).
+  it("reads the agenda again each time For you is opened, however soon", async () => {
     open("one-agenda");
     await waitFor(() => expect(reads("product_agenda")).toBe(1));
     view(/^For you/);
     await screen.findByText(/could not be read just now/);
-    expect(reads("product_agenda")).toBe(1);
+    await waitFor(() => expect(reads("product_agenda")).toBe(2));
+    view("Requirements");
+    view(/^For you/);
+    await waitFor(() => expect(reads("product_agenda")).toBe(3));
   });
 });
 
