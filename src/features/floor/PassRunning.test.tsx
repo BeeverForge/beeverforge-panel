@@ -9,6 +9,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WordsContext } from "../../api/words";
+import { nowOf } from "../../live/pipeline";
 import { WORDS } from "../../testing/words";
 import { FloorPage } from "./FloorPage";
 
@@ -17,6 +18,8 @@ const server = vi.hoisted(() => ({
   events: [] as unknown[],
   /** The job's merge wait, as the engine row carries it. */
   action: {} as Record<string, unknown>,
+  /** Whether the server asks a person at this gate: `need` is null while a pass runs. */
+  need: null as string | null,
 }));
 
 const gateJob = () => ({
@@ -26,9 +29,14 @@ const gateJob = () => ({
   run_id: "run-7",
   status: "running",
   state: "awaiting_your_merge",
-  // The server asks nobody while a pass runs: no `need`, no options.
-  need: null,
-  options: [],
+  // The server asks nobody while a pass runs (`need` null), but its row still lists the gate's
+  // answers, so a panel that decided from the wait and not from `need` would draw them.
+  need: server.need,
+  options: [
+    { key: "merge", label: "Merge" },
+    { key: "adjust", label: "Adjust" },
+    { key: "discard", label: "Discard" },
+  ],
   start_time: new Date(Date.now() - 3600_000).toISOString(),
   action: server.action,
 });
@@ -70,6 +78,7 @@ const card = () => screen.findByRole("article", { name: /^#7 Add a login/ });
 beforeEach(() => {
   server.events = [];
   server.action = { kind: "merge_wait", pr_url: "https://forge.example/acme/pull/7", auto: false, working: true };
+  server.need = null;
   window.scrollTo = () => {};
   window.ResizeObserver ??= class {
     observe() {}
@@ -83,11 +92,26 @@ afterEach(() => {
 });
 
 describe("a pass is rewriting the pull request", () => {
-  it("says so on the floor's card, and offers no answer while it runs", async () => {
+  it("says so on the floor's card", async () => {
     open();
     const c = await card();
     expect(within(c).getByText("a pass is rewriting the pull request")).toBeTruthy();
+  });
+
+  it("offers no answer while it runs, though the server's row still lists the gate's answers", async () => {
+    open();
+    await card();
     expect(screen.queryByRole("button", { name: /^(Merge|Discard|Adjust)/ })).toBeNull();
+  });
+
+  // The same card, asked of a person: the answers are offered. Without this the check above could
+  // pass for any card.
+  it("offers the answers on the same card when the server asks a person and no pass runs", async () => {
+    server.action = { kind: "merge_wait", pr_url: "https://forge.example/acme/pull/7", auto: false };
+    server.need = "merge";
+    open();
+    await card();
+    expect((await screen.findAllByRole("button", { name: /^(Merge|Discard)$/ })).map((b) => b.textContent).sort()).toEqual(["Discard", "Merge"]);
   });
 
   it("does not say it is rewriting when no pass is running: an ordinary gate keeps the wait the server describes", async () => {
@@ -95,6 +119,8 @@ describe("a pass is rewriting the pull request", () => {
     open();
     const c = await card();
     expect(within(c).queryByText("a pass is rewriting the pull request")).toBeNull();
+    // What it says instead is the server's sentence for the state.
+    expect(within(c).getByText(nowOf(WORDS, "awaiting_your_merge"))).toBeTruthy();
   });
 });
 
