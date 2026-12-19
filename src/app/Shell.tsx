@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { q } from "../api/queries";
 import { useScope } from "../api/scope";
 import { useWords } from "../api/words";
-import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { endedWord } from "../live/gate";
 import { useLive, STALE_AFTER_MS } from "../live/status";
 import { useFloorHeard } from "../live/heard";
@@ -28,6 +28,7 @@ import { Narration } from "./Narration";
 import { dockReadsProducts, fillsTheScreen, isProductAddress, isProductRoom, productDockOffered, roomLine } from "./lines";
 import { LineBar } from "./LineBar";
 import { ProductDock } from "./ProductDock";
+import { AskTheProductContext } from "./askTheProductContext";
 import { useDockOpen } from "./useDockOpen";
 import { useProducts } from "./useProducts";
 import { MoreMenu } from "./MoreMenu";
@@ -126,6 +127,7 @@ export function Shell() {
   const products = useProducts(dockReadsProducts({ line, known: scope.known, noProduct: scope.noProduct, path }));
   const dockOffered = productDockOffered({ line, known: scope.known, noProduct: scope.noProduct, path, products: products.names });
   const [dockOpen, setDockOpen] = useDockOpen(dockOffered);
+  const openDock = useCallback(() => setDockOpen(true), [setDockOpen]);
   useEffect(() => {
     if (!me.data) return;
     const now = JSON.stringify([me.data.id, scopes ?? null]);
@@ -209,7 +211,11 @@ export function Shell() {
             // Refused before the room is drawn: none of its reads, actions or its socket is asked (#249).
             <ProductRefused project={roomLine(path)} board={scope.board} />
           ) : (
-            <Outlet />
+            // A card's or a pull request's drawer offers the dock itself (#416): it is modal, and
+            // this bar, the dock's button with it, is inert under it.
+            <AskTheProductContext.Provider value={dockOffered ? openDock : null}>
+              <Outlet />
+            </AskTheProductContext.Provider>
           )}
         </main>
       </div>
