@@ -1,7 +1,7 @@
 // The simulated worker and engine. It reads the rig's real projects and boards through the public
 // API, picks cards up from TO-DO the way the poller does, and walks each one through a scripted run.
 // The cards themselves stay where a person put them on the real board; the columns only a job may
-// set (In progress, In review, Needs Review, Needs Action, Done) are this simulator's overlay.
+// set (In progress, In review, Needs Review, Needs Tech Intervention, Done) are this simulator's overlay.
 import { EventEmitter } from "node:events";
 import { randomUUID } from "node:crypto";
 import { adviceFor, decisionFor, passSteps, pickOutcome, random, reviewFor, stepsFor } from "./scenarios.ts";
@@ -41,8 +41,8 @@ const COLUMN_OF: Record<string, string> = {
   pr_open: "In review",
   merging: "In review",
   awaiting_your_merge: "Needs Review",
-  on_hold: "Needs Action",
-  needs_refinement: "Needs Action",
+  on_hold: "Needs Tech Intervention",
+  needs_refinement: "Needs Tech Intervention",
   merged: "Done",
   awaiting_prod_approval: "Done",
   prod_releasing: "Done",

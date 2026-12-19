@@ -29,7 +29,7 @@ const children = [];
 /** The variables a command of the stage's is given: the stage refuses any other of the
  *  deployment's, the engine's, a forge's or a model provider's (scripts/stage.bash). */
 const clean = { PATH: process.env.PATH, HOME: process.env.HOME };
-for (const name of ["TMPDIR", "STAGE_DIR", "STAGE_API_PORT", "STAGE_ENGINE_PORT", "STAGE_UI_PORT", "STAGE_PYTHON", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE"]) {
+for (const name of ["TMPDIR", "STAGE_DIR", "STAGE_API_PORT", "STAGE_ENGINE_PORT", "STAGE_UI_PORT", "STAGE_PYTHON", "STAGE_CORE_REF", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE"]) {
   if (process.env[name]) clean[name] = process.env[name];
 }
 
@@ -65,6 +65,9 @@ try {
   const up = stage("up");
   if (up.status !== 0) throw new Error(`the stage did not come up (stage.bash exited with ${up.status})`);
   brought = true;
+  // The harness's own unit tests, before anything depends on it.
+  const unit = stage("unit");
+  if (unit.status !== 0) throw new Error(`the scripted harness's unit tests failed (stage.bash exited with ${unit.status})`);
   const panel = image
     ? start("panel image", "docker", ["run", "--rm", "--name", container, "--network", "host", "-e", `BEEVERFORGE_CORE_URL=${stageApi}`, image])
     : start("production panel", node, ["node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1", "--port", String(panelPort), "--strictPort"], {

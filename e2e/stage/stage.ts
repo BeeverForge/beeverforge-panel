@@ -1,7 +1,7 @@
 // What a stage spec does to the core before the page is looked at: it puts a card on the board
 // and has the worker pick it up, through `/api/act/*` as the panel's own buttons do. The requests go
 // through the panel's address, so the proxy to the core is part of what is exercised.
-import { expect, type APIRequestContext } from "@playwright/test";
+import { expect, test as base, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 /** What a card's text says to the scripted harness (stage/harness-scripted): the one line it reads. */
 export function outcomeLine(outcome: string): string {
@@ -68,7 +68,68 @@ export async function stageCard(
     const now = await state();
     if (now === "awaiting_your_merge") await act(request, "discard", { project: card.project, issue });
     // Best effort, and never an error of its own: this runs after a spec that may already have failed.
-    else if (now && now !== "merged") await request.post("/api/act/skip", { data: { params: { project: card.project, issue } } });
+    else if (now && !ENDED.has(now)) await request.post("/api/act/skip", { data: { params: { project: card.project, issue } } });
   };
   return { project: card.project, issue, state, settle };
+}
+
+/** The states a job ends in: nothing is left holding the lane. */
+const ENDED = new Set(["merged", "skipped"]);
+
+/** `test`, with the cards a spec files on the stage settled when it ends, whatever its verdict: a
+ *  card left at a gate, parked or paused holds the project's one lane, and the next spec's card
+ *  would never start. */
+export const test = base.extend<{ stage: (card: { project: string; title: string; outcome: string }) => Promise<StagedCard> }>({
+  // Playwright's second argument is named `provide` here: `use` reads as a React hook to the linter.
+  stage: async ({ request }, provide) => {
+    const filed: StagedCard[] = [];
+    await provide(async (card) => {
+      const staged = await stageCard(request, card);
+      filed.push(staged);
+      return staged;
+    });
+    for (const card of filed) await card.settle();
+  },
+});
+
+export interface InboxItem {
+  project: string;
+  issue: string;
+  kind: string;
+  note?: string;
+  review?: { word?: string; clause?: string };
+  decision?: {
+    context?: string;
+    options?: { key: string; label: string; consequence?: string }[];
+    advice?: { summary?: string; recommend?: string; rationale?: string; watch_outs?: string } | null;
+  };
+}
+
+/** What the server's inbox says of a card: the words a page is expected to show, read from here and
+ *  never restated by a spec. */
+export async function inboxItem(request: APIRequestContext, card: StagedCard): Promise<InboxItem | undefined> {
+  const items = (await (await request.get("/api/v1/inbox")).json()) as InboxItem[];
+  return items.find((item) => item.project === card.project && item.issue === card.issue);
+}
+
+/** The card's ask in the Needs you column. */
+export function askOf(page: Page, card: StagedCard): Locator {
+  return page
+    .getByRole("complementary", { name: "Needs you" })
+    .locator("li")
+    .filter({ has: page.getByRole("link", { name: new RegExp(`^${card.project} #${card.issue}\\b`) }) });
+}
+
+/** Presses an answer and returns what the panel sent the core and what the core said, after the
+ *  panel has said it. `path` is the route the answer travels. */
+export async function answered(page: Page, path: RegExp, press: () => Promise<void>): Promise<{ sent: unknown; said: { ok?: boolean; message?: string } }> {
+  const response = page.waitForResponse((r) => r.request().method() === "POST" && path.test(new URL(r.url()).pathname));
+  await press();
+  const reply = await response;
+  expect(reply.ok()).toBeTruthy();
+  const said = (await reply.json()) as { ok?: boolean; message?: string };
+  expect(said.ok).not.toBe(false);
+  expect(said.message, "the core says what it did").toBeTruthy();
+  await expect(page.getByRole("region", { name: "Notifications" })).toContainText(said.message!);
+  return { sent: reply.request().postDataJSON(), said };
 }

@@ -3,7 +3,7 @@
 /**
  * One typed event, for every stream the API pushes.
  */
-export type BeeverForgeEvent = (HelloEvent | UpdateEvent | ByeEvent | SubscribedEvent | HistoryEvent | EarlierEvent | SaidEvent | ReplyEvent | StagedEvent | PresenceEvent | AckEvent | RefusedEvent | ResyncEvent | JobsEvent | LogEvent | EndedEvent)
+export type BeeverForgeEvent = (HelloEvent | UpdateEvent | ByeEvent | SubscribedEvent | HistoryEvent | EarlierEvent | SaidEvent | ReplyEvent | ReplyPartialEvent | StatusEvent | StagedEvent | PresenceEvent | AckEvent | RefusedEvent | ResyncEvent | JobsEvent | LogEvent | EndedEvent)
 export type Kind = "hello"
 export type Id = string
 export type At = string
@@ -101,40 +101,72 @@ export type Overheard = boolean
 export type Attachments = ({
 [k: string]: unknown
 }[] | null)
+export type TookS = (number | null)
+export type Filed = (Filed1[] | null)
+export type Id6 = string
+export type Name2 = string
+export type Cards = string[]
+export type Performed = (Performed1[] | null)
+export type Act = string
+export type Card = string
+export type Written = boolean
+export type Unchanged = boolean
+export type Said = string
+export type By1 = string
 export type Turns = Turn[]
 export type Token3 = string
 export type Approve = string
 export type Reject = string
+export type Title = string
+export type Criteria = string[]
+export type Questions = string[]
+export type Summary = string[]
+export type RecordLanguage = string
+export type Supersedes = number[]
+export type Affects = string[]
+export type Number = (number | null)
+export type Kind7 = string
+export type Text3 = string
+export type Related = Related1[]
+export type Kind8 = string
+export type Card1 = string
+export type Decision = string
+export type Waits = string[]
+export type InFavourOf = string
+export type Reason2 = string
+export type Items = BatchItem[]
+export type More = string[]
+export type Limit = number
 export type Earlier = string
-export type Kind7 = "earlier"
-export type Id6 = string
+export type Kind9 = "earlier"
+export type Id7 = string
 export type At5 = string
 export type Project7 = (string | null)
 export type Product5 = string
 export type Turns1 = Turn[]
 export type Earlier1 = string
-export type Kind8 = "said"
-export type Id7 = string
+export type Kind10 = "said"
+export type Id8 = string
 export type At6 = string
 export type Project8 = (string | null)
 export type Product6 = string
 export type Seq = number
-export type Id8 = string
-export type Text3 = string
+export type Id9 = string
+export type Text4 = string
 export type Speaker = string
 export type Mine1 = boolean
 export type Overheard1 = boolean
 export type Attachments1 = ({
 [k: string]: unknown
 }[] | null)
-export type Kind9 = "reply"
-export type Id9 = string
+export type Kind11 = "reply"
+export type Id10 = string
 export type At7 = string
 export type Project9 = (string | null)
 export type Product7 = string
 export type Seq1 = number
-export type Id10 = string
-export type Text4 = string
+export type Id11 = string
+export type Text5 = string
 export type Type = string
 export type InReplyTo1 = string
 export type Token4 = string
@@ -142,53 +174,73 @@ export type Approve1 = string
 export type Reject1 = string
 export type Typed = string
 export type Final = boolean
-export type Kind10 = "staged"
-export type Id11 = string
+export type TookS1 = (number | null)
+export type Filed2 = Filed1[]
+export type Performed2 = Performed1[]
+export type Kind12 = "reply_partial"
+export type Id12 = string
 export type At8 = string
 export type Project10 = (string | null)
 export type Product8 = string
-export type Kind11 = "presence"
-export type Id12 = string
+export type Conversation = string
+export type Turn1 = string
+export type Text6 = string
+export type N = number
+export type Kind13 = "status"
+export type Id13 = string
 export type At9 = string
 export type Project11 = (string | null)
 export type Product9 = string
-export type State = ("idle" | "thinking" | "answering" | "offline")
-export type Ahead = number
-export type Stage = (string | null)
-export type Kind12 = "ack"
-export type Id13 = string
+export type Conversation1 = string
+export type Turn2 = string
+export type Text7 = string
+export type Kind14 = "staged"
+export type Id14 = string
 export type At10 = string
 export type Project12 = (string | null)
-export type Product10 = (string | null)
-export type Id14 = string
-export type Ok = boolean
-export type Text5 = string
-export type State1 = (string | null)
-export type Ahead1 = (number | null)
-export type Kind13 = "refused"
+export type Product10 = string
+export type Kind15 = "presence"
 export type Id15 = string
 export type At11 = string
 export type Project13 = (string | null)
-export type Product11 = (string | null)
-export type Why1 = string
-export type Id16 = (string | null)
-export type Kind14 = "resync"
-export type Id17 = string
+export type Product11 = string
+export type State = ("idle" | "thinking" | "answering" | "offline")
+export type Ahead = number
+export type Stage = (string | null)
+export type Kind16 = "ack"
+export type Id16 = string
 export type At12 = string
 export type Project14 = (string | null)
-export type Product12 = string
-export type Kind15 = "jobs"
+export type Product12 = (string | null)
+export type Id17 = string
+export type Ok = boolean
+export type Text8 = string
+export type State1 = (string | null)
+export type Ahead1 = (number | null)
+export type Kind17 = "refused"
 export type Id18 = string
 export type At13 = string
 export type Project15 = (string | null)
-export type Product13 = null
+export type Product13 = (string | null)
+export type Why1 = string
+export type Id19 = (string | null)
+export type Kind18 = "resync"
+export type Id20 = string
+export type At14 = string
+export type Project16 = (string | null)
+export type Product14 = string
+export type Kind19 = "jobs"
+export type Id21 = string
+export type At15 = string
+export type Project17 = (string | null)
+export type Product15 = null
 export type Connected = boolean
 export type Jobs = (EngineJob[] | null)
 export type WorkflowId = (string | null)
 export type RunId = (string | null)
-export type Project16 = (string | null)
+export type Project18 = (string | null)
 export type Issue1 = (string | null)
-export type Title = (string | null)
+export type Title1 = (string | null)
 export type Status1 = (string | null)
 export type State2 = (string | null)
 export type Action1 = ({
@@ -208,21 +260,21 @@ export type Intake = ({
 export type Build = ({
 [k: string]: unknown
 } | null)
-export type Kind16 = "log"
-export type Id19 = string
-export type At14 = string
-export type Project17 = (string | null)
-export type Product14 = null
+export type Kind20 = "log"
+export type Id22 = string
+export type At16 = string
+export type Project19 = (string | null)
+export type Product16 = null
 export type Ts4 = string
 export type JobId = string
 export type TicketId = string
-export type Kind17 = ("state" | "agent_action" | "validation" | "review" | "pr" | "note" | "warning" | "error")
+export type Kind21 = ("state" | "agent_action" | "validation" | "review" | "pr" | "note" | "warning" | "error")
 export type Message = string
-export type Kind18 = "ended"
-export type Id20 = string
-export type At15 = string
-export type Project18 = (string | null)
-export type Product15 = null
+export type Kind22 = "ended"
+export type Id23 = string
+export type At17 = string
+export type Project20 = (string | null)
+export type Product17 = null
 
 export interface HelloEvent {
 kind: Kind
@@ -435,21 +487,108 @@ in_reply_to: InReplyTo
 mine: Mine
 overheard: Overheard
 attachments?: Attachments
+took_s: TookS
+filed?: Filed
+performed?: Performed
+[k: string]: unknown
+}
+/**
+ * One document a turn filed into the product's documents (K3): `id` is the document's id as
+ * the Documents rows give it, `name` the title the person agreed to, `cards` the cards the filing
+ * was cited on (empty when none).
+ */
+export interface Filed1 {
+id: Id6
+name: Name2
+cards: Cards
+[k: string]: unknown
+}
+/**
+ * One act a person's yes performed, as the platform records it: the act, what it was on (the
+ * card as the board spells it, a requirement as `REQ-NNNN`, or ""), whether it was written now,
+ * whether it was found UNCHANGED — already so, or waiting for the code, with nothing new written
+ * — and the sentence the platform said for it. Neither `written` nor `unchanged` is a refusal.
+ */
+export interface Performed1 {
+act: Act
+card: Card
+written: Written
+unchanged?: Unchanged
+said: Said
+by?: By1
 [k: string]: unknown
 }
 /**
  * What waits for the person's answer in this conversation: the proposal's token, and the
- * words of its two buttons.
+ * words of its two buttons. `proposal` is the requirement a draft stages, whole — `null` for a
+ * proposal that is not one (a defect, a fact, a card), so a page reloaded draws the card again.
  */
 export interface Staged {
 token: Token3
 approve: Approve
 reject: Reject
+proposal?: (Proposal | null)
+batch?: (Batch | null)
+[k: string]: unknown
+}
+/**
+ * THE WHOLE REQUIREMENT behind a short proposal, so a page can draw its card: the title,
+ * every criterion in the record's words, the open questions, the summary the person was shown,
+ * the language the record is written in and its relations.
+ */
+export interface Proposal {
+title: Title
+criteria: Criteria
+questions: Questions
+summary: Summary
+record_language: RecordLanguage
+relations: Relations
+related: Related
+[k: string]: unknown
+}
+/**
+ * What a proposed requirement replaces, and the areas it says it touches.
+ */
+export interface Relations {
+supersedes: Supersedes
+affects: Affects
+[k: string]: unknown
+}
+/**
+ * A requirement the proposal relies on, narrows, repeats or reverses, in the record's words.
+ */
+export interface Related1 {
+number: Number
+kind: Kind7
+text: Text3
+[k: string]: unknown
+}
+/**
+ * SEVERAL DECISIONS OF ONE KIND behind one question, confirmed by one yes: the act (`waits`,
+ * `close`), every card and its decision, and the cards past `limit` that come after it.
+ */
+export interface Batch {
+kind: Kind8
+items: Items
+more: More
+limit: Limit
+[k: string]: unknown
+}
+/**
+ * One decision of a batch: the card as the board spells it, the line the person reads, the
+ * cards it waits for, the card a close favours and the person's reason.
+ */
+export interface BatchItem {
+card: Card1
+decision: Decision
+waits: Waits
+in_favour_of: InFavourOf
+reason: Reason2
 [k: string]: unknown
 }
 export interface EarlierEvent {
-kind: Kind7
-id: Id6
+kind: Kind9
+id: Id7
 at: At5
 project?: Project7
 product: Product5
@@ -465,8 +604,8 @@ earlier: Earlier1
 [k: string]: unknown
 }
 export interface SaidEvent {
-kind: Kind8
-id: Id7
+kind: Kind10
+id: Id8
 at: At6
 project?: Project8
 product: Product6
@@ -478,8 +617,8 @@ data: SaidData
  */
 export interface SaidData {
 seq: Seq
-id: Id8
-text: Text3
+id: Id9
+text: Text4
 speaker: Speaker
 mine: Mine1
 overheard: Overheard1
@@ -487,8 +626,8 @@ attachments?: Attachments1
 [k: string]: unknown
 }
 export interface ReplyEvent {
-kind: Kind9
-id: Id9
+kind: Kind11
+id: Id10
 at: At7
 project?: Project9
 product: Product7
@@ -496,16 +635,22 @@ data: ReplyData
 [k: string]: unknown
 }
 /**
- * The role answered. `options` is its proposal's confirmation, or `null` without one.
+ * The role answered. `options` is its proposal's confirmation, or `null` without one;
+ * `proposal` is the requirement it stages, whole, or `null`.
  */
 export interface ReplyData {
 seq: Seq1
-id: Id10
-text: Text4
+id: Id11
+text: Text5
 type: Type
 in_reply_to: InReplyTo1
 options: (ConfirmationOptions | null)
+proposal: (Proposal | null)
+batch: (Batch | null)
 final: Final
+took_s: TookS1
+filed: Filed2
+performed: Performed2
 [k: string]: unknown
 }
 /**
@@ -518,12 +663,56 @@ reject: Reject1
 typed: Typed
 [k: string]: unknown
 }
-export interface StagedEvent {
-kind: Kind10
-id: Id11
+export interface ReplyPartialEvent {
+kind: Kind12
+id: Id12
 at: At8
 project?: Project10
 product: Product8
+data: ReplyPartialData
+[k: string]: unknown
+}
+/**
+ * The role is writing its answer: `text` is what it has written so far, WHOLE — not a
+ * fragment, so a frame lost is made up for by the next — for the conversation's message `turn`
+ * (the id of the message being answered, the `in_reply_to` its `reply` will carry). `n` only
+ * grows. The `reply` that follows is the answer, and replaces this; a page that ignores these
+ * shows the answer when it arrives.
+ */
+export interface ReplyPartialData {
+conversation: Conversation
+turn: Turn1
+text: Text6
+n: N
+[k: string]: unknown
+}
+export interface StatusEvent {
+kind: Kind13
+id: Id13
+at: At9
+project?: Project11
+product: Product9
+data: StatusData
+[k: string]: unknown
+}
+/**
+ * ONE plain line, in the person's language, of what the role is doing for the message `turn`:
+ * reading the requirements, looking at the board, writing — or that a message of the person's
+ * waits behind the answer in progress. The page replaces it in place; `text` is empty when the
+ * line goes. Never a path, a tool or a person.
+ */
+export interface StatusData {
+conversation: Conversation1
+turn: Turn2
+text: Text7
+[k: string]: unknown
+}
+export interface StagedEvent {
+kind: Kind14
+id: Id14
+at: At10
+project?: Project12
+product: Product10
 data: StagedData
 [k: string]: unknown
 }
@@ -535,11 +724,11 @@ staged: (Staged | null)
 [k: string]: unknown
 }
 export interface PresenceEvent {
-kind: Kind11
-id: Id12
-at: At9
-project?: Project11
-product: Product9
+kind: Kind15
+id: Id15
+at: At11
+project?: Project13
+product: Product11
 data: PresenceData
 [k: string]: unknown
 }
@@ -554,11 +743,11 @@ stage?: Stage
 [k: string]: unknown
 }
 export interface AckEvent {
-kind: Kind12
-id: Id13
-at: At10
-project?: Project12
-product?: Product10
+kind: Kind16
+id: Id16
+at: At12
+project?: Project14
+product?: Product12
 data: AckData
 [k: string]: unknown
 }
@@ -566,19 +755,19 @@ data: AckData
  * What became of a message the page sent, by the id the page gave it.
  */
 export interface AckData {
-id: Id14
+id: Id17
 ok: Ok
-text: Text5
+text: Text8
 state?: State1
 ahead?: Ahead1
 [k: string]: unknown
 }
 export interface RefusedEvent {
-kind: Kind13
-id: Id15
-at: At11
-project?: Project13
-product?: Product11
+kind: Kind17
+id: Id18
+at: At13
+project?: Project15
+product?: Product13
 data: RefusedData
 [k: string]: unknown
 }
@@ -587,15 +776,15 @@ data: RefusedData
  */
 export interface RefusedData {
 why: Why1
-id?: Id16
+id?: Id19
 [k: string]: unknown
 }
 export interface ResyncEvent {
-kind: Kind14
-id: Id17
-at: At12
-project?: Project14
-product: Product12
+kind: Kind18
+id: Id20
+at: At14
+project?: Project16
+product: Product14
 data: ResyncData
 [k: string]: unknown
 }
@@ -606,11 +795,11 @@ export interface ResyncData {
 [k: string]: unknown
 }
 export interface JobsEvent {
-kind: Kind15
-id: Id18
-at: At13
-project?: Project15
-product?: Product13
+kind: Kind19
+id: Id21
+at: At15
+project?: Project17
+product?: Product15
 data: JobsData
 [k: string]: unknown
 }
@@ -642,9 +831,9 @@ build?: Build
 export interface EngineJob {
 workflow_id?: WorkflowId
 run_id?: RunId
-project?: Project16
+project?: Project18
 issue?: Issue1
-title?: Title
+title?: Title1
 status?: Status1
 state?: State2
 action?: Action1
@@ -655,11 +844,11 @@ options?: Options1
 [k: string]: unknown
 }
 export interface LogEvent {
-kind: Kind16
-id: Id19
-at: At14
-project?: Project17
-product?: Product14
+kind: Kind20
+id: Id22
+at: At16
+project?: Project19
+product?: Product16
 data: LogData
 [k: string]: unknown
 }
@@ -670,7 +859,7 @@ export interface LogData {
 ts: Ts4
 job_id: JobId
 ticket_id: TicketId
-kind: Kind17
+kind: Kind21
 message: Message
 data?: Data
 [k: string]: unknown
@@ -679,11 +868,11 @@ export interface Data {
 [k: string]: unknown
 }
 export interface EndedEvent {
-kind: Kind18
-id: Id20
-at: At15
-project?: Project18
-product?: Product15
+kind: Kind22
+id: Id23
+at: At17
+project?: Project20
+product?: Product17
 data: EndedData
 [k: string]: unknown
 }
