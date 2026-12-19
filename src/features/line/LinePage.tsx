@@ -300,7 +300,7 @@ function RecentRuns({ project, onOpen }: { project: string; onOpen: (issue: stri
                 </span>
                 {/* Always drawn, so every row has the same cells: a run the engine no longer lists
                     has no id to show, and says so rather than leaving the place empty. */}
-                <span className={s.runWorkflow} title={r.workflow || undefined}>
+                <span className={s.runWorkflow} title={r.forgotten ? `${workflowNote(r.workflow, jobsRead.state)} · ${journalKnows(r.cost, r.events)}` : r.workflow || undefined}>
                   {workflowNote(r.workflow, jobsRead.state)}
                   {r.forgotten ? ` · ${journalKnows(r.cost, r.events)}` : ""}
                 </span>

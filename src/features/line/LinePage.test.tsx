@@ -657,6 +657,28 @@ describe("a run the engine forgot", () => {
     expect(row.textContent).not.toMatch(/\b0 events/);
   });
 
+  it("says the cost alone when only the cost is recorded, and the count alone when only the count is", async () => {
+    server.journal = [{ ...forgotten, events: null }];
+    open();
+    let row = (await screen.findByRole("button", { name: /#41/ })).closest("li")!;
+    expect(row.textContent).toContain("$1.50");
+    expect(row.textContent).toContain("event count not recorded");
+    cleanup();
+    server.journal = [{ ...forgotten, cost_usd: null }];
+    open();
+    row = (await screen.findByRole("button", { name: /#41/ })).closest("li")!;
+    expect(row.textContent).toContain("cost not recorded");
+    expect(row.textContent).toContain("12 events");
+  });
+
+  it("carries the whole line in the cell's title, so a cut cell can still be read", async () => {
+    server.journal = [forgotten];
+    open();
+    const row = (await screen.findByRole("button", { name: /#41/ })).closest("li")!;
+    const titles = [...row.querySelectorAll("[title]")].map((e) => e.getAttribute("title"));
+    expect(titles.some((t) => t?.includes("$1.50") && t.includes("12 events"))).toBe(true);
+  });
+
   it("opens its log, not the engine's briefing", async () => {
     server.journal = [forgotten];
     open();
