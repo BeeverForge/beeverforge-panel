@@ -224,6 +224,8 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
           onNew={() => pick(false, newSession())}
           onHide={toggleRail}
           onGone={(id) => {
+            // What was half typed in a conversation does not outlive it, open or not.
+            drafts.delete(`${project}:${id}`);
             if (session !== id || room) return;
             setSession("");
             // The first conversation has no id to change: it is opened again, empty, under a new key.

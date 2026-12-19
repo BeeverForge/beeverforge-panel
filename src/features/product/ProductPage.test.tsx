@@ -170,6 +170,42 @@ describe("the conversations of one's own", () => {
     confirm.mockRestore();
   });
 
+  it("does not keep what was half typed in the first conversation once it is deleted", async () => {
+    room.sessions = [FIRST];
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    open("first-draft");
+    await rail().findByText("What does the export do?");
+    const box = () => screen.getByLabelText("Message the product role") as HTMLTextAreaElement;
+    fireEvent.change(box(), { target: { value: "half a thought" } });
+    fireEvent.input(box());
+    fireEvent.click(rail().getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(box().value).toBe(""));
+    fireEvent.click(screen.getByText("# Project room"));
+    fireEvent.click(rail().getByText("What does the export do?"));
+    expect(box().value).toBe("");
+    confirm.mockRestore();
+  });
+
+  it("leaves the room as it was when a conversation is deleted while the room is open", async () => {
+    room.sessions = [FIRST];
+    localStorage.setItem("bf.prod.room", "1");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    open("room-delete");
+    await rail().findByText("What does the export do?");
+    const box = () => screen.getByLabelText("Message the product role") as HTMLTextAreaElement;
+    fireEvent.change(box(), { target: { value: "to the room" } });
+    fireEvent.input(box());
+    const before = box();
+    fireEvent.click(rail().getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(calls("product_session_delete")).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 30));
+    // the room's own box, not one opened again (that would restore the draft and hide the difference)
+    expect(box()).toBe(before);
+    expect(box().value).toBe("to the room");
+    expect(room.opened.at(-1)).toBe("room-delete room");
+    confirm.mockRestore();
+  });
+
   it("does not save a name left as it was, and saves a changed one", async () => {
     room.sessions = [FIRST];
     open("rename");
