@@ -256,7 +256,10 @@ function MapBody({ project }: { project: string }) {
   );
 }
 
-/** One kind of thing the role reads, as `product_status` answers it (`readable.what_the_role_reads`). */
+/** One kind of thing the role reads, as `product_status` answers it under `data.readable`: the core's
+ *  `beeverforge/product/readable.py::what_the_role_reads` (`{documents, bundle, concepts, sources}`),
+ *  read at `contract/core-ref`. Act results are untyped in the contract, so this shape is held by the
+ *  browser test that reads the rig's own answer (`e2e/product-system-readable.spec.ts`). */
 interface Reads {
   count?: number | null;
   /** The day it was last read; none when it never was. */
@@ -287,7 +290,9 @@ function Readable({ project }: { project: string }) {
       key={title}
       title={title}
       lines={[
-        !x ? "could not be read" : x.why ? dot(x.why, x.at) : x.at || "none",
+        // A reason is shown beside the date, and an item with none says "none": a reason does not
+        // stand for a date.
+        !x ? "could not be read" : x.why ? dot(x.why, x.at || "none") : x.at || "none",
         counted && x && typeof x.count === "number" ? `${x.count} read` : "",
         extra,
       ]}
@@ -305,8 +310,12 @@ function Readable({ project }: { project: string }) {
           {row("Knowledge bundle", readable.bundle, false, lacking)}
           {row("Concepts", readable.concepts, true)}
         </ul>
+      ) : status.isError ? (
+        // A failed read speaks by name, with the server's own words: a refusal or an older core is
+        // not "just now".
+        <Note tone="alarm">What the role can read could not be read — {(status.error as Error).message}</Note>
       ) : (
-        <Note>What the role can read could not be read just now.</Note>
+        <Note>The server's answer carried nothing about what the role can read.</Note>
       )}
     </>
   );

@@ -40,6 +40,23 @@ test("the System tab says what the role can read, each with its date or none, an
   await expect(tab.getByText("no system map is published yet")).toBeVisible();
 });
 
+// THE CORE'S OWN ANSWER, NOT A WRITTEN ONE: the other tests put `readable` into the status in the shape
+// the panel expects; this one reads what the rig's core sends, so a shape the core does not send, or
+// nests elsewhere, is red here and not "could not be read" on every deployment.
+test("the rig's own answer is drawn: its three items, none of them the fallback", async ({ page }) => {
+  await page.goto(`/p/${PRODUCT}/product`);
+  const tab = await productView(page, "System");
+  const heading = tab.getByRole("heading", { name: "What the role can read" });
+  await expect(heading).toBeVisible();
+  await expect(tab.getByText("The server's answer carried nothing about what the role can read.")).toHaveCount(0);
+  await expect(tab.getByText(/What the role can read could not be read —/)).toHaveCount(0);
+  const rows = heading.locator("xpath=following-sibling::ul[1]").getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  // Documents: counted by the core, so "N read", or its date, or none; never the bare "could not be read".
+  await expect(rows.filter({ hasText: "Documents" })).toContainText(/(\d+ read|\d{4}-\d{2}-\d{2}|none)/);
+  await expect(rows.filter({ hasText: "Concepts" })).toContainText(/(\d+ read|\d{4}-\d{2}-\d{2}|none)/);
+});
+
 test("an item with a date and a reason shows the reason", async ({ page }) => {
   await statusSays(page, {
     documents: { count: 1, at: "2026-11-30" },

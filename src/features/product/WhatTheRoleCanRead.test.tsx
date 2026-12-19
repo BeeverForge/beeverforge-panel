@@ -65,12 +65,28 @@ describe("what the role can read", () => {
     expect(await item("Concepts")).toContain("could not be read");
   });
 
-  it("says it could not be read when the status carries none of it, or could not be asked", async () => {
+  it("says an item with a reason and no date has none, beside the reason", async () => {
+    show({
+      documents: { count: null, at: null, why: "the documents' index could not be read — see the worker's log" },
+      bundle: { at: null, why: "the context repository could not be read here, so its bundles are not known", missing: [] },
+      concepts: { count: null, at: null },
+    });
+    const documents = await item("Documents");
+    expect(documents).toContain("the documents' index could not be read");
+    expect(documents).toContain("none");
+    expect(await item("Knowledge bundle")).toContain("none");
+  });
+
+  it("says the server's answer carried nothing, when it answered and sent no `readable`", async () => {
     show(undefined);
-    expect(await screen.findByText("What the role can read could not be read just now.")).toBeTruthy();
-    cleanup();
+    expect(await screen.findByText("The server's answer carried nothing about what the role can read.")).toBeTruthy();
+  });
+
+  it("says a failed read with its cause, as a failure", async () => {
     server.fails = true;
     show({});
-    expect(await screen.findByText("What the role can read could not be read just now.")).toBeTruthy();
+    const note = await screen.findByText(/What the role can read could not be read — the status could not be read/);
+    expect(note.closest('[role="status"]')).toBeTruthy();
+    expect(screen.queryByText(/just now/)).toBeNull();
   });
 });
