@@ -26,6 +26,7 @@ import { ProductCard } from "./ProductCard";
 import { PreviewWalk } from "./PreviewWalk";
 import { addressNow, pageContext } from "./pageContext";
 import { SystemMap } from "./SystemMap";
+import { documentCounts, useDocuments } from "./documents";
 import { ProductDocuments } from "./ProductDocuments";
 import { PresenceLine } from "./PresenceLine";
 import { asPanel, fitNow, keep, kept, KEPT, keptWidth, PANEL, PANEL_TITLE, useFit, useRoomTop, VIEWS, widest, type Fit, type PanelId } from "./frame";
@@ -273,7 +274,7 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
             <Button id="product-rail-toggle" tier="quiet" icon="sidebar" aria-label="Show the conversations" aria-expanded={railShown} aria-controls="product-rail" onClick={toggleRail} />
           )
         }
-        tools={<PanelSwitch panel={panel} agenda={agenda} onOpen={openPanel} />}
+        tools={<PanelSwitch project={project} panel={panel} agenda={agenda} onOpen={openPanel} />}
       />
 
       {panel && (
@@ -343,10 +344,18 @@ function ProductStatus({ project }: { project: string }) {
 
 /** The switch for the product's views, in the conversation's head. For you first, with what waits
  *  for the person counted; the others are named, and drop their words where the head is narrow. */
-function PanelSwitch({ panel, agenda, onOpen }: { panel: PanelId | ""; agenda: Read<{ items?: Record<string, string>[] }>; onOpen: (id: PanelId) => void }) {
+function PanelSwitch({ project, panel, agenda, onOpen }: { project: string; panel: PanelId | ""; agenda: Read<{ items?: Record<string, string>[] }>; onOpen: (id: PanelId) => void }) {
   const items = agenda.data?.data?.items;
   const unread = !agenda.isPending && !items;
   const count = items?.length ?? 0;
+  // What each view holds, said on its button; a read that failed says nothing, never 0. These are the
+  // views' own reads, so opening a view does not ask twice.
+  const reqs = useAct<{ requirements?: unknown[] }>("product_requirements", project).data?.data?.requirements;
+  const docs = documentCounts(useDocuments(project).data);
+  const held: Partial<Record<PanelId, { badge: string; said: string; unread?: boolean }>> = {
+    ...(reqs ? { reqs: { badge: String(reqs.length), said: `${reqs.length} written down` } } : {}),
+    ...(docs ? { docs: { badge: String(docs.read), said: `${docs.read} read${docs.unread ? `, ${docs.unread} could not be read` : ""}`, unread: docs.unread > 0 } } : {}),
+  };
   // The panel is drawn only while open: a closed one is not named as what the buttons control.
   const controls = panel ? "product-panel" : undefined;
   return (
@@ -369,14 +378,27 @@ function PanelSwitch({ panel, agenda, onOpen }: { panel: PanelId | ""; agenda: R
           </>
         )}
       </button>
-      {VIEWS.map((v) => (
-        <button key={v.id} type="button" className={s.pbtn} data-panel={v.id} aria-label={v.label} title={v.label} aria-pressed={panel === v.id} aria-controls={controls} onClick={() => onOpen(v.id)}>
-          <Icon name={v.icon} size={16} />
-          <span className={s.lbl} aria-hidden="true">
-            {v.label}
-          </span>
-        </button>
-      ))}
+      {VIEWS.map((v) => {
+        const has = held[v.id];
+        return (
+          <button key={v.id} type="button" className={s.pbtn} data-panel={v.id} aria-label={v.label} aria-describedby={has ? `product-count-${v.id}` : undefined} title={has ? `${v.label}: ${has.said}` : v.label} aria-pressed={panel === v.id} aria-controls={controls} onClick={() => onOpen(v.id)}>
+            <Icon name={v.icon} size={16} />
+            <span className={s.lbl} aria-hidden="true">
+              {v.label}
+            </span>
+            {has && (
+              <>
+                <span className={s.pcount} data-unread={has.unread || undefined} aria-hidden="true">
+                  {has.badge}
+                </span>
+                <span id={`product-count-${v.id}`} className="sr-only">
+                  {has.said}
+                </span>
+              </>
+            )}
+          </button>
+        );
+      })}
     </nav>
   );
 }
@@ -894,6 +916,31 @@ function LeftOut({ r }: { r: Requirement }) {
   );
 }
 
+/** What the yes does, told before it is given. Which it is comes from the server's row: a requirement
+ *  read off the code describes what is already built, so accepting it files nothing; any other has
+ *  its work filed. Never re-derived here from the status. */
+const acceptingWords = (r: Requirement) =>
+  `Accept requirement ${r.number}?\n\n${
+    r.came_from_the_code
+      ? "It describes what the code already does, so this confirms existing behaviour: no work is filed. After this the factory argues from it and treats a change in that behaviour as a defect."
+      : "After this the factory argues from it, and work is filed onto the board."
+  }`;
+
+/** What the server found wrong or contradictory in the requirements as a whole, as it said it. */
+function Findings({ list }: { list: { level?: string; message?: string; path?: string }[] }) {
+  if (!list.length) return null;
+  return (
+    <ul className={s.findings} aria-label="Findings">
+      {list.map((f, i) => (
+        <li key={i}>
+          <b>{f.level || "finding"}</b>: {f.message}
+          {f.path ? ` · ${f.path}` : ""}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, title: string) => void }) {
   const client = useQueryClient();
   const read = useAct<{ requirements?: Requirement[]; findings?: { level?: string; message?: string; path?: string }[] }>("product_requirements", project);
@@ -908,8 +955,16 @@ function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, 
   if (read.isPending) return <Skeleton w="100%" h={120} />;
   const reqs = read.data?.data?.requirements;
   if (!reqs) return <Note tone="alarm">{read.data?.message || (read.error as Error | null)?.message || "The requirements could not be read."}</Note>;
-  if (!reqs.length) return <Note>Nothing is written down yet. Say what you need in the conversation and it is drafted for you to confirm.</Note>;
+  const findings = read.data?.data?.findings ?? [];
+  if (!reqs.length)
+    return (
+      <>
+        <Note>Nothing is written down yet. Say what you need in the conversation and it is drafted for you to confirm.</Note>
+        <Findings list={findings} />
+      </>
+    );
   return (
+    <>
     <ol className={s.reqs}>
       {reqs.map((r) => (
         <li key={r.number} className={s.req} data-status={r.status}>
@@ -936,7 +991,7 @@ function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, 
               </Button>
             ) : r.status !== "dropped" ? (
               <>
-                <Button size="sm" tier="primary" onClick={() => window.confirm(`Accept requirement ${r.number}? The factory defends an accepted requirement from then on.`) && write.mutate({ name: "product_accept", number: r.number })}>
+                <Button size="sm" tier="primary" onClick={() => window.confirm(acceptingWords(r)) && write.mutate({ name: "product_accept", number: r.number })}>
                   Accept
                 </Button>
                 <Button
@@ -955,6 +1010,8 @@ function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, 
         </li>
       ))}
     </ol>
+    <Findings list={findings} />
+    </>
   );
 }
 

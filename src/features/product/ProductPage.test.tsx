@@ -13,10 +13,13 @@ const room = vi.hoisted(() => ({
   opened: [] as string[],
   presence: { state: "idle", ahead: 0 } as { state: string; ahead: number },
   reqs: [{ number: 7, title: "Export", status: "draft" }] as Record<string, unknown>[],
+  findings: [] as Record<string, unknown>[],
+  docs: {} as Record<string, unknown>,
+  confirmed: [] as string[],
 }));
-vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => ({}) }));
+vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => room.docs }));
 vi.mock("../../api/actions", () => ({
-  act: async (name: string) => ({ ok: true, message: "", data: name === "product_requirements" ? { requirements: room.reqs } : {} }),
+  act: async (name: string) => ({ ok: true, message: "", data: name === "product_requirements" ? { requirements: room.reqs, findings: room.findings } : {} }),
 }));
 vi.mock("../../live/productSocket", () => ({
   newSession: () => "new",
@@ -45,6 +48,9 @@ beforeEach(() => {
   localStorage.clear();
   room.presence = { state: "idle", ahead: 0 };
   room.reqs = [{ number: 7, title: "Export", status: "draft" }];
+  room.findings = [];
+  room.docs = {};
+  room.confirmed = [];
   localStorage.setItem("bf.prod.room", "0");
   Element.prototype.scrollTo = () => {};
 });
@@ -151,6 +157,75 @@ describe("what the last breakdown left out, on the requirement's row", () => {
     room.reqs = [{ number: 7, title: "Export", status: "accepted" }];
     const row = await rows();
     expect(row.textContent).not.toMatch(/not filed/);
+  });
+});
+
+// BeeverForge/beeverforge-panel#102 (the requirements' part): counts on the views, the findings, and what
+// accepting will do.
+describe("the requirements of the product", () => {
+  const view = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+  it("say how many are written down on their button, and how many documents were read and not", async () => {
+    room.reqs = [{ number: 1, title: "A", status: "accepted" }, { number: 2, title: "B", status: "proposed" }];
+    room.docs = {
+      checked_at: "2026-12-01T10:00:00Z",
+      documents: [{ path: "a.md" }, { path: "requirements/0001.md" }],
+      documents_internal: [{ path: "b.md" }],
+      unreadable: [{ path: "c.pdf", reason: "protected" }],
+    };
+    open("counts");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Requirements" }).getAttribute("title")).toBe("Requirements: 2 written down"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Documents" }).getAttribute("title")).toBe("Documents: 2 read, 1 could not be read"));
+  });
+
+  it("say no count for documents the server has not read, and none for a read that failed", async () => {
+    room.reqs = undefined as unknown as Record<string, unknown>[];
+    open("no-counts");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByRole("button", { name: "Requirements" }).getAttribute("title")).toBe("Requirements");
+    expect(screen.getByRole("button", { name: "Documents" }).getAttribute("title")).toBe("Documents");
+  });
+
+  it("list the findings as the server said them, level, message and path", async () => {
+    room.findings = [{ level: "warning", message: "REQ-0003 contradicts REQ-0001", path: "requirements/0003.md" }];
+    open("findings");
+    view("Requirements");
+    expect(await screen.findByText(/REQ-0003 contradicts REQ-0001/)).toBeTruthy();
+    expect(screen.getByText(/requirements\/0003\.md/)).toBeTruthy();
+    expect(screen.getByText("warning")).toBeTruthy();
+  });
+
+  it("list the findings even when nothing is written down", async () => {
+    room.reqs = [];
+    room.findings = [{ level: "error", message: "the folder is unreadable" }];
+    open("findings-empty");
+    view("Requirements");
+    expect(await screen.findByText(/the folder is unreadable/)).toBeTruthy();
+    expect(screen.getByText(/Nothing is written down yet/)).toBeTruthy();
+  });
+
+  it("say nothing of findings when there are none", async () => {
+    open("no-findings");
+    view("Requirements");
+    await screen.findByRole("button", { name: "Ask" });
+    expect(screen.queryByRole("list", { name: "Findings" })).toBeNull();
+  });
+
+  it("tell a requirement read from the code that accepting files no work, and any other that it does", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockImplementation((m) => (room.confirmed.push(String(m)), false));
+    room.reqs = [
+      { number: 7, title: "Export", status: "observed", came_from_the_code: true },
+      { number: 8, title: "Mail", status: "proposed" },
+    ];
+    open("accept-words");
+    view("Requirements");
+    const accepts = await screen.findAllByRole("button", { name: "Accept" });
+    fireEvent.click(accepts[0]!);
+    fireEvent.click(accepts[1]!);
+    expect(room.confirmed[0]).toMatch(/no work is filed/);
+    expect(room.confirmed[1]).toMatch(/work is filed onto the board/);
+    expect(room.confirmed[1]).not.toMatch(/no work is filed/);
+    confirm.mockRestore();
   });
 });
 
