@@ -332,7 +332,10 @@ describe("what is allowed", () => {
 
   it("is stale once the core stops reading the name", () => {
     const { stale } = check({ names: { ...names, removals: new Set() } });
-    expect(stale).toEqual(["the core no longer reads OPENFACTORY_* (openfactory-environment is gone from its register): stop saying it in scripts/rig.bash"]);
+    expect(stale).toEqual([
+      "the core no longer reads OPENFACTORY_* (openfactory-environment is gone from its register): stop saying it in scripts/rig.bash",
+      "the core no longer reads OPENFACTORY_* (openfactory-environment is gone from its register): stop saying it in scripts/stage.bash",
+    ]);
   });
 });
 

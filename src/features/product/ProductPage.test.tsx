@@ -8,15 +8,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLive } from "../../live/status";
 import { ProductPage } from "./ProductPage";
 
-const room = vi.hoisted(() => ({ project: "", opened: [] as string[], asked: [] as string[],
+const room = vi.hoisted(() => ({
+  project: "",
+  opened: [] as string[],
+  asked: [] as string[],
   // a read the test holds back until it says so, as the rig's board read is slow
-  hold: {} as Record<string, Promise<void>>, presence: { state: "idle", ahead: 0 } as { state: string; ahead: number } }));
+  hold: {} as Record<string, Promise<void>>,
+  presence: { state: "idle", ahead: 0 } as { state: string; ahead: number },
+  reqs: [{ number: 7, title: "Export", status: "draft" }] as Record<string, unknown>[],
+}));
 vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => ({}) }));
 vi.mock("../../api/actions", () => ({
   act: async (name: string) => {
     room.asked.push(name);
     await room.hold[name];
-    return { ok: true, message: "", data: name === "product_requirements" ? { requirements: [{ number: 7, title: "Export", status: "draft" }] } : {} };
+    return { ok: true, message: "", data: name === "product_requirements" ? { requirements: room.reqs } : {} };
   },
 }));
 vi.mock("../../live/productSocket", () => ({
@@ -47,6 +53,7 @@ beforeEach(() => {
   localStorage.clear();
   room.presence = { state: "idle", ahead: 0 };
   room.hold = {};
+  room.reqs = [{ number: 7, title: "Export", status: "draft" }];
   localStorage.setItem("bf.prod.room", "0");
   Element.prototype.scrollTo = () => {};
 });
@@ -172,6 +179,46 @@ describe("a view opened again", () => {
     view("Requirements");
     view(/^For you/);
     await waitFor(() => expect(reads("product_agenda")).toBe(3));
+  });
+});
+
+// BeeverForge/beeverforge-panel#265. The row a breakdown is retried from says what the last one left
+// out, from the core's `filed` (not the `unfiled` it no longer sends).
+describe("what the last breakdown left out, on the requirement's row", () => {
+  const LEFT = [
+    { front: "Export the audit trail", why: "the review refused the card" },
+    { front: "", why: "" },
+  ];
+  const rows = async () => {
+    open("left-out");
+    fireEvent.click(screen.getByRole("button", { name: "Requirements" }));
+    return (await screen.findAllByRole("listitem"))[0]!;
+  };
+
+  it("says how many fronts, beside the retry, and each one's title and cause a click away", async () => {
+    room.reqs = [{ number: 7, title: "Export", status: "accepted", filed: { cards: [], not_filed: 2, left_out: LEFT } }];
+    const row = await rows();
+    expect(within(row).getByText(/2 not filed by the last breakdown/)).toBeTruthy();
+    expect(within(row).getByRole("button", { name: "Break down…" })).toBeTruthy();
+    const why = row.querySelector("details")!;
+    expect(why.open).toBe(false);
+    expect(within(why).getByText("Export the audit trail —")).toBeTruthy();
+    expect(why.textContent).toContain("the review refused the card");
+    expect(why.textContent).toContain("no short reason was recorded");
+  });
+
+  it("says nothing of it when none was left out", async () => {
+    room.reqs = [{ number: 7, title: "Export", status: "accepted", filed: { cards: [], not_filed: 0, left_out: [] } }];
+    const row = await rows();
+    expect(within(row).getByRole("button", { name: "Break down…" })).toBeTruthy();
+    expect(row.textContent).not.toMatch(/not filed/);
+    expect(row.querySelector("details")).toBeNull();
+  });
+
+  it("says nothing of it when the row carries no `filed`", async () => {
+    room.reqs = [{ number: 7, title: "Export", status: "accepted" }];
+    const row = await rows();
+    expect(row.textContent).not.toMatch(/not filed/);
   });
 });
 
