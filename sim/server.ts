@@ -13,6 +13,7 @@ import { Factory, Refused } from "./factory.ts";
 import { decisions, engineFrame, engineRow, engineUi, floor, inbox, jobDetail, journalJobs, metrics, pullRequest } from "./views.ts";
 import { PREVIEW_VERBS, Previews, type PreviewVerb } from "./previews.ts";
 import { ProductRoom } from "./product.ts";
+import { readDone } from "./done.ts";
 import type { Outcome } from "./types.ts";
 import { traceIncoming, traceOutgoing } from "../scripts/whoami-trace.ts";
 
@@ -161,6 +162,11 @@ async function board(req: http.IncomingMessage, res: http.ServerResponse, m: Reg
   const pr = url.searchParams.get("pr");
   const sim = pr ? pullRequest(factory, project, pr) : null;
   if (pr && sim) url.searchParams.delete("pr");
+  // Done is read through its window here (`done.ts`), over every card the rig holds, so the rig is asked for no page of it.
+  const everything = (url.searchParams.get("done") ?? "").trim().toLowerCase() === "all";
+  const offset = Math.max(0, Number(url.searchParams.get("done_offset") ?? 0) || 0);
+  url.searchParams.delete("done");
+  url.searchParams.delete("done_offset");
   const { status, body: b } = await backendJson<Record<string, unknown>>(`/api/v1/board/${encodeURIComponent(project)}${url.search}`, req);
   if (status !== 200 || !b) return send(res, status, b);
   const cards = (b.cards as { ref: string; column: string }[] | null)?.map((c) => ({ ...c, column: factory.columnOf(project, c.ref) ?? c.column })) ?? null;
@@ -169,7 +175,11 @@ async function board(req: http.IncomingMessage, res: http.ServerResponse, m: Reg
     const held = factory.columnOf(project, String(card.ref).replace(/^#/, ""));
     if (held) Object.assign(card, { started: true, finished: held === "Done", removes: false });
   }
-  send(res, 200, { ...b, cards, card, ...(sim ? { pr: sim } : {}) });
+  const names = (b.columns as string[] | null) ?? [];
+  const doneColumn = names[((b.column_keys as string[] | null) ?? []).indexOf("done")];
+  // A board with no Done stage has no window; one whose cards could not be read has none to cut.
+  const windowed = cards && doneColumn ? readDone(project, cards, doneColumn, { everything, offset }) : null;
+  send(res, 200, { ...b, cards: windowed ? windowed.cards : cards, windows: windowed?.window ? { done: windowed.window } : {}, card, ...(sim ? { pr: sim } : {}) });
 }
 on("GET", "/api/v1/board/{project}", board);
 on("GET", "/api/board/{project}", board);

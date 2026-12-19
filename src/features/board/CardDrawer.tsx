@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
+import type { BoardCard } from "../../api/types";
 import { useScope } from "../../api/scope";
 import { ago, exactly, useNow } from "../../live/clock";
 import { Dialog, DialogActions } from "../../ui/Dialog";
@@ -23,7 +24,7 @@ import { previewUnit } from "./previewUnit";
 import s from "./board.module.css";
 import f from "../answer/answers.module.css";
 
-export function CardDrawer({ project, cardRef, preview, onClose, readOnly = false }: { project: string; cardRef: string; preview: boolean; onClose: () => void; readOnly?: boolean }) {
+export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnly = false }: { project: string; cardRef: string; /** The card as the page lists it, which may be on a page of delivered cards the drawer's own read of the board does not hold. */ listed?: BoardCard; preview: boolean; onClose: () => void; readOnly?: boolean }) {
   const ref = cardRef.replace(/^#/, "");
   // The read takes the reference as the board gave it; a key such as `PROJ-12` must not gain a `#`
   // that a tracker's URL would take for a fragment.
@@ -63,7 +64,11 @@ export function CardDrawer({ project, cardRef, preview, onClose, readOnly = fals
 
   // Where the board holds this card, and the queue it could go to: only an open card nobody has
   // started, still in the backlog, is offered the move. The server has the last word on a move.
-  const column = board.data?.cards?.find((x) => x.ref === ref)?.column ?? "";
+  const onBoard = board.data?.cards?.find((x) => x.ref === ref) ?? listed;
+  const column = onBoard?.column ?? "";
+  // What the board says of the areas the card touches, in the server's sentence: a card the board
+  // read does not carry them when the server had nothing to say.
+  const areas = onBoard && (onBoard.areas?.length || onBoard.areas_said) ? onBoard : undefined;
   const queue = queueOf(board.data);
   const queueable = Boolean(!readOnly && queue && column && column === board.data?.backlog_column && c?.open !== false && !c?.started);
   const queueIt = () => {
@@ -121,6 +126,19 @@ export function CardDrawer({ project, cardRef, preview, onClose, readOnly = fals
               ))}
             {c.started && floor && <EngineLink href={run?.temporal_url} hint={engine.data?.ui_hint} what={`run #${ref}`} label="Engine" iconAfter size={12} className={s.engineChip} offClassName={s.engineOff} />}
           </div>
+
+          {areas && (
+            <p className={s.areas} data-part="areas">
+              {!!areas.areas?.length && (
+                <span className={s.labels} aria-label="Areas this card touches">
+                  {areas.areas.map((a) => (
+                    <span key={a}>{a}</span>
+                  ))}
+                </span>
+              )}
+              {areas.areas_said && <span className={s.sub}>{areas.areas_said}</span>}
+            </p>
+          )}
 
           {inbox.isError && <p className={s.sub}>What waits on this card could not be read.</p>}
           {!readOnly && need && needKind && (
