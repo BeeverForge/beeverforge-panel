@@ -68,7 +68,7 @@ describe("For you when the parked cards could not be read", () => {
     server.agenda = { items: [], unread: UNREAD };
     await forYou();
     // The name the e2e specs hold, "For you N waiting", is made of this text; jsdom does not compute it.
-    const sw = (await within(screen.getByRole("navigation", { name: "The product" })).findAllByRole("button"))[0];
+    const sw = (await within(screen.getByRole("navigation", { name: "The product" })).findAllByRole("button"))[0] as HTMLElement;
     expect(sw.getAttribute("data-panel")).toBe("you");
     expect(sw.textContent?.replace(/\s+/g, " ").trim()).toBe("For you 0 waiting");
     expect(sw.querySelector("svg")).not.toBeNull();
@@ -78,7 +78,7 @@ describe("For you when the parked cards could not be read", () => {
   it("counts what it could list beside an unreadable park", async () => {
     server.agenda = { items: [ITEM], unread: UNREAD };
     await forYou();
-    const sw = (await within(screen.getByRole("navigation", { name: "The product" })).findAllByRole("button"))[0];
+    const sw = (await within(screen.getByRole("navigation", { name: "The product" })).findAllByRole("button"))[0] as HTMLElement;
     expect(sw.textContent?.replace(/\s+/g, " ").trim()).toBe("For you 1 waiting");
   });
 });
