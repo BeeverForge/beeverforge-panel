@@ -11,6 +11,7 @@ import { useScope } from "../../api/scope";
 import { landingLine } from "../../app/lines";
 import type { ActResult } from "../../api/types";
 import { newSession, useProductConversation, type Turn } from "../../live/productSocket";
+import { isFilesPlaceholder, withoutSignOff } from "./bubbleText";
 import { endedWord } from "../../live/gate";
 import { useLive } from "../../live/status";
 import { ago, useNow } from "../../live/clock";
@@ -829,7 +830,7 @@ function Bubble({ t, agent, now }: { t: Turn; agent: string; now: number }) {
           {t.label ? ` · ${t.label}` : ""}
         </span>
       )}
-      {t.who === "agent" ? <Markdown>{t.text}</Markdown> : t.text ? <p>{t.text}</p> : null}
+      {t.who === "agent" ? <Markdown>{withoutSignOff(t.text, agent)}</Markdown> : t.text && !isFilesPlaceholder(t.text, t.attachments) ? <p>{t.text}</p> : null}
       {!!t.attachments?.length && (
         <ul className={s.files} aria-label="Files">
           {t.attachments.map((a, i) => (
