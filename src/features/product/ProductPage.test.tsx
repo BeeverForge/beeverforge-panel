@@ -172,6 +172,16 @@ describe("a view opened again", () => {
   // For you is a view like the others, with one difference: the room's count read is its first
   // opening's read, so opening it once asks nothing more (the spec: "read when the page opens and never
   // on a clock"); closed and opened again, it asks again each time (#371).
+  it("reads again at For you's first opening when the room's count read has grown old", async () => {
+    const now = Date.now();
+    open("late-agenda");
+    await waitFor(() => expect(reads("product_agenda")).toBe(1));
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 10 * 60_000);
+    view(/^For you/);
+    await waitFor(() => expect(reads("product_agenda")).toBe(2));
+    clock.mockRestore();
+  });
+
   it("takes the room's count read as For you's first opening, and reads again at each opening after it", async () => {
     open("one-agenda");
     await waitFor(() => expect(reads("product_agenda")).toBe(1));

@@ -43,20 +43,24 @@ interface Requirement {
   filed?: Filed;
 }
 
+/** How old the room's count read of the agenda may be for For you's first opening to take it as its own,
+ *  compared when the view opens, never on a timer: an older one is read again. */
+const ROOM_READ_SHARED_MS = 60_000;
+
 type Read<T> = UseQueryResult<ActResult & { data?: T }>;
 
 /** A view is read again each time it is opened, and shows what it held until the answer lands (the
  *  core's page read a tab whenever it was opened). Never on a clock. The agenda is no exception: the
  *  room's count read is its first opening's read (the view opened beside it does not ask twice), and
- *  every opening after that reads again, as the core's tab opening did. `onMount` false is for the
+ *  every opening after that reads again, as the core's tab opening did. `onMount` is for the
  *  first: a read never made is still made. */
-const useAct = <T,>(name: string, project: string, extra: Record<string, unknown> = {}, onMount = true): Read<T> =>
+const useAct = <T,>(name: string, project: string, extra: Record<string, unknown> = {}, onMount: boolean | ((read: { state: { dataUpdatedAt: number } }) => boolean) = true): Read<T> =>
   useQuery({
     queryKey: ["product-act", name, project, extra],
     queryFn: () => act(name, { project, ...extra }) as Promise<ActResult & { data?: T }>,
     enabled: Boolean(project),
     staleTime: 0,
-    refetchOnMount: onMount,
+    refetchOnMount: typeof onMount === "function" ? (query) => onMount(query) : onMount,
   });
 
 export function ProductIndex() {
@@ -970,7 +974,7 @@ function Agenda({ project, seen, onCard, onTalk }: { project: string; seen: Muta
   // The first opening takes the room's count read as its own; each one after it reads again (#371).
   const first = !seen.current.has(project);
   useEffect(() => () => void seen.current.add(project), [seen, project]);
-  const read = useAct<{ items?: Record<string, string>[]; about?: string; empty?: string }>("product_agenda", project, {}, !first);
+  const read = useAct<{ items?: Record<string, string>[]; about?: string; empty?: string }>("product_agenda", project, {}, (q) => !first || Date.now() - q.state.dataUpdatedAt > ROOM_READ_SHARED_MS);
   if (read.isPending) return <Skeleton w="100%" h={80} />;
   const d = read.data?.data;
   if (!d?.items) return <Note tone="alarm">{read.data?.message || "What is owed could not be read just now."}</Note>;
