@@ -208,6 +208,19 @@ describe("releasing to production", () => {
     expect(server.approvals[0]).toMatchObject({ approver: "ana", password: "hunter2", version: "v1.2.9", comment: "Fixes the weekly export." });
   });
 
+  it("takes release notes of several lines and sends the line breaks as typed", async () => {
+    await fill();
+    const box = screen.getByLabelText(/Comment/);
+    expect(box.tagName).toBe("TEXTAREA");
+    expect(Number((box as HTMLTextAreaElement).rows)).toBeGreaterThanOrEqual(2);
+    const notes = "Fixes the weekly export.\nAdds the header row.\n\nThanks, Ana.";
+    fireEvent.change(box, { target: { value: notes } });
+    expect(value(/Comment/)).toBe(notes);
+    release9();
+    await waitFor(() => expect(server.approvals).toHaveLength(1));
+    expect(server.approvals[0]?.comment).toBe(notes);
+  });
+
   it("says the latest release could not be read when its read failed, and never that none was tagged", async () => {
     server.promote = "fails";
     draw("approval");

@@ -415,7 +415,7 @@ function ApproveDialog({ project, issue, title, onClose }: { project: string; is
         </div>
         <label className={s.field}>
           <span className={s.label}>Comment (optional)</span>
-          <input className={s.input} value={comment} onChange={(e) => setComment(e.target.value)} />
+          <textarea className={s.textarea} rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
         </label>
         <Refusal error={a.approve.error} />
         <DialogActions>
