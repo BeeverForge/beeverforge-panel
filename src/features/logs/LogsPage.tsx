@@ -13,6 +13,7 @@ import { ago, exactly, money, useNow } from "../../live/clock";
 import { Dot, Note, Skeleton } from "../../ui/Button";
 import { Said } from "../../ui/text";
 import { LogFeed, findIn } from "./LogFeed";
+import { NO_JOURNAL, WAITING_FOR_LINE } from "./workerOutput";
 import s from "./logs.module.css";
 
 const CAP = 400;
@@ -184,13 +185,13 @@ function RunLog({ project, issue }: { project: string; issue: string }) {
               searching && events.length ? (
                 "No line matches."
               ) : live && !streaming ? (
-                read.isPending ? "Reading the journal…" : <Said text="Waiting for this run's first line. The worker's own output is in `docker compose logs -f worker`." />
+                read.isPending ? "Reading the journal…" : <Said text={WAITING_FOR_LINE} />
               ) : live ? (
-                <Said text="Waiting for this run's first line. The worker's own output is in `docker compose logs -f worker`." />
+                <Said text={WAITING_FOR_LINE} />
               ) : read.isPending ? (
                 "Reading the journal…"
               ) : (
-                <Said text="No journal for this run on this machine. The worker's own output is in `docker compose logs -f worker`." />
+                <Said text={NO_JOURNAL} />
               )
             } />
         </>

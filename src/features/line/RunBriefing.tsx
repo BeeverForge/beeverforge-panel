@@ -12,7 +12,9 @@ import { Dot, Note, Skeleton, type Tone } from "../../ui/Button";
 import { EngineLink } from "../../ui/EngineLink";
 import { safeHref } from "../../ui/safeHref";
 import { useEngine } from "../../live/useLiveQueries";
+import { Said } from "../../ui/text";
 import { LogFeed } from "../logs/LogFeed";
+import { NO_JOURNAL } from "../logs/workerOutput";
 import { Preview } from "../board/Preview";
 import { previewUnit } from "../board/previewUnit";
 import s from "./line.module.css";
@@ -183,7 +185,7 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
                     Showing the last 400 of {events.data?.length} lines. The full log is linked above.
                   </Note>
                 )}
-                <LogFeed events={(events.data ?? []).slice(-400)} height={320} label={`Log of ${project} #${issue}`} empty={events.isPending ? "Reading the log…" : "No journal for this run on this machine."} />
+                <LogFeed events={(events.data ?? []).slice(-400)} height={320} label={`Log of ${project} #${issue}`} empty={events.isPending ? "Reading the log…" : <Said text={NO_JOURNAL} />} />
               </>
             )}
           </section>
