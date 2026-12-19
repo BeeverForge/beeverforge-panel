@@ -7,7 +7,7 @@ for (const choice of [
   { button: "Confirm and record", answer: "approve", result: "Recorded: a proposed requirement" },
 ]) test(`the product role sends ${choice.answer} for the person's choice`, async ({ page }) => {
   await page.goto("/p/tidepool-mobile/product");
-  await page.getByRole("button", { name: /Your first conversation/ }).click();
+  await page.locator("[data-first]").click();
   const box = page.getByLabel(/^Message /);
   await box.fill("I need the trail list to show which trails close today.");
   await box.press("Enter");
