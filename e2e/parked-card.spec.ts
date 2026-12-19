@@ -69,7 +69,10 @@ test("a parked card is sent back or narrowed from the room, refused in the serve
     await expect(you.getByText("Nothing is waiting on you here.")).toHaveCount(0);
 
     // THE READ-ONLY BOARD'S DRAWER draws the stop, the server's sentence of what they may do and a
-    // link to the room, and no control: a product credential answers it in the room, not here.
+    // link to the room, and no control: a product credential answers it in the room, not here. The
+    // engine reads the parks again first: a park it cannot read is not drawn on the card (and so
+    // not in the drawer), which For you has just said.
+    await simPark(PROJECT, ref, { unreadable: false });
     const product = await context.newPage();
     await product.route("**/api/v1/whoami", async (route) => {
       const response = await route.fetch();
