@@ -16,7 +16,10 @@ test.describe("a conversation just started", () => {
     // The one open is the only one marked: not the room, not the person's first conversation.
     await expect(rail.locator("[aria-current]")).toHaveCount(1);
     // Nothing was said in it: no menu to rename or delete it, as the core's list has none for it.
+    // A row's menu is drawn only while it is hovered or holds focus, so the row is hovered first: a menu
+    // added to this entry would be there to count.
     const row = fresh.locator("xpath=..");
+    await row.hover();
     await expect(row.getByRole("button", { name: "Rename" })).toHaveCount(0);
     await expect(row.getByRole("button", { name: "Delete" })).toHaveCount(0);
   });

@@ -43,8 +43,8 @@ Rows marked `post-pin` or `needs newer contract` also need `contract/core-ref` t
 | C. The board, cards, previews and pull requests | 73 | 34 | 3 | 24 | 12 | 0 |
 | D. Logs and costs | 59 | 31 | 9 | 13 | 6 | 0 |
 | E. The product room and its chat | 88 | 24 | 5 | 29 | 30 | 0 |
-| X. Found through the core's guard tests | 5 | 2 | 0 | 2 | 1 | 0 |
-| **All** | **359** | **148** | **28** | **114** | **68** | **1** |
+| X. Found through the core's guard tests | 10 | 4 | 0 | 4 | 2 | 0 |
+| **All** | **364** | **150** | **28** | **116** | **69** | **1** |
 
 ## Gaps and the issues that close them
 
@@ -91,7 +91,6 @@ Every `partial` and `missing` row is in exactly one issue.
 | [#102](https://github.com/BeeverForge/beeverforge-panel/issues/102) | Low | Conversations and requirements lost search, counts, findings and what accepting will do | E13, E20, E24, E56, E57, E60 |
 | [#103](https://github.com/BeeverForge/beeverforge-panel/issues/103) | Low | The pages have no maximum width | X1 |
 | [#267](https://github.com/BeeverForge/beeverforge-panel/issues/267) | Low | The product chat repeats the role's sign-off under its name, and a message of files alone shows its placeholder | X8 |
-| [#268](https://github.com/BeeverForge/beeverforge-panel/issues/268) | Low | A new conversation is not listed, or marked as open, until its first message is stored | X9 |
 | [#269](https://github.com/BeeverForge/beeverforge-panel/issues/269) | Low | The product room reads the tech lead's narration on a 30-second clock | X10 |
 
 [#12](https://github.com/BeeverForge/beeverforge-panel/issues/12) also listed gold used where nothing is running. That breaks a rule of [DESIGN.md](../DESIGN.md) rather than dropping a capability, so it has no row; it was confirmed and is [#104](https://github.com/BeeverForge/beeverforge-panel/issues/104).
@@ -552,7 +551,7 @@ New paths are under `src/` unless they start with `docker/` or are root document
 | X6 | What the last breakdown did not file is said where the breakdown is retried | - | `features/requirements/RequirementsPage.tsx` | partial | A requirement's own page lists each front left out, with why (#246), and offers no retry. The room's Requirements tab, where "Break down…" is, reads `unfiled`, which the core does not send (`filed.left_out` at `contract/core-ref`). | test_a_front_not_filed_stays_where_the_requirement_is.py |
 | X7 | The System tab says what the role can read, each with its date or none | - | - | missing | `product_status`'s `readable` (documents, knowledge bundle, concepts) is not read; only its message is drawn. | test_the_system_layer_is_read_through_the_api.py |
 | X8 | The role's sign-off and a files-only message's placeholder are not said twice | - | - | missing | A reply ending "— <the role's name>" is drawn under that name with it; a message of files alone shows the server's `[name]` placeholder above the files. | test_the_product_owner_s_page.py |
-| X9 | A conversation just started is listed, and marked as the one open, before its first message | - | `features/product/ProductPage.tsx` (`Rail`) | same | Since #268. Once the list is read, the open conversation the server does not list yet is drawn first among the person's own as "New conversation", marked as open, with no rename or delete; it gives way to the server's row once something was said. Held by `src/features/product/NewConversation.test.tsx` and `e2e/product-new-conversation.spec.ts`. | test_the_product_owner_s_page.py |
+| X9 | A conversation just started is listed, and marked as the one open, before its first message | - | `features/product/ProductPage.tsx` (`Rail`) | same | Since #268. Once the list is read, the open conversation the server does not list yet is drawn first among the person's own as "New conversation", marked as open, with no rename or delete; it gives way to the server's row once something was said (the list is read again as the lines change until it names this conversation), and is not drawn while the list could not be read. Held by `src/features/product/NewConversation.test.tsx` and `e2e/product-new-conversation.spec.ts`. | test_the_product_owner_s_page.py |
 | X10 | The product room reads nothing on a clock | - | `app/Shell.tsx` (`Narration`), `live/useLiveQueries.ts` (`useCoordinator`) | partial | The product's own reads and its socket keep no clock (`e2e/product-chat.spec.ts:104`); the shell's narration read runs every 30 s there too. | test_the_panel_is_a_chat.py |
 
 ## The core's guard tests
