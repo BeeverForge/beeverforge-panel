@@ -16,6 +16,10 @@ import { usePending } from "../features/answer/pending";
  * comment ": hb" every 2 s (L3543), which EventSource never hands to JavaScript. So running out of
  * the limit is a re-read of the engine, and the stream is reopened only if that read shows a job
  * state different from the last frame the stream delivered.
+ *
+ * It runs on the product room too, on purpose (#269): it is how every page tells a stream that died
+ * quietly from one with nothing to say, so it is not the narration's clock, which the room does
+ * without. The browser test that holds the room to no clock counts it apart, at most once a minute.
  */
 export const ENGINE_SILENCE_LIMIT_MS = 60_000;
 
