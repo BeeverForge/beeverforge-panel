@@ -341,6 +341,20 @@
   .splitReload:hover {
     background: color-mix(in srgb, var(--text) 8%, transparent);
   }
+  /* Everything under the bar, so a page that is read stops at one width. A page that fills the
+     screen says so (`fillsTheScreen`), and is let be. */
+  .page {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    max-width: var(--page-max);
+    margin-inline: auto;
+  }
+  .page[data-fill] {
+    max-width: none;
+  }
   .main {
     flex: 1;
     padding: 0 24px 40px;
