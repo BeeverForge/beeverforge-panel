@@ -21,6 +21,7 @@
 #   env -i PATH="$PATH" HOME="$HOME" bash scripts/stage.bash up
 # Every command it runs itself starts from an empty environment as well, with a HOME of its own.
 #
+# STAGE_CORE_REF names another commit of the core than contract/core-ref (a full commit hash).
 # STAGE_DIR (default ${TMPDIR:-/tmp}/panel-stage) is everything it owns; STAGE_API_PORT (18787),
 # STAGE_ENGINE_PORT (17233) and STAGE_UI_PORT (18233) move the three listeners, none of them a port
 # the panel, its rig or a core deployment uses by default. STAGE_PYTHON names the interpreter
@@ -29,7 +30,9 @@ set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 core_repo=https://github.com/BeeverForge/beeverforge-oss
-core_ref=$(tr -d '[:space:]' < "$here/contract/core-ref")
+# The core the panel is built against. STAGE_CORE_REF tries another commit of it, as the rig's
+# BEEVERFORGE_CORE does: how a core that has not been pulled in yet is tried against the stage.
+core_ref=${STAGE_CORE_REF:-$(tr -d '[:space:]' < "$here/contract/core-ref")}
 
 stage=${STAGE_DIR:-${TMPDIR:-/tmp}/panel-stage}
 api_port=${STAGE_API_PORT:-18787}

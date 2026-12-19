@@ -29,7 +29,7 @@ const children = [];
 /** The variables a command of the stage's is given: the stage refuses any other of the
  *  deployment's, the engine's, a forge's or a model provider's (scripts/stage.bash). */
 const clean = { PATH: process.env.PATH, HOME: process.env.HOME };
-for (const name of ["TMPDIR", "STAGE_DIR", "STAGE_API_PORT", "STAGE_ENGINE_PORT", "STAGE_UI_PORT", "STAGE_PYTHON", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE"]) {
+for (const name of ["TMPDIR", "STAGE_DIR", "STAGE_API_PORT", "STAGE_ENGINE_PORT", "STAGE_UI_PORT", "STAGE_PYTHON", "STAGE_CORE_REF", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE"]) {
   if (process.env[name]) clean[name] = process.env[name];
 }
 
