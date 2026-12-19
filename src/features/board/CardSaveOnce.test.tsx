@@ -53,11 +53,14 @@ describe("a second save while one is pending", () => {
     await waitFor(() => expect(button(label).disabled).toBe(false));
     fireEvent.click(button(label));
     await waitFor(() => expect(writes()).toHaveLength(1));
-    // The button says it is busy and cannot be pressed again; pressing it anyway sends nothing.
-    expect(button(label).disabled).toBe(true);
+    // Pressing it again sends nothing. A second write would be recorded only after the mutation's own
+    // awaited steps, so the count is read a moment later, not at once.
     fireEvent.click(button(label));
     fireEvent.click(button(label));
+    await new Promise((r) => setTimeout(r, 50));
     expect(writes().map((w) => w.name)).toEqual([name]);
+    // And the button says why: it is busy, and cannot be pressed.
+    expect(button(label).disabled).toBe(true);
   });
 });
 
