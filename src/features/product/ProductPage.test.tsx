@@ -8,10 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLive } from "../../live/status";
 import { ProductPage } from "./ProductPage";
 
-const room = vi.hoisted(() => ({ project: "", opened: [] as string[], presence: { state: "idle", ahead: 0 } as { state: string; ahead: number } }));
+const room = vi.hoisted(() => ({ project: "", opened: [] as string[], asked: [] as string[], presence: { state: "idle", ahead: 0 } as { state: string; ahead: number } }));
 vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => ({}) }));
 vi.mock("../../api/actions", () => ({
-  act: async (name: string) => ({ ok: true, message: "", data: name === "product_requirements" ? { requirements: [{ number: 7, title: "Export", status: "draft" }] } : {} }),
+  act: async (name: string) => {
+    room.asked.push(name);
+    return { ok: true, message: "", data: name === "product_requirements" ? { requirements: [{ number: 7, title: "Export", status: "draft" }] } : {} };
+  },
 }));
 vi.mock("../../live/productSocket", () => ({
   newSession: () => "new",
@@ -29,6 +32,7 @@ vi.mock("@tanstack/react-router", () => ({
 const open = (project: string) => {
   room.project = project;
   room.opened = [];
+  room.asked = [];
   render(
     <QueryClientProvider client={new QueryClient()}>
       <ProductPage />
@@ -105,6 +109,34 @@ describe("Ask on a requirement", () => {
     expect(box().value).toBe("");
     fireEvent.click(screen.getByText("Your first conversation"));
     expect(box().value).toBe("About requirement 7 (Export): ");
+  });
+});
+
+// BeeverForge/beeverforge-panel#371. A view opened again is read again (the core's page read a tab
+// whenever it was opened), and shows what it held until the answer lands.
+describe("a view opened again", () => {
+  const view = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+  const reads = (name: string) => room.asked.filter((n) => n === name).length;
+
+  it("is read again at once, never held for a few seconds", async () => {
+    open("again-read");
+    view("Requirements");
+    await screen.findByRole("button", { name: "Ask" });
+    expect(reads("product_requirements")).toBe(1);
+    view("Cards");
+    await waitFor(() => expect(reads("product_board")).toBe(1));
+    view("Requirements");
+    await waitFor(() => expect(reads("product_requirements")).toBe(2));
+    // what it held is drawn, not a blank, while the answer lands
+    expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy();
+  });
+
+  it("reads the agenda once for the room's count and its view opened beside it", async () => {
+    open("one-agenda");
+    await waitFor(() => expect(reads("product_agenda")).toBe(1));
+    view(/^For you/);
+    await screen.findByText(/could not be read just now/);
+    expect(reads("product_agenda")).toBe(1);
   });
 });
 
