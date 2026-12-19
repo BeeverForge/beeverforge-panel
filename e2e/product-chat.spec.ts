@@ -119,13 +119,19 @@ test.describe("the product chat is a socket", () => {
     const reads: string[] = [];
     const sockets: string[] = [];
     page.on("websocket", (ws) => void (/\/api\/product\/stream/.test(ws.url()) && sockets.push(ws.url())));
+    // EVERY read the page makes, the shell's too (#269): the tech lead's narration was read every 30 s
+    // here while this counted the product's own reads only. The one read left on a clock is the
+    // engine stream's own check that it missed nothing, once it has been silent for 60 s (README,
+    // "Live updates"), so it is counted apart and held to that one a minute.
     page.on("request", (r) => {
       const path = new URL(r.url()).pathname;
-      if (/^\/api\/(act\/product_|v1\/product|product\/)/.test(path)) reads.push(path);
+      if (path.startsWith("/api/")) reads.push(path);
     });
     // Ten minutes of the page's own time: a read on any interval of the old page's (5 s, 30 s) would show.
     await page.clock.runFor(10 * 60_000);
-    expect(reads, "the product room read again on a clock").toEqual([]);
+    const engine = reads.filter((p) => p === "/api/v1/temporal/jobs");
+    expect(reads.filter((p) => p !== "/api/v1/temporal/jobs"), "the product room read again on a clock").toEqual([]);
+    expect(engine.length, "the engine was read more often than its silence check, once a minute").toBeLessThanOrEqual(10);
     expect(sockets, "the conversation's socket was opened again with nothing wrong").toEqual([]);
   });
 

@@ -535,7 +535,7 @@ describe("a save whose answer was lost", () => {
     expect(screen.queryByRole("button", { name: "Open #5" })).toBeNull();
     expect(onCreated).toHaveBeenCalledTimes(1);
   });
-  it("lists same-title cards when an edit's answer is lost", async () => {
+  it("lists no same-title card when an edit's answer is lost, and asks to check the board", async () => {
     const { Unreachable } = await import("../../api/http");
     server.lose = new Unreachable(new Error("network"));
     const board = {
@@ -558,8 +558,13 @@ describe("a save whose answer was lost", () => {
     fireEvent.click(await screen.findByRole("button", { name: /save/i }));
     const notice = await screen.findByRole("alert");
     expect(notice.textContent).toMatch(/unconfirmed/i);
-    expect(notice.textContent).toContain("#3");
+    expect(notice.textContent).toMatch(/check the board before saving again/i);
+    // The board holds #3 under the draft's title, yet an edit cannot make a duplicate: no card is listed.
+    expect(notice.textContent).not.toContain("#3");
     expect(notice.textContent).not.toContain("#5");
+    expect(notice.textContent).not.toMatch(/already on the board/i);
+    expect(notice.querySelector("ul")).toBeNull();
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Renamed");
   });
 
   it.each(["502", "504", "abort"])(

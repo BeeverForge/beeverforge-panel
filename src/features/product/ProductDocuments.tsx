@@ -57,7 +57,10 @@ async function download(project: string, path: string) {
 }
 
 export function ProductDocuments({ project, onAsk }: { project: string; onAsk: (path: string) => void }) {
-  const read = useDocuments(project);
+  // Opened again, the tab is read again at once, however soon, and shows what it held until the
+  // answer lands; never on a clock (#371). The count on its button is the same read, held as the
+  // client holds any.
+  const read = useDocuments(project, 0);
   const [find, setFind] = useState("");
 
   const entries = useMemo<Entry[]>(() => {

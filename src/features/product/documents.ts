@@ -6,11 +6,12 @@ import { get, seg } from "../../api/http";
 
 export type DocumentsRead = components["schemas"]["DocumentsRead"];
 
-export const useDocuments = (project: string) =>
+export const useDocuments = (project: string, staleTime?: number) =>
   useQuery({
     queryKey: ["product-docs", project],
     queryFn: () =>
       get<DocumentsRead>(`/api/v1/product/${seg(project)}/documents`),
+    ...(staleTime === undefined ? {} : { staleTime }),
   });
 
 const notRequirement = (path?: string | null) =>

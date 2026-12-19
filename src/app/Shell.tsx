@@ -208,7 +208,8 @@ export function Shell() {
           <CommandPalette open={palette} onOpenChange={setPalette} productOnly={productOnly} />
         </Suspense>
       )}
-      {scope.floor && <Narration />}
+      {/* No clock in the product room: its page reads nothing on one while its streams are up (#269). */}
+      {scope.floor && <Narration clock={!isProductRoom(path)} />}
       <Toaster />
     </div>
   );
