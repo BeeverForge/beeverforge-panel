@@ -39,5 +39,6 @@ test("a column the window holds whole offers no further page", async ({ page }) 
   await expect(said).toHaveText(WINDOW);
   const [, recent, all] = WINDOW.exec((await said.textContent()) ?? "")!.map(Number) as [number, number, number];
   expect(all).toBe(recent);
-  await expect(done.getByRole("button")).toHaveCount(0);
+  // The cards of the column are buttons too: it is the paging controls that are not there.
+  await expect(done.getByRole("button", { name: /^(Show every delivered card|Older|Newer|Only the recent ones)$/ })).toHaveCount(0);
 });
