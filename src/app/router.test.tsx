@@ -568,7 +568,8 @@ describe("the narrow bar's More", () => {
     await open("/p/borea");
     await opened("line borea");
     await waitFor(() => expect(client.getQueryData(["whoami"])).toBeDefined());
-    expect(named(await more())).toEqual(["The floor", "Switch to the light theme", "Sign out"]);
+    // On a project's page it also names the way into the product role (#96).
+    expect(named(await more())).toEqual(["The floor", "Ask the product", "Switch to the light theme", "Sign out"]);
   });
 
   it("offers no floor to a product credential", async () => {

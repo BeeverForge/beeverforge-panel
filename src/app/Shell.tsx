@@ -123,6 +123,7 @@ export function Shell() {
   // the credential has the product area and the project a product role. A list not read hides nothing,
   // as on the line's own bar.
   const products = useProducts(scope.known && !scope.noProduct && line !== undefined);
+  const [dockOpen, setDockOpen] = useState(false);
   const dockOffered = productDockOffered({ line, known: scope.known, noProduct: scope.noProduct, path, products: products.names });
   useEffect(() => {
     if (!me.data) return;
@@ -156,7 +157,7 @@ export function Shell() {
           {line === undefined ? <span>{brand}</span> : !productOnly && <span className={s.floorWord}>Floor</span>}
         </Link>
         {line === undefined ? <span className={s.spacer} /> : <LineBar line={line} path={path} productOnly={productOnly} />}
-        {dockOffered && <ProductDock project={line!} />}
+        {dockOffered && <ProductDock project={line!} open={dockOpen} onOpen={() => setDockOpen(true)} onClose={() => setDockOpen(false)} />}
         {scope.floor && <LiveState />}
         {identity && (
           <span className={`${s.who} ${s.wide}`} data-testid="signed-in-as">
@@ -177,7 +178,7 @@ export function Shell() {
           <span className={s.searchText}>{line === undefined ? "Find a card or project" : "Find"}</span>
           <kbd>{navigator.platform.includes("Mac") ? "⌘K" : "Ctrl K"}</kbd>
         </button>
-        {more && <MoreMenu themeLabel={themeLabel} onTheme={toggleTheme} logout={logout} identity={identity} floor={more === "line" && !productOnly} className={s.moreBtn} />}
+        {more && <MoreMenu themeLabel={themeLabel} onTheme={toggleTheme} logout={logout} identity={identity} floor={more === "line" && !productOnly} onProduct={dockOffered ? () => setDockOpen(true) : undefined} className={s.moreBtn} />}
       </header>
       {onFloor && <FloorBar project="" />}
       {scope.floor && <BuildSplit />}

@@ -110,23 +110,10 @@
     color: var(--text-2);
     background: none;
   }
-  /* The way into the product role from a project's other pages (src/app/ProductDock.tsx, #96): the
-     product icon and its words, with a dot that is coral while something waits for the person. */
+  /* The way into the product role from a project's pages (src/app/ProductDock.tsx, #96): the bar's
+     icon button, in More below 1280px with the other `wide` things. */
   .dock {
     margin: 0 2px;
-    border: 0;
-    background: none;
-    cursor: pointer;
-  }
-  .dockDot {
-    flex: none;
-    width: 7px;
-    height: 7px;
-    border-radius: var(--r-pill);
-    background: var(--text-3);
-  }
-  .dockDot[data-waiting] {
-    background: var(--alarm);
   }
   .iconBtn {
     display: grid;
@@ -374,14 +361,6 @@
     }
   }
   @media (max-width: 1100px) {
-    /* Out of sight, still the button's name. */
-    .dockWord {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip: rect(0 0 0 0);
-    }
     /* Out of sight, still the button's name. */
     .searchText {
       position: absolute;

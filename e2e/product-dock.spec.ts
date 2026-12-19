@@ -42,6 +42,27 @@ test("the same conversation is there from the line's own page, and Escape closes
   await expect(dock(page)).toBeFocused();
 });
 
+// The bar's room is the line's name's: below 1280px the way in is an entry of More.
+test("where the bar has no room for its button, the same drawer opens from the More menu", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.goto(`/p/${PRODUCT}/board`);
+  await expect(page.getByRole("button", { name: "More" })).toBeVisible();
+  await expect(dock(page)).toBeHidden();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("dialog", { name: "More" }).getByRole("button", { name: "Ask the product" }).click();
+  await expect(drawer(page)).toBeVisible();
+  await expect(drawer(page).getByLabel(/^Message /)).toBeVisible();
+});
+
+test("it asks nothing while it is closed", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (r) => asked.push(new URL(r.url()).pathname));
+  await page.goto(`/p/${PRODUCT}/board`);
+  await expect(dock(page)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(asked.filter((p) => p === "/api/product/stream" || p === "/api/act/product_agenda")).toEqual([]);
+});
+
 test("it is not offered on the floor, in the product room, or for a project with no product role", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("button", { name: /^Find/ })).toBeVisible();
@@ -51,6 +72,8 @@ test("it is not offered on the floor, in the product room, or for a project with
   await expect(page.getByRole("navigation", { name: "The product" })).toBeVisible();
   await expect(dock(page)).toHaveCount(0);
 
+  // The rig gives every line a product role: say, as the nav spec does, that only one has it.
+  await page.route("**/api/v1/product/projects", (route) => route.fulfill({ json: [{ name: PRODUCT }] }));
   await page.goto(`/p/${NO_PRODUCT}`);
   await expect(page.getByRole("navigation", { name: `Pages of ${NO_PRODUCT}` }).first()).toBeAttached();
   await expect(dock(page)).toHaveCount(0);

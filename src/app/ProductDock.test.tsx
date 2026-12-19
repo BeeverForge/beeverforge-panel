@@ -4,17 +4,18 @@
 // could not be read), and that opening it mounts the room's own conversation, in the dock's
 // frame, for the page's project, as the room or as one's own.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { productDockOffered } from "./lines";
+import { MoreMenu } from "./MoreMenu";
 import { ProductDock } from "./ProductDock";
 
-const server = vi.hoisted(() => ({ agenda: {} as unknown, fails: false }));
+const server = vi.hoisted(() => ({ asked: [] as string[] }));
 vi.mock("../api/http", async (original) => ({
   ...(await original<typeof import("../api/http")>()),
   post: async (path: string) => {
-    if (server.fails) throw new Error("the agenda could not be read");
-    if (path.endsWith("/product_agenda")) return server.agenda;
+    server.asked.push(path);
     return { ok: true, data: { agent: "Tide" } };
   },
 }));
@@ -30,21 +31,28 @@ vi.mock("../features/product/ProductPage", () => ({
   ),
 }));
 
+function Holder() {
+  const [on, setOn] = useState(false);
+  return (
+    <>
+      <ProductDock project="quayside" open={on} onOpen={() => setOn(true)} onClose={() => setOn(false)} />
+      <MoreMenu themeLabel="Theme" onTheme={() => {}} logout={undefined} floor={false} onProduct={() => setOn(true)} />
+    </>
+  );
+}
 const open = () =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ProductDock project="quayside" />
+      <Holder />
     </QueryClientProvider>,
   );
 const button = (name: RegExp) => screen.findByRole("button", { name });
 
 beforeEach(() => {
   localStorage.clear();
-  server.fails = false;
-  server.agenda = { ok: true, data: { items: [] } };
+  server.asked.length = 0;
 });
 afterEach(cleanup);
-
 describe("where the dock is offered", () => {
   const base = { line: "quayside", known: true, noProduct: false, path: "/p/quayside/board", products: ["quayside"] as string[] | undefined };
   it("on a project's pages, for a credential with the product area", () => {
@@ -65,24 +73,19 @@ describe("where the dock is offered", () => {
 });
 
 describe("the dock's button", () => {
-  it("says what waits for the person", async () => {
-    server.agenda = { ok: true, data: { items: [{}, {}] } };
-    open();
-    expect(await button(/^Ask the product, 2 waiting$/)).toBeTruthy();
-  });
-
-  it("says nothing waits only when it was read so", async () => {
+  it("is named, and reads nothing while it is closed", async () => {
     open();
     expect(await button(/^Ask the product$/)).toBeTruthy();
+    expect(server.asked).toEqual([]);
   });
 
-  it("says what waits could not be read, never that nothing waits", async () => {
-    server.fails = true;
+  it("is also an entry of the More menu, which opens the same drawer", async () => {
     open();
-    expect(await button(/^Ask the product, what waits could not be read$/)).toBeTruthy();
+    fireEvent.click(await button(/^More$/));
+    fireEvent.click(await screen.findByRole("button", { name: "Ask the product", hidden: false }));
+    expect(await screen.findByRole("dialog", { name: "quayside's product" })).toBeTruthy();
   });
 });
-
 describe("opening it", () => {
   it("mounts the room's conversation for this project, as the dock, the project room first", async () => {
     open();
