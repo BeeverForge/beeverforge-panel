@@ -527,7 +527,7 @@ New paths are under `src/` unless they start with `docker/` or are root document
 | E85 | File a conversation's file into the product, with confirmation (`product_file_attachment`) | 2705-2713, 2738-2745 | - | missing | No reference to the action. | the_product_owner_s_page |
 | E86 | Discard a file, with confirmation (`product_discard_attachment`) | 2714-2737 | - | missing | No reference to the action. | the_product_owner_s_page |
 | E87 | Talk to the product role from every other page (dock): pick product, room or just me, presence, answer proposals | 3339-3345, 3584-3667, 1200 | - | missing | `useProductConversation` is used only at PP:210. Searched dock, `pchat`, "product role". COMPARISON.md:71 lists an old dock defect, not a removal. | the_panel_is_a_chat; a_card_keeps_its_address |
-| E88 | A message carries the page, card or pull request on screen | 3520-3536 | PP:243 | missing | Only `{page:"product"}` is ever sent. | the_panel_is_a_chat |
+| E88 | A message carries the page, card or pull request on screen | 3520-3536 | features/product/pageContext.ts; ProductPage.tsx (`send`) | partial | `pageContext` is the core's `pageContext` read from the panel's addresses: `product` (with the project), `logs`, `board`, `card` (with the card, only the chat's own project's), `pr` (the page alone, as the core sends it), `project` and `index`. The room sends it with every message (`e2e/product-chat.spec.ts:200`). Only the room sends messages until the dock (#96) puts the chat on the other pages. | the_panel_is_a_chat |
 
 ### Not examined in area E
 
