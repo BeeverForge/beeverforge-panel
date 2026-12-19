@@ -37,7 +37,7 @@ test("a card moves to the queue from the keyboard, and back", async ({ page }) =
 // renamed on its way to the browser as a Jira project's would arrive: the names change, the stages
 // the server gave stay. The card_create is answered here, because no board holds these names.
 test("a board that renamed its columns keeps its stages, and a new card is offered its two columns", async ({ page }) => {
-  const renamed: Record<string, string> = { Backlog: "To Do", "TO-DO": "Ready for Work", "Needs Action": "Blocked" };
+  const renamed: Record<string, string> = { Backlog: "To Do", "TO-DO": "Ready for Work", "Needs Tech Intervention": "Blocked" };
   const rename = (name: string) => renamed[name] ?? name;
   await page.route("**/api/v1/board/atlas-docs", async (route) => {
     const response = await route.fetch();
@@ -165,7 +165,7 @@ test("only the needs_action column is drawn in the alarm tone; Needs Review is n
     const board = (await response.json()) as { cards: { ref: string; column: string }[] };
     const base = board.cards[0]!;
     const cards = [
-      { ...base, ref: "9001", column: "Needs Action" },
+      { ...base, ref: "9001", column: "Needs Tech Intervention" },
       { ...base, ref: "9002", column: "Needs Review" },
     ];
     await route.fulfill({ response, json: { ...board, cards } });

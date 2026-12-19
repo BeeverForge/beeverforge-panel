@@ -15,9 +15,11 @@
       "presence": "#/$defs/PresenceEvent",
       "refused": "#/$defs/RefusedEvent",
       "reply": "#/$defs/ReplyEvent",
+      "reply_partial": "#/$defs/ReplyPartialEvent",
       "resync": "#/$defs/ResyncEvent",
       "said": "#/$defs/SaidEvent",
       "staged": "#/$defs/StagedEvent",
+      "status": "#/$defs/StatusEvent",
       "subscribed": "#/$defs/SubscribedEvent",
       "update": "#/$defs/UpdateEvent"
     },
@@ -47,6 +49,12 @@
     },
     {
       "$ref": "#/$defs/ReplyEvent"
+    },
+    {
+      "$ref": "#/$defs/ReplyPartialEvent"
+    },
+    {
+      "$ref": "#/$defs/StatusEvent"
     },
     {
       "$ref": "#/$defs/StagedEvent"
@@ -237,6 +245,80 @@
         "readers"
       ],
       "title": "Audience",
+      "type": "object"
+    },
+    "Batch": {
+      "additionalProperties": true,
+      "description": "SEVERAL DECISIONS OF ONE KIND behind one question, confirmed by one yes: the act (`waits`,\n`close`), every card and its decision, and the cards past `limit` that come after it.",
+      "properties": {
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/BatchItem"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "more": {
+          "items": {
+            "type": "string"
+          },
+          "title": "More",
+          "type": "array"
+        },
+        "limit": {
+          "title": "Limit",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "items",
+        "more",
+        "limit"
+      ],
+      "title": "Batch",
+      "type": "object"
+    },
+    "BatchItem": {
+      "additionalProperties": true,
+      "description": "One decision of a batch: the card as the board spells it, the line the person reads, the\ncards it waits for, the card a close favours and the person's reason.",
+      "properties": {
+        "card": {
+          "title": "Card",
+          "type": "string"
+        },
+        "decision": {
+          "title": "Decision",
+          "type": "string"
+        },
+        "waits": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Waits",
+          "type": "array"
+        },
+        "in_favour_of": {
+          "title": "In Favour Of",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "card",
+        "decision",
+        "waits",
+        "in_favour_of",
+        "reason"
+      ],
+      "title": "BatchItem",
       "type": "object"
     },
     "ByeData": {
@@ -762,6 +844,8 @@
             "earlier",
             "said",
             "reply",
+            "reply_partial",
+            "status",
             "staged",
             "presence",
             "ack",
@@ -826,6 +910,34 @@
       "description": "What one kind of event carries: its named fields, and whatever else it carries.",
       "properties": {},
       "title": "EventData",
+      "type": "object"
+    },
+    "Filed": {
+      "additionalProperties": true,
+      "description": "One document a turn filed into the product's documents (K3): `id` is the document's id as\nthe Documents rows give it, `name` the title the person agreed to, `cards` the cards the filing\nwas cited on (empty when none).",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "cards": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Cards",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "cards"
+      ],
+      "title": "Filed",
       "type": "object"
     },
     "HelloData": {
@@ -1432,6 +1544,46 @@
       "title": "PendingQuestion",
       "type": "object"
     },
+    "Performed": {
+      "additionalProperties": true,
+      "description": "One act a person's yes performed, as the platform records it: the act, what it was on (the\ncard as the board spells it, a requirement as `REQ-NNNN`, or \"\"), whether it was written now,\nwhether it was found UNCHANGED — already so, or waiting for the code, with nothing new written\n— and the sentence the platform said for it. Neither `written` nor `unchanged` is a refusal.",
+      "properties": {
+        "act": {
+          "title": "Act",
+          "type": "string"
+        },
+        "card": {
+          "title": "Card",
+          "type": "string"
+        },
+        "written": {
+          "title": "Written",
+          "type": "boolean"
+        },
+        "unchanged": {
+          "default": false,
+          "title": "Unchanged",
+          "type": "boolean"
+        },
+        "said": {
+          "title": "Said",
+          "type": "string"
+        },
+        "by": {
+          "default": "",
+          "title": "By",
+          "type": "string"
+        }
+      },
+      "required": [
+        "act",
+        "card",
+        "written",
+        "said"
+      ],
+      "title": "Performed",
+      "type": "object"
+    },
     "PresenceData": {
       "additionalProperties": true,
       "description": "What the role is doing, as this person may see it: `ahead` is how many turns come before\ntheirs, `stage` what it is doing while it thinks.",
@@ -1668,6 +1820,62 @@
       "title": "ProjectRow",
       "type": "object"
     },
+    "Proposal": {
+      "additionalProperties": true,
+      "description": "THE WHOLE REQUIREMENT behind a short proposal, so a page can draw its card: the title,\nevery criterion in the record's words, the open questions, the summary the person was shown,\nthe language the record is written in and its relations.",
+      "properties": {
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "criteria": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Criteria",
+          "type": "array"
+        },
+        "questions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Questions",
+          "type": "array"
+        },
+        "summary": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Summary",
+          "type": "array"
+        },
+        "record_language": {
+          "title": "Record Language",
+          "type": "string"
+        },
+        "relations": {
+          "$ref": "#/$defs/Relations"
+        },
+        "related": {
+          "items": {
+            "$ref": "#/$defs/Related"
+          },
+          "title": "Related",
+          "type": "array"
+        }
+      },
+      "required": [
+        "title",
+        "criteria",
+        "questions",
+        "summary",
+        "record_language",
+        "relations",
+        "related"
+      ],
+      "title": "Proposal",
+      "type": "object"
+    },
     "RefusedData": {
       "additionalProperties": true,
       "description": "What the page asked was refused, and why.",
@@ -1750,9 +1958,67 @@
       "title": "RefusedEvent",
       "type": "object"
     },
+    "Related": {
+      "additionalProperties": true,
+      "description": "A requirement the proposal relies on, narrows, repeats or reverses, in the record's words.",
+      "properties": {
+        "number": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Number"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "kind",
+        "text"
+      ],
+      "title": "Related",
+      "type": "object"
+    },
+    "Relations": {
+      "additionalProperties": true,
+      "description": "What a proposed requirement replaces, and the areas it says it touches.",
+      "properties": {
+        "supersedes": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Supersedes",
+          "type": "array"
+        },
+        "affects": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Affects",
+          "type": "array"
+        }
+      },
+      "required": [
+        "supersedes",
+        "affects"
+      ],
+      "title": "Relations",
+      "type": "object"
+    },
     "ReplyData": {
       "additionalProperties": true,
-      "description": "The role answered. `options` is its proposal's confirmation, or `null` without one.",
+      "description": "The role answered. `options` is its proposal's confirmation, or `null` without one;\n`proposal` is the requirement it stages, whole, or `null`.",
       "properties": {
         "seq": {
           "title": "Seq",
@@ -1784,9 +2050,54 @@
             }
           ]
         },
+        "proposal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Proposal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "batch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Batch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "final": {
           "title": "Final",
           "type": "boolean"
+        },
+        "took_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Took S"
+        },
+        "filed": {
+          "items": {
+            "$ref": "#/$defs/Filed"
+          },
+          "title": "Filed",
+          "type": "array"
+        },
+        "performed": {
+          "items": {
+            "$ref": "#/$defs/Performed"
+          },
+          "title": "Performed",
+          "type": "array"
         }
       },
       "required": [
@@ -1796,7 +2107,12 @@
         "type",
         "in_reply_to",
         "options",
-        "final"
+        "proposal",
+        "batch",
+        "final",
+        "took_s",
+        "filed",
+        "performed"
       ],
       "title": "ReplyData",
       "type": "object"
@@ -1847,6 +2163,84 @@
         "data"
       ],
       "title": "ReplyEvent",
+      "type": "object"
+    },
+    "ReplyPartialData": {
+      "additionalProperties": true,
+      "description": "The role is writing its answer: `text` is what it has written so far, WHOLE — not a\nfragment, so a frame lost is made up for by the next — for the conversation's message `turn`\n(the id of the message being answered, the `in_reply_to` its `reply` will carry). `n` only\ngrows. The `reply` that follows is the answer, and replaces this; a page that ignores these\nshows the answer when it arrives.",
+      "properties": {
+        "conversation": {
+          "title": "Conversation",
+          "type": "string"
+        },
+        "turn": {
+          "title": "Turn",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "n": {
+          "title": "N",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "conversation",
+        "turn",
+        "text",
+        "n"
+      ],
+      "title": "ReplyPartialData",
+      "type": "object"
+    },
+    "ReplyPartialEvent": {
+      "properties": {
+        "kind": {
+          "const": "reply_partial",
+          "title": "Kind",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Project"
+        },
+        "product": {
+          "minLength": 1,
+          "title": "Product",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ReplyPartialData"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "at",
+        "product",
+        "data"
+      ],
+      "title": "ReplyPartialEvent",
       "type": "object"
     },
     "ResyncData": {
@@ -2010,7 +2404,7 @@
     },
     "Staged": {
       "additionalProperties": true,
-      "description": "What waits for the person's answer in this conversation: the proposal's token, and the\nwords of its two buttons.",
+      "description": "What waits for the person's answer in this conversation: the proposal's token, and the\nwords of its two buttons. `proposal` is the requirement a draft stages, whole — `null` for a\nproposal that is not one (a defect, a fact, a card), so a page reloaded draws the card again.",
       "properties": {
         "token": {
           "title": "Token",
@@ -2023,6 +2417,28 @@
         "reject": {
           "title": "Reject",
           "type": "string"
+        },
+        "proposal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Proposal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "batch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Batch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -2221,6 +2637,79 @@
       "title": "StagedSuggestion",
       "type": "object"
     },
+    "StatusData": {
+      "additionalProperties": true,
+      "description": "ONE plain line, in the person's language, of what the role is doing for the message `turn`:\nreading the requirements, looking at the board, writing — or that a message of the person's\nwaits behind the answer in progress. The page replaces it in place; `text` is empty when the\nline goes. Never a path, a tool or a person.",
+      "properties": {
+        "conversation": {
+          "title": "Conversation",
+          "type": "string"
+        },
+        "turn": {
+          "title": "Turn",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation",
+        "turn",
+        "text"
+      ],
+      "title": "StatusData",
+      "type": "object"
+    },
+    "StatusEvent": {
+      "properties": {
+        "kind": {
+          "const": "status",
+          "title": "Kind",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Project"
+        },
+        "product": {
+          "minLength": 1,
+          "title": "Product",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/StatusData"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "at",
+        "product",
+        "data"
+      ],
+      "title": "StatusEvent",
+      "type": "object"
+    },
     "SubscribedData": {
       "additionalProperties": true,
       "description": "The socket follows a conversation now: the room, or one of the person's own. Its own\n`kind` is `subscribed`; who reads the conversation is `audience`, nested.",
@@ -2354,6 +2843,47 @@
           ],
           "default": null,
           "title": "Attachments"
+        },
+        "took_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Took S"
+        },
+        "filed": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Filed"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Filed"
+        },
+        "performed": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Performed"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Performed"
         }
       },
       "required": [
@@ -2364,7 +2894,8 @@
         "id",
         "in_reply_to",
         "mine",
-        "overheard"
+        "overheard",
+        "took_s"
       ],
       "title": "Turn",
       "type": "object"
