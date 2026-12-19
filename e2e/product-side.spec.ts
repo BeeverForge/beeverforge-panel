@@ -91,10 +91,13 @@ test("the room's row, where a breakdown is retried, says which fronts its last b
 test("the room's Requirements offer what each status allows, as the core's vocabulary says it, and a legend says what each means", async ({ page }) => {
   const words = ((await (await page.request.get("/api/v1/vocabulary")).json()) as { requirement_statuses: { status: string; meaning: string; allows: string; acts: string[] }[] }).requirement_statuses;
   const offered = (acts: string[]) => ["Ask", ...(acts.includes("product_break_down") ? [/^Break down/] : []), ...(acts.includes("product_accept") ? ["Accept"] : []), ...(acts.includes("product_drop") ? ["Drop"] : [])];
-  // a status the vocabulary does not name, written into the read the way the core would send it
+  // THE RIG'S SEED DOES NOT HOLD A REQUIREMENT OF EVERY STATUS, so the read's rows are given one each,
+  // in turn: every status the vocabulary names, then one it does not (`archived`), written into the read
+  // the way the core would send it. What each row must offer is still the vocabulary's, read above.
+  const statuses = [...words.map((w) => w.status), "archived"];
   await edited(page, "/api/act/product_requirements", (body) => {
     const data = body.data as { requirements?: Frame[] } | undefined;
-    for (const r of data?.requirements ?? []) if (r.number === 3) r.status = "archived";
+    (data?.requirements ?? []).forEach((r, i) => (r.status = statuses[i % statuses.length]!));
     return body;
   });
   await page.goto(`/p/${PRODUCT}/product`);
@@ -111,7 +114,7 @@ test("the room's Requirements offer what each status allows, as the core's vocab
     for (const [i, name] of wanted.entries()) await expect(buttons.nth(i)).toHaveText(name);
   }
   // every kind of row was there to be checked: one a person cannot act on, and the unnamed one
-  for (const status of ["accepted", "proposed", "observed", "superseded", "dropped", "archived"]) expect(seen.has(status), `no ${status} row to check`).toBe(true);
+  for (const status of statuses) expect(seen.has(status), `no ${status} row to check`).toBe(true);
 
   const legend = view.getByLabel("What each status means and allows");
   for (const w of words) {
