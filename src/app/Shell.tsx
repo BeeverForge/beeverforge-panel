@@ -25,7 +25,7 @@ const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ defa
 import type { FloorRead } from "../api/types";
 import { AskingAgain } from "./AskingAgain";
 import { Narration } from "./Narration";
-import { dockReadsProducts, fillsTheScreen, isBoardAddress, isProductAddress, isProductRoom, productDockOffered, roomLine } from "./lines";
+import { dockReadsProducts, fillsTheScreen, isBoardAddress, isProductAddress, sessionChanged, isProductRoom, productDockOffered, roomLine } from "./lines";
 import { LineBar } from "./LineBar";
 import { ProductDock } from "./ProductDock";
 import { AskTheProductContext } from "./askTheProductContext";
@@ -197,9 +197,7 @@ export function Shell() {
         {moved !== undefined && (
           <div className={s.split} role="alert">
             <Icon name="alert" size={15} />
-            <span>
-              This browser's session changed{moved.who ? ` — now ${moved.who}` : ""}, {moved.to === "board" ? "and that sign-in may only read this board, so it is read only now." : "so this page moved to the product room."}
-            </span>
+            <span>{sessionChanged(moved.who, moved.to)}</span>
             {logout !== undefined && <SignOut href={logout}>Sign out</SignOut>}
             <button type="button" onClick={() => setMoved(undefined)}>
               Stay here

@@ -48,6 +48,11 @@ export function roomLine(path: string): string | undefined {
 /** Whether an address is a line's board. */
 export const isBoardAddress = (path: string) => /^\/p\/[^/]+\/board\/?$/.test(path);
 
+/** What a credential replaced under the page did to it (#435): it moved the person to the product
+ *  room, or turned the board they stay on read only, as the core's `movedNotice` says. */
+export const sessionChanged = (who: string, to: "room" | "board") =>
+  `This browser's session changed${who ? ` — now ${who}` : ""}, ${to === "board" ? "and that sign-in may only read this board, so it is read only now." : "so this page moved to the product room."}`;
+
 /** Whether an address is one a product-only credential may open: the product room, its line's
  *  board, which it reads and does not write, and the card, pull request and preview links, which
  *  take it to its room (`LinkLanding`, #248). */

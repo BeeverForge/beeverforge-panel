@@ -726,6 +726,17 @@ describe("a credential replaced that does not move the page", () => {
     expect(screen.queryByText(/session changed/)).toBeNull();
   });
 
+  it("says nothing of a read-only board to a credential that may still write it", async () => {
+    await open("/p/borea/board");
+    await opened("board borea");
+    server.who = "newcomer";
+    server.scopes = ["floor"];
+    await act(() => client.invalidateQueries({ queryKey: ["whoami"] }));
+    await waitFor(() => expect(screen.getByTestId("signed-in-as").textContent).toContain("newcomer · floor"));
+    expect(screen.queryByText(/session changed/)).toBeNull();
+    expect(screen.queryByText(/read only/)).toBeNull();
+  });
+
   it("says nothing when a product credential's board was read only already", async () => {
     server.scopes = ["product"];
     server.refuseProjects = true;

@@ -217,6 +217,26 @@ describe("a board read by a credential for the product area alone", () => {
     expect(server.navigated).toEqual([{ search: { card: "7" } }]);
   });
 
+  it("is not said to a credential that may write when the credential is replaced by another", async () => {
+    server.scopes = ["floor", "product"];
+    server.board = BOARD;
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <WordsContext.Provider value={WORDS}>
+          <BoardPage />
+        </WordsContext.Provider>
+      </QueryClientProvider>,
+    );
+    await screen.findByRole("button", { name: "New card" });
+    server.scopes = ["floor"];
+    await inAct(() => client.invalidateQueries({ queryKey: ["whoami"] }));
+    await waitFor(() => expect(server.whoamis).toBe(2));
+    await inAct(() => new Promise((r) => setTimeout(r, 20)));
+    expect(screen.getByRole("button", { name: "New card" })).toBeTruthy();
+    expect(screen.queryByText(/Read only/)).toBeNull();
+  });
+
   it("is not said to a credential that may write, before or after the server names it", async () => {
     server.scopes = ["floor", "product"];
     await open(BOARD, false);
