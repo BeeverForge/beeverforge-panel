@@ -508,6 +508,13 @@ export const ALLOWED: Allowed[] = [
     until: "openfactory-environment",
   },
   {
+    path: "scripts/stage.bash",
+    rule: "former-name",
+    name: "OPENFACTORY_*",
+    why: "the stage refuses to start when one is in the caller's environment, so a 0.7 deployment's settings never reach the core it runs",
+    until: "openfactory-environment",
+  },
+  {
     path: "scripts/pull-contract.mjs",
     rule: "former-name",
     name: "names/test_new_code_says_no_openfactory_name.py",
