@@ -252,7 +252,7 @@ test.describe("the product role's reading buttons", () => {
     stream.toServer = (f) => (f.kind === "say" ? null : f);
     const paths = asked(page);
     await page.goto(`/p/${PRODUCT}/product`);
-    await page.getByRole("button", { name: /Your first conversation/ }).click();
+    await page.locator("[data-first]").click();
     await page.getByLabel(/^Message /).fill("Triage the board, please.");
     await page.getByLabel(/^Message /).press("Enter");
     await expect.poll(() => stream.says().length).toBe(1);
@@ -427,7 +427,7 @@ test.describe("the product owner's conversation", () => {
     const stream = await productStream(page);
     stream.toServer = (f) => (f.kind === "say" ? null : f);
     await page.goto(`/p/${PRODUCT}/product`);
-    await page.getByRole("button", { name: /Your first conversation/ }).click();
+    await page.locator("[data-first]").click();
     await expect(page.getByLabel(/^Message /)).toBeVisible();
     // The conversation the click opened has been handed its history: a line told before that
     // arrives is repainted away with the conversation the page left.
@@ -499,6 +499,26 @@ test.describe("the product owner's conversation", () => {
     expect(asked[0]).toMatch(/erased/);
     expect(asked[0]).toMatch(/stays/);
     expect(paths.filter((p) => p === "/api/act/product_session_delete"), "a declined delete erased the conversation").toEqual([]);
+  });
+
+  // Core: tests/test_the_product_owner_s_page.py (one's conversations are searched, #102)
+  test("one's conversations are searched by what they are called and what was last said", async ({ page }) => {
+    const stream = await productStream(page);
+    await page.goto(`/p/${PRODUCT}/product`);
+    await page.getByRole("button", { name: "New conversation" }).click();
+    const TITLE = `Quarter close questions (${Date.now()})`;
+    await page.getByLabel(/^Message /).fill(TITLE);
+    await page.getByLabel(/^Message /).press("Enter");
+    await expect.poll(() => stream.says().length).toBe(1);
+    await page.reload();
+    const conversations = rail(page);
+    await expect(conversations.getByRole("button", { name: TITLE })).toBeVisible({ timeout: 20_000 });
+    const find = conversations.getByRole("searchbox", { name: "Search your conversations" });
+    await find.fill("no conversation says this");
+    await expect(conversations.getByText("No conversation of yours matches.")).toBeVisible();
+    await expect(conversations.getByRole("button", { name: TITLE })).toHaveCount(0);
+    await find.fill("quarter close");
+    await expect(conversations.getByRole("button", { name: TITLE })).toBeVisible();
   });
 
   test("a new conversation is named by an id of its own, random, that names nobody", async ({ page }) => {

@@ -7,9 +7,14 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { retryRead } from "../../app/queryClient";
 import { useLive } from "../../live/status";
+import { useToasts } from "../../ui/toast";
 import { ProductPage } from "./ProductPage";
 
+type Row = { session: string; title: string; last: string; last_ts: string };
 const room = vi.hoisted(() => ({
+  sessions: [] as Row[],
+  calls: [] as { name: string; params: Record<string, unknown> }[],
+  refuse: "",
   turns: [] as { id: string; who: string; text: string; local?: boolean }[],
   notes: [] as { text: string; label?: string }[],
   asked: [] as string[],
@@ -23,9 +28,14 @@ const room = vi.hoisted(() => ({
 }));
 vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => ({}) }));
 vi.mock("../../api/actions", () => ({
-  act: async (name: string) => {
+  act: async (name: string, params: Record<string, unknown> = {}) => {
     room.asked.push(name);
     await room.hold[name];
+    room.calls.push({ name, params });
+    if (room.refuse && name === "product_session_rename") {
+      const { Refusal } = await import("../../api/http");
+      throw new Refusal(409, { ok: false, message: room.refuse });
+    }
     if (room.refused[name]) {
       const { Refusal } = await import("../../api/http");
       throw new Refusal(409, { ok: false, message: room.refused[name] });
@@ -33,7 +43,7 @@ vi.mock("../../api/actions", () => ({
     return {
       ok: true,
       message: name === "product_triage" ? "Two cards wait for triage." : "",
-      data: name === "product_requirements" ? { requirements: room.reqs } : name === "product_agenda" ? { items: [] } : {},
+      data: name === "product_requirements" ? { requirements: room.reqs } : name === "product_sessions" ? { sessions: room.sessions } : name === "product_agenda" ? { items: [] } : {},
     };
   },
 }));
@@ -68,6 +78,9 @@ beforeEach(() => {
   localStorage.clear();
   room.presence = { state: "idle", ahead: 0 };
   room.hold = {};
+  room.sessions = [];
+  room.calls = [];
+  room.refuse = "";
   room.turns = [];
   room.notes = [];
   room.refused = {};
@@ -213,6 +226,117 @@ describe("a view opened again", () => {
     view("Requirements");
     view(/^For you/);
     await waitFor(() => expect(reads("product_agenda")).toBe(3));
+  });
+});
+
+// BeeverForge/beeverforge-panel#102. The conversations' rail: search, the first conversation, rename.
+describe("the conversations of one's own", () => {
+  const FIRST = { session: "", title: "What does the export do?", last: "It writes a csv.", last_ts: "2026-12-01T10:00:00Z" };
+  const OTHER = { session: "s2", title: "Month-end questions", last: "Who closes the books?", last_ts: "2026-12-02T10:00:00Z" };
+  const rail = () => within(screen.getByRole("complementary", { name: "Conversations" }));
+  const calls = (name: string) => room.calls.filter((c) => c.name === name);
+
+  it("are searched by title and last line, and the first stays where it is", async () => {
+    room.sessions = [FIRST, OTHER, { session: "s3", title: "Releases", last: "Friday at five", last_ts: "2026-12-03T10:00:00Z" }];
+    open("search");
+    await rail().findByText("Month-end questions");
+    const box = rail().getByRole("searchbox", { name: "Search your conversations" });
+    fireEvent.change(box, { target: { value: "books" } });
+    expect(rail().queryByText("Releases")).toBeNull();
+    expect(rail().getByText("Month-end questions")).toBeTruthy();
+    expect(rail().getByText("What does the export do?")).toBeTruthy();
+    fireEvent.change(box, { target: { value: "nothing like it" } });
+    expect(rail().getByText("No conversation of yours matches.")).toBeTruthy();
+    expect(rail().queryByText("Month-end questions")).toBeNull();
+  });
+
+  it("offers the first one its title, last line, rename and delete", async () => {
+    room.sessions = [FIRST];
+    open("first");
+    expect(await rail().findByText("What does the export do?")).toBeTruthy();
+    expect(rail().getByText(/It writes a csv\./)).toBeTruthy();
+    expect(rail().queryByText("Your first conversation")).toBeNull();
+    expect(rail().getByRole("button", { name: "Rename" })).toBeTruthy();
+    expect(rail().getByRole("button", { name: "Delete" })).toBeTruthy();
+  });
+
+  it("deletes the first when the person confirms, naming no session", async () => {
+    room.sessions = [FIRST];
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    open("first-delete");
+    await rail().findByText("What does the export do?");
+    fireEvent.click(rail().getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(calls("product_session_delete")).toEqual([{ name: "product_session_delete", params: { project: "first-delete", session: "" } }]));
+    confirm.mockRestore();
+  });
+
+  it("does not keep what was half typed in the first conversation once it is deleted", async () => {
+    room.sessions = [FIRST];
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    open("first-draft");
+    await rail().findByText("What does the export do?");
+    const box = () => screen.getByLabelText("Message the product role") as HTMLTextAreaElement;
+    fireEvent.change(box(), { target: { value: "half a thought" } });
+    fireEvent.input(box());
+    fireEvent.click(rail().getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(box().value).toBe(""));
+    fireEvent.click(screen.getByText("# Project room"));
+    fireEvent.click(rail().getByText("What does the export do?"));
+    expect(box().value).toBe("");
+    confirm.mockRestore();
+  });
+
+  it("leaves the room as it was when a conversation is deleted while the room is open", async () => {
+    room.sessions = [FIRST];
+    localStorage.setItem("bf.prod.room", "1");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    open("room-delete");
+    await rail().findByText("What does the export do?");
+    const box = () => screen.getByLabelText("Message the product role") as HTMLTextAreaElement;
+    fireEvent.change(box(), { target: { value: "to the room" } });
+    fireEvent.input(box());
+    const before = box();
+    fireEvent.click(rail().getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(calls("product_session_delete")).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 30));
+    // the room's own box, not one opened again (that would restore the draft and hide the difference)
+    expect(box()).toBe(before);
+    expect(box().value).toBe("to the room");
+    expect(room.opened.at(-1)).toBe("room-delete room");
+    confirm.mockRestore();
+  });
+
+  it("does not save a name left as it was, and saves a changed one", async () => {
+    room.sessions = [FIRST];
+    open("rename");
+    await rail().findByText("What does the export do?");
+    fireEvent.click(rail().getByRole("button", { name: "Rename" }));
+    const box = rail().getByLabelText("Conversation name");
+    fireEvent.blur(box);
+    expect(calls("product_session_rename")).toEqual([]);
+    fireEvent.click(rail().getByRole("button", { name: "Rename" }));
+    const again = rail().getByLabelText("Conversation name");
+    fireEvent.change(again, { target: { value: "Export" } });
+    fireEvent.blur(again);
+    await waitFor(() => expect(calls("product_session_rename")).toEqual([{ name: "product_session_rename", params: { project: "rename", session: "", title: "Export" } }]));
+  });
+
+  it("says why a rename was refused", async () => {
+    room.sessions = [OTHER];
+    room.refuse = "a conversation is not renamed while it is answered";
+    open("refused");
+    await rail().findByText("Month-end questions");
+    fireEvent.click(rail().getByRole("button", { name: "Rename" }));
+    const box = rail().getByLabelText("Conversation name");
+    fireEvent.change(box, { target: { value: "Other" } });
+    fireEvent.blur(box);
+    await waitFor(() => expect(useToasts.getState().toasts.map((x) => x.body)).toContain("a conversation is not renamed while it is answered"));
+  });
+
+  it("names the first conversation in the head by its title", async () => {
+    room.sessions = [FIRST];
+    open("head");
+    expect(await screen.findByRole("heading", { name: "What does the export do?" })).toBeTruthy();
   });
 });
 
