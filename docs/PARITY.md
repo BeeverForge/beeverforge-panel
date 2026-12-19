@@ -1,4 +1,4 @@
-﻿# Parity with the core's `panel.html`
+# Parity with the core's `panel.html`
 
 Every capability of the core's `beeverforge/api/panel.html`, and where it is in this panel. The switch ([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)) waits on this audit ([ADR-0059](https://github.com/BeeverForge/beeverforge-oss/blob/main/docs/adr/0059-the-react-panel-replaces-panel-html.md)); it was asked for in [#12](https://github.com/BeeverForge/beeverforge-panel/issues/12).
 
@@ -40,11 +40,11 @@ Rows marked `post-pin` or `needs newer contract` also need `contract/core-ref` t
 |---|---|---|---|---|---|---|
 | A. Shell, sign-in and the floor | 64 | 34 | 9 | 16 | 4 | 1 |
 | B. A line's page and the tech lead | 70 | 46 | 5 | 17 | 2 | 0 |
-| C. The board, cards, previews and pull requests | 73 | 43 | 3 | 18 | 9 | 0 |
+| C. The board, cards, previews and pull requests | 73 | 44 | 3 | 18 | 8 | 0 |
 | D. Logs and costs | 59 | 31 | 9 | 13 | 6 | 0 |
-| E. The product room and its chat | 88 | 43 | 4 | 21 | 20 | 0 |
+| E. The product room and its chat | 88 | 40 | 4 | 23 | 21 | 0 |
 | X. Found through the core's guard tests | 10 | 4 | 1 | 2 | 3 | 0 |
-| **All** | **364** | **201** | **31** | **87** | **44** | **1** |
+| **All** | **364** | **199** | **31** | **89** | **44** | **1** |
 
 ## Gaps and the issues that close them
 
@@ -72,7 +72,7 @@ Every `partial` and `missing` row is in exactly one issue.
 | [#84](https://github.com/BeeverForge/beeverforge-panel/issues/84) | Medium | Searching a run's log misses lines and then says there is no journal; long logs are cut silently | D14, D18, D19, D21, D25, B66 |
 | [#85](https://github.com/BeeverForge/beeverforge-panel/issues/85) | Medium | The runs list and an empty log lost the count, the date and what to do next | D4, D5, D8, D11, D13, D23, D24, B23, B25 |
 | [#86](https://github.com/BeeverForge/beeverforge-panel/issues/86) | Medium | Product-role calls are counted as tasks and their spend is not shown apart | D35, D38, D39, D40, D42, D43 |
-| [#87](https://github.com/BeeverForge/beeverforge-panel/issues/87) | Medium | After saving a card, a person cannot tell what happened | C24, C26, C28, C29 |
+| [#87](https://github.com/BeeverForge/beeverforge-panel/issues/87) | Medium | After saving a card, a person cannot tell what happened | C24, C26, C29 |
 | [#88](https://github.com/BeeverForge/beeverforge-panel/issues/88) | Medium | A card offers controls the server refuses, and hides one it would accept | C31, C34, C36 |
 | [#89](https://github.com/BeeverForge/beeverforge-panel/issues/89) | Medium | The board does not say when it is old, pulls focus back to a moved card, and alarms on the wrong column | C5, C10 |
 | [#90](https://github.com/BeeverForge/beeverforge-panel/issues/90) | Medium | On a board whose references are not numbers, a card and its preview cannot be opened | C39, C60 |
@@ -302,7 +302,7 @@ New paths are under `src/` unless they start with `docker/` or are root document
 | C25 | A card pickup would refuse can still be saved | 5632, 5788 | board/CardForm.tsx:164-169, 194 | same |  | test_the_board_is_a_page_on_the_panel.py |
 | C26 | After creating, land on the new card | 5878-5886 | board/CardForm.tsx:89; board/useBoard.ts:49-58 | partial | Drawer closes to the board. Server sentence is toasted, no warning tone when pickup would refuse. NO WRITTEN REASON. | test_a_pending_card_save_is_one_submission.py |
 | C27 | A failed or refused save keeps the draft; one submission while pending | 5831-5876 | board/CardForm.tsx:85-90, 194; src/ui/Button.tsx:32 | same | Toast title is broken: "Card creat - not done" / "Card sav - not done" (useBoard.ts:56). | test_a_pending_card_save_is_one_submission.py; test_a_card_save_network_failure_is_visible.py |
-| C28 | A lost response says "not confirmed" and offers new cards with the same title | 5726-5740, 5841-5861 | - | missing | New says "not done" although the write may have landed; retry can duplicate. Searched `candidate`, `unconfirmed`. | test_an_unconfirmed_create_offers_new_matching_cards.py; test_a_card_save_network_failure_is_visible.py |
+| C28 | A lost response says "not confirmed" and offers new cards with the same title | 5726-5740, 5841-5861 | board/CardForm.tsx:57-70, 205-262, 519-585; e2e/lost-save.spec.ts | same | Said at once; the board is then read again (8 s), and only cards that were not on it when the form opened are offered, as possibly not the person's, each openable (closing the draft) but not while a retry is on its way. A board that cannot be read again, or was not read when the form opened, says nothing about matches. An edit whose answer was lost still lists the cards of its title. | test_an_unconfirmed_create_offers_new_matching_cards.py; test_a_card_save_network_failure_is_visible.py |
 | C29 | A partly applied edit says so and shows the card as it now is | 5867-5875 | board/useBoard.ts:49-58 | partial | Server sentence shown, but titled "not done", form stays open, nothing re-read. | test_a_pending_card_save_is_one_submission.py |
 | C30 | Edit a card without losing text: fields only when they hold all of it, else as written | 5674, 5801-5826 | board/CardForm.tsx:34-51, 57-59, 104 | partial | Own client parser: wrapped bullets and scenarios split into several criteria, prose under criteria becomes bullets, a repeated heading overwrites. Save rewrites the card. "Write it in sections" on unparseable text empties it. | test_the_board_is_a_page_on_the_panel.py |
 | C31 | Edit offered only where it can work, with the reason otherwise | 5790-5792, 6033-6034 | board/CardDrawer.tsx:65-69 | partial | Offered on product-role cards (server refuses on save). Hidden on started cards with no "say it on the thread" sentence. | test_a_card_nobody_started_can_be_closed_and_removed.py |
