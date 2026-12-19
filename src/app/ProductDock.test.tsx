@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { productDockOffered } from "./lines";
+import { dockReadsProducts, productDockOffered } from "./lines";
 import { MoreMenu } from "./MoreMenu";
 import { ProductDock } from "./ProductDock";
 import { useDockOpen } from "./useDockOpen";
@@ -71,6 +71,19 @@ describe("where the dock is offered", () => {
   it("not for a project the product list does not hold, and still while that list is unread", () => {
     expect(productDockOffered({ ...base, products: ["harbour"] })).toBe(false);
     expect(productDockOffered({ ...base, products: undefined })).toBe(true);
+  });
+});
+
+describe("what the shell reads for the dock", () => {
+  const base = { line: "quayside", known: true, noProduct: false, path: "/p/quayside/board" };
+  it("reads the product list on a project's pages, and nothing of it in the product room (#269)", () => {
+    expect(dockReadsProducts(base)).toBe(true);
+    for (const path of ["/p/quayside/product", "/p/quayside/product/requirements", "/product/quayside"]) expect(dockReadsProducts({ ...base, path })).toBe(false);
+  });
+  it("reads nothing before the credential is known, on the floor, or for a credential without the product area", () => {
+    expect(dockReadsProducts({ ...base, known: false })).toBe(false);
+    expect(dockReadsProducts({ ...base, line: undefined, path: "/" })).toBe(false);
+    expect(dockReadsProducts({ ...base, noProduct: true })).toBe(false);
   });
 });
 

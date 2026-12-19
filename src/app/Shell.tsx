@@ -25,7 +25,7 @@ const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ defa
 import type { FloorRead } from "../api/types";
 import { AskingAgain } from "./AskingAgain";
 import { Narration } from "./Narration";
-import { fillsTheScreen, isProductAddress, isProductRoom, productDockOffered, roomLine } from "./lines";
+import { dockReadsProducts, fillsTheScreen, isProductAddress, isProductRoom, productDockOffered, roomLine } from "./lines";
 import { LineBar } from "./LineBar";
 import { ProductDock } from "./ProductDock";
 import { useDockOpen } from "./useDockOpen";
@@ -123,7 +123,7 @@ export function Shell() {
   // THE PRODUCT DOCK (#96): on a project's pages, not the floor and not the product room, and only where
   // the credential has the product area and the project a product role. A list not read hides nothing,
   // as on the line's own bar.
-  const products = useProducts(scope.known && !scope.noProduct && line !== undefined);
+  const products = useProducts(dockReadsProducts({ line, known: scope.known, noProduct: scope.noProduct, path }));
   const dockOffered = productDockOffered({ line, known: scope.known, noProduct: scope.noProduct, path, products: products.names });
   const [dockOpen, setDockOpen] = useDockOpen(dockOffered);
   useEffect(() => {

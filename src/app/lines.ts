@@ -83,6 +83,11 @@ export function linePageOf(path: string): LinePage | undefined {
  *  it cannot open. */
 export const mayHaveProduct = (line: string, products: string[] | undefined) => !products || products.includes(line);
 
+/** Whether the shell reads the product list for the dock. Never in the product room, which offers no
+ *  dock and reads nothing the room does not need (#269): its page asks for the list itself. */
+export const dockReadsProducts = (on: { line: string | undefined; known: boolean; noProduct: boolean; path: string }) =>
+  on.line !== undefined && on.known && !on.noProduct && !isProductRoom(on.path);
+
 /** Whether a page offers the product dock (#96): a project's page that is not the product room's own,
  *  for a credential with the product area, of a project that may have a product role. A list of the
  *  products not read yet hides nothing, as the line's own bar does for its Product page. */
