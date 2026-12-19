@@ -3,7 +3,7 @@
 // factory's, and the server says so if a card is dropped there.
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { q } from "../../api/queries";
 import type { BoardCard, ColumnWindow } from "../../api/types";
@@ -32,7 +32,8 @@ export function BoardPage() {
   const board = useQuery({
     ...q.board(project, undefined, undefined, done),
     // The page that was there stays until the next one has come: Done is not drawn as loading.
-    placeholderData: keepPreviousData,
+    // Only for this project: another project's board is not drawn under it while its own is read.
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === project ? previous : undefined),
     refetchInterval: (query) => {
       const secs = query.state.data?.poll_seconds;
       return secs && secs > 0 ? secs * 1000 : false;
@@ -63,7 +64,9 @@ export function BoardPage() {
   const active = chosen.filter((l) => present.includes(l));
   const visible = (c: BoardCard) => active.length === 0 || (c.labels ?? []).some((l) => active.includes(l));
   // A chosen label the board no longer carries is dropped, so it cannot return unasked.
-  if (cards !== null && active.length !== chosen.length) setChosen(active);
+  // Not while a page past the window is read: its cards carry other labels, and a label the page
+  // does not show is not one the board no longer carries.
+  if (cards !== null && done === undefined && !board.isPlaceholderData && active.length !== chosen.length) setChosen(active);
   const windows = board.data?.windows;
   const doneWindow = windows ? (windows.done ?? null) : undefined;
   const readPage = (offset: number | null) => setPastWindow(offset === null ? null : { project, offset });
@@ -175,7 +178,7 @@ export function BoardPage() {
 
       {/* ONE DRAWER PER CARD: a draft, a reason or an edit belongs to the card it was begun on, so
           opening another card (from the find box, or Back) starts a drawer of its own. */}
-      {search.card && <CardDrawer key={`${project}\u0000${search.card}`} project={project} cardRef={search.card} preview={Boolean(search.preview)} onClose={closeDrawer} readOnly={readOnly} />}
+      {search.card && <CardDrawer key={`${project}\u0000${search.card}`} project={project} cardRef={search.card} listed={cards?.find((c) => c.ref === search.card)} preview={Boolean(search.preview)} onClose={closeDrawer} readOnly={readOnly} />}
       {search.pr && <PrDrawer project={project} pr={search.pr} onClose={closeDrawer} readOnly={readOnly} />}
       {search.create && !readOnly && <CardForm project={project} board={board.data} onClose={closeDrawer} onCreated={open} />}
     </div>

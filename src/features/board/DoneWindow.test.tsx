@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BoardCard, BoardRead, ColumnWindow } from "../../api/types";
 import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
+import { rememberedLabels } from "./boardFilter";
 import { BoardPage } from "./BoardPage";
 import { CardDrawer } from "./CardDrawer";
 
@@ -17,6 +18,9 @@ const server = vi.hoisted(() => ({
   /** What each read of the board answers, by `done_offset` (`-1` for no `done`). */
   board: (_offset: number): unknown => ({}),
   search: {} as Record<string, string>,
+  /** The project the page is on, and a read of `beta`'s board that waits for this. */
+  project: "acme",
+  held: null as Promise<void> | null,
   asked: [] as string[],
 }));
 
@@ -27,6 +31,10 @@ vi.mock("../../api/http", async (original) => ({
     const url = new URL(path, "http://panel.invalid");
     if (url.pathname === "/api/v1/projects") return [{ name: "acme" }];
     if (url.pathname === "/api/v1/whoami") return { id: "t" };
+    if (url.pathname === "/api/v1/board/beta") {
+      if (server.held) await server.held;
+      return { board: true, columns: ["To Do"], column_keys: ["backlog"], backlog_column: "To Do", cards: [{ ref: "50", column: "To Do", title: "Beta card" }], windows: {} };
+    }
     if (url.pathname === "/api/v1/board/acme") {
       if (url.searchParams.has("card")) return { board: true, card: { ref: url.searchParams.get("card"), readable: true, title: "A card", body: "", state: "open", open: true, comments: [], words: {} } };
       return server.board(url.searchParams.get("done") === "all" ? Number(url.searchParams.get("done_offset") ?? 0) : -1);
@@ -39,7 +47,7 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
   Navigate: () => null,
   useNavigate: () => async () => {},
-  useParams: () => ({ project: "acme" }),
+  useParams: () => ({ project: server.project }),
   useSearch: () => server.search,
 }));
 
@@ -67,6 +75,9 @@ const done = () => screen.findByRole("region", { name: /^Done/ });
 beforeEach(() => {
   server.asked = [];
   server.search = {};
+  server.project = "acme";
+  server.held = null;
+  localStorage.clear();
 });
 afterEach(cleanup);
 
@@ -172,6 +183,56 @@ describe("reading the delivered cards past the window", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 });
+describe("a page of delivered cards is the project's own", () => {
+  const page = (client: QueryClient) => (
+    <QueryClientProvider client={client}>
+      <WordsContext.Provider value={WORDS}>
+        <BoardPage />
+      </WordsContext.Provider>
+    </QueryClientProvider>
+  );
+
+  it("does not draw one project's board under another while the other is read", async () => {
+    server.board = () => BOARD([card(1, "To Do"), card(2, "Done")], { done: window({ shown: 1, total: 1, said: "1 delivered in the last 14 days, 1 in all" }) });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(page(client));
+    await done();
+    // The person goes to another project, whose board is not yet read.
+    let answer = () => {};
+    server.held = new Promise<void>((resolve) => (answer = resolve));
+    server.project = "beta";
+    view.rerender(page(client));
+    await waitFor(() => expect(server.asked).toContain("/api/v1/board/beta"));
+    expect(screen.queryByText("Card 1")).toBeNull();
+    expect(screen.queryByRole("region", { name: /^Done/ })).toBeNull();
+    answer();
+    expect(await screen.findByText("Beta card")).toBeTruthy();
+  });
+
+  it("gives the open card's drawer the card as the page lists it, when it is on a page past the window", async () => {
+    server.search = { card: "10" };
+    server.board = (offset) =>
+      offset < 0
+        ? BOARD([card(1, "To Do"), card(2, "Done")], { done: window({ shown: 1, total: 41, said: "1 delivered in the last 14 days, 41 in all" }) })
+        : BOARD([card(1, "To Do"), { ...card(10, "Done"), areas: ["billing"], areas_said: "touches billing" }], { done: window({ shown: 30, total: 41, days: null, more: true, said: "30 delivered shown, newest first, 41 in all" }) });
+    draw();
+    await screen.findByRole("dialog");
+    expect(document.querySelector('[data-part="areas"]')).toBeNull();
+    fireEvent.click(within(await screen.findByRole("region", { name: /^Done/, hidden: true })).getByRole("button", { name: "Show every delivered card", hidden: true }));
+    await waitFor(() => expect(document.querySelector('[data-part="areas"]')?.textContent).toContain("touches billing"));
+  });
+  it("does not forget a remembered label because the page past the window does not show it", async () => {
+    localStorage.setItem("bf.board.labels.acme", JSON.stringify(["bug"]));
+    server.board = (offset) =>
+      offset < 0
+        ? BOARD([card(1, "To Do"), card(2, "Done", ["bug"])], { done: window({ shown: 1, total: 41, said: "1 delivered in the last 14 days, 41 in all" }) })
+        : BOARD([card(1, "To Do"), card(10, "Done")], { done: window({ shown: 30, total: 41, days: null, more: true, said: "30 delivered shown, newest first, 41 in all" }) });
+    draw();
+    fireEvent.click(within(await done()).getByRole("button", { name: "Show every delivered card" }));
+    await screen.findByRole("region", { name: /^Done, 30 delivered shown/ });
+    expect(rememberedLabels("acme")).toEqual(["bug"]);
+  });
+});
 // The areas a card touches are the board read's, drawn in the drawer in the server's sentence.
 describe("a card's areas in its drawer", () => {
   const open = (c: BoardCard) => {
@@ -194,6 +255,18 @@ describe("a card's areas in its drawer", () => {
     });
     expect([...part.querySelectorAll("span span")].map((x) => x.textContent)).toEqual(["billing", "reports"]);
     expect(part.textContent).toContain("touches billing and reports, as the card says");
+  });
+
+  it("shows the areas of a card that is on a page of delivered cards the drawer's own read does not hold", async () => {
+    server.board = () => BOARD([], {});
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <WordsContext.Provider value={WORDS}>
+          <CardDrawer project="acme" cardRef="7" listed={{ ...card(7, "Done"), areas: ["billing"], areas_said: "touches billing" }} preview={false} onClose={() => {}} />
+        </WordsContext.Provider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(document.querySelector('[data-part="areas"]')?.textContent).toContain("touches billing"));
   });
 
   it("says nothing of areas when the server has none to say", async () => {

@@ -21,13 +21,19 @@ test("Done says what its window holds, and its older delivered cards are read a 
   await expect(done.locator("[data-card]")).toHaveCount(30);
   await expect(done.getByRole("button", { name: "Newer" })).toHaveCount(0);
 
-  await done.getByRole("button", { name: "Older" }).click();
-  await expect(said).toHaveText(`${all - 30} delivered shown, from number 31, newest first, ${all} in all`);
-  await expect(done.locator("[data-card]")).toHaveCount(all - 30);
-  // The cards of the record are listed and paged; the rest of the board is as it was.
+  // Every page is read in turn, whatever the seed holds: each says where it starts, and the last has
+  // no Older. What was shown over all of them is everything delivered.
+  let offset = 0;
+  let shown = 30;
+  while ((await done.getByRole("button", { name: "Older" }).count()) > 0) {
+    offset += 30;
+    await done.getByRole("button", { name: "Older" }).click();
+    await expect(said).toHaveText(new RegExp(`^\\d+ delivered shown, from number ${offset + 1}, newest first, ${all} in all$`));
+    shown += Number(/^(\d+) delivered/.exec((await said.textContent()) ?? "")![1]);
+  }
+  expect(shown).toBe(all);
+  // The rest of the board is as it was.
   await expect(page.getByRole("region", { name: /^Backlog/ })).toBeVisible();
-  await expect(done.getByRole("button", { name: "Older" })).toHaveCount(0);
-
   await done.getByRole("button", { name: "Only the recent ones" }).click();
   await expect(said).toHaveText(WINDOW);
 });

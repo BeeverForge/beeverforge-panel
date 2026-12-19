@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
+import type { BoardCard } from "../../api/types";
 import { useScope } from "../../api/scope";
 import { ago, exactly, useNow } from "../../live/clock";
 import { Dialog, DialogActions } from "../../ui/Dialog";
@@ -22,7 +23,7 @@ import { previewUnit } from "./previewUnit";
 import s from "./board.module.css";
 import f from "../answer/answers.module.css";
 
-export function CardDrawer({ project, cardRef, preview, onClose, readOnly = false }: { project: string; cardRef: string; preview: boolean; onClose: () => void; readOnly?: boolean }) {
+export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnly = false }: { project: string; cardRef: string; /** The card as the page lists it, which may be on a page of delivered cards the drawer's own read of the board does not hold. */ listed?: BoardCard; preview: boolean; onClose: () => void; readOnly?: boolean }) {
   const ref = cardRef.replace(/^#/, "");
   // The read takes the reference as the board gave it; a key such as `PROJ-12` must not gain a `#`
   // that a tracker's URL would take for a fragment.
@@ -62,7 +63,7 @@ export function CardDrawer({ project, cardRef, preview, onClose, readOnly = fals
 
   // Where the board holds this card, and the queue it could go to: only an open card nobody has
   // started, still in the backlog, is offered the move. The server has the last word on a move.
-  const onBoard = board.data?.cards?.find((x) => x.ref === ref);
+  const onBoard = board.data?.cards?.find((x) => x.ref === ref) ?? listed;
   const column = onBoard?.column ?? "";
   // What the board says of the areas the card touches, in the server's sentence: a card the board
   // read does not carry them when the server had nothing to say.
