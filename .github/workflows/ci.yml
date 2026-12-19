@@ -196,6 +196,55 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
 
+  # The stage (#22): the panel, as its image serves it, in front of a real core, a real engine and a
+  # worker whose agent is a scripted harness that calls no model (scripts/stage.bash,
+  # stage/harness-scripted). Nothing in this job is simulated, and the specs it runs are the ones
+  # under e2e/stage/. Linux only: the stage and the image are.
+  #
+  # NOT YET REQUIRED BY `check`. The job installs the core from GitHub, downloads the engine's CLI and
+  # waits on a real engine's timers, so a failure of it may be the network's or the engine's and not
+  # the panel's. It is listed on a pull request and reviewed, but does not block a merge until it has
+  # been green on every pull request and every push to `main` for two weeks; then `check` adds it to
+  # `needs` and to its test below, in the pull request that records the history it relied on.
+  stage:
+    name: stage
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PANEL_IMAGE: beeverforge-panel:ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install panel dependencies
+        run: npm run setup
+      - name: Build the panel's image
+        id: build
+        run: docker build -f docker/Dockerfile -t "$PANEL_IMAGE" .
+      # As in `e2e` (#251).
+      - name: Apt reads Ubuntu's archive only, where Chromium's dependencies come from
+        id: apt
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sudo bash scripts/apt-archive-only.bash
+      - name: Install Chromium
+        id: chromium
+        if: ${{ !cancelled() && steps.apt.outcome == 'success' }}
+        run: npx playwright install --with-deps chromium
+      # The script starts the stage from an empty environment, puts the image in front of it, runs
+      # the specs and stops everything, whatever the verdict.
+      - name: Exercise the panel on the stage
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: node scripts/ci-stage.mjs
+      - name: Retain browser failure artifacts
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-stage
+          path: test-results/
+          if-no-files-found: ignore
+
   # Keep the ruleset's required context stable. A failed, skipped or cancelled platform, E2E or
   # image run must never make this required check green.
   check:

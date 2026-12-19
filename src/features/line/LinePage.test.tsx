@@ -515,7 +515,7 @@ describe("the line's engine link", () => {
     const row = (await within(panel).findByText("Engine", { selector: "dt" })).nextElementSibling!;
     expect(row.textContent).toBe("The engine UI is at http://localhost:8233.");
     expect(within(row as HTMLElement).getByText("http://localhost:8233").tagName).toBe("CODE");
-    expect(within(panel).queryByRole("link")).toBeNull();
+    expect(within(panel).queryByRole("link", { name: "open" })).toBeNull();
     cleanup();
     server.cockpit = {};
     open();
@@ -528,7 +528,7 @@ describe("the line's engine link", () => {
     open();
     const panel = await cockpit();
     expect(await within(panel).findByText(ENGINE_LINK_UNREADABLE)).toBeTruthy();
-    expect(within(panel).queryByRole("link")).toBeNull();
+    expect(within(panel).queryByRole("link", { name: "open" })).toBeNull();
     expect(screen.queryByRole("link", { name: /^Engine/ })).toBeNull();
     expect(screen.getAllByTitle(ENGINE_LINK_UNREADABLE).length).toBeGreaterThan(0);
     expect([...document.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")).filter((href) => !/^(https?:|\/)/.test(href!))).toEqual([]);

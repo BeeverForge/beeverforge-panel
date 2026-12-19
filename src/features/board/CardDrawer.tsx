@@ -17,6 +17,7 @@ import { RereadNote } from "./RereadNote";
 import { queueOf } from "./columns";
 import { CardForm } from "./CardForm";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
+import { Evidence } from "../answer/Evidence";
 import { DecisionFacts } from "../answer/DecisionFacts";
 import { Preview } from "./Preview";
 import { previewUnit } from "./previewUnit";
@@ -143,6 +144,7 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
           {!readOnly && need && needKind && (
             <div className={s.needAsk}>
               <p className={s.sub}>{questionOf(needKind, need, waitingJob)}</p>
+              <Evidence need={need} job={waitingJob} />
               {needKind === "decision" && <DecisionFacts need={need} job={waitingJob} />}
               <Answers project={project} issue={ref} kind={needKind} need={need} job={waitingJob} />
             </div>
@@ -189,7 +191,7 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
           {c.open === false && byProduct && <p className={s.sub}>This card was opened by the product role: ask the product role to reopen it.</p>}
           {c.open !== false && c.started && <p className={s.sub}>A job has started this card: say it on the thread below, which the job reads.</p>}
 
-          {!readOnly && <Preview project={project} unit={previewUnit(ref)} autoOpen={preview} />}
+          {!readOnly && <Preview project={project} unit={previewUnit(ref)} autoOpen={preview} walk={preview} />}
 
           <section>
             <h3 className={s.h3}>Thread</h3>

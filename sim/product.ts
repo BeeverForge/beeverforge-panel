@@ -30,6 +30,28 @@ interface Staged {
   typed: string;
   /** What a yes records. */
   records: string;
+  /** The requirement a draft stages, whole, as the core's `engine.proposal_frame` frames it. */
+  proposal: Record<string, unknown> | null;
+}
+
+/**
+ * THE REQUIREMENT A DRAFT STAGES, as the core frames it at 9d040c7d (`engine.proposal_of`, then
+ * `proposal_frame`): title, every criterion, the open questions, the summary as a list of lines, the
+ * record's language, `relations` (what it supersedes and affects) and `related` (the requirements it
+ * relies on, narrows, repeats or reverses, each `{number, kind, text}`). It is the same object in the
+ * reply's `proposal` and in `staged.proposal`, and in the history's `staged`.
+ */
+function requirementOf(what: string): Record<string, unknown> {
+  const title = `${what.charAt(0).toUpperCase()}${what.slice(1)}`;
+  return {
+    title,
+    criteria: ["I will draft the criteria with you before anything is built."],
+    questions: [],
+    summary: [title],
+    record_language: "en",
+    relations: { supersedes: [], affects: [] },
+    related: [],
+  };
 }
 
 interface Conversation {
@@ -144,10 +166,10 @@ export class ProductRoom {
     this.broadcast(c, { kind: "presence", product: project, state: "answering", ahead: 0 });
     // `proposal`, `batch`, `took_s`, `filed` and `performed` are required on a reply since core 9d040c7d
     // (a conversation that stages none of them says so: null, null, null, [], []).
-    this.broadcast(c, { kind: "reply", product: project, seq: this.seq++, id, text, type: "answer", in_reply_to: inReplyTo, options: staged ? { token: staged.token, approve: staged.approve, reject: staged.reject, typed: staged.typed } : null, proposal: null, batch: null, final: true, took_s: null, filed: [], performed: [] });
+    this.broadcast(c, { kind: "reply", product: project, seq: this.seq++, id, text, type: "answer", in_reply_to: inReplyTo, options: staged ? { token: staged.token, approve: staged.approve, reject: staged.reject, typed: staged.typed } : null, proposal: staged?.proposal ?? null, batch: null, final: true, took_s: null, filed: [], performed: [] });
     if (staged) {
       c.staged = staged;
-      this.broadcast(c, { kind: "staged", product: project, staged: { token: staged.token, approve: staged.approve, reject: staged.reject } });
+      this.broadcast(c, { kind: "staged", product: project, staged: { token: staged.token, approve: staged.approve, reject: staged.reject, proposal: staged.proposal } });
     }
     this.broadcast(c, { kind: "presence", product: project, state: "idle", ahead: 0 });
   }
@@ -179,7 +201,7 @@ export class ProductRoom {
           ? { audience: "project", kind: "room", readers: "Everybody in the project can read this conversation and write in it." }
           : { audience: "owner", kind: "private", readers: "Only you can read this conversation. Nobody else in the project sees it unless you share it." };
         send({ kind: "subscribed", project, product: project, private: !room, room, session, audience });
-        send({ kind: "history", product: project, turns: current.turns.slice(-40), staged: s ? { token: s.token, approve: s.approve, reject: s.reject } : null, earlier: current.turns.length > 40 ? "40" : "" });
+        send({ kind: "history", product: project, turns: current.turns.slice(-40), staged: s ? { token: s.token, approve: s.approve, reject: s.reject, proposal: s.proposal } : null, earlier: current.turns.length > 40 ? "40" : "" });
         return;
       }
       if (m.kind === "earlier" && current) {
@@ -211,7 +233,7 @@ export class ProductRoom {
       const what = text.replace(/^@?\w+[,:]?\s*/i, "").replace(/[.?!]+$/, "");
       return [
         `I can write that down as a requirement:\n\n**${what.charAt(0).toUpperCase()}${what.slice(1)}**\n\n- Asked by: you\n- What must be true: I will draft the criteria with you before anything is built.\n\nIt lands as *proposed*; nothing is built until somebody accepts it.`,
-        { token: randomUUID(), approve: "Confirm and record", reject: "Do not record", typed: "Or just reply yes or no.", records: `a proposed requirement — "${what}"` },
+        { token: randomUUID(), approve: "Confirm and record", reject: "Do not record", typed: "Or just reply yes or no.", records: `a proposed requirement — "${what}"`, proposal: requirementOf(what) },
       ];
     }
     if (/status|where|progress|doing|shipped|done/i.test(text)) {
