@@ -165,6 +165,18 @@ test("For you draws the agenda, read when the page opens and never on a clock", 
   expect(paths.filter((p) => p === "/api/act/product_agenda"), "the agenda was read on a clock").toHaveLength(1);
 });
 
+// Core: tests/test_accepting_what_the_code_already_does_files_nothing.py (#102): the yes says what it does
+test("accepting a requirement read from the code says no work is filed, and the button says how many are written down", async ({ page }) => {
+  const said: string[] = [];
+  page.on("dialog", (d) => void (said.push(d.message()), d.dismiss()));
+  await page.goto(`/p/${PRODUCT}/product`);
+  await expect(viewButton(page, "Requirements")).toHaveAttribute("title", /^Requirements: \d+ written down$/);
+  const requirements = await part(page, "Requirements");
+  await requirements.getByRole("listitem").filter({ hasText: "read from the code" }).getByRole("button", { name: "Accept" }).click();
+  await expect.poll(() => said.length).toBe(1);
+  expect(said[0]).toMatch(/no work is filed/);
+});
+
 // Core: tests/test_events_and_the_agenda.py
 test("the Cards view is read again when it is opened again, and never on a clock", async ({ page }) => {
   await page.clock.install();
