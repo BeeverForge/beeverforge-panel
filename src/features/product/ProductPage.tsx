@@ -346,16 +346,21 @@ function ProductStatus({ project }: { project: string }) {
 
 /** The switch for the product's views, in the conversation's head. For you first, with what waits
  *  for the person counted; the others are named, and drop their words where the head is narrow. */
-function PanelSwitch({ panel, agenda, onOpen }: { panel: PanelId | ""; agenda: Read<{ items?: Record<string, string>[] }>; onOpen: (id: PanelId) => void }) {
+function PanelSwitch({ panel, agenda, onOpen }: { panel: PanelId | ""; agenda: Read<{ items?: Record<string, string>[]; unread?: string }>; onOpen: (id: PanelId) => void }) {
   const items = agenda.data?.data?.items;
+  // The read failed outright: there is no count to give. Where the server lists and says the parked
+  // cards could not be read (`partial`), the count stays what was listed and the mark and the
+  // server's sentence stand beside it, so the button keeps its name "For you N waiting".
   const unread = !agenda.isPending && !items;
+  const said = agenda.data?.data?.unread;
+  const partial = !!items && typeof said === "string" && said !== "";
   const count = items?.length ?? 0;
   // The panel is drawn only while open: a closed one is not named as what the buttons control.
   const controls = panel ? "product-panel" : undefined;
   return (
     <nav className={s.panelSwitch} aria-label="The product">
-      <button type="button" className={`${s.pbtn} ${s.forYou}`} data-panel="you" data-waiting={count > 0 || undefined} aria-pressed={panel === "you"} aria-controls={controls} onClick={() => onOpen("you")}>
-        {unread ? <Icon name="alert" size={14} /> : <Dot tone={count ? "alarm" : "idle"} />}
+      <button type="button" className={`${s.pbtn} ${s.forYou}`} data-panel="you" data-waiting={count > 0 || undefined} aria-pressed={panel === "you"} aria-controls={controls} title={partial ? said : undefined} onClick={() => onOpen("you")}>
+        {unread || partial ? <Icon name="alert" size={14} /> : <Dot tone={count ? "alarm" : "idle"} />}
         <span className={s.lbl}>For you</span>
         {agenda.isPending ? (
           <>
@@ -985,15 +990,23 @@ function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, 
 }
 
 function Agenda({ project, onCard, onTalk }: { project: string; onCard: (ref: string) => void; onTalk: (at: string, session: string) => void }) {
-  const read = useAct<{ items?: Record<string, string>[]; about?: string; empty?: string }>("product_agenda", project);
+  const read = useAct<{ items?: Record<string, string>[]; about?: string; empty?: string; unread?: string }>("product_agenda", project);
   if (read.isPending) return <Skeleton w="100%" h={80} />;
   const d = read.data?.data;
   if (!d?.items) return <Note tone="alarm">{read.error?.message || read.data?.message || "What is owed could not be read just now."}</Note>;
+  // THE PARKED CARDS THAT COULD NOT BE READ ARE SAID, never "nothing is waiting" (core #482,
+  // ADR-0041): the server says it (`unread`) beside what it could list, and what it lists stays.
+  const unread = typeof d.unread === "string" ? d.unread : "";
   return (
     <>
       {d.about && <p className={s.about}>{d.about}</p>}
+      {unread && (
+        <div data-unread>
+          <Note tone="alarm">{unread}</Note>
+        </div>
+      )}
       {!d.items.length ? (
-        <Note>{d.empty || "Nothing is waiting on you here."}</Note>
+        unread ? null : <Note>{d.empty || "Nothing is waiting on you here."}</Note>
       ) : (
         <ol className={s.reqs}>
           {d.items.map((i, n) => (

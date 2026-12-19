@@ -228,6 +228,21 @@
     flex-direction: column;
     gap: 8px;
   }
+  /* What a parked card's stop means to a viewer who cannot act on the board: the server's sentences,
+     and the link to where it is answered. */
+  .parkedStop {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    border-left: 3px solid var(--alarm);
+    font-size: var(--t-13);
+    line-height: 1.45;
+    color: var(--text-2);
+  }
+  .parkedStop p {
+    margin: 0;
+  }
   .engineChip {
     display: inline-flex;
     align-items: center;
