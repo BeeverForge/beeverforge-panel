@@ -1,0 +1,38 @@
+# The stage
+
+A real core API, a real engine and a real worker on one machine, whose coding agent calls no model.
+The browser suite's tests put cards on it through `/api/act/*`, as the panel's own buttons do, and
+the panel shows what the core says (BeeverForge/beeverforge-panel#22). It is test tooling: nothing
+here is in the panel's image, and the panel gains no runtime dependency from it.
+
+```bash
+bash scripts/stage.bash up      # prints STAGE_API=http://127.0.0.1:18787
+bash scripts/stage.bash down    # stops everything it started, deletes what it wrote
+npm run e2e:stage               # up, the panel in front of it, the specs of e2e/stage/, down
+```
+
+Linux only (on Windows, inside WSL). `up` takes about a minute: the core at `contract/core-ref`
+with its `runtime` extra in a venv of its own, the Temporal CLI at a pinned version with its
+checksum checked, the add-on below, a project on a throwaway repository with `merge_policy: human`,
+`beeverforge box prove`, then `beeverforge up`. It starts from an empty environment and refuses to
+start when the caller's holds a `BEEVERFORGE_*`, `TEMPORAL_*`, `GH_*`, `GITHUB_*`, model-provider or
+cloud-credential variable; see the head of `scripts/stage.bash`.
+
+## The scripted harness
+
+`harness-scripted/` is a plugin on the core's public `harness` axis (the entry point
+`harness.scripted`, and a `scripted` binary because `doctor` and `box prove` look for one). It
+answers what the core asks of a harness with fixed, valid answers: the sizer's verdict, the
+reviewer's verdict, and a commit of one file.
+
+**A card chooses its outcome in its own text**, with a line `scripted-outcome: <name>` (no line is
+`delivers`). The core hands every pass the card's text, so nothing is shared between cards, and two
+cards with different outcomes never race. A name nobody defined fails the pass and says which names
+exist.
+
+| Outcome | What happens | Where the job stops |
+|---|---|---|
+| `delivers` | sized as fit, one file written, the review approves | the merge gate (`awaiting_your_merge`) |
+
+One lane holds one card at the gate, so a spec settles its card (merge or discard) before the next
+spec's card can start: `stageCard(...).settle()` in `e2e/stage/stage.ts` does it after a failure.
