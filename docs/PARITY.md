@@ -77,7 +77,6 @@ Every `partial` and `missing` row is in exactly one issue.
 | [#89](https://github.com/BeeverForge/beeverforge-panel/issues/89) | Medium | The board does not say when it is old, pulls focus back to a moved card, and alarms on the wrong column | C5, C10 |
 | [#90](https://github.com/BeeverForge/beeverforge-panel/issues/90) | Medium | On a board whose references are not numbers, a card and its preview cannot be opened | C39, C60 |
 | [#93](https://github.com/BeeverForge/beeverforge-panel/issues/93) | Medium | The System tab shows blank lines and almost none of the map | E50, E51, E52 |
-| [#94](https://github.com/BeeverForge/beeverforge-panel/issues/94) | Medium | Files sent in a conversation cannot be opened, filed into the product or discarded | E81, E82, E83, E84, E85, E86 |
 | [#95](https://github.com/BeeverForge/beeverforge-panel/issues/95) | Medium | A pending item does not take the person to where it is answered | E29, E30 |
 | [#416](https://github.com/BeeverForge/beeverforge-panel/issues/416) | Medium | A message sent from the dock cannot carry a card or pull request, because their drawers are modal | E88 |
 | [#97](https://github.com/BeeverForge/beeverforge-panel/issues/97) | Medium | The product room goes stale or hides failed reads | E18, E31, E32, E48, E62 |

@@ -3840,6 +3840,19 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** RequirementStatusWord */
+        RequirementStatusWord: {
+            /** Status */
+            status?: string | null;
+            /** Meaning */
+            meaning?: string | null;
+            /** Allows */
+            allows?: string | null;
+            /** Acts */
+            acts?: string[] | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** RoundsToggle */
         RoundsToggle: {
             /** Rounds */
@@ -3863,7 +3876,11 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** SentFile */
+        /**
+         * SentFile
+         * @description One file sent in a conversation. `filed` is the path a person filed it to in the context
+         *     repository, `""` when nobody did (`product.attachments.listed_in`) — a path, not a flag.
+         */
         SentFile: {
             /** Id */
             id?: string | null;
@@ -3874,7 +3891,7 @@ export interface components {
             /** Size */
             size?: number | null;
             /** Filed */
-            filed?: boolean | null;
+            filed?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -4434,6 +4451,8 @@ export interface components {
          *     the name this deployment gives its panel; the rest is the same on every deployment of a
          *     version, and is committed as `docs/reference/vocabulary.json`. `attention` lists the states
          *     that need a person, and `stream_ended` the name of the event a stream ends with.
+         *     `requirement_statuses` says, for each status of a requirement in the order a list is read, what
+         *     it means, what it allows in words and the acts it allows by their catalogue names.
          */
         VocabularyRead: {
             /** Brand */
@@ -4455,6 +4474,8 @@ export interface components {
             merge_wait?: components["schemas"]["MergeWaitWords"] | null;
             /** Stream Ended */
             stream_ended?: string | null;
+            /** Requirement Statuses */
+            requirement_statuses?: components["schemas"]["RequirementStatusWord"][] | null;
         } & {
             [key: string]: unknown;
         };

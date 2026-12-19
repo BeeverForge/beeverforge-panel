@@ -13,9 +13,10 @@ import s from "./product.module.css";
 
 type Sent = components["schemas"]["SentFile"];
 
-/** Where the product keeps a filed file: the server sends the path, or only that it was filed. */
-const filedAt = (f: Sent) => (typeof f.filed === "string" ? f.filed : "");
-const isFiled = (f: Sent) => Boolean(f.filed);
+/** Where the product keeps a filed file: the path the server sends, `""` while nobody filed it
+ *  (core #1342: a path, not a flag). */
+const filedAt = (f: Sent) => f.filed ?? "";
+const isFiled = (f: Sent) => filedAt(f) !== "";
 
 export function ConversationFiles({ project, room, session, agent }: { project: string; room: boolean; session: string; agent: string }) {
   const client = useQueryClient();

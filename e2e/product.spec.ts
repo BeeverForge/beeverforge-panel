@@ -45,21 +45,8 @@ test("a file attached in a new conversation is kept for it and goes with the mes
 test("a file sent in a conversation is opened without a token in its address, and discarded", async ({ page }) => {
   await page.goto("/p/tidepool-mobile/product");
   await page.getByRole("button", { name: "New conversation" }).click();
-  // The core at `contract/core-ref` cannot answer the conversation's files read for a file nobody has
-  // filed: it declares `filed` a boolean and sends the filed path, "" for none, so the answer fails its own
-  // response validation (HTTP 500). The list is written into what the page reads, in the shape the
-  // core's page reads (`filed`: the path, or ""), until the core answers it; the discard is the rig's own.
-  let held: { id: string; size: number } | null = null;
-  let discarded = false;
-  await page.route(
-    (url) => url.pathname === "/api/product/tidepool-mobile/attachments" && url.searchParams.has("room"),
-    // Only the list is written in: the upload is the same address, and the core answers it.
-    (route) => route.request().method() !== "GET" ? route.fallback() : route.fulfill({ json: { files: held && !discarded ? [{ id: held.id, name: "trail-map.png", type: "image/png", size: held.size, filed: "" }] : [] } }),
-  );
-  page.on("response", (r) => void (new URL(r.url()).pathname === "/api/act/product_discard_attachment" && r.ok() && (discarded = true)));
-  const kept = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/product/tidepool-mobile/attachments");
+  // The rig's core lists the conversation's files itself, with the path each was filed to (core #1342).
   await page.locator('input[type="file"]').setInputFiles({ name: "trail-map.png", mimeType: "image/png", buffer: PNG });
-  held = (await (await kept).json()) as { id: string; size: number };
   await expect(page.getByRole("list", { name: "Files for this message" }).getByRole("listitem")).toHaveAttribute("data-status", "ready");
   await page.getByLabel(/^Message /).press("Enter");
   const sent = page.getByRole("main").getByRole("list", { name: "Files" });

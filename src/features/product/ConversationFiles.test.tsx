@@ -48,7 +48,7 @@ const said = () => useToasts.getState().toasts.map((t) => `${t.title}: ${t.body}
 
 beforeEach(() => {
   hold.files = [
-    { id: A, name: "spec.docx", size: 2048, filed: false },
+    { id: A, name: "spec.docx", size: 2048, filed: "" },
     { id: B, name: "ata.pdf", size: 10, filed: "from-chat/2026-09-25-ata.pdf" },
   ];
   hold.acts = [];
