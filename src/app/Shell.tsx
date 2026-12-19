@@ -25,7 +25,7 @@ const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ defa
 import type { FloorRead } from "../api/types";
 import { AskingAgain } from "./AskingAgain";
 import { Narration } from "./Narration";
-import { dockReadsProducts, fillsTheScreen, isProductAddress, isProductRoom, productDockOffered, roomLine } from "./lines";
+import { dockReadsProducts, fillsTheScreen, isBoardAddress, isProductAddress, isProductRoom, productDockOffered, roomLine } from "./lines";
 import { LineBar } from "./LineBar";
 import { ProductDock } from "./ProductDock";
 import { AskTheProductContext } from "./askTheProductContext";
@@ -118,9 +118,13 @@ export function Shell() {
   const more = line !== undefined ? "line" : logout !== undefined || identity ? "floor" : undefined;
 
   // A credential replaced under this page (another tab) that moves the person says so.
+  // A board it leaves the person on turns read only under them, and says that instead (#435), as the
+  // core's page says the floor was replaced by "the board, read only".
   const seen = useRef<string | undefined>(undefined);
-  const [moved, setMoved] = useState<string | undefined>();
+  const wasProductOnly = useRef(false);
+  const [moved, setMoved] = useState<{ who: string; to: "room" | "board" } | undefined>();
   const moves = productOnly && !isProductAddress(path);
+  const narrowsBoard = productOnly && isBoardAddress(path);
   // THE PRODUCT DOCK (#96): on a project's pages, not the floor and not the product room, and only where
   // the credential has the product area and the project a product role. A list not read hides nothing,
   // as on the line's own bar.
@@ -133,8 +137,11 @@ export function Shell() {
     const now = JSON.stringify([me.data.id, scopes ?? null]);
     const before = seen.current;
     seen.current = now;
-    if (before !== undefined && before !== now && moves) setMoved(identity);
-  }, [me.data, scopes, moves, identity]);
+    const was = wasProductOnly.current;
+    wasProductOnly.current = productOnly;
+    const to = moves ? "room" : narrowsBoard && !was ? "board" : undefined;
+    if (before !== undefined && before !== now && to) setMoved({ who: identity, to });
+  }, [me.data, scopes, moves, narrowsBoard, productOnly, identity]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -190,7 +197,9 @@ export function Shell() {
         {moved !== undefined && (
           <div className={s.split} role="alert">
             <Icon name="alert" size={15} />
-            <span>This browser's session changed{moved ? ` — now ${moved}` : ""}, so this page moved to the product room.</span>
+            <span>
+              This browser's session changed{moved.who ? ` — now ${moved.who}` : ""}, {moved.to === "board" ? "and that sign-in may only read this board, so it is read only now." : "so this page moved to the product room."}
+            </span>
             {logout !== undefined && <SignOut href={logout}>Sign out</SignOut>}
             <button type="button" onClick={() => setMoved(undefined)}>
               Stay here

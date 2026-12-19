@@ -226,6 +226,8 @@ test("a product credential is offered its board, read only, and no page of the f
   await expect(page).toHaveURL((url) => url.pathname === "/p/harbour-ledger/board");
   await expect(column(page, "Backlog")).toBeVisible();
   await expect(page.getByRole("button", { name: "New card" })).toHaveCount(0);
+  // It says so, and why (#435), as the core's page heads it "read only".
+  await expect(page.getByText(/^Read only — this sign-in is for the product/)).toBeVisible();
   // Nor is a card moved: neither dragged with the mouse nor moved with the arrow keys. A move is
   // answered here, so a page that sent one would reach nothing.
   const moves: unknown[] = [];

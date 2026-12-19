@@ -15,6 +15,13 @@
     font-weight: 700;
     letter-spacing: -0.02em;
   }
+  .readOnly {
+    margin-top: 4px;
+    font-size: var(--t-13);
+    color: var(--text-2);
+    line-height: 1.45;
+    max-width: 90ch;
+  }
   .headActions {
     display: flex;
     flex-wrap: wrap;

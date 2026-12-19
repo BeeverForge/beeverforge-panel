@@ -10,7 +10,7 @@ import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { BoardPage } from "./BoardPage";
 
-const server = vi.hoisted(() => ({ board: undefined as unknown, scopes: undefined as string[] | undefined, search: {} as Record<string, string>, whoamis: 0, asked: [] as string[] }));
+const server = vi.hoisted(() => ({ board: undefined as unknown, scopes: undefined as string[] | undefined, search: {} as Record<string, string>, whoamis: 0, asked: [] as string[], navigated: [] as unknown[] }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => (
@@ -36,7 +36,7 @@ vi.mock("../../api/actions", async (original) => ({
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
   Navigate: () => null,
-  useNavigate: () => async () => {},
+  useNavigate: () => async (to: unknown) => void server.navigated.push(to),
   useParams: () => ({ project: "acme" }),
   useSearch: () => server.search,
 }));
@@ -70,6 +70,7 @@ afterEach(() => {
   server.search = {};
   server.whoamis = 0;
   server.asked = [];
+  server.navigated = [];
 });
 
 describe("a project's board", () => {
@@ -198,6 +199,30 @@ describe("a board read by a credential for the product area alone", () => {
     server.scopes = ["product"];
     await open(CARDS);
     expect(await screen.findByRole("button", { name: "Read again" })).toBeTruthy();
+  });
+
+  // BeeverForge/beeverforge-panel#435 (PARITY C13). The core's page heads this board "read only";
+  // the panel says it and why, once the server has named the credential.
+  it("says it is read only, and why", async () => {
+    server.scopes = ["product"];
+    await open(CARDS);
+    expect((await screen.findByText(/^Read only/)).textContent).toBe("Read only — this sign-in is for the product, so the board is read here and not changed.");
+  });
+
+  it("opens a card in the board's own drawer, not on the product page", async () => {
+    server.scopes = ["product"];
+    await open(CARDS);
+    await screen.findByText(/^Read only/);
+    fireEvent.click(await screen.findByRole("button", { name: /Seven/ }));
+    expect(server.navigated).toEqual([{ search: { card: "7" } }]);
+  });
+
+  it("is not said to a credential that may write, before or after the server names it", async () => {
+    server.scopes = ["floor", "product"];
+    await open(BOARD, false);
+    expect(screen.queryByText(/Read only/)).toBeNull();
+    await screen.findByRole("button", { name: "New card" });
+    expect(screen.queryByText(/Read only/)).toBeNull();
   });
 
   it("still offers Merge to a credential that may write", async () => {

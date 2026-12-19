@@ -45,11 +45,14 @@ export function roomLine(path: string): string | undefined {
   }
 }
 
+/** Whether an address is a line's board. */
+export const isBoardAddress = (path: string) => /^\/p\/[^/]+\/board\/?$/.test(path);
+
 /** Whether an address is one a product-only credential may open: the product room, its line's
  *  board, which it reads and does not write, and the card, pull request and preview links, which
  *  take it to its room (`LinkLanding`, #248). */
 export const isProductAddress = (path: string) =>
-  isProductRoom(path) || /^\/p\/[^/]+\/board\/?$/.test(path) || /^\/p\/[^/]+\/(card|pr|preview)\/[^/]+\/?$/.test(path);
+  isProductRoom(path) || isBoardAddress(path) || /^\/p\/[^/]+\/(card|pr|preview)\/[^/]+\/?$/.test(path);
 
 /** A line's pages, in the order the top bar offers them. The requirements are a page of the line
  *  beside the product's (#225, decision 7), at an address under the product's, so a product
