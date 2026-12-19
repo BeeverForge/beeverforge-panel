@@ -14,7 +14,8 @@ test.describe("a bubble of the product conversation", () => {
     await newConversation(page, PRODUCT);
     // The page is subscribed once the server's own history has come: a frame told before it would be replaced by it.
     await expect.poll(() => stream.histories.length).toBeGreaterThan(0);
-    await expect(page.getByRole("main").getByText(ROLE, { exact: true }).first()).toBeVisible();
+    // The role's name is read with the conversations, and the box says it: a name in the thread would need a line said first.
+    await expect(page.getByLabel(`Message ${ROLE}`)).toBeVisible();
     stream.tell({ kind: "history", turns, staged: null, earlier: "" });
     return stream;
   }
