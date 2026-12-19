@@ -8,11 +8,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLive } from "../../live/status";
 import { ProductPage } from "./ProductPage";
 
-const room = vi.hoisted(() => ({ project: "", opened: [] as string[], asked: [] as string[], presence: { state: "idle", ahead: 0 } as { state: string; ahead: number } }));
+const room = vi.hoisted(() => ({ project: "", opened: [] as string[], asked: [] as string[],
+  // a read the test holds back until it says so, as the rig's board read is slow
+  hold: {} as Record<string, Promise<void>>, presence: { state: "idle", ahead: 0 } as { state: string; ahead: number } }));
 vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => ({}) }));
 vi.mock("../../api/actions", () => ({
   act: async (name: string) => {
     room.asked.push(name);
+    await room.hold[name];
     return { ok: true, message: "", data: name === "product_requirements" ? { requirements: [{ number: 7, title: "Export", status: "draft" }] } : {} };
   },
 }));
@@ -43,6 +46,7 @@ const open = (project: string) => {
 beforeEach(() => {
   localStorage.clear();
   room.presence = { state: "idle", ahead: 0 };
+  room.hold = {};
   localStorage.setItem("bf.prod.room", "0");
   Element.prototype.scrollTo = () => {};
 });
@@ -129,6 +133,29 @@ describe("a view opened again", () => {
     await waitFor(() => expect(reads("product_requirements")).toBe(2));
     // what it held is drawn, not a blank, while the answer lands
     expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy();
+  });
+
+  // The browser run that found this: a view reopened while its read was still on its way joins that
+  // read (one request, not two); once the answer has landed, reopening asks again, however soon.
+  it("joins the read still on its way, and reads again once it has landed", async () => {
+    let land!: () => void;
+    room.hold.product_board = new Promise<void>((r) => (land = r));
+    open("slow");
+    view("Cards");
+    await waitFor(() => expect(reads("product_board")).toBe(1));
+    view("Requirements");
+    view("Cards");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(reads("product_board"), "a read on its way is joined, not asked twice").toBe(1);
+    room.hold.product_board = Promise.resolve();
+    land();
+    await screen.findByText(/The board could not be read just now/);
+    view("Requirements");
+    view("Cards");
+    await waitFor(() => expect(reads("product_board")).toBe(2));
+    view("Requirements");
+    view("Cards");
+    await waitFor(() => expect(reads("product_board")).toBe(3));
   });
 
   it("reads the agenda once for the room's count and its view opened beside it", async () => {

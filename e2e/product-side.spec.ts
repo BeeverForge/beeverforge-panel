@@ -158,13 +158,18 @@ test("the Cards view is read again when it is opened again, and never on a clock
   await expect.poll(boardReads).toBe(1);
   await page.clock.runFor(10 * 60_000);
   expect(boardReads(), "the cards were read on a clock").toBe(1);
-  await part(page, "Requirements");
-  await part(page, "Cards");
-  await expect.poll(boardReads, { message: "opening the view again showed what the page read when it first opened" }).toBe(2);
+  // A view opened again while its read is still on its way joins that read, so each reopening waits
+  // for the answer before the next: what is held is that a landed answer never stands for a second.
+  const reopened = async (reads: number, message: string) => {
+    const landed = page.waitForResponse((r) => pathOf(r.url()) === "/api/act/product_board");
+    await part(page, "Requirements");
+    await part(page, "Cards");
+    await landed;
+    await expect.poll(boardReads, { message }).toBe(reads);
+  };
+  await reopened(2, "opening the view again showed what the page read when it first opened");
   // and again at once: no read is held back for a few seconds
-  await part(page, "Requirements");
-  await part(page, "Cards");
-  await expect.poll(boardReads, { message: "the view opened again within seconds showed its last read" }).toBe(3);
+  await reopened(3, "the view opened again within seconds showed its last read");
 });
 
 // Core: tests/test_the_product_role_lives_outside_slack.py
