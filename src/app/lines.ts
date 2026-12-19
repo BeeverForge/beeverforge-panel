@@ -83,6 +83,12 @@ export function linePageOf(path: string): LinePage | undefined {
  *  it cannot open. */
 export const mayHaveProduct = (line: string, products: string[] | undefined) => !products || products.includes(line);
 
+/** Whether a page offers the product dock (#96): a project's page that is not the product room's own,
+ *  for a credential with the product area, of a project that may have a product role. A list of the
+ *  products not read yet hides nothing, as the line's own bar does for its Product page. */
+export const productDockOffered = (on: { line: string | undefined; known: boolean; noProduct: boolean; path: string; products: string[] | undefined }) =>
+  on.line !== undefined && on.known && !on.noProduct && !isProductRoom(on.path) && mayHaveProduct(on.line, on.products);
+
 /** The page that choosing another line opens: the same one, unless that line has no such page. */
 export const samePageOn = (page: LinePage | undefined, line: string, products: string[] | undefined): LinePage =>
   !page || (isProductPage(page) && !mayHaveProduct(line, products)) ? "line" : page;

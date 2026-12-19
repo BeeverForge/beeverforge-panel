@@ -14,11 +14,13 @@ interface Props {
   /** Who is signed in and a narrowed credential's scopes; empty when not known. */
   identity?: string;
   floor: boolean;
+  /** Where the project's pages offer the product role (#96) and the bar has no room for its button. */
+  onProduct?: () => void;
   /** When the bar shows it. */
   className?: string;
 }
 
-export function MoreMenu({ themeLabel, onTheme, logout, identity, floor, className }: Props) {
+export function MoreMenu({ themeLabel, onTheme, logout, identity, floor, onProduct, className }: Props) {
   return (
     <Drop
       label="More"
@@ -37,6 +39,12 @@ export function MoreMenu({ themeLabel, onTheme, logout, identity, floor, classNa
               <Icon name="line" size={15} />
               <span>The floor</span>
             </Link>
+          )}
+          {onProduct && (
+            <button type="button" className={s.menuItem} onClick={() => (close(), onProduct())}>
+              <Icon name="product" size={15} />
+              <span>Ask the product</span>
+            </button>
           )}
           <button type="button" className={s.menuItem} onClick={() => (onTheme(), close())}>
             <Icon name="theme" size={15} />

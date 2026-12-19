@@ -110,6 +110,11 @@
     color: var(--text-2);
     background: none;
   }
+  /* The way into the product role from a project's pages (src/app/ProductDock.tsx, #96): the bar's
+     icon button, in More below 1280px with the other `wide` things. */
+  .dock {
+    margin: 0 2px;
+  }
   .iconBtn {
     display: grid;
     flex: none;

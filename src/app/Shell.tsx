@@ -25,8 +25,11 @@ const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ defa
 import type { FloorRead } from "../api/types";
 import { AskingAgain } from "./AskingAgain";
 import { Narration } from "./Narration";
-import { fillsTheScreen, isProductAddress, isProductRoom, roomLine } from "./lines";
+import { fillsTheScreen, isProductAddress, isProductRoom, productDockOffered, roomLine } from "./lines";
 import { LineBar } from "./LineBar";
+import { ProductDock } from "./ProductDock";
+import { useDockOpen } from "./useDockOpen";
+import { useProducts } from "./useProducts";
 import { MoreMenu } from "./MoreMenu";
 import { ProductRefused } from "./ProductRefused";
 import { SignOut } from "./SignOut";
@@ -117,6 +120,12 @@ export function Shell() {
   const seen = useRef<string | undefined>(undefined);
   const [moved, setMoved] = useState<string | undefined>();
   const moves = productOnly && !isProductAddress(path);
+  // THE PRODUCT DOCK (#96): on a project's pages, not the floor and not the product room, and only where
+  // the credential has the product area and the project a product role. A list not read hides nothing,
+  // as on the line's own bar.
+  const products = useProducts(scope.known && !scope.noProduct && line !== undefined);
+  const dockOffered = productDockOffered({ line, known: scope.known, noProduct: scope.noProduct, path, products: products.names });
+  const [dockOpen, setDockOpen] = useDockOpen(dockOffered);
   useEffect(() => {
     if (!me.data) return;
     const now = JSON.stringify([me.data.id, scopes ?? null]);
@@ -149,6 +158,7 @@ export function Shell() {
           {line === undefined ? <span>{brand}</span> : !productOnly && <span className={s.floorWord}>Floor</span>}
         </Link>
         {line === undefined ? <span className={s.spacer} /> : <LineBar line={line} path={path} productOnly={productOnly} />}
+        {dockOffered && <ProductDock project={line!} open={dockOpen} onOpen={() => setDockOpen(true)} onClose={() => setDockOpen(false)} />}
         {scope.floor && <LiveState />}
         {identity && (
           <span className={`${s.who} ${s.wide}`} data-testid="signed-in-as">
@@ -169,7 +179,7 @@ export function Shell() {
           <span className={s.searchText}>{line === undefined ? "Find a card or project" : "Find"}</span>
           <kbd>{navigator.platform.includes("Mac") ? "⌘K" : "Ctrl K"}</kbd>
         </button>
-        {more && <MoreMenu themeLabel={themeLabel} onTheme={toggleTheme} logout={logout} identity={identity} floor={more === "line" && !productOnly} className={s.moreBtn} />}
+        {more && <MoreMenu themeLabel={themeLabel} onTheme={toggleTheme} logout={logout} identity={identity} floor={more === "line" && !productOnly} onProduct={dockOffered ? () => setDockOpen(true) : undefined} className={s.moreBtn} />}
       </header>
       {/* A PAGE THAT IS READ STOPS AT ONE WIDTH (#103), centred under the bar; the floor, the board and the product room fill the screen, and say so (`fillsTheScreen`). */}
       <div className={s.page} data-fill={fillsTheScreen(path) || undefined}>
