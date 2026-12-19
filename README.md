@@ -309,8 +309,8 @@ cursor and captions are drawn into the recording only.
 - **The image has only met the simulator** and a stand-in for the core, not a real deployment.
 - **The product role's replies are the simulator's**, a few fixed patterns; a real deployment's
   come from its worker. Requirements, documents, the system map and the agenda are the rig's own.
-- **A board read by a product-only credential** opens the product room rather than a read-only
-  board.
+- **A board read by a product-only credential** is offered read only, with no way to change
+  anything (`e2e/board-reads.spec.ts`).
 
 ## Licence
 
