@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// BeeverForge/beeverforge-panel#372, held for #14. The core's tests/test_a_pending_card_save_is_one_submission.py:
+// BeeverForge/beeverforge-panel#372, held for #15. The core's tests/test_a_pending_card_save_is_one_submission.py:
 // a second save while one is pending sends nothing; a blank title sends nothing; and an answer that
 // arrives after the person has left the form is still said, in the server's words, because the
 // write happened whether or not anyone was looking.

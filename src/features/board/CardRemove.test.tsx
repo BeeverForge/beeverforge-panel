@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// BeeverForge/beeverforge-panel#372, held for #14. The core's tests/test_a_card_nobody_started_can_be_closed_and_removed.py:
+// BeeverForge/beeverforge-panel#372, held for #15. The core's tests/test_a_card_nobody_started_can_be_closed_and_removed.py:
 // a card nobody has started can be closed, and removed, from the card itself, and the two are not
 // the same row: Remove writes `card_remove` (the tracker decides what removing means) and Close
 // writes `card_close`, each with the reason the person gave.
