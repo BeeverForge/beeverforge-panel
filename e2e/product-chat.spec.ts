@@ -103,6 +103,40 @@ test.describe("a message in the project room is addressed to the role", () => {
 test.describe("the product chat is a socket", () => {
   test("it reads on no clock: an open conversation left alone asks nothing", async ({ page }) => {
     await page.clock.install();
+    // The engine stream is held open and silent for the whole test (#425). The floor's live queries
+    // are read again whenever that stream moves something, so with the rig's real engine free to send
+    // an event or reopen the stream during the window, the test counted a read set off by an event as
+    // a read on a clock, and failed by chance. A route cannot hold a response open, and one left
+    // unanswered would leave the link down, where the page does poll (`useLiveQueries.ts`); so the
+    // page's own `EventSource` for that address is one that opens and never says a word. What is left
+    // to count is what only a timer can read. (A promise, not a timer: the clock is the page's own.)
+    await page.addInitScript(() => {
+      const Real = window.EventSource;
+      class Silent extends EventTarget {
+        static readonly CONNECTING = 0;
+        static readonly OPEN = 1;
+        static readonly CLOSED = 2;
+        readyState = 0;
+        onopen: ((e: Event) => void) | null = null;
+        onmessage: ((e: MessageEvent) => void) | null = null;
+        onerror: ((e: Event) => void) | null = null;
+        constructor(readonly url: string) {
+          super();
+          void Promise.resolve().then(() => {
+            if (this.readyState !== 0) return;
+            this.readyState = 1;
+            this.onopen?.(new Event("open"));
+          });
+        }
+        close() {
+          this.readyState = 2;
+        }
+      }
+      window.EventSource = new Proxy(Real, {
+        construct: (target, args: [string | URL, EventSourceInit?]) =>
+          new URL(String(args[0]), location.href).pathname === "/api/temporal/stream" ? (new Silent(String(args[0])) as unknown as EventSource) : new target(...args),
+      });
+    });
     // What the room reads when it opens, read once: its conversations, what waits for the person
     // (#225), and the requirements and documents it counts on their buttons (#102); then what its
     // Requirements view reads once opened, which is the status alone, the requirements being held.
