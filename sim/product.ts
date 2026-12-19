@@ -19,6 +19,8 @@ interface Turn {
   in_reply_to: string;
   mine: boolean;
   overheard: boolean;
+  /** Required since core 9d040c7d: how long the turn took, `null` when nothing timed it. */
+  took_s: number | null;
 }
 
 interface Staged {
@@ -113,8 +115,8 @@ export class ProductRoom {
         if (yes) {
           const id = String(params.message_id ?? "").trim() || randomUUID();
           const ts = new Date().toISOString();
-          found.turns.push({ role: "person", actor: "you", text: "sim", ts, id, in_reply_to: "", mine: true, overheard: false });
-          found.turns.push({ role: "agent", actor: AGENT, text: said, ts, id: `r${this.seq++}`, in_reply_to: id, mine: false, overheard: false });
+          found.turns.push({ role: "person", actor: "you", text: "sim", ts, id, in_reply_to: "", mine: true, overheard: false, took_s: null });
+          found.turns.push({ role: "agent", actor: AGENT, text: said, ts, id: `r${this.seq++}`, in_reply_to: id, mine: false, overheard: false, took_s: null });
         }
         return [said, { outcome: yes ? "done" : "rejected" }];
       }
@@ -138,9 +140,11 @@ export class ProductRoom {
 
   private reply(c: Conversation, project: string, text: string, inReplyTo: string, staged?: Staged) {
     const id = `r${this.seq}`;
-    c.turns.push({ role: "agent", actor: AGENT, text, ts: new Date().toISOString(), id, in_reply_to: inReplyTo, mine: false, overheard: false });
+    c.turns.push({ role: "agent", actor: AGENT, text, ts: new Date().toISOString(), id, in_reply_to: inReplyTo, mine: false, overheard: false, took_s: null });
     this.broadcast(c, { kind: "presence", product: project, state: "answering", ahead: 0 });
-    this.broadcast(c, { kind: "reply", product: project, seq: this.seq++, id, text, type: "answer", in_reply_to: inReplyTo, options: staged ? { token: staged.token, approve: staged.approve, reject: staged.reject, typed: staged.typed } : null, final: true });
+    // `proposal`, `batch`, `took_s`, `filed` and `performed` are required on a reply since core 9d040c7d
+    // (a conversation that stages none of them says so: null, null, null, [], []).
+    this.broadcast(c, { kind: "reply", product: project, seq: this.seq++, id, text, type: "answer", in_reply_to: inReplyTo, options: staged ? { token: staged.token, approve: staged.approve, reject: staged.reject, typed: staged.typed } : null, proposal: null, batch: null, final: true, took_s: null, filed: [], performed: [] });
     if (staged) {
       c.staged = staged;
       this.broadcast(c, { kind: "staged", product: project, staged: { token: staged.token, approve: staged.approve, reject: staged.reject } });
@@ -189,7 +193,7 @@ export class ProductRoom {
         const id = String(m.id ?? randomUUID());
         const text = String(m.text ?? "").trim();
         if (!text) return;
-        c.turns.push({ role: "person", actor: "you", text, ts: new Date().toISOString(), id, in_reply_to: "", mine: true, overheard: false });
+        c.turns.push({ role: "person", actor: "you", text, ts: new Date().toISOString(), id, in_reply_to: "", mine: true, overheard: false, took_s: null });
         send({ kind: "ack", id, ok: true, text: "received", product: project });
         this.broadcast(c, { kind: "said", product: project, seq: this.seq++, id, text, speaker: "you", mine: true, overheard: false });
         this.broadcast(c, { kind: "presence", product: project, state: "thinking", ahead: 0, stage: "reading the requirements and the board" });

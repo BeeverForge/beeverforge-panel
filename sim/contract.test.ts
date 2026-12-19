@@ -113,6 +113,7 @@ describe("simulator views against the pinned contract", () => {
     const frame = {
       kind: "reply", product: "example", seq: 1, id: "reply-1", text: "Confirm?",
       type: "answer", in_reply_to: "message-1", options: { token: "t", approve: "Yes", reject: "No" }, final: true,
+      proposal: null, batch: null, took_s: null, filed: [], performed: [],
     };
     expect(() => contract.event("reply", frame)).toThrow();
     expect(() => contract.event("reply", { ...frame, options: { ...frame.options, typed: "Reply yes or no." } })).not.toThrow();
