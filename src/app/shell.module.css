@@ -336,8 +336,8 @@
   .splitReload:hover {
     background: color-mix(in srgb, var(--text) 8%, transparent);
   }
-  /* Everything under the bar, so the floor's verdict and its cabinet stop at the same width as the
-     pages. A page that fills the screen says so (`fillsTheScreen`), and is let be. */
+  /* Everything under the bar, so a page that is read stops at one width. A page that fills the
+     screen says so (`fillsTheScreen`), and is let be. */
   .page {
     display: flex;
     flex: 1;

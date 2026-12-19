@@ -3,8 +3,9 @@ import { expect, test, type Page } from "@playwright/test";
 // BeeverForge/beeverforge-panel#103. The core's page held a maximum width (`--max`), so text and
 // tables stay readable on a wide monitor (tests/test_the_panel_reads_as_a_control_room.py). Here a
 // page that is read stops at `--page-max` (DESIGN.md, "Layout: page width"), centred under a top bar
-// that spans the screen: the floor as a whole, a line's page, its logs and its costs. The board,
-// whose columns scroll sideways, the product room and the requirements page fill the screen.
+// that spans the screen: a line's page, its logs and its costs. The floor, whose cabinet needs the
+// width to show its stations, the board, whose columns scroll sideways, the product room and the
+// requirements page fill the screen.
 // Measured on a 1920px screen, wider than the cap by far.
 
 const SCREEN = { width: 1920, height: 1080 };
@@ -19,7 +20,6 @@ const main = (page: Page) => page.locator("main#main");
 test.use({ viewport: SCREEN });
 
 const READ = [
-  ["the floor", "/"],
   ["a line's page", `/p/${LINE}`],
   ["a line's logs", `/p/${LINE}/logs`],
   ["a line's costs", `/p/${LINE}/costs`],
@@ -42,17 +42,8 @@ for (const [name, path] of READ) {
   });
 }
 
-test("the floor's verdict and its cabinet stop at the same width as the page", async ({ page }) => {
-  await page.goto("/");
-  const max = await cap(page);
-  const verdict = (await page.getByRole("region", { name: "The floor" }).boundingBox())!;
-  const cabinet = (await page.getByRole("region", { name: "Production lines" }).boundingBox())!;
-  expect(verdict.width).toBeLessThanOrEqual(max + 0.5);
-  expect(cabinet.x + cabinet.width).toBeLessThanOrEqual((SCREEN.width + max) / 2 + 0.5);
-  expect(cabinet.x).toBeGreaterThanOrEqual((SCREEN.width - max) / 2 - 0.5);
-});
-
 const FILL = [
+  ["the floor", "/"],
   ["the board", `/p/${LINE}/board`],
   ["the product room", `/p/${LINE}/product`],
   ["a product's requirements page", `/p/${LINE}/product/requirements`],
@@ -66,3 +57,10 @@ for (const [name, path] of FILL) {
     expect(box.width).toBeGreaterThanOrEqual(SCREEN.width - 20);
   });
 }
+
+test("the floor's cabinet uses the width it is given", async ({ page }) => {
+  await page.goto("/");
+  const cabinet = (await page.getByRole("region", { name: "Production lines" }).boundingBox())!;
+  // Past the cap: with the Needs you column and the gutters, the cabinet is wider than the cap would leave it.
+  expect(cabinet.width).toBeGreaterThan((await cap(page)) - 24 * 2 - 340 - 22);
+});

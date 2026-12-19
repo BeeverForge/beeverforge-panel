@@ -171,7 +171,7 @@ export function Shell() {
         </button>
         {more && <MoreMenu themeLabel={themeLabel} onTheme={toggleTheme} logout={logout} identity={identity} floor={more === "line" && !productOnly} className={s.moreBtn} />}
       </header>
-      {/* EVERYTHING UNDER THE BAR STOPS AT ONE WIDTH (#103): the floor's verdict with its cabinet, and the other pages, centred. A page that fills the screen says so (`fillsTheScreen`). */}
+      {/* A PAGE THAT IS READ STOPS AT ONE WIDTH (#103), centred under the bar; the floor, the board and the product room fill the screen, and say so (`fillsTheScreen`). */}
       <div className={s.page} data-fill={fillsTheScreen(path) || undefined}>
         {onFloor && <FloorBar project="" />}
         {scope.floor && <BuildSplit />}

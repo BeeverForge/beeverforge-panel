@@ -84,7 +84,7 @@
 
     --topbar: 56px;
     --needs-col: 340px;
-    /* How wide a page that is read may grow (#103): the floor, a line, its logs and costs. */
+    /* How wide a page that is read may grow (#103): a line, its logs and its costs. */
     --page-max: 1280px;
     --line-col: 172px;
 
