@@ -32,6 +32,7 @@ import { LogFeed } from "../logs/LogFeed";
 import { StationStrip } from "./StationStrip";
 import { TechLead } from "./TechLead";
 import { BoardColumns } from "./BoardColumns";
+import { HowToChange } from "./HowToChange";
 import { RunBriefing } from "./RunBriefing";
 import s from "./line.module.css";
 
@@ -464,26 +465,7 @@ function Cockpit({ project }: { project: string }) {
           ) : null}
         </dl>
       )}
-      <details className={s.how}>
-        <summary>How to change any of this</summary>
-        <p>
-          The agent and its models are the registry's (<code>beeverforge project set-model {project} …</code>); how the project builds and checks itself is its own{" "}
-          <code>.beeverforge/project.yaml</code>, committed on its base branch.
-        </p>
-        <p>
-          The tracker, the forge and the board are the project's registry entry: <code>beeverforge project add</code> chose them, and{" "}
-          <code>beeverforge project update {project} …</code> changes them (<code>--board-number</code> for the board).
-        </p>
-        {/* `box prove`, not the whole command: a stopped box's verdict writes that, and the page writes it once. */}
-        <p>
-          The box image is <code>beeverforge project set-box-image {project} &lt;image&gt;</code>; an empty image goes back to the deployment&apos;s default. Changing it
-          marks the box&apos;s proof stale, so the next job, or <code>box prove</code> by hand, proves it in the new image.
-        </p>
-        <p>
-          The auth route and which credential pays are the deployment&apos;s, from its environment (<code>.env.compose</code>), not the project&apos;s. A region shows
-          only once the deployment runs in a cloud; a local one has none.
-        </p>
-      </details>
+      <HowToChange project={project} hostedBoards={d?.hosted_boards} />
     </section>
   );
 }
