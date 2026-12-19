@@ -356,7 +356,7 @@ function PanelSwitch({ panel, agenda, onOpen }: { panel: PanelId | ""; agenda: R
   const controls = panel ? "product-panel" : undefined;
   return (
     <nav className={s.panelSwitch} aria-label="The product">
-      <button type="button" className={`${s.pbtn} ${s.forYou}`} data-panel="you" data-waiting={count > 0 || undefined} aria-pressed={panel === "you"} aria-controls={controls} aria-description={partial ? said : undefined} onClick={() => onOpen("you")}>
+      <button type="button" className={`${s.pbtn} ${s.forYou}`} data-panel="you" data-waiting={count > 0 || undefined} aria-pressed={panel === "you"} aria-controls={controls} title={partial ? said : undefined} onClick={() => onOpen("you")}>
         {unread || partial ? <Icon name="alert" size={14} /> : <Dot tone={count ? "alarm" : "idle"} />}
         <span className={s.lbl}>For you</span>
         {agenda.isPending ? (

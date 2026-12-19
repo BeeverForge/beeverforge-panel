@@ -72,7 +72,7 @@ describe("For you when the parked cards could not be read", () => {
     expect(sw.getAttribute("data-panel")).toBe("you");
     expect(sw.textContent?.replace(/\s+/g, " ").trim()).toBe("For you 0 waiting");
     expect(sw.querySelector("svg")).not.toBeNull();
-    expect(sw.getAttribute("aria-description")).toBe(UNREAD);
+    expect(sw.getAttribute("title")).toBe(UNREAD);
   });
 
   it("counts what it could list beside an unreadable park", async () => {
