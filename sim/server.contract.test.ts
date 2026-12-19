@@ -176,8 +176,10 @@ describe("simulator transport against the pinned contract", () => {
           : path === "/api/factory/example"
             ? { project: "example", links: { repo: "https://example.invalid/example" } }
             : path === "/api/act/product_board"
-              ? { ok: true, message: "1 card", code: "", data: { cards: [{ ref: "1", column: "TO-DO", title: "Example card" }] } }
-              : null;
+              ? { ok: true, message: "1 card", code: "", data: { cards: [{ ref: "1", column: "TO-DO", title: "Example card" }], card: { ref: "2", readable: true, title: "A second card" } } }
+              : path === "/api/act/product_agenda"
+                ? { ok: true, message: "nothing waits", code: "", data: { items: [], about: "", empty: "Nothing is waiting on you here." } }
+                : null;
       res.writeHead(body ? 200 : 404, { "content-type": "application/json" });
       res.end(JSON.stringify(body));
     });
@@ -500,6 +502,61 @@ describe("simulator transport against the pinned contract", () => {
       expect(unknown.body).toMatchObject({ ok: false, code: "not_found" });
     }
   }, 20000);
+
+  // BeeverForge/beeverforge-panel#419. A parked card, as the core's `product_board` reads it and
+  // `product_resume_parked` answers it (core 9d040c7d, `catalog._parked_on_the_card`, `_product_resume_parked`).
+  it("reads a parked card with its park and its comments, and sends it back or refuses in the product voice's words", async () => {
+    const card = { project: "example", card: "2" };
+    const plain = await act("product_board", card);
+    expect((plain.body.data as { card: Record<string, unknown> }).card.parked).toBeUndefined();
+    expect((await post("/__sim/park?project=example&issue=2")).status).toBe(200);
+    const read = await act("product_board", card);
+    const parked = (read.body.data as { card: { parked: Record<string, unknown>; comments: unknown[] } }).card;
+    expect(parked.parked).toMatchObject({
+      line: expect.stringContaining("What is needed from you: send it back with an instruction"),
+      offered: true,
+      corrects: true,
+      criteria: [expect.any(String)],
+      may: "You can do that from #2 on the product page.",
+      open: "Open #2 on the product page",
+      words: { send_back: "Send it back with an instruction", narrow: "Narrow it", send: "Send", cancel: "Cancel" },
+    });
+    expect(parked.comments).toEqual([{ author: expect.any(String), body: expect.any(String), created_at: expect.any(String) }]);
+
+    // Nothing is sent without something to say, and not what no card is waiting on.
+    const empty = await act("product_resume_parked", { project: "example", number: "2" });
+    expect(empty.status).toBe(400);
+    expect(empty.body).toMatchObject({ ok: false, code: "invalid", detail: expect.stringContaining("say what the next attempt must do differently") });
+    const elsewhere = await act("product_resume_parked", { project: "example", number: "9", instruction: "try again" });
+    expect(elsewhere.status).toBe(409);
+    expect(elsewhere.body).toMatchObject({ ok: false, code: "conflict", detail: expect.stringContaining("is not stopped waiting on a person") });
+
+    // An engine that cannot read the parks is nobody's decision: a failure, and For you says it could not read them.
+    await post("/__sim/park?project=example&issue=2&unreadable=1");
+    const unread = await act("product_resume_parked", { project: "example", number: "2", instruction: "try again" });
+    expect(unread.status).toBe(500);
+    expect(unread.body).toMatchObject({ ok: false, code: "failed", detail: expect.stringContaining("could not be read just now. Nothing changed") });
+    const agenda = await act("product_agenda", { project: "example" });
+    expect(agenda.body).toMatchObject({ ok: true, data: { unread: expect.stringContaining("could not be read just now"), empty: "Nothing is waiting on you here." } });
+
+    // A question with options of its own is answered on the floor, never with an instruction.
+    await post("/__sim/park?project=example&issue=2&unreadable=0&asks=resume,skip");
+    const asked = (await act("product_board", card)).body.data as { card: { parked: Record<string, unknown> } };
+    expect(asked.card.parked).toMatchObject({ offered: false, note: expect.stringContaining("(resume, skip)") });
+    expect(asked.card.parked.words).toBeUndefined();
+    const decision = await act("product_resume_parked", { project: "example", number: "2", instruction: "try again" });
+    expect(decision.status).toBe(409);
+    expect(decision.body).toMatchObject({ ok: false, code: "conflict", detail: expect.stringContaining("options of its own (resume, skip)") });
+
+    // Sent back with an instruction and a narrower bar, the card is in play and no longer parked.
+    await post("/__sim/park?project=example&issue=2&asks=");
+    const sent = await act("product_resume_parked", { project: "example", number: "2", instruction: "keep it small", criteria: "- one\n- two" });
+    expect(sent.status).toBe(200);
+    expect(sent.body).toMatchObject({ ok: true, message: "#2 is back at work: the next attempt reads what you wrote on the card.", data: { project: "example", issue: "2" } });
+    expect(((await act("product_board", card)).body.data as { card: Record<string, unknown> }).card.parked).toBeUndefined();
+    expect((await act("product_agenda", { project: "example" })).body).toMatchObject({ data: { items: [] } });
+    expect((await act("product_agenda", { project: "example" })).body.data).not.toHaveProperty("unread");
+  });
 
   it("validates a production approval and each refusal the core gives it", async () => {
     await fetch(`${base}/__sim/speed?x=20`, { method: "POST" });

@@ -13,6 +13,7 @@ import { Factory, Refused } from "./factory.ts";
 import { decisions, engineFrame, engineRow, engineUi, floor, inbox, jobDetail, journalJobs, metrics, pullRequest } from "./views.ts";
 import { PREVIEW_VERBS, Previews, type PreviewVerb } from "./previews.ts";
 import { ProductRoom } from "./product.ts";
+import { PARKED_UNREAD, Parks } from "./parks.ts";
 import { readDone } from "./done.ts";
 import type { Outcome } from "./types.ts";
 import { traceIncoming, traceOutgoing } from "../scripts/whoami-trace.ts";
@@ -21,7 +22,8 @@ const BACKEND = process.env.PANEL_TARGET ?? "http://127.0.0.1:8788";
 const PORT = Number(process.env.SIM_PORT ?? 8790);
 const factory = new Factory(BACKEND, Number(process.env.SIM_SPEED ?? 1));
 const previews = new Previews(factory);
-const product = new ProductRoom(factory);
+const parks = new Parks();
+const product = new ProductRoom(factory, parks);
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse, m: RegExpMatchArray, url: URL) => unknown;
 const routes: [string, RegExp, Handler][] = [];
@@ -353,11 +355,20 @@ on("POST", "/api/act/{name}", async (req, res, m) => {
     if (name === "product_board") {
       // The role reads the rig's board; the columns a job sets are the simulator's, as on the board.
       const up = await fetch(new URL(`/api/act/${name}`, BACKEND), { method: "POST", headers: { "content-type": "application/json" }, body: raw.toString("utf8") });
-      const out = (await up.json().catch(() => null)) as { data?: { cards?: { ref: string; column: string; started?: boolean }[] } } | null;
+      const out = (await up.json().catch(() => null)) as { data?: { cards?: { ref: string; column: string; started?: boolean }[]; card?: Record<string, unknown> | null } } | null;
       for (const c of out?.data?.cards ?? []) {
         const held = factory.columnOf(project, c.ref);
         if (held) Object.assign(c, { column: held, started: true });
       }
+      // A card a person parked here is read with its park and its comments, as the core's `card_view` does.
+      if (out?.data?.card) parks.overlay(project, out.data.card);
+      return send(res, up.status, out);
+    }
+    if (name === "product_agenda") {
+      // The agenda is the rig's; where the engine could not read the parks, it says so (`unread`).
+      const up = await fetch(new URL(`/api/act/${name}`, BACKEND), { method: "POST", headers: { "content-type": "application/json" }, body: raw.toString("utf8") });
+      const out = (await up.json().catch(() => null)) as { data?: Record<string, unknown> } | null;
+      if (out?.data && parks.unreadable(project)) out.data.unread = PARKED_UNREAD;
       return send(res, up.status, out);
     }
     if (name === "card_move") {
@@ -422,6 +433,22 @@ on("POST", "/__sim/confirm", (_q, res, _m, url) => {
   const project = url.searchParams.get("project") ?? "";
   const text = url.searchParams.get("text") ?? "Open this as a new requirement?";
   send(res, 200, { project, token: factory.confirm(project, text) });
+});
+// Parks a card, or changes how a parked one is read: `unreadable=1` makes the engine fail to read the
+// parks (For you says so, and a send back is refused), `asks=a,b` makes it a question with options.
+on("POST", "/__sim/park", (_q, res, _m, url) => {
+  const project = url.searchParams.get("project") ?? "";
+  const issue = url.searchParams.get("issue") ?? "";
+  const asks = url.searchParams.get("asks");
+  const unreadable = url.searchParams.get("unreadable");
+  parks.park(project, issue, {
+    ...(asks !== null ? { asks: asks.split(",").filter(Boolean) } : {}),
+    ...(unreadable !== null ? { unreadable: unreadable === "1" } : {}),
+  });
+  send(res, 200, { project, issue, parked: true });
+});
+on("POST", "/__sim/unpark", (_q, res, _m, url) => {
+  send(res, 200, { parked: parks.clear(url.searchParams.get("project") ?? "", url.searchParams.get("issue") ?? "") });
 });
 on("POST", "/__sim/pickup", async (_q, res) => {
   await factory.refresh();
