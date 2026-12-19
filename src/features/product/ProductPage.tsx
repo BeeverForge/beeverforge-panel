@@ -33,6 +33,7 @@ import { ProductDocuments } from "./ProductDocuments";
 import { PresenceLine } from "./PresenceLine";
 import { asPanel, fitNow, keep, kept, KEPT, keptWidth, PANEL, PANEL_TITLE, useFit, useRoomTop, VIEWS, widest, type Fit, type PanelId } from "./frame";
 import { ResizeHandle } from "./ResizeHandle";
+import { useWords } from "../../api/words";
 import s from "./product.module.css";
 
 interface Requirement {
@@ -988,7 +989,7 @@ function Empty({ agent, room, onPick }: { agent: string; room: boolean; onPick: 
 /** What the last breakdown left out, on the row it is retried from: how many fronts, and each one's
  *  title and cause a click away. Nothing is drawn when none was left out. The count is the
  *  server's `not_filed`, the fronts its `left_out`; both come from the read as they are. */
-function LeftOut({ r }: { r: Requirement }) {
+function LeftOut({ r, retry }: { r: Requirement; retry: boolean }) {
   const out = r.filed?.left_out ?? [];
   const count = Math.max(Number(r.filed?.not_filed) || 0, out.length);
   if (!count) return null;
@@ -996,7 +997,7 @@ function LeftOut({ r }: { r: Requirement }) {
     <div className={s.warn}>
       <p>
         {count} not filed by the last breakdown
-        {r.status === "accepted" ? " — Break down… files what is missing" : ""}
+        {retry ? " — Break down… files what is missing" : ""}
       </p>
       {!!out.length && (
         <details>
@@ -1006,6 +1007,7 @@ function LeftOut({ r }: { r: Requirement }) {
               <li key={i}>
                 {f.front ? <b>{f.front} — </b> : null}
                 {f.why || "no short reason was recorded"}
+                {f.found && f.found !== f.why ? ` · ${f.found}` : ""}
               </li>
             ))}
           </ul>
@@ -1040,8 +1042,43 @@ function Findings({ list }: { list: { level?: string; message?: string; path?: s
   );
 }
 
+/** Where the cards that execute a requirement are, each in the server's words for its column's stage; a
+ *  board that could not be read is said, never drawn as no card. The fronts left out are `LeftOut`'s. */
+function FiledCards({ r }: { r: Requirement }) {
+  const words = useWords();
+  const cards = r.filed?.cards;
+  if (cards === undefined) return null;
+  if (cards === null) return <p className={s.sub}>The board could not be read, so where its cards are is not known.</p>;
+  if (!cards.length) return null;
+  const where = (c: (typeof cards)[number]) => (c.closed ? `${c.ref} closed` : `${c.ref} (${words.stages.get(c.stage) ?? "in a column the factory has no stage for"})`);
+  return (
+    <p className={s.sub}>
+      {cards.length} card{cards.length === 1 ? "" : "s"}: {cards.map(where).join("; ")}
+    </p>
+  );
+}
+
+/** What each status means and allows, from the same words the row's buttons are drawn from, so the
+ *  two cannot disagree. */
+function Legend() {
+  const words = useWords();
+  return (
+    <dl className={s.legend} aria-label="What each status means and allows">
+      {[...words.requirementStatuses].map(([status, w]) => (
+        <div key={status}>
+          <dt>{status}</dt>
+          <dd>
+            {w.meaning}. Allows: {w.allows}.
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, title: string) => void }) {
   const client = useQueryClient();
+  const words = useWords();
   const read = useAct<{ requirements?: Requirement[]; findings?: { level?: string; message?: string; path?: string }[] }>("product_requirements", project);
   const write = useMutation({
     mutationFn: (v: { name: string; number: number; reason?: string }) => act(v.name, { project, number: String(v.number), yes: true, ...(v.reason ? { reason: v.reason } : {}) }),
@@ -1051,6 +1088,7 @@ function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, 
     },
     onError: (e) => toast.alarm("Not done", (e as Error).message),
   });
+  const can = (r: Requirement, act: string) => words.requirementStatuses.get(r.status)?.acts.includes(act) ?? false;
   if (read.isPending) return <Skeleton w="100%" h={120} />;
   const reqs = read.data?.data?.requirements;
   if (!reqs) return <Note tone="alarm">{read.data?.message || (read.error as Error | null)?.message || "The requirements could not be read."}</Note>;
@@ -1079,21 +1117,24 @@ function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, 
             {r.asked_by && r.asked_by !== "unrecorded" ? ` · asked by ${r.asked_by}` : ""}
             {r.date ? ` · ${r.date}` : ""}
           </p>
-          <LeftOut r={r} />
+          <FiledCards r={r} />
+          <LeftOut r={r} retry={can(r, "product_break_down")} />
           <div className={s.reqActs}>
             <Button size="sm" tier="quiet" onClick={() => onAsk(r.number, r.title)}>
               Ask
             </Button>
-            {r.status === "accepted" ? (
+            {can(r, "product_break_down") && (
               <Button size="sm" onClick={() => window.confirm(`File the units of work for requirement ${r.number} onto the board?`) && write.mutate({ name: "product_break_down", number: r.number })}>
                 Break down…
               </Button>
-            ) : r.status !== "dropped" ? (
-              <>
-                <Button size="sm" tier="primary" onClick={() => window.confirm(acceptingWords(r)) && write.mutate({ name: "product_accept", number: r.number })}>
+            )}
+            {can(r, "product_accept") && (
+              <Button size="sm" tier="primary" onClick={() => window.confirm(acceptingWords(r)) && write.mutate({ name: "product_accept", number: r.number })}>
                   Accept
                 </Button>
-                <Button
+            )}
+            {can(r, "product_drop") && (
+              <Button
                   size="sm"
                   tier="quiet"
                   onClick={() => {
@@ -1103,12 +1144,12 @@ function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, 
                 >
                   Drop
                 </Button>
-              </>
-            ) : null}
+            )}
           </div>
         </li>
       ))}
     </ol>
+    <Legend />
     <Findings list={findings} />
     </>
   );

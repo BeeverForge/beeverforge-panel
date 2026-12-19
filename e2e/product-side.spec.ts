@@ -64,7 +64,7 @@ test("a breakdown asked from the room reads the requirements again", async ({ pa
 // room's row beside the retry, #265)
 test("the room's row, where a breakdown is retried, says which fronts its last breakdown left out", async ({ page }) => {
   const LEFT = [
-    { front: "Export the audit trail", why: "the review refused the card: it has no criterion" },
+    { front: "Export the audit trail", why: "the review refused the card: it has no criterion", found: "no acceptance criterion" },
     { front: "Mail the export to finance", why: "the breakdown ran out of time" },
   ];
   await edited(page, "/api/act/product_requirements", (body) => {
@@ -79,15 +79,52 @@ test("the room's row, where a breakdown is retried, says which fronts its last b
   await expect(row.getByRole("button", { name: "Break down…" })).toBeVisible();
   await row.getByText("why", { exact: true }).click();
   for (const f of LEFT) await expect(row).toContainText(`${f.front} — ${f.why}`);
+  // what the checks found stands beside the reason, where the server sent it
+  await expect(row).toContainText(`${LEFT[0]!.why} · ${LEFT[0]!.found}`);
   // a row none was left out of says nothing of it
   await expect(rows.filter({ hasNotText: "Finance can download the week's reconciled lines" }).getByText(/not filed/)).toHaveCount(0);
+});
+
+// Core: tests/test_the_requirements_tab_says_what_each_status_allows.py (#370). What each status
+// allows is the vocabulary's `requirement_statuses`, read from the rig's core: the room draws each
+// row's buttons and the legend from it, and has no rule of its own for a status.
+test("the room's Requirements offer what each status allows, as the core's vocabulary says it, and a legend says what each means", async ({ page }) => {
+  const words = ((await (await page.request.get("/api/v1/vocabulary")).json()) as { requirement_statuses: { status: string; meaning: string; allows: string; acts: string[] }[] }).requirement_statuses;
+  const offered = (acts: string[]) => ["Ask", ...(acts.includes("product_break_down") ? [/^Break down/] : []), ...(acts.includes("product_accept") ? ["Accept"] : []), ...(acts.includes("product_drop") ? ["Drop"] : [])];
+  // a status the vocabulary does not name, written into the read the way the core would send it
+  await edited(page, "/api/act/product_requirements", (body) => {
+    const data = body.data as { requirements?: Frame[] } | undefined;
+    for (const r of data?.requirements ?? []) if (r.number === 3) r.status = "archived";
+    return body;
+  });
+  await page.goto(`/p/${PRODUCT}/product`);
+  const view = await part(page, "Requirements");
+  const rows = view.locator("li[data-status]");
+  await expect(rows.first()).toBeVisible();
+  const seen = new Set<string>();
+  for (const row of await rows.all()) {
+    const status = (await row.getAttribute("data-status"))!;
+    seen.add(status);
+    const buttons = row.getByRole("button");
+    const wanted = offered(words.find((w) => w.status === status)?.acts ?? []);
+    await expect(buttons, `${status} offers what the vocabulary allows`).toHaveCount(wanted.length);
+    for (const [i, name] of wanted.entries()) await expect(buttons.nth(i)).toHaveText(name);
+  }
+  // every kind of row was there to be checked: one a person cannot act on, and the unnamed one
+  for (const status of ["accepted", "proposed", "observed", "superseded", "dropped", "archived"]) expect(seen.has(status), `no ${status} row to check`).toBe(true);
+
+  const legend = view.getByLabel("What each status means and allows");
+  for (const w of words) {
+    await expect(legend).toContainText(w.status);
+    await expect(legend).toContainText(`${w.meaning}. Allows: ${w.allows}.`);
+  }
 });
 
 // Core: tests/test_a_front_not_filed_stays_where_the_requirement_is.py (what was not filed, on the
 // requirement's own page)
 test("a requirement's own page says which fronts its last breakdown left out, and why", async ({ page }) => {
   const LEFT = [
-    { front: "Export the audit trail", why: "the review refused the card: it has no criterion" },
+    { front: "Export the audit trail", why: "the review refused the card: it has no criterion", found: "no acceptance criterion" },
     { front: "Mail the export to finance", why: "the breakdown ran out of time" },
   ];
   await edited(page, "/api/act/product_requirements", (body) => {
@@ -103,6 +140,7 @@ test("a requirement's own page says which fronts its last breakdown left out, an
     const item = detail.getByRole("listitem").filter({ hasText: f.front });
     await expect(item, `${f.front} is not said`).toBeVisible();
     await expect(item).toContainText(f.why);
+    if (f.found) await expect(item).toContainText(f.found);
   }
 });
 

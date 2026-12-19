@@ -15,7 +15,7 @@ export interface FiledCard {
 export interface Filed {
   cards: FiledCard[] | null;
   not_filed: number;
-  left_out: { front: string; why: string }[];
+  left_out: { front: string; why: string; found?: string }[];
 }
 
 /** One row of `product_requirements` (`catalog._product_requirements`). The catalogue row's `data`

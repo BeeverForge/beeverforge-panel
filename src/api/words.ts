@@ -40,6 +40,17 @@ export interface Words {
   attention: ReadonlySet<string>;
   /** The name of the event a stream sends when the server ends it. */
   streamEnded: string;
+  /** What each status of a requirement means and allows, in the order a list is read. */
+  requirementStatuses: ReadonlyMap<string, RequirementStatusWord>;
+}
+
+export interface RequirementStatusWord {
+  /** What the status says about the requirement, as a clause. */
+  meaning: string;
+  /** What it allows, in words. */
+  allows: string;
+  /** The acts it allows, by the action catalogue's names (`product_accept`, `product_drop`, `product_break_down`). */
+  acts: readonly string[];
 }
 
 /** The vocabulary as the panel reads it. A part the server left out is an error by name: a screen
@@ -86,6 +97,13 @@ export function readWords(read: VocabularyRead | null | undefined): Words {
     ),
     attention: new Set(read?.attention ?? []),
     streamEnded: text("stream_ended", read?.stream_ended),
+    requirementStatuses: new Map(
+      rows("requirement_statuses", read?.requirement_statuses?.map((r) => ({ ...r, key: r.status })), (r, key) => ({
+        meaning: text(`the meaning of requirement status ${key}`, r.meaning),
+        allows: text(`what requirement status ${key} allows`, r.allows),
+        acts: r.acts ?? [],
+      })),
+    ),
   };
   if (!words.attention.size) missing.push("attention");
   if (missing.length) throw new Error(`the API's vocabulary is missing ${missing.join(", ")}`);
