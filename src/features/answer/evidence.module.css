@@ -1,0 +1,25 @@
+@layer components {
+  /* The lines a note keeps under its question: set apart, in the code face, kept as written and
+     scrolled rather than cut when a log runs long. */
+  .evidence {
+    margin: 6px 0 0;
+    max-height: 180px;
+    overflow: auto;
+    font: var(--t-12) / 1.4 var(--mono);
+    color: var(--text-2);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .evidence a {
+    color: var(--link);
+  }
+  /* On the red plate the text is cream and the link too, underlined, since blue does not read on red. */
+  .evidence[data-plate="true"] {
+    color: var(--plate-text);
+  }
+  .evidence[data-plate="true"] a {
+    color: var(--plate-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
