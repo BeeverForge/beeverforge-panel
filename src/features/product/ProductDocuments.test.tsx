@@ -9,16 +9,19 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { components } from "../../api/generated/openapi";
+import { queryClient } from "../../app/queryClient";
 import { useToasts } from "../../ui/toast";
 import { ProductDocuments } from "./ProductDocuments";
 
 type DocumentsRead = components["schemas"]["DocumentsRead"];
 
-const server = vi.hoisted(() => ({ docs: {} as unknown }));
+const server = vi.hoisted(() => ({ docs: {} as unknown, reads: 0, hold: Promise.resolve() as Promise<void> }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
     if (path !== "/api/v1/product/borea/documents") throw new Error(`no stand-in for ${path}`);
+    server.reads += 1;
+    await server.hold;
     return server.docs;
   },
 }));
@@ -55,6 +58,8 @@ const folders = () => screen.getAllByRole("group").map((g) => g.querySelector("s
 const rows = () => [...document.querySelectorAll("li")].map((li) => li.querySelector("b")?.textContent);
 
 beforeEach(() => {
+  server.reads = 0;
+  server.hold = Promise.resolve();
   useToasts.setState({ toasts: [] });
   localStorage.clear();
 });
@@ -119,6 +124,31 @@ describe("what the tab lists", () => {
     await screen.findByText("Leave policy");
     fireEvent.click(within(screen.getByText("Leave policy").closest("li")!).getByRole("button", { name: "Ask" }));
     expect(onAsk).toHaveBeenCalledWith("policies/leave policy.md");
+  });
+});
+
+// BeeverForge/beeverforge-panel#371. Documents is one of the room's views: opened again, it is read
+// again at once, however soon, and shows what it held until the answer lands. The client here has
+// the app's own defaults (its few seconds of trust in a read included), so a hold would show.
+describe("the tab opened again", () => {
+  it("is read again at once, and shows what it held while the answer is on its way", async () => {
+    server.docs = READ;
+    const client = new QueryClient({ defaultOptions: { queries: { ...queryClient.getDefaultOptions().queries, retry: false } } });
+    const tab = () => (
+      <QueryClientProvider client={client}>
+        <ProductDocuments project="borea" onAsk={() => {}} />
+      </QueryClientProvider>
+    );
+    const first = render(tab());
+    await screen.findByText("Leave policy");
+    expect(server.reads).toBe(1);
+    first.unmount();
+    let land!: () => void;
+    server.hold = new Promise<void>((r) => (land = r));
+    render(tab());
+    await waitFor(() => expect(server.reads, "opened again within seconds, it asks again").toBe(2));
+    expect(screen.getByText("Leave policy")).toBeTruthy();
+    land();
   });
 });
 

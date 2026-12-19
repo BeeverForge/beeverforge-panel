@@ -21,6 +21,8 @@ const room = vi.hoisted(() => ({
   refused: {} as Record<string, string>,
   project: "",
   opened: [] as string[],
+  // a read the test holds back until it says so, as the rig's board read is slow
+  hold: {} as Record<string, Promise<void>>,
   presence: { state: "idle", ahead: 0 } as { state: string; ahead: number },
   reqs: [{ number: 7, title: "Export", status: "draft" }] as Record<string, unknown>[],
 }));
@@ -28,6 +30,7 @@ vi.mock("../../api/http", async (original) => ({ ...(await original<typeof impor
 vi.mock("../../api/actions", () => ({
   act: async (name: string, params: Record<string, unknown> = {}) => {
     room.asked.push(name);
+    await room.hold[name];
     room.calls.push({ name, params });
     if (room.refuse && name === "product_session_rename") {
       const { Refusal } = await import("../../api/http");
@@ -74,6 +77,7 @@ const open = (project: string) => {
 beforeEach(() => {
   localStorage.clear();
   room.presence = { state: "idle", ahead: 0 };
+  room.hold = {};
   room.sessions = [];
   room.calls = [];
   room.refuse = "";
@@ -147,6 +151,81 @@ describe("Ask on a requirement", () => {
     expect(box().value).toBe("");
     fireEvent.click(screen.getByText("Your first conversation"));
     expect(box().value).toBe("About requirement 7 (Export): ");
+  });
+});
+
+// BeeverForge/beeverforge-panel#371. A view opened again is read again (the core's page read a tab
+// whenever it was opened), and shows what it held until the answer lands.
+describe("a view opened again", () => {
+  const view = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+  const reads = (name: string) => room.asked.filter((n) => n === name).length;
+
+  it("is read again at once, never held for a few seconds", async () => {
+    open("again-read");
+    view("Requirements");
+    await screen.findByRole("button", { name: "Ask" });
+    expect(reads("product_requirements")).toBe(1);
+    view("Cards");
+    await waitFor(() => expect(reads("product_board")).toBe(1));
+    // the second answer is held back, so what the view held is shown while it is on its way
+    let land!: () => void;
+    room.hold.product_requirements = new Promise<void>((r) => (land = r));
+    view("Requirements");
+    await waitFor(() => expect(reads("product_requirements")).toBe(2));
+    expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy();
+    expect(screen.queryByText(/Reading/)).toBeNull();
+    land();
+  });
+
+  // The browser run that found this: a view reopened while its read was still on its way joins that
+  // read (one request, not two); once the answer has landed, reopening asks again, however soon.
+  it("joins the read still on its way, and reads again once it has landed", async () => {
+    let land!: () => void;
+    room.hold.product_board = new Promise<void>((r) => (land = r));
+    open("slow");
+    view("Cards");
+    await waitFor(() => expect(reads("product_board")).toBe(1));
+    view("Requirements");
+    view("Cards");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(reads("product_board"), "a read on its way is joined, not asked twice").toBe(1);
+    room.hold.product_board = Promise.resolve();
+    land();
+    await screen.findByText(/The board could not be read just now/);
+    view("Requirements");
+    view("Cards");
+    await waitFor(() => expect(reads("product_board")).toBe(2));
+    view("Requirements");
+    view("Cards");
+    await waitFor(() => expect(reads("product_board")).toBe(3));
+  });
+
+  // For you is a view like the others, with one difference: the room's count read is its first
+  // opening's read, so opening it once asks nothing more (the spec: "read when the page opens and never
+  // on a clock"); closed and opened again, it asks again each time (#371).
+  it("reads again at For you's first opening when the room's count read has grown old", async () => {
+    const now = Date.now();
+    open("late-agenda");
+    await waitFor(() => expect(reads("product_agenda")).toBe(1));
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 10 * 60_000);
+    view(/^For you/);
+    await waitFor(() => expect(reads("product_agenda")).toBe(2));
+    clock.mockRestore();
+  });
+
+  it("takes the room's count read as For you's first opening, and reads again at each opening after it", async () => {
+    open("one-agenda");
+    await waitFor(() => expect(reads("product_agenda")).toBe(1));
+    view(/^For you/);
+    await screen.findByRole("complementary", { name: "For you" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(reads("product_agenda"), "the first opening asks nothing more").toBe(1);
+    view("Requirements");
+    view(/^For you/);
+    await waitFor(() => expect(reads("product_agenda")).toBe(2));
+    view("Requirements");
+    view(/^For you/);
+    await waitFor(() => expect(reads("product_agenda")).toBe(3));
   });
 });
 
