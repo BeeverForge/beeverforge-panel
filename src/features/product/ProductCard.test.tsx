@@ -25,7 +25,7 @@ const server = vi.hoisted(() => ({
   lose: false,
 }));
 
-const ROWS = ["product_withdraw_card", "product_accept_change", "product_adjust", "product_promote"];
+const ROWS = ["product_withdraw_card", "product_accept_change", "product_adjust", "product_promote", "product_resume_parked"];
 vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => ({}) }));
 vi.mock("../../api/actions", async () => {
   const { Refusal } = await import("../../api/http");
@@ -300,5 +300,98 @@ describe("another pass", () => {
     const card = await openCard({ ...STARTED, adjust: { offered: false, note: "No pass is left on #7: it goes to a person at the merge." } });
     expect(within(card).getByText("No pass is left on #7: it goes to a person at the merge.")).toBeTruthy();
     expect(within(card).queryByRole("button", { name: /another pass/ })).toBeNull();
+  });
+});
+
+// BeeverForge/beeverforge-panel#369 (core #482). A card whose work stopped says what the stop means,
+// in the server's words; a product admin sends it back with an instruction or narrows it
+// (`product_resume_parked`) where the server offers it, and anybody else is told who may. The card
+// shows the latest comments people wrote, and says when its comments could not be read.
+describe("a parked card", () => {
+  const PARKED: RoomCard = {
+    ...CARD,
+    column: "Needs Tech Intervention",
+    started: true,
+    queue: undefined,
+    parked: {
+      line: "The work on #7 stopped and waits on a person's decision. What is needed from you: send it back with an instruction for the next attempt, or narrow what it must meet.",
+      offered: true,
+      corrects: true,
+      criteria: ["The report lists the month's invoices"],
+      words: { send_back: "Send it back with an instruction", narrow: "Narrow it", ask_instruction: "What should the next attempt do differently?", ask_narrow: "What must it meet now?", instruction: "The instruction", criteria: "What it must meet", send: "Send", cancel: "Cancel" },
+    },
+  };
+
+  it("says what the stop means, in the server's words", async () => {
+    const card = await openCard(PARKED);
+    expect(within(card).getByText(/The work on #7 stopped and waits on a person's decision/)).toBeTruthy();
+  });
+
+  it("sends it back with an instruction alone", async () => {
+    const card = await openCard(PARKED);
+    fireEvent.click(within(card).getByRole("button", { name: "Send it back with an instruction" }));
+    expect(within(card).getByText("What should the next attempt do differently?")).toBeTruthy();
+    expect(within(card).queryByLabelText("What it must meet")).toBeNull();
+    fireEvent.change(within(card).getByLabelText("The instruction"), { target: { value: " Skip the flaky test " } });
+    fireEvent.click(within(card).getByRole("button", { name: "Send" }));
+    await said("product_resume_parked said it was done");
+    expect(sent("product_resume_parked")).toEqual([{ project: "borea", number: "7", instruction: "Skip the flaky test" }]);
+  });
+
+  it("narrows it, with the bar as edited, where the server says it may be narrowed", async () => {
+    const card = await openCard(PARKED);
+    fireEvent.click(within(card).getByRole("button", { name: "Narrow it" }));
+    const bar = within(card).getByLabelText("What it must meet") as HTMLTextAreaElement;
+    expect(bar.value).toBe("The report lists the month's invoices");
+    fireEvent.change(bar, { target: { value: "- The report downloads as a CSV" } });
+    fireEvent.click(within(card).getByRole("button", { name: "Send" }));
+    await said("product_resume_parked said it was done");
+    expect(sent("product_resume_parked")).toEqual([{ project: "borea", number: "7", instruction: "", criteria: "- The report downloads as a CSV" }]);
+  });
+
+  it("offers no narrowing where the server does not, and sends nothing for an empty answer", async () => {
+    const card = await openCard({ ...PARKED, parked: { ...PARKED.parked, corrects: false } });
+    expect(within(card).queryByRole("button", { name: "Narrow it" })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Send it back with an instruction" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Send" }));
+    expect(sent("product_resume_parked")).toEqual([]);
+  });
+
+  it("says a refusal in the server's words and keeps what was written", async () => {
+    server.refuse.product_resume_parked = "#7 is not stopped: nothing to send back.";
+    const card = await openCard(PARKED);
+    fireEvent.click(within(card).getByRole("button", { name: "Send it back with an instruction" }));
+    fireEvent.change(within(card).getByLabelText("The instruction"), { target: { value: "Try again" } });
+    fireEvent.click(within(card).getByRole("button", { name: "Send" }));
+    await said("#7 is not stopped: nothing to send back.");
+    expect((within(card).getByLabelText("The instruction") as HTMLTextAreaElement).value).toBe("Try again");
+  });
+
+  it("tells anybody else who may, and draws no button", async () => {
+    const card = await openCard({ ...PARKED, parked: { line: "The work on #7 stopped. It waits on a product admin: po-admin-12.", offered: false, note: "Ask po-admin-12 to send it back." } });
+    expect(within(card).getByText(/It waits on a product admin: po-admin-12\./)).toBeTruthy();
+    expect(within(card).getByText("Ask po-admin-12 to send it back.")).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: /send it back|narrow/i })).toBeNull();
+  });
+
+  it("draws a card that is not parked without any of it", async () => {
+    const card = await openCard(CARD);
+    expect(card.querySelector("[data-parked]")).toBeNull();
+  });
+});
+
+describe("the comments on a card", () => {
+  it("shows the latest ones people wrote, with their authors", async () => {
+    const card = await openCard({ ...CARD, comments: [{ author: "eng-bruno-31", body: "The CSV writer leaks a file handle on retry." }, { author: "ana-asked-77", body: "Could the CSV part ship first?" }] });
+    const list = within(card).getByRole("list");
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["eng-bruno-31 The CSV writer leaks a file handle on retry.", "ana-asked-77 Could the CSV part ship first?"]);
+  });
+
+  it("draws nothing for a card the server sent none for, and says when they could not be read", async () => {
+    const none = await openCard({ ...CARD, comments: [] });
+    expect(none.querySelector("[data-comments]")).toBeNull();
+    cleanup();
+    const unread = await openCard({ ...CARD, comments: null });
+    expect(within(unread).getByText("Its comments could not be read just now.")).toBeTruthy();
   });
 });

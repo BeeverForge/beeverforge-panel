@@ -45,6 +45,14 @@ export interface RoomCard {
   accept?: Offer & { head?: string };
   /** `corrects`: the card's criteria may be edited with the pass; `criteria` are its current ones. */
   adjust?: Offer & { corrects?: boolean; criteria?: string[] };
+  /** A card whose work stopped and waits on a person (`ProductModule.parked_view`, core #482):
+   *  `line` is what the stop means in the viewer's register (never the tech lead's triage, ADR-0052
+   *  D10), `offered` whether this viewer may send it back, `corrects` whether its bar may be
+   *  narrowed, and `note` who may when they may not. */
+  parked?: Offer & { line?: string; corrects?: boolean; criteria?: string[] };
+  /** The latest comments people wrote on it, none the platform wrote (`board.said_by_people`).
+   *  `null` is a thread that could not be read; absent, the server sent none for this card. */
+  comments?: { author?: string; body?: string; created_at?: string }[] | null;
 }
 
 interface Said {
@@ -69,6 +77,7 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
   const [reason, setReason] = useState("");
   const [queueing, setQueueing] = useState(false);
   const [adjusting, setAdjusting] = useState<null | { instruction: string; criteria: string }>(null);
+  const [resuming, setResuming] = useState<null | { how: "instruction" | "narrow"; instruction: string; criteria: string }>(null);
 
   /** One press: the row's sentence is kept on the card, and the card and the list are read again. */
   async function press(what: string, name: string, params: Record<string, unknown>, after: () => void = () => {}) {
@@ -133,6 +142,70 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
       </p>
       {c.body ? <Markdown>{c.body}</Markdown> : <p className={s.sub}>Nothing written.</p>}
       {c.owed && <p className={s.owed}>{c.owed}</p>}
+
+      {c.parked?.line && (
+        <div className={s.cardAct} data-parked>
+          <p className={s.sub}>{c.parked.line}</p>
+          {!c.parked.offered ? (
+            c.parked.note && <p className={s.sub}>{c.parked.note}</p>
+          ) : resuming ? (
+            <form
+              className={s.confirm}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const instruction = resuming.instruction.trim();
+                // THE BAR TRAVELS ONLY WHEN THE PERSON NARROWS IT, and only where the server offered that.
+                const narrowing = resuming.how === "narrow" && c.parked?.corrects;
+                if (!instruction && !(narrowing && resuming.criteria.trim())) return;
+                const params: Record<string, unknown> = { number: ref, instruction };
+                if (narrowing) params.criteria = resuming.criteria;
+                void press("resume", "product_resume_parked", params, () => setResuming(null));
+              }}
+            >
+              <p>{(resuming.how === "narrow" ? c.parked.words?.ask_narrow : c.parked.words?.ask_instruction) ?? ""}</p>
+              <textarea className={s.cardInput} rows={3} maxLength={2000} value={resuming.instruction} onChange={(e) => setResuming({ ...resuming, instruction: e.target.value })} placeholder={c.parked.words?.instruction} aria-label={c.parked.words?.instruction ?? "What the next attempt should do"} />
+              {resuming.how === "narrow" && (
+                <textarea className={s.cardInput} rows={4} value={resuming.criteria} onChange={(e) => setResuming({ ...resuming, criteria: e.target.value })} placeholder={c.parked.words?.criteria} aria-label={c.parked.words?.criteria ?? "What it must meet, one per line"} />
+              )}
+              <div className={s.confirmRow}>
+                <Button size="sm" tier="primary" type="submit" busy={busy === "resume"}>
+                  {c.parked.words?.send ?? "Send"}
+                </Button>
+                <Button size="sm" tier="quiet" onClick={() => setResuming(null)}>
+                  {c.parked.words?.cancel ?? "Cancel"}
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <div className={s.confirmRow}>
+              <Button size="sm" onClick={() => (setResuming({ how: "instruction", instruction: "", criteria: "" }), setSaid(null))}>
+                {c.parked.words?.send_back ?? "Send it back with an instruction"}
+              </Button>
+              {c.parked.corrects && (
+                <Button size="sm" onClick={() => (setResuming({ how: "narrow", instruction: "", criteria: (c.parked?.criteria ?? []).join("\n") }), setSaid(null))}>
+                  {c.parked.words?.narrow ?? "Narrow it"}
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {c.comments === null ? (
+        <p className={s.sub} data-comments>
+          Its comments could not be read just now.
+        </p>
+      ) : c.comments?.length ? (
+        <section data-comments aria-label="Comments">
+          <h4 className={s.sub}>Comments</h4>
+          <ul className={s.comments}>
+            {c.comments.map((m, n) => (
+              <li key={n}>
+                <b>{m.author}</b> {m.body}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {!closed && (
         <div className={s.cardActs}>
