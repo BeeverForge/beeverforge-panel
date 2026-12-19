@@ -25,7 +25,8 @@ export async function simPark(project: string, issue: string, how: { unreadable?
 }
 
 export async function simUnpark(project: string, issue: string) {
-  await fetch(`${SIM}/__sim/unpark?${new URLSearchParams({ project, issue })}`, { method: "POST" });
+  const res = await fetch(`${SIM}/__sim/unpark?${new URLSearchParams({ project, issue })}`, { method: "POST" });
+  if (!res.ok) throw new Error(`the simulator could not unpark #${issue} of ${project}: ${res.status} ${await res.text()}`);
 }
 
 export async function simLive(): Promise<{ project: string; issue: string; state: string; action: { kind?: string } | null }[]> {

@@ -527,6 +527,11 @@ describe("simulator transport against the pinned contract", () => {
     const empty = await act("product_resume_parked", { project: "example", number: "2" });
     expect(empty.status).toBe(400);
     expect(empty.body).toMatchObject({ ok: false, code: "invalid", detail: expect.stringContaining("say what the next attempt must do differently") });
+    // An instruction over the limit is a refusal (`not_valid`) before the park is looked at, in the core's words.
+    const long = await act("product_resume_parked", { project: "example", number: "2", instruction: "a".repeat(2001) });
+    expect(long.status).toBe(400);
+    expect(long.body).toMatchObject({ ok: false, code: "invalid", message: "the instruction is 2001 characters; it may be at most 2000. Nothing changed.", detail: "the instruction is 2001 characters; it may be at most 2000. Nothing changed." });
+    expect(((await act("product_board", card)).body.data as { card: Record<string, unknown> }).card.parked).toBeDefined();
     const elsewhere = await act("product_resume_parked", { project: "example", number: "9", instruction: "try again" });
     expect(elsewhere.status).toBe(409);
     expect(elsewhere.body).toMatchObject({ ok: false, code: "conflict", detail: expect.stringContaining("is not stopped waiting on a person") });
@@ -536,6 +541,10 @@ describe("simulator transport against the pinned contract", () => {
     const unread = await act("product_resume_parked", { project: "example", number: "2", instruction: "try again" });
     expect(unread.status).toBe(500);
     expect(unread.body).toMatchObject({ ok: false, code: "failed", detail: expect.stringContaining("could not be read just now. Nothing changed") });
+    // A park the engine cannot read is not drawn on the card, as `parked.of_card` answers `None`; its comments stay.
+    const unreadCard = (await act("product_board", card)).body.data as { card: { parked?: unknown; comments: unknown[] } };
+    expect(unreadCard.card.parked).toBeUndefined();
+    expect(unreadCard.card.comments).toHaveLength(1);
     const agenda = await act("product_agenda", { project: "example" });
     expect(agenda.body).toMatchObject({ ok: true, data: { unread: expect.stringContaining("could not be read just now"), empty: "Nothing is waiting on you here." } });
 

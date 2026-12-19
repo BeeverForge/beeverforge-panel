@@ -101,7 +101,10 @@ export class Parks {
       : { open, offered: true, may: SAID.mayHere(n), corrects: true, criteria: p.criteria, words: { ...CONTROLS } };
     // `_parked_line`: what the stop means, then what is needed from an admin who may act.
     const line = !p.asks.length ? `${SAID.means(n)} ${SAID.needed}` : SAID.means(n);
-    Object.assign(card, { parked: { since: p.since, asks: [...p.asks], line, ...view }, comments: p.comments.map((c) => ({ ...c })) });
+    // THE PARK COULD NOT BE READ: `parked.of_card` answers `None` for "not parked" and "not known"
+    // alike, so `_parked_on_the_card` draws no `parked` on the card; its comments are read apart.
+    const park = p.unreadable ? {} : { parked: { since: p.since, asks: [...p.asks], line, ...view } };
+    Object.assign(card, { ...park, comments: p.comments.map((c) => ({ ...c })) });
   }
 
   /**

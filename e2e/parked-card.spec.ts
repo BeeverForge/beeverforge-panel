@@ -31,10 +31,21 @@ test("a parked card is sent back or narrowed from the room, refused in the serve
     await expect(card.locator("[data-comments]").getByText("The same check failed on both attempts.")).toBeVisible();
     await expect(stop.getByRole("button", { name: "Narrow it" })).toBeVisible();
 
-    // THE ENGINE CANNOT READ THE PARKS NOW: the send back is refused in the server's own sentence,
-    // the card is still parked, and what was written is still in the box.
+    // A REFUSAL (`not_valid`, before anything about the park is touched): an instruction over the
+    // limit is refused in the server's own sentence, the card is still parked, and what was written
+    // is still in the box.
     await stop.getByRole("button", { name: "Send it back with an instruction" }).click();
     const box = stop.getByLabel("What must the next attempt do differently?");
+    const long = "a".repeat(2001);
+    await box.fill(long);
+    await stop.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(card.getByRole("status")).toHaveText("the instruction is 2001 characters; it may be at most 2000. Nothing changed.");
+    await expect(box).toHaveValue(long);
+    await expect(stop.getByText(/stopped and waits on a person's decision/)).toBeVisible();
+
+    // A FAILURE: the engine cannot read the parks as the send is made. The server's sentence is
+    // said, and the card is read again without its park, as the core serves a park it cannot read
+    // (`parked.of_card` answers `None`, so `_parked_on_the_card` adds no `parked`).
     await box.fill("Show each supplier once, whatever the invoice number.");
     await simPark(PROJECT, ref, { unreadable: true });
     const first = resumed(page);
@@ -43,8 +54,7 @@ test("a parked card is sent back or narrowed from the room, refused in the serve
     expect(sent.params).toMatchObject({ project: PROJECT, number: ref, instruction: "Show each supplier once, whatever the invoice number." });
     expect(sent.params).not.toHaveProperty("criteria");
     await expect(card.getByRole("status")).toHaveText(/whether the work on #\d+ is stopped could not be read just now\. Nothing changed — try again in a moment\./);
-    await expect(box).toHaveValue("Show each supplier once, whatever the invoice number.");
-    await expect(stop.getByText(/stopped and waits on a person's decision/)).toBeVisible();
+    await expect(card.locator("[data-parked]")).toHaveCount(0);
 
     // FOR YOU SAYS THE PARKS COULD NOT BE READ, and not that nothing is waiting.
     const you = await productView(page, "For you");
