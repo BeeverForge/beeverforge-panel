@@ -54,7 +54,12 @@ test("a parked card is sent back or narrowed from the room, refused in the serve
     // said, and the card is read again without its park, as the core serves a park it cannot read
     // (`parked.of_card` answers `None`, so `_parked_on_the_card` adds no `parked`).
     await box.fill("Show each supplier once, whatever the invoice number.");
-    await simPark(PROJECT, ref, { unreadable: true });
+    // The engine fails exactly as the send is made: the state changes when the request leaves the page, so
+    // a read of the card between this line and the press cannot take the form away first.
+    await page.route("**/api/act/product_resume_parked", async (route) => {
+      await simPark(PROJECT, ref, { unreadable: true });
+      await route.continue();
+    }, { times: 1 });
     const first = resumed(page);
     await stop.getByRole("button", { name: "Send", exact: true }).click();
     const sent = (await first).postDataJSON() as { params: Record<string, unknown> };
