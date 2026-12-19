@@ -21,6 +21,7 @@ import { Icon } from "../../ui/Icon";
 import { Markdown } from "../../ui/Markdown";
 import { toast } from "../../ui/toast";
 import { bytes, named, useAttachments } from "./attachments";
+import type { Filed } from "../requirements/requirements";
 import { ProductCard } from "./ProductCard";
 import { PreviewWalk } from "./PreviewWalk";
 import { SystemMap } from "./SystemMap";
@@ -38,7 +39,7 @@ interface Requirement {
   date?: string;
   came_from_the_code?: boolean;
   evidence?: string;
-  unfiled?: string[];
+  filed?: Filed;
 }
 
 type Read<T> = UseQueryResult<ActResult & { data?: T }>;
@@ -832,6 +833,36 @@ function Empty({ agent, room, onPick }: { agent: string; room: boolean; onPick: 
   );
 }
 
+/** What the last breakdown left out, on the row it is retried from: how many fronts, and each one's
+ *  title and cause a click away. Nothing is drawn when none was left out. The count is the
+ *  server's `not_filed`, the fronts its `left_out`; both come from the read as they are. */
+function LeftOut({ r }: { r: Requirement }) {
+  const out = r.filed?.left_out ?? [];
+  const count = Math.max(Number(r.filed?.not_filed) || 0, out.length);
+  if (!count) return null;
+  return (
+    <div className={s.warn}>
+      <p>
+        {count} not filed by the last breakdown
+        {r.status === "accepted" ? " — Break down… files what is missing" : ""}
+      </p>
+      {!!out.length && (
+        <details>
+          <summary>why</summary>
+          <ul>
+            {out.map((f, i) => (
+              <li key={i}>
+                {f.front ? <b>{f.front} — </b> : null}
+                {f.why || "no short reason was recorded"}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
 function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, title: string) => void }) {
   const client = useQueryClient();
   const read = useAct<{ requirements?: Requirement[]; findings?: { level?: string; message?: string; path?: string }[] }>("product_requirements", project);
@@ -863,7 +894,7 @@ function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, 
             {r.asked_by && r.asked_by !== "unrecorded" ? ` · asked by ${r.asked_by}` : ""}
             {r.date ? ` · ${r.date}` : ""}
           </p>
-          {!!r.unfiled?.length && <p className={s.warn}>Not filed by the last breakdown: {r.unfiled.join(" · ")}</p>}
+          <LeftOut r={r} />
           <div className={s.reqActs}>
             <Button size="sm" tier="quiet" onClick={() => onAsk(r.number, r.title)}>
               Ask
