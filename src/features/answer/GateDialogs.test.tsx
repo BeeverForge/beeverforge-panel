@@ -213,6 +213,7 @@ describe("releasing to production", () => {
     const box = screen.getByLabelText(/Comment/);
     expect(box.tagName).toBe("TEXTAREA");
     expect(Number((box as HTMLTextAreaElement).rows)).toBeGreaterThanOrEqual(2);
+    expect((box as HTMLTextAreaElement).placeholder).toBe("release notes");
     const notes = "Fixes the weekly export.\nAdds the header row.\n\nThanks, Ana.";
     fireEvent.change(box, { target: { value: notes } });
     expect(value(/Comment/)).toBe(notes);
