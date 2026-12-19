@@ -7,6 +7,7 @@ import type { Duplex } from "node:stream";
 import { randomUUID } from "node:crypto";
 import { WebSocketServer, type WebSocket } from "ws";
 import { Refused, type Factory } from "./factory.ts";
+import { Parks } from "./parks.ts";
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse, m: RegExpMatchArray, url: URL) => unknown;
 
@@ -63,14 +64,14 @@ interface Conversation {
 
 const AGENT = "Nina";
 /** The catalogue rows the product area answers itself; every other `product_*` row is the rig's. */
-export const PRODUCT_ACTIONS = ["product_answer", "product_sessions", "product_session_rename", "product_session_delete"] as const;
+export const PRODUCT_ACTIONS = ["product_answer", "product_sessions", "product_session_rename", "product_session_delete", "product_resume_parked"] as const;
 
 export class ProductRoom {
   private sockets = new WebSocketServer({ noServer: true });
   private conversations = new Map<string, Conversation>();
   private seq = 1;
 
-  constructor(private factory: Factory) {
+  constructor(private factory: Factory, private parks: Parks = new Parks()) {
     this.sockets.on("connection", (ws: WebSocket) => this.serve(ws));
   }
 
@@ -115,6 +116,8 @@ export class ProductRoom {
         if (!this.conversations.delete(k)) throw new Refused(404, "that conversation is not one of yours");
         return [`erased — ${AGENT} will not remember what you said in it`, {}];
       }
+      case "product_resume_parked":
+        return this.parks.resume(project, params);
       case "product_answer": {
         const consent = params.yes === true || (typeof params.yes === "string" && ["true", "yes", "y", "1"].includes(params.yes.trim().toLowerCase()));
         if (!consent) throw new Refused(400, "nothing was answered — send yes to confirm what was staged");

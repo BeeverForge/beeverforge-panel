@@ -36,6 +36,11 @@ async function edited(page: Page, path: string | RegExp, edit: (body: Frame) => 
   });
 }
 
+// A read can start as a test ends (a click moves the window's focus, and the page reads again): a
+// handler still fetching then ends with "Test ended", which is not what the test is about. Handlers
+// are let go after the test's own steps, so an error they meet while it runs still fails it (#427).
+test.afterEach(async ({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 /** No script ran and no image the data named was drawn: the alert would be a dialog. */
 function noScript(page: Page) {
   const dialogs: string[] = [];
@@ -346,7 +351,6 @@ async function openCard(page: Page, queue: Frame | undefined) {
 
 // Core: tests/test_the_product_owner_queues_a_card_from_their_page.py
 test.describe("a card nobody started, opened in the room", () => {
-  test.afterEach(async ({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
   test("offers the queue in the board's words, asks before it spends, sends the row with yes and says its answer", async ({ page }) => {
     const { card, ref } = await openCard(page, QUEUE);
