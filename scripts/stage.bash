@@ -21,6 +21,7 @@
 #   env -i PATH="$PATH" HOME="$HOME" bash scripts/stage.bash up
 # Every command it runs itself starts from an empty environment as well, with a HOME of its own.
 #
+# STAGE_CORE_REF names another commit of the core than contract/core-ref (a full commit hash).
 # STAGE_DIR (default ${TMPDIR:-/tmp}/panel-stage) is everything it owns; STAGE_API_PORT (18787),
 # STAGE_ENGINE_PORT (17233) and STAGE_UI_PORT (18233) move the three listeners, none of them a port
 # the panel, its rig or a core deployment uses by default. STAGE_PYTHON names the interpreter
@@ -29,7 +30,10 @@ set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 core_repo=https://github.com/BeeverForge/beeverforge-oss
-core_ref=$(tr -d '[:space:]' < "$here/contract/core-ref")
+# The core the panel is built against: contract/core-ref, or STAGE_CORE_REF. STAGE_CORE_REF tries another commit of it, as the rig's
+# BEEVERFORGE_CORE does: how a core that has not been pulled in yet is tried against the stage.
+if [ -n "${STAGE_CORE_REF:-}" ]; then core_ref=$STAGE_CORE_REF; core_source="STAGE_CORE_REF"
+else core_ref=$(tr -d '[:space:]' < "$here/contract/core-ref"); core_source="contract/core-ref"; fi
 
 stage=${STAGE_DIR:-${TMPDIR:-/tmp}/panel-stage}
 api_port=${STAGE_API_PORT:-18787}
@@ -112,7 +116,7 @@ install_the_core() {
 import importlib.metadata, json
 record = importlib.metadata.distribution("beeverforge").read_text("direct_url.json") or "{}"
 print(json.loads(record).get("vcs_info", {}).get("commit_id", ""))')
-  [ "$installed" = "$core_ref" ] || die "the stage holds core ${installed:-of no recorded commit}, but contract/core-ref names $core_ref"
+  [ "$installed" = "$core_ref" ] || die "the stage holds core ${installed:-of no recorded commit}, but $core_source names $core_ref"
 }
 
 install_the_engine_cli() {
@@ -248,8 +252,18 @@ down() {
 case ${1:-} in
   up) up ;;
   down) down ;;
+  unit)
+    # The harness's own unit tests, in the stage's venv (after `up`, which installs the core and the
+    # harness there). Its run counts go to a directory of their own, removed afterwards.
+    [ -x "$stage/venv/bin/python" ] || die "the stage has no venv: run \`up\` first"
+    state=$(mktemp -d "$stage/unit.XXXXXX")
+    stage_run env SCRIPTED_STATE_DIR="$state" python -B -I -m unittest discover -v -s "$here/stage/harness-scripted/tests" -t "$here/stage/harness-scripted/tests"
+    code=$?
+    rm -rf "$state"
+    exit "$code"
+    ;;
   *)
-    printf 'usage: stage.bash up|down\n' >&2
+    printf 'usage: stage.bash up|down|unit\n' >&2
     exit 2
     ;;
 esac

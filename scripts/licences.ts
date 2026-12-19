@@ -3,7 +3,7 @@
 //
 // - A licence the Apache Software Foundation lists as compatible (its Category A) passes anywhere.
 // - A weak-copyleft licence (its Category B: MPL, OFL, EPL, CDDL) binds only the files it covers,
-//   so a package under one passes when used unmodified, and only by name: licence-reviews.json says
+//   so a package under one passes when used unmodified, and only by name: scripts/licence-reviews.json says
 //   which package, under which licence, and why it is used as it is. A review for a package the tree
 //   no longer holds, or that no longer needs one, fails too, so the list cannot outlive its reasons.
 // - Anything else fails: a strong copyleft (GPL, LGPL, AGPL), a source-available licence, a
@@ -137,30 +137,30 @@ export function judge(tree: Installed[], reviews: Review[]): string[] {
     }
     if (review && review.licence !== p.licence) {
       used.add(p.name);
-      failures.push(`${where} is now under ${p.licence}, and its review in licence-reviews.json is for ${review.licence}: read the new licence and review it again`);
+      failures.push(`${where} is now under ${p.licence}, and its review in scripts/licence-reviews.json is for ${review.licence}: read the new licence and review it again`);
     } else if (review && review.tree !== "development" && review.tree !== "runtime") {
       // A review that names no tree is said below, with the review.
       used.add(p.name);
     } else if (review && review.tree !== tree) {
       used.add(p.name);
-      failures.push(`${where} is in the ${tree} tree, and its review in licence-reviews.json is for the ${review.tree} tree: review it again for where it is now`);
+      failures.push(`${where} is in the ${tree} tree, and its review in scripts/licence-reviews.json is for the ${review.tree} tree: review it again for where it is now`);
     } else if (satisfies(expr, new Set([...COMPATIBLE, ...REVIEWABLE]))) {
-      failures.push(`${where} is under ${p.licence}, which is compatible with Apache-2.0 only for a package used unmodified: add it to licence-reviews.json with the reason it is used as it is`);
+      failures.push(`${where} is under ${p.licence}, which is compatible with Apache-2.0 only for a package used unmodified: add it to scripts/licence-reviews.json with the reason it is used as it is`);
     } else {
       failures.push(`${where} is under ${p.licence}, which is not compatible with Apache-2.0: replace it, or remove what depends on it`);
     }
   }
   const names = new Set(tree.map((p) => p.name));
   for (const r of reviews) {
-    if (!r.reason?.trim()) failures.push(`the review of ${r.package} in licence-reviews.json gives no reason`);
-    if (r.tree !== "development" && r.tree !== "runtime") failures.push(`the review of ${r.package} in licence-reviews.json names no tree: say "development" or "runtime"`);
+    if (!r.reason?.trim()) failures.push(`the review of ${r.package} in scripts/licence-reviews.json gives no reason`);
+    if (r.tree !== "development" && r.tree !== "runtime") failures.push(`the review of ${r.package} in scripts/licence-reviews.json names no tree: say "development" or "runtime"`);
     const expr = parseSpdx(r.licence ?? "");
     if (!expr || !satisfies(expr, new Set([...COMPATIBLE, ...REVIEWABLE]))) {
-      failures.push(`the review of ${r.package} in licence-reviews.json is for ${r.licence}, which no review can make compatible with Apache-2.0: remove it`);
+      failures.push(`the review of ${r.package} in scripts/licence-reviews.json is for ${r.licence}, which no review can make compatible with Apache-2.0: remove it`);
     } else if (!names.has(r.package)) {
-      failures.push(`the review of ${r.package} in licence-reviews.json names a package the tree no longer holds: remove it`);
+      failures.push(`the review of ${r.package} in scripts/licence-reviews.json names a package the tree no longer holds: remove it`);
     } else if (!used.has(r.package)) {
-      failures.push(`the review of ${r.package} in licence-reviews.json is not needed: its licence is compatible as it is, so remove it`);
+      failures.push(`the review of ${r.package} in scripts/licence-reviews.json is not needed: its licence is compatible as it is, so remove it`);
     }
   }
   return failures;
@@ -207,7 +207,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(1);
   }
   const { tree, disagreements } = readTree(root);
-  const { reviews = [] } = JSON.parse(readFileSync(join(root, "licence-reviews.json"), "utf8")) as { reviews?: Review[] };
+  const { reviews = [] } = JSON.parse(readFileSync(join(root, "scripts/licence-reviews.json"), "utf8")) as { reviews?: Review[] };
   const failures = [...disagreements, ...judge(tree, reviews)];
   if (failures.length) {
     console.error(failures.map((f) => `- ${f}`).join("\n"));
@@ -216,5 +216,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const byLicence = new Map<string, number>();
   for (const r of reviews) byLicence.set(r.licence, (byLicence.get(r.licence) ?? 0) + 1);
   const held = [...byLicence].map(([licence, n]) => `${n} under ${licence}`).join(", ");
-  console.log(`licences: ${tree.length} packages, every one compatible with Apache-2.0${held ? `; used as published under a review in licence-reviews.json: ${held}` : ""}`);
+  console.log(`licences: ${tree.length} packages, every one compatible with Apache-2.0${held ? `; used as published under a review in scripts/licence-reviews.json: ${held}` : ""}`);
 }

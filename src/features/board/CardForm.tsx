@@ -2,7 +2,7 @@
 // pickup gate's own verdict on the draft as it is written (`card_check`). A card is held in fields
 // only when they hold the whole of it, as the server's parser reads it; otherwise it is edited as
 // written, and nothing a person wrote is dropped by changing how it is shown (#70).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { q } from "../../api/queries";
 import { Dialog, DialogActions } from "../../ui/Dialog";
@@ -25,7 +25,7 @@ import {
   type Draft,
 } from "./cardBody";
 import { queueOf } from "./columns";
-import type { BoardRead } from "../../api/types";
+import type { BoardCard, BoardRead } from "../../api/types";
 import s from "./board.module.css";
 import f from "../answer/answers.module.css";
 
@@ -33,6 +33,9 @@ import f from "../answer/answers.module.css";
  *  fields would drop that on save. */
 const AS_WRITTEN =
   "This text carries something the fields have no place for — front matter, a paragraph above the first heading, a heading they do not have or one written twice, a bullet wrapped over two lines, or a sentence under the criteria that is not a criterion — so it is edited as written rather than through fields that would drop part of it.";
+
+/** How long the board is read again after a save whose answer was lost, before it is said unread. */
+const READ_AGAIN_MS = 8000;
 
 const said = (e: unknown) =>
   e instanceof Error && e.message ? e.message : "it did not say why";
@@ -55,6 +58,15 @@ export function CardForm({
   // up, since it would overwrite what has been typed.
   const [opened, setOpened] = useState(editing);
   const client = useQueryClient();
+  // The cards on the board when this draft was opened, by reference: a card that was already there
+  // cannot be the one a lost save made. Null when the board had not been read, so none can be told
+  // from a new one.
+  const [onBoardThen] = useState(() => (Array.isArray(board?.cards) ? new Set(board.cards.map((c) => c.ref ?? "")) : null));
+  // The board as it was read again after a create whose answer was lost, for that failure.
+  const [reread, setReread] = useState<{ for: unknown; title: string; cards: BoardCard[] | null } | null>(null);
+  // The title the last create was sent with: the cards that may be that save's carry it, not
+  // whatever is being typed since.
+  const sentTitle = useRef("");
   // Set when an edit was only partly applied: the server's sentence, shown until the next save.
   const [partial, setPartial] = useState("");
   const [title, setTitle] = useState(opened?.title ?? "");
@@ -185,10 +197,13 @@ export function CardForm({
           onError: (err) => isPartial(err) && void reload(editing.ref, said(err)),
         },
       );
-    else
+    else {
+      sentTitle.current = title.trim();
       writes.create.mutate(
         { title: title.trim(), body, column: queued ? queue : (backlog ?? "") },
         {
+          // What a retry answers with, other than another lost answer, ends what was offered.
+          onError: (err) => isUnconfirmed(err) || setReread(null),
           onSuccess: (out) => {
             const ref = createdRef(out);
             if (ref && onCreated) onCreated(ref);
@@ -196,12 +211,42 @@ export function CardForm({
           },
         },
       );
+    }
   };
 
-  // A save whose answer was lost may have landed: the draft stays as it is, and the cards already
-  // carrying this title are shown so that saving again is a choice and not a duplicate by accident.
-  const lost =
-    isUnconfirmed(writes.create.error) || isUnconfirmed(writes.edit.error);
+  // A create whose answer was lost may have landed: the draft stays as it is, the board is read
+  // again (bounded), and the cards that were not on it when the draft was opened are offered, so that
+  // saving again is a choice and not a duplicate by accident. A match is a choice, never proof.
+  const lostCreate = isUnconfirmed(writes.create.error) ? writes.create.error : null;
+  useEffect(() => {
+    if (!lostCreate) return;
+    let live = true;
+    let timer = 0;
+    const bound = new Promise<never>((_, no) => {
+      timer = window.setTimeout(() => no(new Error("the read took too long")), READ_AGAIN_MS);
+    });
+    Promise.race([client.fetchQuery({ ...q.board(project), staleTime: 0 }), bound]).then(
+      (read) => live && setReread({ for: lostCreate, title: sentTitle.current, cards: Array.isArray(read.cards) ? read.cards : null }),
+      // Unread is not empty: a board that could not be read again says nothing about matches.
+      () => live && setReread({ for: lostCreate, title: sentTitle.current, cards: null }),
+    );
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [lostCreate, project, client]);
+  // The answer to a retry on its way keeps what was offered, drawn as it was, but not to be opened.
+  const retrying = writes.create.isPending && reread !== null;
+  const rereading = lostCreate !== null && reread?.for !== lostCreate;
+  const checkedAfter = onBoardThen !== null && reread?.cards != null;
+  const fresh =
+    !rereading && checkedAfter
+      ? (reread?.cards ?? []).filter((c) => c.title?.trim() === reread?.title && !onBoardThen.has(c.ref ?? ""))
+      : [];
+  const openOffered = (ref: string) => (onCreated ? onCreated(ref) : onClose());
+
+  // A lost edit: the cards already carrying this title are shown, as before.
+  const lost = isUnconfirmed(writes.edit.error);
   // Unread is not empty: with no list of cards, the board could not be checked.
   const checked = Array.isArray(board?.cards);
   const same =
@@ -479,36 +524,69 @@ export function CardForm({
           </div>
         )}
 
-        {lost && (
+        {(lost || lostCreate !== null || retrying) && (
           <div role="alert" className={s.gate} data-state="refused">
             <p>
               <Icon name="alert" size={14} /> Save unconfirmed — the answer was
               lost, so the card may or may not have been saved. Your draft is
               kept.
             </p>
-            {!checked ? (
+            {lost ? (
+              !checked ? (
+                <p>
+                  The board could not be checked for cards with this title, so
+                  look before saving again.
+                </p>
+              ) : same.length > 0 ? (
+                <>
+                  <p>Cards with this title already on the board:</p>
+                  <ul>
+                    {same.map((c) => (
+                      <li key={c.ref}>
+                        #{c.ref}
+                        {c.column ? ` — ${c.column}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p>No card with this title is on the board yet.</p>
+              )
+            ) : rereading ? (
+              <p role="status">Reading the board again…</p>
+            ) : onBoardThen === null ? (
               <p>
-                The board could not be checked for cards with this title, so
-                look before saving again.
+                The board had not been read when this form was opened, so a new card cannot be told from one that was
+                already there. Look before saving again.
               </p>
-            ) : same.length > 0 ? (
+            ) : !checkedAfter ? (
+              <p>
+                The board could not be read again, so look before saving again.
+              </p>
+            ) : fresh.length > 0 ? (
               <>
-                <p>Cards with this title already on the board:</p>
+                <p>
+                  These cards have this title and were not on the board when you opened this form. One may be the card
+                  just saved, or may not be yours:
+                </p>
                 <ul>
-                  {same.map((c) => (
+                  {fresh.map((c) => (
                     <li key={c.ref}>
                       #{c.ref}
-                      {c.column ? ` — ${c.column}` : ""}
+                      {c.column ? ` — ${c.column}` : ""}{" "}
+                      <button type="button" className={s.link} disabled={retrying} onClick={() => openOffered(c.ref ?? "")}>
+                        Open #{c.ref}
+                      </button>
                     </li>
                   ))}
                 </ul>
+                <p>Opening one closes this draft; or keep editing.</p>
               </>
             ) : (
-              <p>No card with this title is on the board yet.</p>
+              <p>No new card with this title has appeared on the board since this form was opened.</p>
             )}
           </div>
         )}
-
         <DialogActions>
           <Button tier="quiet" onClick={onClose}>
             Cancel

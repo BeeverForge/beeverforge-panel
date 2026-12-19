@@ -33,6 +33,14 @@ exist.
 | Outcome | What happens | Where the job stops |
 |---|---|---|
 | `delivers` | sized as fit, one file written, the review approves | the merge gate (`awaiting_your_merge`) |
+| `decides` | the first run stops with a question and two options; the tech lead's take is attached by the core's own route | parked (`blocked`, need `decision`); the answer's run delivers |
+| `pauses` | the first run reports a usage limit (`pause_reason="rate_limit"`) that lifts in an hour | `paused`; a person's Retry now starts a run that delivers |
+| `holds` | the first run and the core's recovery passes stop without finishing, with no question | `on_hold`; Retry from the top starts a run that delivers, Skip ends the job |
+
+`pauses` and `holds` act differently on the second run, so they count a card's runs in a file named by
+the card under the worker's own HOME (the stage's). `STAGE_CORE_REF=<commit>` tries the stage against
+another commit of the core than `contract/core-ref`.
 
 One lane holds one card at the gate, so a spec settles its card (merge or discard) before the next
-spec's card can start: `stageCard(...).settle()` in `e2e/stage/stage.ts` does it after a failure.
+spec's card can start: the `stage` fixture in `e2e/stage/stage.ts` settles every card a spec filed
+when the spec ends, whatever its verdict.
