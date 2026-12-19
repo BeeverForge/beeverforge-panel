@@ -284,7 +284,7 @@ npm run build           # the production bundle in dist/, with its THIRD-PARTY-N
 npm run budget          # check the initial JavaScript after building
 npm run names           # no name the core's guards refuse, the built files included, after building
 npm run audit:policy    # no high or critical advisory without a reviewed exception
-npm run licences        # every package's licence is compatible with Apache-2.0 (licence-reviews.json)
+npm run licences        # every package's licence is compatible with Apache-2.0 (scripts/licence-reviews.json)
 ```
 
 `PANEL_IMAGE=<tag> node scripts/ci-e2e.mjs` runs the whole browser suite through an image, with the
