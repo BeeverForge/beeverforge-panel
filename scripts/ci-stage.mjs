@@ -65,6 +65,9 @@ try {
   const up = stage("up");
   if (up.status !== 0) throw new Error(`the stage did not come up (stage.bash exited with ${up.status})`);
   brought = true;
+  // The harness's own unit tests, before anything depends on it.
+  const unit = stage("unit");
+  if (unit.status !== 0) throw new Error(`the scripted harness's unit tests failed (stage.bash exited with ${unit.status})`);
   const panel = image
     ? start("panel image", "docker", ["run", "--rm", "--name", container, "--network", "host", "-e", `BEEVERFORGE_CORE_URL=${stageApi}`, image])
     : start("production panel", node, ["node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1", "--port", String(panelPort), "--strictPort"], {

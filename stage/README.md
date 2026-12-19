@@ -42,4 +42,5 @@ the card under the worker's own HOME (the stage's). `STAGE_CORE_REF=<commit>` tr
 another commit of the core than `contract/core-ref`.
 
 One lane holds one card at the gate, so a spec settles its card (merge or discard) before the next
-spec's card can start: `stageCard(...).settle()` in `e2e/stage/stage.ts` does it after a failure.
+spec's card can start: the `stage` fixture in `e2e/stage/stage.ts` settles every card a spec filed
+when the spec ends, whatever its verdict.
