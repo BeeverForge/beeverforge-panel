@@ -74,6 +74,14 @@ describe("an open pull request drawer and poll_seconds", () => {
     expect(server.prReads).toBe(1);
   });
 
+  it("reads the pull request once when poll_seconds is zero", async () => {
+    server.poll = 0;
+    open();
+    await screen.findByText("first");
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(server.prReads).toBe(1);
+  });
+
   it("reads nothing more once it is closed", async () => {
     const view = open();
     await screen.findByText("first");
