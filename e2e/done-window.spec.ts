@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 // BeeverForge/beeverforge-panel#383. The Done column is read through its window (core `done_of`,
 // 9d040c7d): the header says the server's sentence, and the delivered cards before the window are

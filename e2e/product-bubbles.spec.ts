@@ -1,6 +1,7 @@
 // What a line of the product conversation says in its bubble. These carry the promises the core's
 // guards hold `panel.html` to (#16, slice b); each test names the core's file it carries.
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { bubbles, newConversation, productStream } from "./conversation";
 
 const PRODUCT = "tidepool-mobile";

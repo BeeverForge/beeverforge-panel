@@ -1,6 +1,7 @@
 // BeeverForge/beeverforge-panel#63. The New production line form against the real core: every
 // reading is the core's `/api/v1/address`, and a registration is answered by its `POST /api/projects`.
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { seriousViolations } from "./a11y";
 
 const SIM = process.env.SIM_URL ?? "http://127.0.0.1:8790";

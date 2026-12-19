@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { seriousViolations } from "./a11y";
 
 test("a new card gets pickup's verdict while it is written, and lands in Backlog", async ({ page }) => {

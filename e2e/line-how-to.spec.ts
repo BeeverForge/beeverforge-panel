@@ -3,7 +3,7 @@
 // A line's "How to change any of this" says the panel's own board, which needs no account, before the
 // hosted boards, and the hosted boards it names are the ones the server sends (`hosted_boards`), none
 // spelled by the page (tests/test_a_provider_is_named_by_its_own_row.py).
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 const PROJECT = "harbour-ledger";
 

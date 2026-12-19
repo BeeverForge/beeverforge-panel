@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { seriousViolations } from "./a11y";
 
 // BeeverForge/beeverforge-panel#207. A line's runs list draws each run on two lines: its number, title,

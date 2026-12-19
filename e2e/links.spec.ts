@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./test";
 
 // BeeverForge/beeverforge-panel#228. Every link the panel builds from what the server sends or what a
 // card says opens only over http(s). The reads are the real ones, rewritten on their way to the

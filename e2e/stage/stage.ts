@@ -1,7 +1,8 @@
 // What a stage spec does to the core before the page is looked at: it puts a card on the board
 // and has the worker pick it up, through `/api/act/*` as the panel's own buttons do. The requests go
 // through the panel's address, so the proxy to the core is part of what is exercised.
-import { expect, test as base, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { test as base } from "../test";
 
 /** What a card's text says to the scripted harness (stage/harness-scripted): the one line it reads. */
 export function outcomeLine(outcome: string): string {

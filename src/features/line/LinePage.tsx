@@ -239,6 +239,14 @@ function MergeWatch({ action }: { action: JobAction }) {
   );
 }
 
+/* What the journal still knows of a run the engine forgot: its cost and event count as the server read
+   them, and a plain "not recorded" for one it does not carry. Nothing is computed or filled in. */
+function journalKnows(cost: number | null, events: number | null): string {
+  const spent = cost == null ? "cost not recorded" : money(cost);
+  const count = events == null ? "event count not recorded" : `${events} ${events === 1 ? "event" : "events"}`;
+  return `${spent} · ${count}`;
+}
+
 function RecentRuns({ project, onOpen }: { project: string; onOpen: (issue: string) => void }) {
   const words = useWords();
   const engine = useEngine();
@@ -252,8 +260,8 @@ function RecentRuns({ project, onOpen }: { project: string; onOpen: (issue: stri
   const seen = new Set(jobsRead.jobs.filter((j) => j.project === project).map((j) => j.issue));
   const forgotten = (journal.data ?? []).filter((j) => j.project === project && !seen.has(j.issue));
   const all = [
-    ...fromEngine.map((j) => ({ issue: j.issue ?? "", title: j.title ?? "", state: j.state ?? j.status ?? "", when: j.close_time ?? "", took: j.start_time && j.close_time ? new Date(j.close_time).getTime() - new Date(j.start_time).getTime() : null, deploy: j.deploy, workflow: j.workflow_id ?? "", url: j.temporal_url, forgotten: false })),
-    ...forgotten.map((j) => ({ issue: j.issue ?? "", title: "", state: j.state ?? "", when: j.updated ?? "", took: null, deploy: null, workflow: "", url: null, forgotten: true })),
+    ...fromEngine.map((j) => ({ issue: j.issue ?? "", title: j.title ?? "", state: j.state ?? j.status ?? "", when: j.close_time ?? "", took: j.start_time && j.close_time ? new Date(j.close_time).getTime() - new Date(j.start_time).getTime() : null, deploy: j.deploy, workflow: j.workflow_id ?? "", url: j.temporal_url, forgotten: false, cost: null as number | null, events: null as number | null })),
+    ...forgotten.map((j) => ({ issue: j.issue ?? "", title: "", state: j.state ?? "", when: j.updated ?? "", took: null, deploy: null, workflow: "", url: null, forgotten: true, cost: j.cost_usd ?? null, events: j.events ?? null })),
   ].sort((a, b) => b.when.localeCompare(a.when));
   const term = find.trim().toLowerCase();
   const list = term ? all.filter((r) => `#${r.issue} ${r.title} ${r.state.replaceAll("_", " ")} ${r.workflow} ${r.when.slice(0, 10)}`.toLowerCase().includes(term)) : all;
@@ -292,8 +300,9 @@ function RecentRuns({ project, onOpen }: { project: string; onOpen: (issue: stri
                 </span>
                 {/* Always drawn, so every row has the same cells: a run the engine no longer lists
                     has no id to show, and says so rather than leaving the place empty. */}
-                <span className={s.runWorkflow} title={r.workflow || undefined}>
+                <span className={s.runWorkflow} title={r.forgotten ? `${workflowNote(r.workflow, jobsRead.state)} · ${journalKnows(r.cost, r.events)}` : r.workflow || undefined}>
                   {workflowNote(r.workflow, jobsRead.state)}
+                  {r.forgotten ? ` · ${journalKnows(r.cost, r.events)}` : ""}
                 </span>
                 <span className={s.runTook}>{r.took ? duration(r.took) : ""}</span>
               </button>

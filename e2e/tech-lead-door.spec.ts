@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { seriousViolations } from "./a11y";
 
 // BeeverForge/beeverforge-panel#264. The tech lead from a line's board and costs: a button that

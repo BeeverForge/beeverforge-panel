@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { seriousViolations } from "./a11y";
 import { simLive, simSpeed, simStage } from "./sim";
 
