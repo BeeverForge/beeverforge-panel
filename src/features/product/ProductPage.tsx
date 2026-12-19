@@ -1050,7 +1050,7 @@ function FiledCards({ r }: { r: Requirement }) {
   if (cards === undefined) return null;
   if (cards === null) return <p className={s.sub}>The board could not be read, so where its cards are is not known.</p>;
   if (!cards.length) return null;
-  const where = (c: (typeof cards)[number]) => (c.closed ? `${c.ref} closed` : `${c.ref} (${words.stages.get(c.stage) ?? "in a column the factory has no stage for"})`);
+  const where = (c: (typeof cards)[number]) => (c.closed ? `${c.ref} closed` : `${c.ref} (${words.stages.get(c.stage) ?? c.stage})`);
   return (
     <p className={s.sub}>
       {cards.length} card{cards.length === 1 ? "" : "s"}: {cards.map(where).join("; ")}

@@ -628,7 +628,7 @@ describe("what each requirement status allows, as the vocabulary says it", () =>
             { ref: "#4", stage: "in_progress", closed: false },
             { ref: "#5", stage: "todo", closed: false },
             { ref: "#6", stage: "done", closed: true },
-            { ref: "#8", stage: "", closed: false },
+            { ref: "#8", stage: "paused", closed: false },
           ],
           not_filed: 0,
           left_out: [],
@@ -637,7 +637,7 @@ describe("what each requirement status allows, as the vocabulary says it", () =>
     ];
     open("cards");
     const text = (await rowOf("Export")).textContent!;
-    expect(text).toContain(`4 cards: #4 (${WORDS.stages.get("in_progress")}); #5 (${WORDS.stages.get("todo")}); #6 closed; #8 (in a column the factory has no stage for)`);
+    expect(text).toContain(`4 cards: #4 (${WORDS.stages.get("in_progress")}); #5 (${WORDS.stages.get("todo")}); #6 closed; #8 (paused)`);
   });
 
   it("says a board it could not read, never no card", async () => {
