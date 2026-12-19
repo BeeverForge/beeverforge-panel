@@ -194,7 +194,7 @@
     gap: 2px 10px;
     min-width: 0;
   }
-  .chatHead h1 {
+  .chatHead :is(h1, h2) {
     min-width: 0;
     font-size: var(--t-15);
     font-weight: 600;
@@ -569,6 +569,12 @@
     display: flex;
     align-items: center;
     gap: 2px;
+    margin-left: auto;
+  }
+  /* The dock's choice of conversation: the room or one's own, two of the switch's buttons. */
+  .dockChoice {
+    display: flex;
+    gap: 4px;
     margin-left: auto;
   }
   .pbtn {

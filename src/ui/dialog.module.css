@@ -39,6 +39,21 @@
     border-width: 0 0 0 1px;
     animation: slide var(--dur-2) var(--ease-out);
   }
+  /* A drawer that holds a conversation (the product dock, #96): 400px, the whole screen on a phone. */
+  .drawer[data-fill] {
+    width: min(400px, 100vw);
+  }
+  .body[data-fill] {
+    display: flex;
+    flex: 1;
+    padding: 0;
+    overflow: hidden;
+  }
+  @media (max-width: 759px) {
+    .drawer[data-fill] {
+      width: 100vw;
+    }
+  }
   .head {
     display: flex;
     align-items: center;

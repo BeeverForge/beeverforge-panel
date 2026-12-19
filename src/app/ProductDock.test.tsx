@@ -1,0 +1,120 @@
+// @vitest-environment jsdom
+// BeeverForge/beeverforge-panel#96 (E87; part of #16): the product role can be reached from a
+// project's other pages. Where the dock is offered, what its button says (what waits, or that it
+// could not be read), and that opening it mounts the room's own conversation, in the dock's
+// frame, for the page's project, as the room or as one's own.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { productDockOffered } from "./lines";
+import { ProductDock } from "./ProductDock";
+
+const server = vi.hoisted(() => ({ agenda: {} as unknown, fails: false }));
+vi.mock("../api/http", async (original) => ({
+  ...(await original<typeof import("../api/http")>()),
+  post: async (path: string) => {
+    if (server.fails) throw new Error("the agenda could not be read");
+    if (path.endsWith("/product_agenda")) return server.agenda;
+    return { ok: true, data: { agent: "Tide" } };
+  },
+}));
+// The room's own conversation, which has its own tests: here it is what the dock mounts, and what it
+// was handed.
+vi.mock("../features/product/ProductPage", () => ({
+  Conversation: (p: { project: string; room: boolean; session: string; dock?: boolean; title: string; agent: string; tools: React.ReactNode }) => (
+    <div data-testid="conversation" data-project={p.project} data-room={String(p.room)} data-dock={String(Boolean(p.dock))} data-session={p.session}>
+      <h2>{p.title}</h2>
+      <span>{p.agent}</span>
+      {p.tools}
+    </div>
+  ),
+}));
+
+const open = () =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ProductDock project="quayside" />
+    </QueryClientProvider>,
+  );
+const button = (name: RegExp) => screen.findByRole("button", { name });
+
+beforeEach(() => {
+  localStorage.clear();
+  server.fails = false;
+  server.agenda = { ok: true, data: { items: [] } };
+});
+afterEach(cleanup);
+
+describe("where the dock is offered", () => {
+  const base = { line: "quayside", known: true, noProduct: false, path: "/p/quayside/board", products: ["quayside"] as string[] | undefined };
+  it("on a project's pages, for a credential with the product area", () => {
+    for (const path of ["/p/quayside", "/p/quayside/board", "/p/quayside/logs", "/p/quayside/costs"]) expect(productDockOffered({ ...base, path })).toBe(true);
+  });
+  it("not on the floor, and not before the credential is known", () => {
+    expect(productDockOffered({ ...base, line: undefined, path: "/" })).toBe(false);
+    expect(productDockOffered({ ...base, known: false })).toBe(false);
+  });
+  it("not in the product room's own pages, nor for a credential without the product area", () => {
+    for (const path of ["/p/quayside/product", "/p/quayside/product/requirements", "/product/quayside"]) expect(productDockOffered({ ...base, path })).toBe(false);
+    expect(productDockOffered({ ...base, noProduct: true })).toBe(false);
+  });
+  it("not for a project the product list does not hold, and still while that list is unread", () => {
+    expect(productDockOffered({ ...base, products: ["harbour"] })).toBe(false);
+    expect(productDockOffered({ ...base, products: undefined })).toBe(true);
+  });
+});
+
+describe("the dock's button", () => {
+  it("says what waits for the person", async () => {
+    server.agenda = { ok: true, data: { items: [{}, {}] } };
+    open();
+    expect(await button(/^Ask the product, 2 waiting$/)).toBeTruthy();
+  });
+
+  it("says nothing waits only when it was read so", async () => {
+    open();
+    expect(await button(/^Ask the product$/)).toBeTruthy();
+  });
+
+  it("says what waits could not be read, never that nothing waits", async () => {
+    server.fails = true;
+    open();
+    expect(await button(/^Ask the product, what waits could not be read$/)).toBeTruthy();
+  });
+});
+
+describe("opening it", () => {
+  it("mounts the room's conversation for this project, as the dock, the project room first", async () => {
+    open();
+    fireEvent.click(await button(/^Ask the product/));
+    const drawer = await screen.findByRole("dialog", { name: "quayside's product" });
+    const chat = await within(drawer).findByTestId("conversation");
+    expect(chat.dataset).toMatchObject({ project: "quayside", room: "true", dock: "true" });
+    expect(within(chat).getByText("Project room")).toBeTruthy();
+    await waitFor(() => expect(within(chat).getByText("Tide")).toBeTruthy());
+  });
+
+  it("is the person's own conversation when they choose Yours, begun once and kept as the room keeps it", async () => {
+    open();
+    fireEvent.click(await button(/^Ask the product/));
+    fireEvent.click(await screen.findByRole("button", { name: "Yours" }));
+    const chat = await screen.findByTestId("conversation");
+    expect(chat.dataset.room).toBe("false");
+    const session = chat.dataset.session!;
+    expect(session).not.toBe("");
+    expect(localStorage.getItem("bf.prod.session.quayside")).toBe(session);
+    fireEvent.click(screen.getByRole("button", { name: "Room" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Yours" }));
+    expect((await screen.findByTestId("conversation")).dataset.session).toBe(session);
+  });
+
+  it("opens on the conversation the room last had, and closes with Escape", async () => {
+    localStorage.setItem("bf.prod.room", "0");
+    localStorage.setItem("bf.prod.session.quayside", "s-kept");
+    open();
+    fireEvent.click(await button(/^Ask the product/));
+    expect((await screen.findByTestId("conversation")).dataset).toMatchObject({ room: "false", session: "s-kept" });
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});

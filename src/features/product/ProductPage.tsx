@@ -479,7 +479,9 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
   );
 }
 
-function Conversation({
+/** The conversation, as the room draws it and as the dock (#96) mounts it: the same component, so the
+ *  dock is no second implementation. In the dock it is a region of a dialog, not the page's main. */
+export function Conversation({
   draftKey,
   project,
   agent,
@@ -492,6 +494,7 @@ function Conversation({
   inert,
   lead,
   tools,
+  dock = false,
 }: {
   draftKey: string;
   project: string;
@@ -507,6 +510,8 @@ function Conversation({
   inert: boolean;
   lead: ReactNode;
   tools: ReactNode;
+  /** Mounted in the dock's drawer, over another page: a div, with a second-level title. */
+  dock?: boolean;
 }) {
   const chat = useProductConversation(project, room, session);
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -622,8 +627,9 @@ function Conversation({
   const link = useLive((st) => st.product);
   const productEnded = useLive((st) => st.productEnded);
 
+  const Root = dock ? "div" : "main";
   return (
-    <main
+    <Root
       className={s.chat}
       data-dropping={dropping || undefined}
       data-covered={covered || undefined}
@@ -648,7 +654,7 @@ function Conversation({
         {lead}
         {/* The head names the conversation open (#102), and says who reads it. */}
         <div className={s.titleBox}>
-          <h1>{title}</h1>
+          {dock ? <h2>{title}</h2> : <h1>{title}</h1>}
           <span className={s.scope}>{room ? "Shared" : "Private"}</span>
           {/* The page's own session first: a conversation the server ended, or one out of reconnect
               attempts, is said as that. Anything else is the role's presence (PresenceLine), which
@@ -785,7 +791,7 @@ function Conversation({
           </button>
         </div>
       </form>
-    </main>
+    </Root>
   );
 }
 
