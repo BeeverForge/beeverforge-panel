@@ -181,6 +181,14 @@ describe("a read the server refused", () => {
     fireEvent.click(screen.getByRole("button", { name: "Requirements" }));
     expect(await screen.findByText(/the product's documents could not be counted/)).toBeTruthy();
   });
+
+  it("says the server's sentence for the cards", async () => {
+    room.refused.product_board = "the board is not readable by this session";
+    open("refused-board");
+    fireEvent.click(screen.getByRole("button", { name: "Cards" }));
+    expect(await screen.findByText(/the board is not readable by this session/)).toBeTruthy();
+    expect(screen.queryByText(/The board could not be read just now/)).toBeNull();
+  });
 });
 
 describe("the report of the board", () => {

@@ -42,9 +42,9 @@ Rows marked `post-pin` or `needs newer contract` also need `contract/core-ref` t
 | B. A line's page and the tech lead | 70 | 32 | 3 | 23 | 12 | 0 |
 | C. The board, cards, previews and pull requests | 73 | 34 | 3 | 24 | 12 | 0 |
 | D. Logs and costs | 59 | 31 | 9 | 13 | 6 | 0 |
-| E. The product room and its chat | 88 | 24 | 5 | 29 | 30 | 0 |
+| E. The product room and its chat | 88 | 38 | 4 | 23 | 23 | 0 |
 | X. Found through the core's guard tests | 5 | 2 | 0 | 2 | 1 | 0 |
-| **All** | **359** | **148** | **28** | **114** | **68** | **1** |
+| **All** | **359** | **162** | **27** | **108** | **61** | **1** |
 
 ## Gaps and the issues that close them
 
@@ -655,7 +655,7 @@ The core's tests that hold promises about `panel.html` at the baseline. The issu
 | test_the_techlead_can_see_what_it_reasons_about.py | Any server suggestion gets its button; no second verb list | B | #14 | no test | present | `TechLead.tsx:107-120` |
 | test_the_two_halves_agree_on_which_code_they_run.py | A proven build split shows on every view, naming each differing role, stamps, times and remedy; nothing otherwise | A | #14 | src/app/FloorBar.test.tsx; e2e/verdict.spec.ts; e2e/floorbar.spec.ts ("a split build is said on every view, naming the other half", "no split is said when…") | present | Each differing role with its stamp and build time, the server's remedy, nothing unless `agree` is false (`app/Shell.tsx:223-274`, #81) |
 | test_the_web_conversation_is_directed_at_the_person_in_it.py | The page mints a random visitor cookie at boot | E | #16 | e2e/product-chat.spec.ts:290 | present | `api/http.ts` (`ensureVisitor`), `main.tsx` |
-| test_the_web_offers_the_room_and_the_private_chat.py | Room and private chat, no key named by the page, proposal and report lines survive a repaint, choice remembered | E | #16 | partial: e2e/product-chat.spec.ts:223,314,329; e2e/proposals.spec.ts:93,116 | partly absent | Triage and pending reports are lines of the conversation (#97)
+| test_the_web_offers_the_room_and_the_private_chat.py | Room and private chat, no key named by the page, proposal and report lines survive a repaint, choice remembered | E | #16 | partial: e2e/product-chat.spec.ts:223,314,329; e2e/proposals.spec.ts:93,116 | partly absent | Triage and pending reports are lines of the conversation (#97) |
 | test_the_wheel_ships_what_the_platform_needs.py | only mentions it (packaging list includes the file) | - | #21 | no test | n/a | At the switch the core removes it from `MUST_SHIP` and holds that no panel files ship |
 
 ### Files that reach it through another test
