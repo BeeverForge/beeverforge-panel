@@ -20,15 +20,29 @@ export function e2eSources(dir = "e2e"): Record<string, string> {
   return out;
 }
 
-const imports = (source: string) => [...source.matchAll(/import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*"([^"]+)"/g)].map((m) => ({ names: m[1]!.split(",").map((n) => n.trim().split(/\s+as\s+/)[0]!), from: m[2]! }));
-const SHARED = "e2e/test.ts";
+type Statement = { typeOnly: boolean; clause: string; from: string };
+/** Every `import ... from "x"` and `export ... from "x"`, in either quotes. */
+const statements = (source: string): Statement[] =>
+  [...source.matchAll(/\b(?:import|export)\s+(type\s+)?([^;"'`]*?)\s*from\s*(["'])([^"']+)\3/g)].map((m) => ({ typeOnly: Boolean(m[1]), clause: m[2]!.trim(), from: m[4]! }));
+/** The names a braced clause brings in, as the module exports them (`test as t` is `test`); a `type` name is no value. */
+const braced = (clause: string) =>
+  (/\{([^}]*)\}/.exec(clause)?.[1] ?? "").split(",").map((n) => n.trim()).filter((n) => n && !/^type\s/.test(n)).map((n) => n.split(/\s+as\s+/)[0]!);
+/** Whether the statement can bring in the module's `test` as a value: a braced `test` (or `default`), a default
+ *  import (`@playwright/test`'s default export is `test`), or a namespace / `export *` that holds it. */
+const valueTest = ({ typeOnly, clause }: Statement) => {
+  if (typeOnly) return false;
+  if (clause.includes("*")) return true;
+  const outside = clause.replace(/\{[^}]*\}/, "").replace(/,/g, "").trim();
+  return outside !== "" || braced(clause).some((n) => n === "test" || n === "default");
+};
+const imports = (source: string) => statements(source).map((s) => ({ names: s.typeOnly ? [] : braced(s.clause), from: s.from }));const SHARED = "e2e/test.ts";
 
-/** The files that take `test` from `@playwright/test` (a value import: not `type`), other than the
+/** The files that take `test` from `@playwright/test` (a value import or re-export, in any form: braced, default, namespace or `export *`; a `type` one is fine), other than the
  *  shared module itself. */
 export function takeTestFromPlaywright(sources: Record<string, string>): string[] {
   return Object.entries(sources)
     .filter(([path]) => path !== SHARED)
-    .filter(([, source]) => imports(source).some((i) => i.from === "@playwright/test" && i.names.includes("test")))
+    .filter(([, source]) => statements(source).some((s) => s.from === "@playwright/test" && valueTest(s)))
     .map(([path]) => path)
     .sort();
 }
@@ -65,6 +79,16 @@ describe("the browser specs let their route handlers go when a test ends", () =>
     const bad = { "e2e/x.spec.ts": 'import { expect, test } from "@playwright/test";\ntest("a", async ({ page }) => { await page.route("**", async (route) => { await route.fetch(); }); });' };
     expect(takeTestFromPlaywright(bad)).toEqual(["e2e/x.spec.ts"]);
     expect(fetchWithoutShared(bad)).toEqual(["e2e/x.spec.ts"]);
+    const forms = {
+      "e2e/single.spec.ts": "import { expect, test } from '@playwright/test';",
+      "e2e/namespace.spec.ts": 'import * as pw from "@playwright/test";',
+      "e2e/default.spec.ts": 'import test, { expect } from "@playwright/test";',
+      "e2e/reexport.spec.ts": 'export { test } from "@playwright/test";',
+      "e2e/renamed.spec.ts": 'import {\n  expect,\n  test as t,\n} from "@playwright/test";',
+    };
+    expect(takeTestFromPlaywright(forms)).toEqual(Object.keys(forms).sort());
+    const typesOnly = { "e2e/a.spec.ts": 'import type { Page, test } from "@playwright/test";\nimport { expect, type Page as P } from "@playwright/test";\nimport type * as pw from "@playwright/test";' };
+    expect(takeTestFromPlaywright(typesOnly)).toEqual([]);
     const good = { "e2e/x.spec.ts": 'import { type Page } from "@playwright/test";\nimport { expect, test } from "./test";\nawait route.fetch();' };
     expect(takeTestFromPlaywright(good)).toEqual([]);
     expect(fetchWithoutShared(good)).toEqual([]);
