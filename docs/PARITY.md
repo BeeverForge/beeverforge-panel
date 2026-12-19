@@ -38,13 +38,13 @@ Rows marked `post-pin` or `needs newer contract` also need `contract/core-ref` t
 
 | area | rows | same | changed | partial | missing | unclear |
 |---|---|---|---|---|---|---|
-| A. Shell, sign-in and the floor | 64 | 25 | 8 | 23 | 7 | 1 |
-| B. A line's page and the tech lead | 70 | 32 | 3 | 23 | 12 | 0 |
-| C. The board, cards, previews and pull requests | 73 | 40 | 3 | 20 | 10 | 0 |
+| A. Shell, sign-in and the floor | 64 | 34 | 9 | 16 | 4 | 1 |
+| B. A line's page and the tech lead | 70 | 43 | 5 | 18 | 4 | 0 |
+| C. The board, cards, previews and pull requests | 73 | 43 | 3 | 18 | 9 | 0 |
 | D. Logs and costs | 59 | 31 | 9 | 13 | 6 | 0 |
-| E. The product room and its chat | 88 | 24 | 5 | 29 | 30 | 0 |
-| X. Found through the core's guard tests | 5 | 2 | 0 | 2 | 1 | 0 |
-| **All** | **359** | **154** | **28** | **110** | **66** | **1** |
+| E. The product room and its chat | 88 | 38 | 4 | 25 | 21 | 0 |
+| X. Found through the core's guard tests | 10 | 4 | 1 | 2 | 3 | 0 |
+| **All** | **364** | **193** | **31** | **92** | **47** | **1** |
 
 ## Gaps and the issues that close them
 
