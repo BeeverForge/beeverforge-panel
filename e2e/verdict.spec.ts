@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { seriousViolations } from "./a11y";
 
 // BeeverForge/beeverforge-panel#81. The floor and a line's page say why nothing moves and how to fix

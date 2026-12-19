@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { boardRead, literally, type BoardRead } from "./board-routes";
 
 // BeeverForge/beeverforge-panel#285, carrying the core's guard

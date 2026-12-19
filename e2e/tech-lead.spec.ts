@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./test";
 
 // The tech lead's conversation, asked from a line's page in a browser.
 const PROJECT = "atlas-docs";

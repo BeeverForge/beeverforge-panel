@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./test";
 
 // BeeverForge/beeverforge-panel#103. The core's page held a maximum width (`--max`), so text and
 // tables stay readable on a wide monitor (tests/test_the_panel_reads_as_a_control_room.py). Here a

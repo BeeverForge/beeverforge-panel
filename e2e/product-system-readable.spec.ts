@@ -5,7 +5,8 @@
 // The System tab says what the product role can read, from `product_status`'s `readable`, above the
 // map. The rig's core answers the status; the answer's `readable` is written into the core's shape
 // where a test needs a state the rig does not hold (a dated item with a reason).
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { type Page, type Route } from "@playwright/test";
+import { expect, test } from "./test";
 import { type Frame, productView } from "./conversation";
 
 const PRODUCT = "harbour-ledger";

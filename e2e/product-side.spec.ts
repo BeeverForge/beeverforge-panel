@@ -6,7 +6,8 @@
 // the page reads, in the core's shape.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { type Page, type Route } from "@playwright/test";
+import { expect, test } from "./test";
 import { bubbles, type Frame, productStream, productView, type ProductView, viewButton } from "./conversation";
 
 const PRODUCT = "harbour-ledger";
@@ -35,11 +36,6 @@ async function edited(page: Page, path: string | RegExp, edit: (body: Frame) => 
     await route.fulfill({ response: res, json: edit(((await res.json().catch(() => ({}))) ?? {}) as Frame) });
   });
 }
-
-// A read can start as a test ends (a click moves the window's focus, and the page reads again): a
-// handler still fetching then ends with "Test ended", which is not what the test is about. Handlers
-// are let go after the test's own steps, so an error they meet while it runs still fails it (#427).
-test.afterEach(async ({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
 /** No script ran and no image the data named was drawn: the alert would be a dialog. */
 function noScript(page: Page) {

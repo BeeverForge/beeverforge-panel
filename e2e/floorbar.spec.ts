@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./test";
 
 // BeeverForge/beeverforge-panel#14: what the core's guards held the floor's header in `panel.html` to,
 // held here against the running panel: what needs a person is on the page, the floor is one statement

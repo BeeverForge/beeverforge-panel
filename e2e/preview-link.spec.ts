@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 // BeeverForge/beeverforge-panel#91 (row C64). The preview link a card's comment carries,
 // `/p/<project>/preview/<card>`, followed by someone who reads the floor: it walks into the preview

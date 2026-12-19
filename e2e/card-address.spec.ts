@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./test";
 import { cardAnswer, cardIn, cardRead, cardsIn, editBoard, literally, prRead, quietEngine } from "./board-routes";
 
 // The core's tests/test_a_card_keeps_its_address.py, held here (#15, #230). The address names the

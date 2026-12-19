@@ -2,7 +2,8 @@
 // refusal, the control a person reaches for is the one pressed, with the refusal still on screen,
 // and dismissing a toast leaves the dialog open with what was typed in it. Every write is answered
 // here, so nothing on the rig's board changes.
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
+import { expect, test } from "./test";
 
 const toasts = (page: Page) => page.getByRole("region", { name: "Notifications" }).getByRole("listitem");
 const refused = (message: string) => ({ json: { ok: false, message, code: "unavailable", data: {} } });

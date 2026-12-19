@@ -1,4 +1,5 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { type Page, type Route } from "@playwright/test";
+import { expect, test } from "./test";
 import { simLive, simSpeed, simStage } from "./sim";
 
 // BeeverForge/beeverforge-panel#14: the promises the core's guards held `panel.html` to about reads

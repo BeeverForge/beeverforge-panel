@@ -8,6 +8,7 @@ import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSe
 import { q } from "../../api/queries";
 import type { BoardCard, ColumnWindow } from "../../api/types";
 import { useReadOnly } from "../../api/useReadOnly";
+import { useScope } from "../../api/scope";
 import { useWords } from "../../api/words";
 import { ago, useNow } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
@@ -41,6 +42,9 @@ export function BoardPage() {
   });
   const writes = useBoardWrites(project);
   const readOnly = useReadOnly();
+  // Said only once the server has named a product-only credential: a board whose credential is
+  // still being asked is read-only too, and is not told it is (#435).
+  const { productOnly } = useScope();
   const words = useWords();
   const [asked, setAsked] = useState(false);
   // Display only: which labels the person chose. Nothing here is written to a card.
@@ -106,6 +110,10 @@ export function BoardPage() {
       <header className={s.head}>
         <div className={s.titles}>
           <h1>Board</h1>
+          {/* READ ONLY, AND WHY (#435, the core's `paintBoard`): a product credential reads its board
+              and changes nothing on it, so nothing here is moved, added or closed. A card opens in
+              the board's own drawer, read only, as the core's page does since its #482. */}
+          {productOnly && <p className={s.readOnly}>Read only — this sign-in is for the product, so the board is read here and not changed.</p>}
         </div>
         <div className={s.headActions}>
           <TechLeadDoor project={project} />

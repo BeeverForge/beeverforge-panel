@@ -706,6 +706,47 @@ describe("a credential replaced that does not move the page", () => {
     await waitFor(() => expect(screen.getByTestId("signed-in-as").textContent).toContain("newcomer"));
     expect(screen.queryByText(/session changed/)).toBeNull();
   });
+
+  // BeeverForge/beeverforge-panel#435 (PARITY C13). The board stays, and turns read only under the
+  // person: the core's page says the floor was replaced by "the board, read only".
+  it("says a board turned read only, with Sign out and Stay here", async () => {
+    server.logout = "/auth/logout";
+    const router = await open("/p/borea/board");
+    await opened("board borea");
+    server.who = "newcomer";
+    server.scopes = ["product"];
+    server.refuseProjects = true;
+    await act(() => client.invalidateQueries({ queryKey: ["whoami"] }));
+    const notice = await screen.findByText(/This browser's session changed/);
+    expect(notice.textContent).toBe("This browser's session changed — now newcomer · product, and that sign-in may only read this board, so it is read only now.");
+    expect(router.state.location.pathname).toBe("/p/borea/board");
+    const box = notice.closest("[role=alert]") as HTMLElement;
+    expect(within(box).getByRole("link", { name: "Sign out" })).toBeTruthy();
+    fireEvent.click(within(box).getByRole("button", { name: "Stay here" }));
+    expect(screen.queryByText(/session changed/)).toBeNull();
+  });
+
+  it("says nothing of a read-only board to a credential that may still write it", async () => {
+    await open("/p/borea/board");
+    await opened("board borea");
+    server.who = "newcomer";
+    server.scopes = ["floor"];
+    await act(() => client.invalidateQueries({ queryKey: ["whoami"] }));
+    await waitFor(() => expect(screen.getByTestId("signed-in-as").textContent).toContain("newcomer · floor"));
+    expect(screen.queryByText(/session changed/)).toBeNull();
+    expect(screen.queryByText(/read only/)).toBeNull();
+  });
+
+  it("says nothing when a product credential's board was read only already", async () => {
+    server.scopes = ["product"];
+    server.refuseProjects = true;
+    await open("/p/borea/board");
+    await opened("board borea");
+    server.who = "newcomer";
+    await act(() => client.invalidateQueries({ queryKey: ["whoami"] }));
+    await waitFor(() => expect(screen.getByTestId("signed-in-as").textContent).toContain("newcomer"));
+    expect(screen.queryByText(/session changed/)).toBeNull();
+  });
 });
 
 describe("a line with nowhere else to go", () => {
