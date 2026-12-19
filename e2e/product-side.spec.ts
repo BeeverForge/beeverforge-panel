@@ -61,7 +61,30 @@ test("a breakdown asked from the room reads the requirements again", async ({ pa
 });
 
 // Core: tests/test_a_front_not_filed_stays_where_the_requirement_is.py (what was not filed, on the
-// requirement's own page; the room's row beside the retry does not say it yet: #265)
+// room's row beside the retry, #265)
+test("the room's row, where a breakdown is retried, says which fronts its last breakdown left out", async ({ page }) => {
+  const LEFT = [
+    { front: "Export the audit trail", why: "the review refused the card: it has no criterion" },
+    { front: "Mail the export to finance", why: "the breakdown ran out of time" },
+  ];
+  await edited(page, "/api/act/product_requirements", (body) => {
+    const data = body.data as { requirements?: Frame[] } | undefined;
+    for (const r of data?.requirements ?? []) if (r.number === 1) r.filed = { cards: [], not_filed: LEFT.length, left_out: LEFT };
+    return body;
+  });
+  await page.goto(`/p/${PRODUCT}/product`);
+  const rows = (await part(page, "Requirements")).getByRole("listitem");
+  const row = rows.filter({ hasText: "Finance can download the week's reconciled lines" });
+  await expect(row.getByText(/2 not filed by the last breakdown/)).toBeVisible();
+  await expect(row.getByRole("button", { name: "Break down…" })).toBeVisible();
+  await row.getByText("why", { exact: true }).click();
+  for (const f of LEFT) await expect(row).toContainText(`${f.front} — ${f.why}`);
+  // a row none was left out of says nothing of it
+  await expect(rows.filter({ hasNotText: "Finance can download the week's reconciled lines" }).getByText(/not filed/)).toHaveCount(0);
+});
+
+// Core: tests/test_a_front_not_filed_stays_where_the_requirement_is.py (what was not filed, on the
+// requirement's own page)
 test("a requirement's own page says which fronts its last breakdown left out, and why", async ({ page }) => {
   const LEFT = [
     { front: "Export the audit trail", why: "the review refused the card: it has no criterion" },

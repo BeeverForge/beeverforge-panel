@@ -28,10 +28,18 @@ vi.mock("../../api/queries", () => ({
     }),
   },
 }));
+const left = vi.hoisted(() => [] as string[]);
+vi.mock("../product/leave", () => ({ leave: (address: string) => left.push(address) }));
 vi.mock("../../live/clock", async (original) => ({
   ...await original<typeof import("../../live/clock")>(),
   useNow: () => fixture.now,
 }));
+
+// The section is a heading and "Reading the preview…" until the read has answered.
+const settled = async () => {
+  await waitFor(() => expect(screen.queryByText("Reading the preview…")).toBeNull());
+  return screen.findByRole("heading", { name: "Preview" });
+};
 
 let client: QueryClient;
 beforeEach(() => {
@@ -42,6 +50,8 @@ afterEach(() => {
   client.clear();
   fixture.refusal = "";
   fixture.held = null;
+  left.length = 0;
+  window.history.replaceState(null, "");
 });
 
 it("does not treat the starting sentence as a starting state", async () => {
@@ -101,20 +111,19 @@ it.each(["javascript:alert(1)", "data:text/html,x", "//evil.example/"])("links n
   expect(container.querySelectorAll("a")).toHaveLength(0);
 });
 
-it("tries the first service of the change that has a web address", async () => {
+it("tries the first service, in the order the server gives them, that has a web address", async () => {
   fixture.data = {
     state: "live", live: true, starting: "", headline: "The change is running",
     services: [
-      { name: "db", url: "https://db.preview.example/", from_change: false },
       { name: "bad", url: "javascript:alert(1)", from_change: true },
+      { name: "db", url: "https://db.preview.example/", from_change: false },
       { name: "web", url: "https://web.preview.example/", from_change: true },
     ],
   };
   render(<QueryClientProvider client={client}><Preview project="p" unit="1" /></QueryClientProvider>);
-  expect((await screen.findByRole("link", { name: "Try it" })).getAttribute("href")).toBe("https://web.preview.example/");
+  expect((await screen.findByRole("link", { name: "Try it" })).getAttribute("href")).toBe("https://db.preview.example/");
   expect(screen.getByRole("link", { name: "web.preview.example/" })).toBeTruthy();
 });
-
 it("shows no up-until line when a preview is not live", async () => {
   fixture.data = {
     state: "ended", live: false, starting: "", headline: "The preview ended",
@@ -137,7 +146,7 @@ describe("what the preview says beside whether it is up", () => {
   const show = (data: PreviewRead, unit = "12") => {
     fixture.data = data;
     render(<QueryClientProvider client={client}><Preview project="acme" unit={unit} /></QueryClientProvider>);
-    return screen.findByRole("heading", { name: "Preview" });
+    return settled();
   };
 
   it("names each warning by its kind, with the server's sentence", async () => {
@@ -231,7 +240,7 @@ describe("the change's own shape", () => {
   const show = (data: PreviewRead) => {
     fixture.data = data;
     render(<QueryClientProvider client={client}><Preview project="acme" unit="12" /></QueryClientProvider>);
-    return screen.findByRole("heading", { name: "Preview" });
+    return settled();
   };
   const shapeLine = () => screen.getByText(/^Shape:/).closest("p")!.textContent;
 
@@ -335,5 +344,207 @@ describe("the change's own shape", () => {
     fireEvent.click(screen.getByRole("button", { name: "Run this change's own shape" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(shapeLine()).toBe(`Shape: this change's own (${DIGEST}).`);
+  });
+});
+
+// BeeverForge/beeverforge-panel#91 (rows C47, C49, C50, C51, C52, C64): a start is said and followed,
+// a failure is said as one, a preview link walks in, and a preview that cannot be read says so.
+describe("a preview that starts, fails or cannot be read", () => {
+  const FAILED: PreviewRead = {
+    unit: "12", state: "failed", live: false, headline: "The preview did not come up.", starting: "Building the change",
+    why: "this unit has no open pull request", started_at: 1_900_000_000, can_start: true,
+  };
+  const show = (data: PreviewRead, props: { walk?: boolean; autoOpen?: boolean } = {}) => {
+    fixture.data = data;
+    render(<QueryClientProvider client={client}><Preview project="acme" unit="12" {...props} /></QueryClientProvider>);
+  };
+  const accept = async (state = "starting") => {
+    const http = await import("../../api/http");
+    return vi.spyOn(http, "post").mockResolvedValue({ ok: true, code: "", state, message: "starting the preview", data: {} } as never);
+  };
+
+  it("says a failure as one, with its reason, and offers to start again", async () => {
+    show(FAILED);
+    expect(await screen.findByRole("img", { name: "Preview failed" })).toBeTruthy();
+    expect(screen.getByText("The preview did not come up.")).toBeTruthy();
+    expect(screen.getByText("this unit has no open pull request")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Start again" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Start a preview" })).toBeNull();
+  });
+
+  it("says it is reading the preview until it has read it", async () => {
+    let answer = () => {};
+    fixture.held = new Promise<void>((resolve) => (answer = resolve));
+    show(FAILED);
+    expect(screen.getByText("Reading the preview…")).toBeTruthy();
+    answer();
+    expect(await screen.findByText("The preview did not come up.")).toBeTruthy();
+    expect(screen.queryByText("Reading the preview…")).toBeNull();
+  });
+
+  it("says a read that failed again over what was last read, and does not make the preview vanish", async () => {
+    show({ ...FAILED, state: "ended", headline: "The preview ended" });
+    await screen.findByText("The preview ended");
+    fixture.refusal = "the preview records could not be read (disk full)";
+    await client.refetchQueries({ queryKey: ["preview", "acme", "12"] });
+    expect(await screen.findByText(/The preview could not be read just now/)).toBeTruthy();
+    expect(screen.getByText(/disk full/)).toBeTruthy();
+    expect(screen.getByText("The preview ended")).toBeTruthy();
+  });
+
+  it("says a start at once while the record still says what it said, and follows it to the failure", async () => {
+    const post = await accept();
+    try {
+      show(FAILED);
+      fireEvent.click(await screen.findByRole("button", { name: "Start again" }));
+      // The record has not moved: it is not drawn as the failure the click replaced.
+      expect(await screen.findByText("Building the change")).toBeTruthy();
+      expect(screen.queryByRole("img", { name: "Preview failed" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Start again" })).toBeNull();
+      expect(post.mock.calls[0]).toEqual(["/api/preview/acme/12/start"]);
+      // The worker writes the new start, and it fails: the section asks again and says so.
+      fixture.data = { ...FAILED, started_at: 1_900_000_500, why: "the build failed" };
+      expect(await screen.findByText("the build failed", {}, { timeout: 6000 })).toBeTruthy();
+      expect(screen.getByRole("img", { name: "Preview failed" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Start again" })).toBeTruthy();
+    } finally {
+      post.mockRestore();
+    }
+  }, 12_000);
+
+  it("follows a start to the preview being up", async () => {
+    const post = await accept();
+    try {
+      show({ ...FAILED, state: "", headline: "A preview of this change can be started", why: "", started_at: 0 });
+      fireEvent.click(await screen.findByRole("button", { name: "Start a preview" }));
+      await screen.findByText("Building the change");
+      fixture.data = { ...FAILED, state: "live", live: true, headline: "The change is running", why: "", started_at: 1_900_000_500, services: [{ name: "web", url: "https://web.preview.example/", from_change: true, health: "healthy" }] };
+      expect(await screen.findByRole("link", { name: "Try it" }, { timeout: 6000 })).toBeTruthy();
+    } finally {
+      post.mockRestore();
+    }
+  }, 12_000);
+
+  it("stops waiting for a start the record never shows, once its window has gone", async () => {
+    const post = await accept();
+    const real = Date.now;
+    try {
+      show(FAILED);
+      fireEvent.click(await screen.findByRole("button", { name: "Start again" }));
+      await screen.findByText("Building the change");
+      const later = real() + 121_000;
+      Date.now = () => later;
+      await client.refetchQueries({ queryKey: ["preview", "acme", "12"] });
+      expect(await screen.findByRole("button", { name: "Start again" }, { timeout: 4000 })).toBeTruthy();
+      expect(screen.getByRole("img", { name: "Preview failed" })).toBeTruthy();
+    } finally {
+      Date.now = real;
+      post.mockRestore();
+    }
+  }, 12_000);
+
+  it("says a start the server refused, and keeps the failure on screen", async () => {
+    const http = await import("../../api/http");
+    const post = vi.spyOn(http, "post").mockRejectedValue(new Error("no preview can run on this deployment"));
+    const toasts = await import("../../ui/toast");
+    const alarm = vi.spyOn(toasts.toast, "alarm").mockImplementation(() => undefined as never);
+    try {
+      show(FAILED);
+      fireEvent.click(await screen.findByRole("button", { name: "Start again" }));
+      await waitFor(() => expect(alarm).toHaveBeenCalledWith("Preview — not done", "no preview can run on this deployment"));
+      expect(screen.getByRole("img", { name: "Preview failed" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Start again" })).toBeTruthy();
+    } finally {
+      post.mockRestore();
+      alarm.mockRestore();
+    }
+  });
+
+  it("says each service's health in words, and a service that only started is not an alarm", async () => {
+    show({
+      unit: "12", state: "live", live: true, headline: "The change is running",
+      services: [
+        { name: "web", url: "https://web.preview.example/", from_change: true, health: "healthy" },
+        { name: "api", url: "https://api.preview.example/", from_change: true, health: "started" },
+        { name: "worker", url: "https://worker.preview.example/", from_change: true, health: "unhealthy" },
+      ],
+    });
+    const row = async (name: string) => (await screen.findByText(name)).closest("li")!;
+    expect((await row("web")).textContent).toContain("healthy");
+    const started = await row("api");
+    expect(started.textContent).toContain("started, not health-checked");
+    expect(started.querySelector("[data-tone]")?.getAttribute("data-tone")).toBe("idle");
+    const bad = await row("worker");
+    expect(bad.textContent).toContain("unhealthy");
+    expect(bad.querySelector("[data-tone]")?.getAttribute("data-tone")).toBe("alarm");
+  });
+
+  describe("when a link asks to walk in", () => {
+    const UP: PreviewRead = {
+      unit: "12", state: "live", live: true, headline: "The change is running",
+      services: [
+        { name: "db", url: "https://db.preview.example/?key=k", from_change: false, health: "healthy" },
+        { name: "web", url: "https://web.preview.example/?key=k", from_change: true, health: "healthy" },
+      ],
+    };
+
+    it("goes to the first service of a preview that is up, as Try it does", async () => {
+      show(UP, { walk: true, autoOpen: true });
+      await waitFor(() => expect(left).toEqual(["https://db.preview.example/?key=k"]));
+      expect(screen.getByRole("link", { name: "Try it" }).getAttribute("href")).toBe(left[0]);
+    });
+
+    it("walks in from the read it makes now, not one it kept", async () => {
+      // A kept read says it is up; the server says now that it ended.
+      const kept = { ...UP };
+      client.setQueryData(["preview", "acme", "12"], kept);
+      fixture.data = { ...UP, state: "ended", live: false, services: [], headline: "The preview ended", can_start: true };
+      render(<QueryClientProvider client={client}><Preview project="acme" unit="12" walk autoOpen /></QueryClientProvider>);
+      expect(await screen.findByText("The preview ended")).toBeTruthy();
+      expect(left).toEqual([]);
+    });
+
+    it("stays on the card and says why when the preview is not up", async () => {
+      show({ ...FAILED, why: "the build failed" }, { walk: true, autoOpen: true });
+      expect(await screen.findByText("the build failed")).toBeTruthy();
+      expect(left).toEqual([]);
+    });
+
+    it("stays on the card and says so when the preview cannot be read", async () => {
+      fixture.refusal = "the preview records could not be read (disk full)";
+      show(UP, { walk: true, autoOpen: true });
+      expect(await screen.findByText(/could not be read — the preview records could not be read/)).toBeTruthy();
+      expect(left).toEqual([]);
+    });
+
+    it("walks in once: a preview that comes up later is not followed", async () => {
+      const post = await accept();
+      try {
+        show({ ...FAILED, state: "", why: "" }, { walk: true, autoOpen: true });
+        fireEvent.click(await screen.findByRole("button", { name: "Start a preview" }));
+        fixture.data = UP;
+        await screen.findByRole("link", { name: "Try it" }, { timeout: 6000 });
+        expect(left).toEqual([]);
+      } finally {
+        post.mockRestore();
+      }
+    }, 12_000);
+
+    it("marks the history entry that walked, and does not walk in again from it", async () => {
+      show(UP, { walk: true, autoOpen: true });
+      await waitFor(() => expect(left).toHaveLength(1));
+      expect((window.history.state as { previewWalked?: boolean }).previewWalked).toBe(true);
+      // Back from the preview, or a reload, draws this entry again.
+      cleanup();
+      show(UP, { walk: true, autoOpen: true });
+      await screen.findByRole("link", { name: "Try it" });
+      expect(left).toHaveLength(1);
+    });
+
+    it("does nothing when the link did not ask", async () => {
+      show(UP);
+      await screen.findByRole("link", { name: "Try it" });
+      expect(left).toEqual([]);
+    });
   });
 });
