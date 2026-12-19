@@ -122,6 +122,7 @@ test.describe("the product chat is a socket", () => {
         onerror: ((e: Event) => void) | null = null;
         constructor(readonly url: string) {
           super();
+          (window as unknown as { __silentStream?: boolean }).__silentStream = true;
           void Promise.resolve().then(() => {
             if (this.readyState !== 0) return;
             this.readyState = 1;
@@ -145,6 +146,10 @@ test.describe("the product chat is a socket", () => {
     const opened = [...["product_sessions", "product_agenda", "product_requirements"].map(read), at(`/api/v1/product/${PRODUCT}/documents`)];
     await page.goto(`/p/${PRODUCT}/product`);
     await Promise.all(opened);
+    expect(
+      await page.evaluate(() => (window as unknown as { __silentStream?: boolean }).__silentStream === true),
+      "the engine no longer opens /api/temporal/stream through EventSource: the silent stream was never used, and this test would count reads the stream sets off again (#425)",
+    ).toBe(true);
     const viewed = [read("product_status")];
     await productView(page, "Requirements");
     await Promise.all(viewed);
