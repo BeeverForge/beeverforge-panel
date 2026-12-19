@@ -173,18 +173,26 @@ test("the Cards view is read again when it is opened again, and never on a clock
   const boardReads = () => paths.filter((p) => p === "/api/act/product_board").length;
   // The first read's answer is in before the page's time moves on, so what the view holds is ten
   // minutes old when it is opened again; an answer landing after the jump would be fresh, and
-  // rightly not read again (CI, Windows). A view opened again within ten seconds of its last read
-  // shows that read (`useAct`'s `staleTime`), where the core's page read it every time: said in
-  // docs/PARITY.md, not held here. Another view opened in its place closes it, as a tab did.
+  // rightly not read again (CI, Windows). Another view opened in its place closes it, as a tab did,
+  // and the view opened again is read again at once, as the core's page read a tab (#371).
   const answered = page.waitForResponse((r) => pathOf(r.url()) === "/api/act/product_board");
   await part(page, "Cards");
   await answered;
   await expect.poll(boardReads).toBe(1);
   await page.clock.runFor(10 * 60_000);
   expect(boardReads(), "the cards were read on a clock").toBe(1);
-  await part(page, "Requirements");
-  await part(page, "Cards");
-  await expect.poll(boardReads, { message: "opening the view again showed what the page read when it first opened" }).toBe(2);
+  // A view opened again while its read is still on its way joins that read, so each reopening waits
+  // for the answer before the next: what is held is that a landed answer never stands for a second.
+  const reopened = async (reads: number, message: string) => {
+    const landed = page.waitForResponse((r) => pathOf(r.url()) === "/api/act/product_board");
+    await part(page, "Requirements");
+    await part(page, "Cards");
+    await landed;
+    await expect.poll(boardReads, { message }).toBe(reads);
+  };
+  await reopened(2, "opening the view again showed what the page read when it first opened");
+  // and again at once: no read is held back for a few seconds
+  await reopened(3, "the view opened again within seconds showed its last read");
 });
 
 // Core: tests/test_a_refusal_is_not_an_answer.py (a read the server refused says its sentence, #97)
