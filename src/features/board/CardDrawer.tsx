@@ -16,6 +16,7 @@ import { RereadNote } from "./RereadNote";
 import { queueOf } from "./columns";
 import { CardForm } from "./CardForm";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
+import { Evidence } from "../answer/Evidence";
 import { DecisionFacts } from "../answer/DecisionFacts";
 import { Preview } from "./Preview";
 import { previewUnit } from "./previewUnit";
@@ -125,6 +126,7 @@ export function CardDrawer({ project, cardRef, preview, onClose, readOnly = fals
           {!readOnly && need && needKind && (
             <div className={s.needAsk}>
               <p className={s.sub}>{questionOf(needKind, need, waitingJob)}</p>
+              <Evidence need={need} job={waitingJob} />
               {needKind === "decision" && <DecisionFacts need={need} job={waitingJob} />}
               <Answers project={project} issue={ref} kind={needKind} need={need} job={waitingJob} />
             </div>
