@@ -257,7 +257,7 @@ case ${1:-} in
     # harness there). Its run counts go to a directory of their own, removed afterwards.
     [ -x "$stage/venv/bin/python" ] || die 'the stage has no venv: run `up` first'
     state=$(mktemp -d "$stage/unit.XXXXXX")
-    stage_run env SCRIPTED_STATE_DIR="$state" python -I -m unittest discover -v -s "$here/stage/harness-scripted/tests" -t "$here/stage/harness-scripted/tests"
+    stage_run env SCRIPTED_STATE_DIR="$state" python -B -I -m unittest discover -v -s "$here/stage/harness-scripted/tests" -t "$here/stage/harness-scripted/tests"
     code=$?
     rm -rf "$state"
     exit "$code"
