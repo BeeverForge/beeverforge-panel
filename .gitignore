@@ -7,3 +7,5 @@ playwright-report/
 docs/demo/
 *.tsbuildinfo
 .env.local
+
+__pycache__/

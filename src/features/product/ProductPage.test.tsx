@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { retryRead } from "../../app/queryClient";
 import { useLive } from "../../live/status";
 import { useToasts } from "../../ui/toast";
 import { ProductPage } from "./ProductPage";
@@ -14,6 +15,10 @@ const room = vi.hoisted(() => ({
   sessions: [] as Row[],
   calls: [] as { name: string; params: Record<string, unknown> }[],
   refuse: "",
+  turns: [] as { id: string; who: string; text: string; local?: boolean }[],
+  notes: [] as { text: string; label?: string }[],
+  asked: [] as string[],
+  refused: {} as Record<string, string>,
   project: "",
   opened: [] as string[],
   presence: { state: "idle", ahead: 0 } as { state: string; ahead: number },
@@ -22,15 +27,20 @@ const room = vi.hoisted(() => ({
 vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => ({}) }));
 vi.mock("../../api/actions", () => ({
   act: async (name: string, params: Record<string, unknown> = {}) => {
+    room.asked.push(name);
     room.calls.push({ name, params });
     if (room.refuse && name === "product_session_rename") {
       const { Refusal } = await import("../../api/http");
       throw new Refusal(409, { ok: false, message: room.refuse });
     }
+    if (room.refused[name]) {
+      const { Refusal } = await import("../../api/http");
+      throw new Refusal(409, { ok: false, message: room.refused[name] });
+    }
     return {
       ok: true,
-      message: "",
-      data: name === "product_requirements" ? { requirements: room.reqs } : name === "product_sessions" ? { sessions: room.sessions } : {},
+      message: name === "product_triage" ? "Two cards wait for triage." : "",
+      data: name === "product_requirements" ? { requirements: room.reqs } : name === "product_sessions" ? { sessions: room.sessions } : name === "product_agenda" ? { items: [] } : {},
     };
   },
 }));
@@ -38,7 +48,7 @@ vi.mock("../../live/productSocket", () => ({
   newSession: () => "new",
   useProductConversation: (project: string, shared: boolean, session: string) => {
     room.opened.push(`${project} ${shared ? "room" : session || "first"}`);
-    return { turns: [], presence: room.presence, ready: true, earlier: false, refusal: "", staged: null, setStaged: () => {}, say: () => true, loadEarlier: () => {} };
+    return { turns: room.turns, presence: room.presence, ready: true, earlier: false, refusal: "", staged: null, setStaged: () => {}, say: () => true, note: (text: string, how: { label?: string } = {}) => room.notes.push({ text, label: how.label }), loadEarlier: () => {} };
   },
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -50,11 +60,15 @@ vi.mock("@tanstack/react-router", () => ({
 const open = (project: string) => {
   room.project = project;
   room.opened = [];
-  render(
-    <QueryClientProvider client={new QueryClient()}>
+  room.asked = [];
+  const client = new QueryClient({ defaultOptions: { queries: { retry: retryRead } } });
+  const tree = (
+    <QueryClientProvider client={client}>
       <ProductPage />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(tree);
+  return { again: () => view.rerender(tree) };
 };
 
 beforeEach(() => {
@@ -63,6 +77,9 @@ beforeEach(() => {
   room.sessions = [];
   room.calls = [];
   room.refuse = "";
+  room.turns = [];
+  room.notes = [];
+  room.refused = {};
   room.reqs = [{ number: 7, title: "Export", status: "draft" }];
   localStorage.setItem("bf.prod.room", "0");
   Element.prototype.scrollTo = () => {};
@@ -241,6 +258,73 @@ describe("the conversations of one's own", () => {
     room.sessions = [FIRST];
     open("head");
     expect(await screen.findByRole("heading", { name: "What does the export do?" })).toBeTruthy();
+  });
+});
+
+// BeeverForge/beeverforge-panel#97. The room does not go stale, and does not hide a failed read.
+describe("a reply of the role", () => {
+  const reads = (name: string) => room.asked.filter((n) => n === name).length;
+
+  it("reads again what waits on the person, the cards and the conversations", async () => {
+    room.turns = [{ id: "a1", who: "agent", text: "earlier" }];
+    const view = open("reply");
+    await waitFor(() => expect(reads("product_sessions")).toBe(1));
+    // the history read as the conversation opens is no reply
+    expect(reads("product_agenda")).toBe(1);
+    room.turns = [...room.turns, { id: "a2", who: "agent", text: "done" }];
+    view.again();
+    await waitFor(() => expect(reads("product_sessions")).toBe(2));
+    await waitFor(() => expect(reads("product_agenda")).toBe(2));
+  });
+
+  it("is not told twice, and a line the page drew itself is no reply", async () => {
+    room.turns = [{ id: "a1", who: "agent", text: "earlier" }];
+    const view = open("reply-once");
+    await waitFor(() => expect(reads("product_sessions")).toBe(1));
+    room.turns = [...room.turns, { id: "n1", who: "agent", text: "Done.", local: true }];
+    view.again();
+    view.again();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(reads("product_sessions")).toBe(1);
+  });
+});
+
+describe("a read the server refused", () => {
+  it("says the server's sentence for the conversations", async () => {
+    room.refused.product_sessions = "the product role is not set up for this project";
+    open("refused-sessions");
+    expect(await screen.findByText(/the product role is not set up for this project/)).toBeTruthy();
+  });
+
+  it("says the server's sentence for what waits on the person", async () => {
+    room.refused.product_agenda = "the agenda is not readable by this session";
+    open("refused-agenda");
+    fireEvent.click(screen.getByRole("button", { name: /^For you/ }));
+    expect(await screen.findByText(/the agenda is not readable by this session/)).toBeTruthy();
+  });
+
+  it("says the server's sentence for the status", async () => {
+    room.refused.product_status = "the product's documents could not be counted";
+    open("refused-status");
+    fireEvent.click(screen.getByRole("button", { name: "Requirements" }));
+    expect(await screen.findByText(/the product's documents could not be counted/)).toBeTruthy();
+  });
+
+  it("says the server's sentence for the cards", async () => {
+    room.refused.product_board = "the board is not readable by this session";
+    open("refused-board");
+    fireEvent.click(screen.getByRole("button", { name: "Cards" }));
+    expect(await screen.findByText(/the board is not readable by this session/)).toBeTruthy();
+    expect(screen.queryByText(/The board could not be read just now/)).toBeNull();
+  });
+});
+
+describe("the report of the board", () => {
+  it("is a line of the conversation, not a toast that leaves", async () => {
+    open("report");
+    fireEvent.click(screen.getByRole("button", { name: "Cards" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Triage the board" }));
+    await waitFor(() => expect(room.notes).toEqual([{ text: "Two cards wait for triage.", label: "Triage" }]));
   });
 });
 

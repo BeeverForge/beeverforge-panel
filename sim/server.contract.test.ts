@@ -376,7 +376,7 @@ describe("simulator transport against the pinned contract", () => {
     const board = await fetch(`${base}/api/v1/board/example?card=%231`);
     const boardBody = await board.json() as { cards: { column: string }[]; card: { started?: boolean } };
     contract.response("GET", "/api/v1/board/{project}", board.status, boardBody);
-    expect(boardBody.cards[0]?.column).toBe("Needs Action");
+    expect(boardBody.cards[0]?.column).toBe("Needs Tech Intervention");
     expect(boardBody.card.started).toBe(true);
     const journal = await fetch(`${base}/api/jobs/example/1/events`);
     const events = await journal.json() as Record<string, unknown>[];
@@ -472,7 +472,7 @@ describe("simulator transport against the pinned contract", () => {
     // The board the product role reads is the rig's, with the columns only a job sets.
     const board = await act("product_board", { project: "example" });
     expect(board.status).toBe(200);
-    expect(board.body).toMatchObject({ ok: true, data: { cards: [{ ref: "1", column: "Needs Action", started: true }] } });
+    expect(board.body).toMatchObject({ ok: true, data: { cards: [{ ref: "1", column: "Needs Tech Intervention", started: true }] } });
     // The card is parked on a decision, not at its merge gate.
     for (const row of ["adjust", "address", "discard", "review", "merge"]) {
       const refused = await act(row, { ...card, instruction: "one more pass" });

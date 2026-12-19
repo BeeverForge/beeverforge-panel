@@ -631,7 +631,7 @@ export interface paths {
          *
          *     DONE HOLDS WHAT WAS DELIVERED, NOT ONLY WHAT IS STILL OPEN (#500). Every row closes a card the
          *     factory delivers, so the open cards alone left Done empty; the recent cards closed as delivered
-         *     are read back into it (`_delivered_cards`), and the same card, drawn the same way, opens on the
+         *     are read back into it (`floor/delivered.py`), and the same card, drawn the same way, opens on the
          *     closed card's controls and moves through the same `card_move` as any other.
          *
          *     EACH COLUMN ARRIVES WITH ITS STAGE (#229), and the board with the names of its queue and its
@@ -674,7 +674,7 @@ export interface paths {
          *
          *     DONE HOLDS WHAT WAS DELIVERED, NOT ONLY WHAT IS STILL OPEN (#500). Every row closes a card the
          *     factory delivers, so the open cards alone left Done empty; the recent cards closed as delivered
-         *     are read back into it (`_delivered_cards`), and the same card, drawn the same way, opens on the
+         *     are read back into it (`floor/delivered.py`), and the same card, drawn the same way, opens on the
          *     closed card's controls and moves through the same `card_move` as any other.
          *
          *     EACH COLUMN ARRIVES WITH ITS STAGE (#229), and the board with the names of its queue and its
@@ -1225,7 +1225,7 @@ export interface paths {
          *     reported — a screen stating a fact it had, at that instant, no way to know.
          *
          *     THE SCHEDULE READS ARE CACHED, deliberately. `tv.intake` describes `1 + N + P` Temporal
-         *     schedules — the poller, one per enabled project, one more per project declaring a `product`:
+         *     schedules — the poller, one per project whose rounds are on, one more per one declaring a `product`:
          *     2 for one project, 4 for three, 7 for three with products, 11 for five with products (measured
          *     2026-09-16, counting `get_schedule_handle(...).describe()`). Doing that every 2 seconds for
          *     every connected browser turns a status line into load. Ten seconds is far inside the poller's
@@ -2429,6 +2429,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Factory Health Read
+         * @description The factory's state in one answer a monitor can poll and alarm on: the overall status (the
+         *     worst check), the factory's checks and the same checks for every project — each a stable name,
+         *     `ok`/`warn`/`fail`/`unknown`, its value, its threshold, since when and one sentence. Bounded by
+         *     `BEEVERFORGE_HEALTH_DEADLINE`; each source read at most once per window; asking changes
+         *     nothing. Every check is documented in `docs/reference/health.md`.
+         *
+         *     ON THE LOOP, AND IT HOLDS NO THREAD OF THE EXECUTOR: every blocking read runs on a thread of its
+         *     own (`factory_health._on_a_thread`), as readiness's checks do. ALWAYS 200 while the answer
+         *     could be made: the status is in the body, which is what a monitor alarms on; a 503 would read
+         *     as "the panel is down" to a check that only looks at the code.
+         */
+        get: operations["factory_health_read_api_v1_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vocabulary": {
         parameters: {
             query?: never;
@@ -2620,6 +2649,12 @@ export interface components {
             requester_forge?: string | null;
             /** Requester Read */
             requester_read?: boolean | null;
+            /** Areas */
+            areas?: string[] | null;
+            /** Areas Source */
+            areas_source?: string | null;
+            /** Areas Said */
+            areas_said?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -2647,6 +2682,10 @@ export interface components {
             backlog_column?: string | null;
             /** Cards */
             cards?: components["schemas"]["BoardCard"][] | null;
+            /** Windows */
+            windows?: {
+                [key: string]: components["schemas"]["ColumnWindow"];
+            } | null;
             /** Poll Seconds */
             poll_seconds?: number | null;
             /** Board */
@@ -2841,6 +2880,31 @@ export interface components {
             answer?: string | null;
             /** By */
             by?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ColumnWindow
+         * @description What one column of a board read shows and how much there is (T5): `shown` cards in it,
+         *     `total` in all (None when they could not be counted), the window — the last `days` days (None
+         *     for every card), at most `at_most`, from the `offset`-th newest — whether `more` follow, and
+         *     `said`, the sentence a header shows ("19 delivered in the last 14 days, 53 in all").
+         */
+        ColumnWindow: {
+            /** Shown */
+            shown?: number | null;
+            /** Total */
+            total?: number | null;
+            /** Days */
+            days?: number | null;
+            /** At Most */
+            at_most?: number | null;
+            /** Offset */
+            offset?: number | null;
+            /** More */
+            more?: boolean | null;
+            /** Said */
+            said?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -3068,6 +3132,75 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * HealthCheck
+         * @description One check: its stable dotted `name`, its `status` (`ok`, `warn`, `fail` or `unknown`), the
+         *     `value` it read, the `threshold` it was judged against, `since` when it is in that status, and
+         *     one plain sentence. `value` and `threshold` are each check's own object — `docs/reference/
+         *     health.md` names every key.
+         */
+        HealthCheck: {
+            /** Name */
+            name?: string | null;
+            /** Status */
+            status?: string | null;
+            /** Value */
+            value?: unknown;
+            /** Threshold */
+            threshold?: unknown;
+            /** Since */
+            since?: string | null;
+            /** Said */
+            said?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** HealthCounts */
+        HealthCounts: {
+            /** Ok */
+            ok?: number | null;
+            /** Warn */
+            warn?: number | null;
+            /** Fail */
+            fail?: number | null;
+            /** Unknown */
+            unknown?: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * HealthRead
+         * @description `/api/v1/health` — the overall `status` (the worst of every check), the factory's checks and
+         *     the same checks for every registered project, in the shape `shape` names.
+         */
+        HealthRead: {
+            /** Shape */
+            shape?: string | null;
+            /** Status */
+            status?: string | null;
+            /** At */
+            at?: string | null;
+            counts?: components["schemas"]["HealthCounts"] | null;
+            factory?: components["schemas"]["HealthScope"] | null;
+            /** Projects */
+            projects?: components["schemas"]["HealthScope"][] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * HealthScope
+         * @description The factory, or one project: the worst status of its checks, and the checks.
+         */
+        HealthScope: {
+            /** Name */
+            name?: string | null;
+            /** Status */
+            status?: string | null;
+            /** Checks */
+            checks?: components["schemas"]["HealthCheck"][] | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** HowToAnswer */
         HowToAnswer: {
             /** Method */
@@ -3258,6 +3391,10 @@ export interface components {
             totals?: components["schemas"]["MetricsTotals"] | null;
             /** Autonomy */
             autonomy?: {
+                [key: string]: unknown;
+            } | null;
+            /** Readiness */
+            readiness?: {
                 [key: string]: unknown;
             } | null;
         } & {
@@ -5050,6 +5187,8 @@ export interface operations {
             query?: {
                 card?: string;
                 pr?: string;
+                done?: string;
+                done_offset?: number;
             };
             header?: never;
             path: {
@@ -5084,6 +5223,8 @@ export interface operations {
             query?: {
                 card?: string;
                 pr?: string;
+                done?: string;
+                done_offset?: number;
             };
             header?: never;
             path: {
@@ -7785,6 +7926,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VersionRead"];
+                };
+            };
+        };
+    };
+    factory_health_read_api_v1_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthRead"];
                 };
             };
         };
