@@ -12,6 +12,9 @@ const body = vi.hoisted(() => ({ value: {} as unknown }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async () => body.value,
+  // `Readable` asks `product_status` beside the map: answered here, so no test makes a real request
+  // and no retry outlives the teardown.
+  post: async () => ({ ok: true, data: {} }),
 }));
 
 const show = (d: SystemRead) => {
