@@ -39,7 +39,7 @@ const row = (r: Partial<Requirement> & Pick<Requirement, "number" | "title" | "s
 
 /** Two products' worth of states: accepted, proposed and observed, one replaced, two dropped. */
 const ROWS: Requirement[] = [
-  row({ number: 1, title: "Finance can download the week's reconciled lines", status: "accepted", asked_by: "finance-lead", date: "2026-10-02", affects: ["`src/ledger/export.py`"], filed: { cards: [{ ref: "#4", stage: "todo", closed: false }, { ref: "#9", stage: "done", closed: true }], not_filed: 1, left_out: [{ front: "Export the audit trail", why: "the review refused it" }] } }),
+  row({ number: 1, title: "Finance can download the week's reconciled lines", status: "accepted", asked_by: "finance-lead", date: "2026-10-02", affects: ["`src/ledger/export.py`"], filed: { cards: [{ ref: "#4", stage: "todo", closed: false }, { ref: "#9", stage: "done", closed: true }], not_filed: 1, left_out: [{ front: "Export the audit trail", why: "the review refused it", found: "no acceptance criterion" }, { front: "Mail the totals", why: "the time ran out", found: "the time ran out" }] } }),
   row({ number: 3, title: "Nobody posts into a month finance has closed", status: "proposed", asked_by: "controller", date: "2026-11-03" }),
   row({ number: 4, title: "The aged-debt report groups invoices into four age buckets", status: "observed", came_from_the_code: true, evidence: "code", filed: { cards: null, not_filed: 0, left_out: [] } }),
   row({ number: 5, title: "Bank statements are keyed in by hand", status: "superseded", asked_by: "controller", superseded_by: 6 }),
@@ -194,7 +194,9 @@ describe("the requirements page", () => {
     const card = within(detail).getByRole("link", { name: "#4" });
     expect(card.parentElement!.textContent).toContain(WORDS.stages.get("todo"));
     expect(within(detail).getByRole("link", { name: "#9" }).parentElement!.textContent).toContain(`${WORDS.stages.get("done")} · closed`);
-    expect(detail.textContent).toContain("Export the audit trail — the review refused it");
+    expect(detail.textContent).toContain("Export the audit trail — the review refused it · no acceptance criterion");
+    // what the checks found is said once where it is the reason
+    expect(detail.textContent).toMatch(/Mail the totals — the time ran out(?! ·)/);
     expect(detail.textContent).toContain("src/ledger/export.py");
     expect(router.state.location.search).toEqual({ open: 1 });
     // The card opens on the board, by its number.

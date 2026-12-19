@@ -22,6 +22,7 @@ import { DecisionFacts } from "../answer/DecisionFacts";
 import { ParkedStop } from "./ParkedStop";
 import { Preview } from "./Preview";
 import { previewUnit } from "./previewUnit";
+import { AskTheProduct } from "../../app/AskTheProduct";
 import s from "./board.module.css";
 import f from "../answer/answers.module.css";
 
@@ -91,7 +92,7 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
   if (editing && c && !readOnly) return <CardForm key={ref} project={project} board={board.data} editing={{ ref, title: c.title ?? "", body: c.body ?? "" }} onClose={() => setEditing(false)} />;
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={c?.title ? `#${ref} — ${c.title}` : `#${ref}`}>
+    <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={c?.title ? `#${ref} — ${c.title}` : `#${ref}`} tools={<AskTheProduct about={`#${ref}`} />}>
       <RereadNote read={read} what="card" />
       {read.isPending ? (
         <div className={s.drawerBody}>

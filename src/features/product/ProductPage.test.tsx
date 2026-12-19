@@ -5,8 +5,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WordsContext, type Words } from "../../api/words";
 import { retryRead } from "../../app/queryClient";
 import { useLive } from "../../live/status";
+import { WORDS } from "../../testing/words";
 import { useToasts } from "../../ui/toast";
 import { ProductPage } from "./ProductPage";
 
@@ -28,6 +30,7 @@ const room = vi.hoisted(() => ({
   findings: [] as Record<string, unknown>[],
   docs: {} as Record<string, unknown>,
   confirmed: [] as string[],
+  status: "",
 }));
 vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => {
     if (room.refused.documents) {
@@ -52,7 +55,7 @@ vi.mock("../../api/actions", () => ({
     }
     return {
       ok: true,
-      message: name === "product_triage" ? "Two cards wait for triage." : "",
+      message: name === "product_triage" ? "Two cards wait for triage." : name === "product_status" ? room.status : "",
       data: name === "product_requirements" ? { requirements: room.reqs, findings: room.findings } : name === "product_sessions" ? { sessions: room.sessions } : name === "product_agenda" ? { items: [] } : {},
     };
   },
@@ -70,14 +73,16 @@ vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({ project: room.project }),
 }));
 
-const open = (project: string) => {
+const open = (project: string, words: Words = WORDS) => {
   room.project = project;
   room.opened = [];
   room.asked = [];
   const client = new QueryClient({ defaultOptions: { queries: { retry: retryRead } } });
   const tree = (
     <QueryClientProvider client={client}>
-      <ProductPage />
+      <WordsContext.Provider value={words}>
+        <ProductPage />
+      </WordsContext.Provider>
     </QueryClientProvider>
   );
   const view = render(tree);
@@ -98,6 +103,7 @@ beforeEach(() => {
   room.findings = [];
   room.docs = {};
   room.confirmed = [];
+  room.status = "";
   localStorage.setItem("bf.prod.room", "0");
   Element.prototype.scrollTo = () => {};
 });
@@ -555,6 +561,141 @@ describe("the requirements of the product", () => {
     expect(room.confirmed[1]).toMatch(/work is filed onto the board/);
     expect(room.confirmed[1]).not.toMatch(/no work is filed/);
     confirm.mockRestore();
+  });
+});
+
+// BeeverForge/beeverforge-panel#370. What each status means and allows is the server's
+// (`requirement_statuses` of the vocabulary); the row draws its buttons and the legend from it, and
+// has no rule of its own for a status.
+describe("what each requirement status allows, as the vocabulary says it", () => {
+  const ASK = "Ask";
+  const BREAK = "Break down\u2026";
+  const ACCEPT = "Accept";
+  const DROP = "Drop";
+  const rowOf = async (title: string) => {
+    fireEvent.click(screen.getByRole("button", { name: /^Requirements( \d|$)/ }));
+    return (await screen.findByText(title)).closest("li")!;
+  };
+  const shown = (row: HTMLElement) => within(row).getAllByRole("button").map((b) => b.textContent);
+
+  it.each([
+    ["proposed", [ASK, ACCEPT, DROP]],
+    ["observed", [ASK, ACCEPT, DROP]],
+    ["accepted", [ASK, BREAK, DROP]],
+    ["superseded", [ASK]],
+    ["dropped", [ASK]],
+  ])("offers a %s requirement only %j", async (status, buttons) => {
+    room.reqs = [{ number: 7, title: "Export", status }];
+    open("by-status");
+    expect(shown(await rowOf("Export"))).toEqual(buttons);
+  });
+
+  it("offers a status the vocabulary does not name only Ask", async () => {
+    room.reqs = [{ number: 7, title: "Export", status: "archived" }];
+    open("unknown-status");
+    expect(shown(await rowOf("Export"))).toEqual([ASK]);
+  });
+
+  it("offers what the vocabulary says, and has no rule of its own for a status", async () => {
+    const said = { meaning: "waiting on the legal review", allows: "Accept", acts: ["product_accept"] };
+    const words = { ...WORDS, requirementStatuses: new Map([...WORDS.requirementStatuses, ["superseded", said]]) };
+    room.reqs = [{ number: 7, title: "Export", status: "superseded" }];
+    open("own-words", words);
+    expect(shown(await rowOf("Export"))).toEqual([ASK, ACCEPT]);
+  });
+
+  it("draws a legend of every status the vocabulary names, each with what it means and allows", async () => {
+    open("legend");
+    fireEvent.click(screen.getByRole("button", { name: /^Requirements( \d|$)/ }));
+    const legend = await screen.findByLabelText("What each status means and allows");
+    const entries = [...legend.querySelectorAll("div")];
+    expect(entries.map((e) => e.querySelector("dt")!.textContent)).toEqual([...WORDS.requirementStatuses.keys()]);
+    for (const [status, w] of WORDS.requirementStatuses) {
+      const entry = entries.find((e) => e.querySelector("dt")!.textContent === status)!;
+      expect(entry.textContent).toContain(w.meaning);
+      expect(entry.textContent).toContain(`Allows: ${w.allows}`);
+    }
+  });
+
+  it("says what its cards are, in the server's words for the stage of each column", async () => {
+    room.reqs = [
+      {
+        number: 7,
+        title: "Export",
+        status: "accepted",
+        filed: {
+          cards: [
+            { ref: "#4", stage: "in_progress", closed: false },
+            { ref: "#5", stage: "todo", closed: false },
+            { ref: "#6", stage: "done", closed: true },
+            { ref: "#8", stage: "paused", closed: false },
+          ],
+          not_filed: 0,
+          left_out: [],
+        },
+      },
+    ];
+    open("cards");
+    const text = (await rowOf("Export")).textContent!;
+    expect(text).toContain(`4 cards: #4 (${WORDS.stages.get("in_progress")}); #5 (${WORDS.stages.get("todo")}); #6 closed; #8 (paused)`);
+  });
+
+  it("says a board it could not read, never no card", async () => {
+    room.reqs = [{ number: 7, title: "Export", status: "accepted", filed: { cards: null, not_filed: 0, left_out: [] } }];
+    open("no-board");
+    expect((await rowOf("Export")).textContent).toContain("The board could not be read, so where its cards are is not known.");
+  });
+
+  it("says nothing of cards for a row with none", async () => {
+    room.reqs = [{ number: 7, title: "Export", status: "accepted", filed: { cards: [], not_filed: 0, left_out: [] } }];
+    open("no-cards");
+    expect((await rowOf("Export")).textContent).not.toMatch(/card/);
+  });
+
+  it("offers to file what is missing only where the vocabulary allows a breakdown", async () => {
+    const left = { cards: [], not_filed: 1, left_out: [{ front: "Audit", why: "no criterion" }] };
+    room.reqs = [
+      { number: 7, title: "Export", status: "accepted", filed: left },
+      { number: 8, title: "Mail", status: "proposed", filed: left },
+    ];
+    open("retry");
+    const accepted = await rowOf("Export");
+    expect(accepted.textContent).toContain("files what is missing");
+    expect(screen.getByText("Mail").closest("li")!.textContent).not.toContain("files what is missing");
+  });
+
+  it("says what the checks found beside a front's reason, where it differs, and not twice", async () => {
+    room.reqs = [
+      {
+        number: 7,
+        title: "Export",
+        status: "accepted",
+        filed: {
+          cards: [],
+          not_filed: 3,
+          left_out: [
+            { front: "Audit", why: "the review refused the card", found: "no acceptance criterion" },
+            { front: "Mail", why: "the time ran out", found: "the time ran out" },
+            { front: "Chart", why: "", found: "" },
+          ],
+        },
+      },
+    ];
+    open("found");
+    const why = (await rowOf("Export")).querySelector("details")!;
+    const lines = [...why.querySelectorAll("li")].map((l) => l.textContent);
+    expect(lines[0]).toContain("the review refused the card \u00b7 no acceptance criterion");
+    expect(lines[1]).toMatch(/the time ran out$/);
+    expect(lines[1]).not.toContain("\u00b7");
+    expect(lines[2]).not.toContain("\u00b7");
+  });
+
+  it("says in the head the agreements a revision carried, beside the promise count, as the server wrote it", async () => {
+    room.status = "4 requirements written down: **1** counting as a promise; **1** agreement waiting to be confirmed again on its revision.";
+    open("head");
+    fireEvent.click(screen.getByRole("button", { name: /^Requirements( \d|$)/ }));
+    const head = await screen.findByText(/agreement waiting to be confirmed again on its revision/);
+    expect(head.textContent).toContain("1 counting as a promise; 1 agreement waiting to be confirmed again on its revision");
   });
 });
 

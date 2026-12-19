@@ -18,9 +18,11 @@ interface Props {
   /** A drawer whose body is a surface of its own (a conversation) that fills it, unpadded. Its width is
    *  the stylesheet's: 400px, and the whole screen on a phone. */
   fill?: boolean;
+  /** Controls kept in the head, beside the close button, in sight however far the body is read. */
+  tools?: ReactNode;
 }
 
-export function Dialog({ open, onOpenChange, title, description, children, variant = "dialog", width, fill = false }: Props) {
+export function Dialog({ open, onOpenChange, title, description, children, variant = "dialog", width, fill = false, tools }: Props) {
   // There is no Radix trigger, so Radix would cancel the browser's own restore and focus nothing.
   // Remember what held focus as the dialog took it, and hand it back on close.
   const opener = useRef<Opener | null>(null);
@@ -46,6 +48,7 @@ export function Dialog({ open, onOpenChange, title, description, children, varia
         >
           <header className={s.head}>
             <D.Title className={s.title}>{title}</D.Title>
+            {tools}
             <D.Close className={s.close} aria-label="Close">
               <Icon name="close" size={14} />
             </D.Close>

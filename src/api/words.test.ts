@@ -12,6 +12,8 @@ describe("the server's words", () => {
     expect([...WORDS.deploys.keys()]).toEqual(READ.deploys.map((d) => d.key));
     expect([...WORDS.attention]).toEqual(READ.attention);
     expect(WORDS.streamEnded).toBe(READ.stream_ended);
+    expect([...WORDS.requirementStatuses.keys()]).toEqual(READ.requirement_statuses.map((r) => r.status));
+    expect(WORDS.requirementStatuses.get("accepted")?.acts).toEqual(READ.requirement_statuses.find((r) => r.status === "accepted")?.acts);
     expect(WORDS.brand).toBe("Acme Factory");
   });
 
@@ -19,6 +21,8 @@ describe("the server's words", () => {
     expect(() => readWords({ ...READ, brand: "", needs: [] })).toThrow("missing brand, needs");
     expect(() => readWords({ ...READ, states: [{ key: "todo" }] })).toThrow("the sentence of state todo");
     expect(() => readWords(null)).toThrow("missing stations");
+    expect(() => readWords({ ...READ, requirement_statuses: [] })).toThrow("missing requirement_statuses");
+    expect(() => readWords({ ...READ, requirement_statuses: [{ status: "proposed", acts: [] }] })).toThrow("the meaning of requirement status proposed");
   });
 
   it("show a kind they do not label as the server wrote it", () => {

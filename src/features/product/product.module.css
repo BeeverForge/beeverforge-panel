@@ -789,6 +789,27 @@
   .findings b {
     text-transform: capitalize;
   }
+  .legend {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 12px 0 0;
+    font-size: var(--t-12);
+    color: var(--text-3);
+    line-height: 1.5;
+  }
+  .legend dt {
+    display: inline;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .legend dt::after {
+    content: " \2014 ";
+  }
+  .legend dd {
+    display: inline;
+    margin: 0;
+  }
   .warn {
     font-size: var(--t-12);
     color: var(--alarm);

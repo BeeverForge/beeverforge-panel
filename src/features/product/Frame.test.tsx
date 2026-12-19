@@ -6,6 +6,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WordsContext } from "../../api/words";
+import { WORDS } from "../../testing/words";
 import { keptWidth, PANEL, widest } from "./frame";
 import { ProductPage } from "./ProductPage";
 
@@ -55,7 +57,9 @@ function screenOf(width: number) {
 function open(card?: string) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ProductPage card={card} />
+      <WordsContext.Provider value={WORDS}>
+        <ProductPage card={card} />
+      </WordsContext.Provider>
     </QueryClientProvider>,
   );
 }

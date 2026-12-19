@@ -331,6 +331,7 @@ function Cards({ project, r }: { project: string; r: Requirement }) {
             {left.map((f, i) => (
               <li key={i}>
                 <b>{f.front}</b> — {f.why || "no short reason was recorded"}
+                {f.found && f.found !== f.why ? ` · ${f.found}` : ""}
               </li>
             ))}
           </ul>
