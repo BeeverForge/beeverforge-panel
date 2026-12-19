@@ -36,14 +36,14 @@ export function HowToChange({ project, hostedBoards }: { project: string; hosted
       <p>
         <strong>The agent and its credentials.</strong> The agent is the project&apos;s registry entry (<code>beeverforge project add … --harness</code>). The auth route,
         which credential pays and the size of the credential pool are the deployment&apos;s, from its environment (<code>.env.compose</code>), not the project&apos;s. A
-        subscription and an API key are two different bills, and the &ldquo;Paid with&rdquo; row says which one is in use.
+        subscription and an API key are two different bills, and the &ldquo;Paid with&rdquo; row says which one is in use. A region shows only once the deployment runs in a cloud; a local one has none.
       </p>
       <p>
         <strong>Tracker, forge and board.</strong> They are the project&apos;s registry entry: <code>beeverforge project add</code> chose them and{" "}
         <code>beeverforge project update {project} …</code> changes them (<code>--board-number</code> for the board). This panel holds a board of its own, which needs no
         account anywhere
         {boards.length > 0 ? `; ${join(boards)} ${boards.length > 1 ? "are" : "is"} supported the same way` : ""}. The factory only reads the column work is picked up from
-        and writes state back. Which column is which stage is the Board columns panel above, with its command.
+        and writes state back. Which column is which stage is the Board columns panel below, with its command.
       </p>
       <p>
         <strong>The box image.</strong> <code>beeverforge project set-box-image {project} &lt;image&gt;</code>; an empty image goes back to the deployment&apos;s default.

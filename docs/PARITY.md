@@ -39,12 +39,12 @@ Rows marked `post-pin` or `needs newer contract` also need `contract/core-ref` t
 | area | rows | same | changed | partial | missing | unclear |
 |---|---|---|---|---|---|---|
 | A. Shell, sign-in and the floor | 64 | 25 | 8 | 23 | 7 | 1 |
-| B. A line's page and the tech lead | 70 | 32 | 3 | 23 | 12 | 0 |
+| B. A line's page and the tech lead | 70 | 35 | 3 | 22 | 10 | 0 |
 | C. The board, cards, previews and pull requests | 73 | 34 | 3 | 24 | 12 | 0 |
 | D. Logs and costs | 59 | 31 | 9 | 13 | 6 | 0 |
 | E. The product room and its chat | 88 | 24 | 5 | 29 | 30 | 0 |
 | X. Found through the core's guard tests | 5 | 2 | 0 | 2 | 1 | 0 |
-| **All** | **359** | **148** | **28** | **114** | **68** | **1** |
+| **All** | **359** | **151** | **28** | **113** | **66** | **1** |
 
 ## Gaps and the issues that close them
 
@@ -87,7 +87,7 @@ Every `partial` and `missing` row is in exactly one issue.
 | [#265](https://github.com/BeeverForge/beeverforge-panel/issues/265) | Medium | The row a breakdown is retried from never says that its last breakdown left fronts out | X6 |
 | [#266](https://github.com/BeeverForge/beeverforge-panel/issues/266) | Medium | The System tab does not say what the product role can read | X7 |
 | [#99](https://github.com/BeeverForge/beeverforge-panel/issues/99) | Low | A person cannot see who they are signed in as, or why the page changed under them | A13, A15, E9, E10 |
-| [#100](https://github.com/BeeverForge/beeverforge-panel/issues/100) | Low | A line's page lost the links to its board, logs, parameters and tasks, and how to change its settings | B36, B38, B39, B40, B42, B43, B44 |
+| [#100](https://github.com/BeeverForge/beeverforge-panel/issues/100) | Low | A line's page lost the links to its board, logs, parameters and tasks, and how to change its settings | B36, B38, B39, B40 |
 | [#102](https://github.com/BeeverForge/beeverforge-panel/issues/102) | Low | Conversations and requirements lost search, counts, findings and what accepting will do | E13, E20, E24, E56, E57, E60 |
 | [#103](https://github.com/BeeverForge/beeverforge-panel/issues/103) | Low | The pages have no maximum width | X1 |
 | [#267](https://github.com/BeeverForge/beeverforge-panel/issues/267) | Low | The product chat repeats the role's sign-off under its name, and a message of files alone shows its placeholder | X8 |
@@ -232,7 +232,7 @@ New paths are under `src/` unless they start with `docker/` or are root document
 | B39 | Parameters: cloud console link, or where they live locally | 4019 | - | missing | Searched `ssm`, "Parameters", `.env.compose`. | test_a_free_deployment_can_read_its_logs.py |
 | B40 | Tasks: cloud console link, or where boxes run locally | 4020 | - | missing | Searched `ecs`, "Tasks", `docker ps`. | test_a_free_deployment_can_read_its_logs.py |
 | B41 | Which box image the project runs | 4035-4038 | features/line/LinePage.tsx:425-427,474-475 | same | "Box image": the cockpit's `box_image` as code, "the deployment's default" when it is empty. The how-to gives `beeverforge project set-box-image <project> <image>`, that an empty image goes back to the default, and that a change marks the proof stale (#259). |  |
-| B42 | How to change settings: models, harness/auth, review, board/columns, token pool, region | 4027-4034, 4051-4058, 4085-4095 | features/line/HowToChange.tsx | same | "How to change any of this" names `project set-model` and `--role` (and that a role nobody chose runs on the agent's default), `.beeverforge/project.yaml` and `merge_policy:`, `project add â€¦ --harness`, `project update` and `--board-number`, the Board columns panel for `set-board-columns`, `set-box-image`, and `.env.compose` for the auth route, the credential and the pool. The hosted boards are `hosted_boards`, joined, and named after the panel's own board (#100). | test_the_panel_says_where_to_change_things.py, test_a_provider_is_named_by_its_own_row.py |
+| B42 | How to change settings: models, harness/auth, review, board/columns, token pool, region | 4027-4034, 4051-4058, 4085-4095 | features/line/HowToChange.tsx | same | "How to change any of this" names `project set-model` and `--role` (and that a role nobody chose runs on the agent's default), `.beeverforge/project.yaml` and `merge_policy:`, `project add â€¦ --harness`, `project update` and `--board-number`, the Board columns panel (drawn below it) for `set-board-columns`, `set-box-image`, and `.env.compose` for the auth route, the credential and the pool, and that a region shows only once the deployment runs in a cloud. The hosted boards are `hosted_boards`, joined, and named after the panel's own board (#100). | test_the_panel_says_where_to_change_things.py, test_a_provider_is_named_by_its_own_row.py |
 | B43 | How to change the agents: prompt files, the image trap, no reviewer file | 4039-4050 | features/line/HowToChange.tsx | same | The roles folder `org_defaults/roles` and its files, that the REVIEWER has no file on purpose, that the prompts are baked into the worker image, and the two ways to replace it: `pull` then `up -d` for an installation, `--profile build up -d --build` for a checkout (#100). | test_the_panel_says_where_to_change_things.py, test_an_installation_is_never_told_to_build.py |
 | B44 | Where logs, resumed sessions, secrets and boxes are (free first), and docs pointer | 4059-4084, 4097-4099 | features/line/HowToChange.tsx | same | The journals and `docker compose â€¦ logs -f worker`; `BEEVERFORGE_RESUME_DIR` then `BEEVERFORGE_RESUME_BUCKET`; `.env.compose` (`chmod 600`) then a cloud parameter store; `BEEVERFORGE_SANDBOX=container` and `docker ps`, then `fargate`; the pointer to `docs/ONBOARDING.md` Â§11 and Â§12. Each free way is written before the cloud's (#100). | test_the_panel_says_where_to_change_things.py |
 | B45 | Talk to the tech lead from the project page | 3719, 3735-3768 | line/LinePage.tsx:175; line/TechLead.tsx:60-141 | same | Side panel instead of a floating widget; below the runs under 1180 px. | test_the_panel_is_a_channel.py |

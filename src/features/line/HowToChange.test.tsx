@@ -62,6 +62,19 @@ describe("the free way comes before the cloud's", () => {
   });
 });
 
+describe("what it says about the rest of the page", () => {
+  it("says a region shows only in a cloud, and a local deployment has none", () => {
+    expect(how()).toContain("A region shows only once the deployment runs in a cloud; a local one has none.");
+  });
+
+  it("points at the Board columns panel in the direction it is drawn: below", () => {
+    // The line page draws the settings and then the Board columns panel under them.
+    const board = paragraph(how(), "Tracker, forge and board.");
+    expect(board).toContain("Board columns panel below");
+    expect(board).not.toContain("Board columns panel above");
+  });
+});
+
 describe("the board", () => {
   it("names this panel's own board before the hosted ones, which are the server's names", () => {
     const board = paragraph(how(["GitHub Projects", "Jira", "Azure Boards"]), "Tracker, forge and board.");
