@@ -169,12 +169,18 @@ describe("a view opened again", () => {
     await waitFor(() => expect(reads("product_board")).toBe(3));
   });
 
-  // For you is a view like the others: opened, closed and opened again, it asks again each time (#371).
-  it("reads the agenda again each time For you is opened, however soon", async () => {
+  // For you is a view like the others, with one difference: the room's count read is its first
+  // opening's read, so opening it once asks nothing more (the spec: "read when the page opens and never
+  // on a clock"); closed and opened again, it asks again each time (#371).
+  it("takes the room's count read as For you's first opening, and reads again at each opening after it", async () => {
     open("one-agenda");
     await waitFor(() => expect(reads("product_agenda")).toBe(1));
     view(/^For you/);
     await screen.findByText(/could not be read just now/);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(reads("product_agenda"), "the first opening asks nothing more").toBe(1);
+    view("Requirements");
+    view(/^For you/);
     await waitFor(() => expect(reads("product_agenda")).toBe(2));
     view("Requirements");
     view(/^For you/);
