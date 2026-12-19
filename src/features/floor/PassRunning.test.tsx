@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// BeeverForge/beeverforge-panel#372, held for #14. The core's tests/test_the_panel_says_a_pass_is_running.py
-// and tests/test_the_review_is_charged_on_every_surface.py: while the agent rewrites a pull request
+// BeeverForge/beeverforge-panel#372. Two core guards, each held for the issue named: #14's
+// tests/test_the_panel_says_a_pass_is_running.py (the "a pass is rewriting" block) and #15's
+// tests/test_the_review_is_charged_on_every_surface.py (the "the review is charged" block). While the agent rewrites a pull request
 // the floor's card says so (not "waiting for your review"), offers no Merge or Discard over a branch
 // being rewritten, and a priced `review` event is part of what the card says the run has cost.
 // The floor and its cabinet are the real ones; the server is a stand-in.

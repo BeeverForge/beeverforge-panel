@@ -1,4 +1,4 @@
-// BeeverForge/beeverforge-panel#372, held for #14. The core's tests/test_the_review_is_charged_on_every_surface.py:
+// BeeverForge/beeverforge-panel#372, held for #15. The core's tests/test_the_review_is_charged_on_every_surface.py:
 // the live cost is the sum of every event's `cost_usd`, whatever its kind: the review is often the
 // dearer model, and a counter that only heard a `note` would say the ticket cost less than it did.
 import { describe, expect, it } from "vitest";
