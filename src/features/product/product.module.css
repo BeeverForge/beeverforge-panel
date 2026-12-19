@@ -832,6 +832,19 @@
     line-height: 1.45;
     color: var(--text-2);
   }
+  /* What people wrote on the card: one to a line, the author in bold, in their own words. */
+  .comments {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--t-13);
+    line-height: 1.45;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
   .cardActs,
   .cardAct,
   .confirm {
