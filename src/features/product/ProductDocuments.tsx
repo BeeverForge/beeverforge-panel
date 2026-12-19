@@ -8,15 +8,12 @@
 // while the role read many. The same holds for what could not be read. The requirements are left
 // out here: they have their own tab.
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import type { components } from "../../api/generated/openapi";
-import { authHeaders, get, seg } from "../../api/http";
+import { authHeaders, seg } from "../../api/http";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toast";
+import { useDocuments } from "./documents";
 import s from "./product.module.css";
-
-type DocumentsRead = components["schemas"]["DocumentsRead"];
 
 interface Entry {
   path: string;
@@ -60,7 +57,10 @@ async function download(project: string, path: string) {
 }
 
 export function ProductDocuments({ project, onAsk }: { project: string; onAsk: (path: string) => void }) {
-  const read = useQuery({ queryKey: ["product-docs", project], queryFn: () => get<DocumentsRead>(`/api/v1/product/${seg(project)}/documents`) });
+  // Opened again, the tab is read again at once, however soon, and shows what it held until the
+  // answer lands; never on a clock (#371). The count on its button is the same read, held as the
+  // client holds any.
+  const read = useDocuments(project, 0);
   const [find, setFind] = useState("");
 
   const entries = useMemo<Entry[]>(() => {

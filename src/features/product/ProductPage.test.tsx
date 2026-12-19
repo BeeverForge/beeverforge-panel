@@ -5,24 +5,63 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { retryRead } from "../../app/queryClient";
 import { useLive } from "../../live/status";
+import { useToasts } from "../../ui/toast";
 import { ProductPage } from "./ProductPage";
 
+type Row = { session: string; title: string; last: string; last_ts: string };
 const room = vi.hoisted(() => ({
+  sessions: [] as Row[],
+  calls: [] as { name: string; params: Record<string, unknown> }[],
+  refuse: "",
+  turns: [] as { id: string; who: string; text: string; local?: boolean }[],
+  notes: [] as { text: string; label?: string }[],
+  asked: [] as string[],
+  refused: {} as Record<string, string>,
   project: "",
   opened: [] as string[],
+  // a read the test holds back until it says so, as the rig's board read is slow
+  hold: {} as Record<string, Promise<void>>,
   presence: { state: "idle", ahead: 0 } as { state: string; ahead: number },
   reqs: [{ number: 7, title: "Export", status: "draft" }] as Record<string, unknown>[],
+  findings: [] as Record<string, unknown>[],
+  docs: {} as Record<string, unknown>,
+  confirmed: [] as string[],
 }));
-vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => ({}) }));
+vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => {
+    if (room.refused.documents) {
+      const { Refusal } = await import("../../api/http");
+      throw new Refusal(409, { ok: false, message: "the documents are not readable by this session" });
+    }
+    return room.docs;
+  },
+}));
 vi.mock("../../api/actions", () => ({
-  act: async (name: string) => ({ ok: true, message: "", data: name === "product_requirements" ? { requirements: room.reqs } : {} }),
+  act: async (name: string, params: Record<string, unknown> = {}) => {
+    room.asked.push(name);
+    await room.hold[name];
+    room.calls.push({ name, params });
+    if (room.refuse && name === "product_session_rename") {
+      const { Refusal } = await import("../../api/http");
+      throw new Refusal(409, { ok: false, message: room.refuse });
+    }
+    if (room.refused[name]) {
+      const { Refusal } = await import("../../api/http");
+      throw new Refusal(409, { ok: false, message: room.refused[name] });
+    }
+    return {
+      ok: true,
+      message: name === "product_triage" ? "Two cards wait for triage." : "",
+      data: name === "product_requirements" ? { requirements: room.reqs, findings: room.findings } : name === "product_sessions" ? { sessions: room.sessions } : name === "product_agenda" ? { items: [] } : {},
+    };
+  },
 }));
 vi.mock("../../live/productSocket", () => ({
   newSession: () => "new",
   useProductConversation: (project: string, shared: boolean, session: string) => {
     room.opened.push(`${project} ${shared ? "room" : session || "first"}`);
-    return { turns: [], presence: room.presence, ready: true, earlier: false, refusal: "", staged: null, setStaged: () => {}, say: () => true, loadEarlier: () => {} };
+    return { turns: room.turns, presence: room.presence, ready: true, earlier: false, refusal: "", staged: null, setStaged: () => {}, say: () => true, note: (text: string, how: { label?: string } = {}) => room.notes.push({ text, label: how.label }), loadEarlier: () => {} };
   },
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -34,17 +73,31 @@ vi.mock("@tanstack/react-router", () => ({
 const open = (project: string) => {
   room.project = project;
   room.opened = [];
-  render(
-    <QueryClientProvider client={new QueryClient()}>
+  room.asked = [];
+  const client = new QueryClient({ defaultOptions: { queries: { retry: retryRead } } });
+  const tree = (
+    <QueryClientProvider client={client}>
       <ProductPage />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(tree);
+  return { again: () => view.rerender(tree) };
 };
 
 beforeEach(() => {
   localStorage.clear();
   room.presence = { state: "idle", ahead: 0 };
+  room.hold = {};
+  room.sessions = [];
+  room.calls = [];
+  room.refuse = "";
+  room.turns = [];
+  room.notes = [];
+  room.refused = {};
   room.reqs = [{ number: 7, title: "Export", status: "draft" }];
+  room.findings = [];
+  room.docs = {};
+  room.confirmed = [];
   localStorage.setItem("bf.prod.room", "0");
   Element.prototype.scrollTo = () => {};
 });
@@ -85,7 +138,7 @@ describe("Ask on a requirement", () => {
   const box = () => screen.getByLabelText("Message the product role") as HTMLTextAreaElement;
   const ask = async () => fireEvent.click(await screen.findByRole("button", { name: "Ask" }));
   // The requirements are a view of the panel, opened from the conversation's head (#225).
-  const requirements = () => fireEvent.click(screen.getByRole("button", { name: "Requirements" }));
+  const requirements = () => fireEvent.click(screen.getByRole("button", { name: /^Requirements( \d|$)/ }));
 
   it("fills the box again when the page is opened a second time", async () => {
     open("ask-twice");
@@ -97,7 +150,7 @@ describe("Ask on a requirement", () => {
     cleanup();
     // The view left open is opened again on the next visit.
     open("ask-twice");
-    expect(screen.getByRole("button", { name: "Requirements" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: /^Requirements( \d|$)/ }).getAttribute("aria-pressed")).toBe("true");
     await ask();
     await waitFor(() => expect(box().value).toBe("About requirement 7 (Export): "));
   });
@@ -114,6 +167,259 @@ describe("Ask on a requirement", () => {
   });
 });
 
+// BeeverForge/beeverforge-panel#371. A view opened again is read again (the core's page read a tab
+// whenever it was opened), and shows what it held until the answer lands.
+describe("a view opened again", () => {
+  const view = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name: typeof name === "string" ? new RegExp(`^${name}( \\d|$)`) : name }));
+  const reads = (name: string) => room.asked.filter((n) => n === name).length;
+
+  it("is read again at once, never held for a few seconds", async () => {
+    open("again-read");
+    view("Requirements");
+    await screen.findByRole("button", { name: "Ask" });
+    expect(reads("product_requirements")).toBe(1);
+    view("Cards");
+    await waitFor(() => expect(reads("product_board")).toBe(1));
+    // the second answer is held back, so what the view held is shown while it is on its way
+    let land!: () => void;
+    room.hold.product_requirements = new Promise<void>((r) => (land = r));
+    view("Requirements");
+    await waitFor(() => expect(reads("product_requirements")).toBe(2));
+    expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy();
+    expect(screen.queryByText(/Reading/)).toBeNull();
+    land();
+  });
+
+  // The browser run that found this: a view reopened while its read was still on its way joins that
+  // read (one request, not two); once the answer has landed, reopening asks again, however soon.
+  it("joins the read still on its way, and reads again once it has landed", async () => {
+    let land!: () => void;
+    room.hold.product_board = new Promise<void>((r) => (land = r));
+    open("slow");
+    view("Cards");
+    await waitFor(() => expect(reads("product_board")).toBe(1));
+    view("Requirements");
+    view("Cards");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(reads("product_board"), "a read on its way is joined, not asked twice").toBe(1);
+    room.hold.product_board = Promise.resolve();
+    land();
+    await screen.findByText(/The board could not be read just now/);
+    view("Requirements");
+    view("Cards");
+    await waitFor(() => expect(reads("product_board")).toBe(2));
+    view("Requirements");
+    view("Cards");
+    await waitFor(() => expect(reads("product_board")).toBe(3));
+  });
+
+  // For you is a view like the others, with one difference: the room's count read is its first
+  // opening's read, so opening it once asks nothing more (the spec: "read when the page opens and never
+  // on a clock"); closed and opened again, it asks again each time (#371).
+  it("reads again at For you's first opening when the room's count read has grown old", async () => {
+    const now = Date.now();
+    open("late-agenda");
+    await waitFor(() => expect(reads("product_agenda")).toBe(1));
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 10 * 60_000);
+    view(/^For you/);
+    await waitFor(() => expect(reads("product_agenda")).toBe(2));
+    clock.mockRestore();
+  });
+
+  it("takes the room's count read as For you's first opening, and reads again at each opening after it", async () => {
+    open("one-agenda");
+    await waitFor(() => expect(reads("product_agenda")).toBe(1));
+    view(/^For you/);
+    await screen.findByRole("complementary", { name: "For you" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(reads("product_agenda"), "the first opening asks nothing more").toBe(1);
+    view("Requirements");
+    view(/^For you/);
+    await waitFor(() => expect(reads("product_agenda")).toBe(2));
+    view("Requirements");
+    view(/^For you/);
+    await waitFor(() => expect(reads("product_agenda")).toBe(3));
+  });
+});
+
+// BeeverForge/beeverforge-panel#102. The conversations' rail: search, the first conversation, rename.
+describe("the conversations of one's own", () => {
+  const FIRST = { session: "", title: "What does the export do?", last: "It writes a csv.", last_ts: "2026-12-01T10:00:00Z" };
+  const OTHER = { session: "s2", title: "Month-end questions", last: "Who closes the books?", last_ts: "2026-12-02T10:00:00Z" };
+  const rail = () => within(screen.getByRole("complementary", { name: "Conversations" }));
+  const calls = (name: string) => room.calls.filter((c) => c.name === name);
+
+  it("are searched by title and last line, and the first stays where it is", async () => {
+    room.sessions = [FIRST, OTHER, { session: "s3", title: "Releases", last: "Friday at five", last_ts: "2026-12-03T10:00:00Z" }];
+    open("search");
+    await rail().findByText("Month-end questions");
+    const box = rail().getByRole("searchbox", { name: "Search your conversations" });
+    fireEvent.change(box, { target: { value: "books" } });
+    expect(rail().queryByText("Releases")).toBeNull();
+    expect(rail().getByText("Month-end questions")).toBeTruthy();
+    expect(rail().getByText("What does the export do?")).toBeTruthy();
+    fireEvent.change(box, { target: { value: "nothing like it" } });
+    expect(rail().getByText("No conversation of yours matches.")).toBeTruthy();
+    expect(rail().queryByText("Month-end questions")).toBeNull();
+  });
+
+  it("offers the first one its title, last line, rename and delete", async () => {
+    room.sessions = [FIRST];
+    open("first");
+    expect(await rail().findByText("What does the export do?")).toBeTruthy();
+    expect(rail().getByText(/It writes a csv\./)).toBeTruthy();
+    expect(rail().queryByText("Your first conversation")).toBeNull();
+    expect(rail().getByRole("button", { name: "Rename" })).toBeTruthy();
+    expect(rail().getByRole("button", { name: "Delete" })).toBeTruthy();
+  });
+
+  it("deletes the first when the person confirms, naming no session", async () => {
+    room.sessions = [FIRST];
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    open("first-delete");
+    await rail().findByText("What does the export do?");
+    fireEvent.click(rail().getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(calls("product_session_delete")).toEqual([{ name: "product_session_delete", params: { project: "first-delete", session: "" } }]));
+    confirm.mockRestore();
+  });
+
+  it("does not keep what was half typed in the first conversation once it is deleted", async () => {
+    room.sessions = [FIRST];
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    open("first-draft");
+    await rail().findByText("What does the export do?");
+    const box = () => screen.getByLabelText("Message the product role") as HTMLTextAreaElement;
+    fireEvent.change(box(), { target: { value: "half a thought" } });
+    fireEvent.input(box());
+    fireEvent.click(rail().getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(box().value).toBe(""));
+    fireEvent.click(screen.getByText("# Project room"));
+    fireEvent.click(rail().getByText("What does the export do?"));
+    expect(box().value).toBe("");
+    confirm.mockRestore();
+  });
+
+  it("leaves the room as it was when a conversation is deleted while the room is open", async () => {
+    room.sessions = [FIRST];
+    localStorage.setItem("bf.prod.room", "1");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    open("room-delete");
+    await rail().findByText("What does the export do?");
+    const box = () => screen.getByLabelText("Message the product role") as HTMLTextAreaElement;
+    fireEvent.change(box(), { target: { value: "to the room" } });
+    fireEvent.input(box());
+    const before = box();
+    fireEvent.click(rail().getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(calls("product_session_delete")).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 30));
+    // the room's own box, not one opened again (that would restore the draft and hide the difference)
+    expect(box()).toBe(before);
+    expect(box().value).toBe("to the room");
+    expect(room.opened.at(-1)).toBe("room-delete room");
+    confirm.mockRestore();
+  });
+
+  it("does not save a name left as it was, and saves a changed one", async () => {
+    room.sessions = [FIRST];
+    open("rename");
+    await rail().findByText("What does the export do?");
+    fireEvent.click(rail().getByRole("button", { name: "Rename" }));
+    const box = rail().getByLabelText("Conversation name");
+    fireEvent.blur(box);
+    expect(calls("product_session_rename")).toEqual([]);
+    fireEvent.click(rail().getByRole("button", { name: "Rename" }));
+    const again = rail().getByLabelText("Conversation name");
+    fireEvent.change(again, { target: { value: "Export" } });
+    fireEvent.blur(again);
+    await waitFor(() => expect(calls("product_session_rename")).toEqual([{ name: "product_session_rename", params: { project: "rename", session: "", title: "Export" } }]));
+  });
+
+  it("says why a rename was refused", async () => {
+    room.sessions = [OTHER];
+    room.refuse = "a conversation is not renamed while it is answered";
+    open("refused");
+    await rail().findByText("Month-end questions");
+    fireEvent.click(rail().getByRole("button", { name: "Rename" }));
+    const box = rail().getByLabelText("Conversation name");
+    fireEvent.change(box, { target: { value: "Other" } });
+    fireEvent.blur(box);
+    await waitFor(() => expect(useToasts.getState().toasts.map((x) => x.body)).toContain("a conversation is not renamed while it is answered"));
+  });
+
+  it("names the first conversation in the head by its title", async () => {
+    room.sessions = [FIRST];
+    open("head");
+    expect(await screen.findByRole("heading", { name: "What does the export do?" })).toBeTruthy();
+  });
+});
+
+// BeeverForge/beeverforge-panel#97. The room does not go stale, and does not hide a failed read.
+describe("a reply of the role", () => {
+  const reads = (name: string) => room.asked.filter((n) => n === name).length;
+
+  it("reads again what waits on the person, the cards and the conversations", async () => {
+    room.turns = [{ id: "a1", who: "agent", text: "earlier" }];
+    const view = open("reply");
+    await waitFor(() => expect(reads("product_sessions")).toBe(1));
+    // the history read as the conversation opens is no reply
+    expect(reads("product_agenda")).toBe(1);
+    room.turns = [...room.turns, { id: "a2", who: "agent", text: "done" }];
+    view.again();
+    await waitFor(() => expect(reads("product_sessions")).toBe(2));
+    await waitFor(() => expect(reads("product_agenda")).toBe(2));
+  });
+
+  it("is not told twice, and a line the page drew itself is no reply", async () => {
+    room.turns = [{ id: "a1", who: "agent", text: "earlier" }];
+    const view = open("reply-once");
+    await waitFor(() => expect(reads("product_sessions")).toBe(1));
+    room.turns = [...room.turns, { id: "n1", who: "agent", text: "Done.", local: true }];
+    view.again();
+    view.again();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(reads("product_sessions")).toBe(1);
+  });
+});
+
+describe("a read the server refused", () => {
+  it("says the server's sentence for the conversations", async () => {
+    room.refused.product_sessions = "the product role is not set up for this project";
+    open("refused-sessions");
+    expect(await screen.findByText(/the product role is not set up for this project/)).toBeTruthy();
+  });
+
+  it("says the server's sentence for what waits on the person", async () => {
+    room.refused.product_agenda = "the agenda is not readable by this session";
+    open("refused-agenda");
+    fireEvent.click(screen.getByRole("button", { name: /^For you/ }));
+    expect(await screen.findByText(/the agenda is not readable by this session/)).toBeTruthy();
+  });
+
+  it("says the server's sentence for the status", async () => {
+    room.refused.product_status = "the product's documents could not be counted";
+    open("refused-status");
+    fireEvent.click(screen.getByRole("button", { name: "Requirements" }));
+    expect(await screen.findByText(/the product's documents could not be counted/)).toBeTruthy();
+  });
+
+  it("says the server's sentence for the cards", async () => {
+    room.refused.product_board = "the board is not readable by this session";
+    open("refused-board");
+    fireEvent.click(screen.getByRole("button", { name: "Cards" }));
+    expect(await screen.findByText(/the board is not readable by this session/)).toBeTruthy();
+    expect(screen.queryByText(/The board could not be read just now/)).toBeNull();
+  });
+});
+
+describe("the report of the board", () => {
+  it("is a line of the conversation, not a toast that leaves", async () => {
+    open("report");
+    fireEvent.click(screen.getByRole("button", { name: "Cards" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Triage the board" }));
+    await waitFor(() => expect(room.notes).toEqual([{ text: "Two cards wait for triage.", label: "Triage" }]));
+  });
+});
+
 // BeeverForge/beeverforge-panel#265. The row a breakdown is retried from says what the last one left
 // out, from the core's `filed` (not the `unfiled` it no longer sends).
 describe("what the last breakdown left out, on the requirement's row", () => {
@@ -123,7 +429,7 @@ describe("what the last breakdown left out, on the requirement's row", () => {
   ];
   const rows = async () => {
     open("left-out");
-    fireEvent.click(screen.getByRole("button", { name: "Requirements" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Requirements( \d|$)/ }));
     return (await screen.findAllByRole("listitem"))[0]!;
   };
 
@@ -151,6 +457,104 @@ describe("what the last breakdown left out, on the requirement's row", () => {
     room.reqs = [{ number: 7, title: "Export", status: "accepted" }];
     const row = await rows();
     expect(row.textContent).not.toMatch(/not filed/);
+  });
+});
+
+// BeeverForge/beeverforge-panel#102 (the requirements' part): counts on the views, the findings, and what
+// accepting will do.
+describe("the requirements of the product", () => {
+  const view = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+  it("say how many are written down on their button, and how many documents were read and not", async () => {
+    room.reqs = [{ number: 1, title: "A", status: "accepted" }, { number: 2, title: "B", status: "proposed" }];
+    room.docs = {
+      checked_at: "2026-12-01T10:00:00Z",
+      documents: [{ path: "a.md" }, { path: "requirements/0001.md" }],
+      documents_internal: [{ path: "b.md" }],
+      unreadable: [{ path: "c.pdf", reason: "protected" }],
+    };
+    open("counts");
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Requirements( \d|$)/ }).getAttribute("title")).toBe("Requirements: 2 written down"));
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Documents( \d|$)/ }).getAttribute("title")).toBe("Documents: 2 read, 1 could not be read"));
+  });
+
+  it("say no count for a read the server refused, never 0", async () => {
+    room.refused.product_requirements = "the requirements are not readable by this session";
+    room.refused.documents = "the documents are not readable by this session";
+    open("no-counts");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByRole("button", { name: /^Requirements( \d|$)/ }).getAttribute("title")).toBe("Requirements");
+    expect(screen.getByRole("button", { name: /^Documents( \d|$)/ }).getAttribute("title")).toBe("Documents");
+  });
+
+  it("say no count for documents the server has not read yet", async () => {
+    room.docs = {};
+    open("not-read");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByRole("button", { name: /^Documents( \d|$)/ }).getAttribute("title")).toBe("Documents");
+  });
+
+  // jsdom lays out no container query, so the narrow head is pinned in the stylesheet: the words and the
+  // count it stops drawing are clipped, never display:none, which would take them out of the name (the
+  // browser suite found Requirements nameless in a narrow head).
+  it("keep the name of a button whose words the narrow head stops drawing", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("src/features/product/product.module.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const narrow = css.slice(css.indexOf("@container chat (max-width: 820px)"));
+    const rule = narrow.slice(0, narrow.indexOf("}", narrow.indexOf("{", narrow.indexOf(".pbtn:not(.forYou) .lbl"))) + 1);
+    expect(rule).toContain(".pbtn:not(.forYou) .lbl");
+    expect(rule).not.toMatch(/display:\s*none/);
+    expect(rule).toMatch(/clip-path:/);
+  });
+
+  it("name the button by what is seen, count included, and the words after it", async () => {
+    room.reqs = [{ number: 1, title: "A", status: "accepted" }];
+    room.docs = { checked_at: "2026-12-01T10:00:00Z", documents: [{ path: "a.md" }], unreadable: [{ path: "c.pdf" }] };
+    open("names");
+    expect(await screen.findByRole("button", { name: "Requirements 1 written down" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Documents 1 read, 1 could not be read" })).toBeTruthy();
+  });
+
+  it("list the findings as the server said them, level, message and path", async () => {
+    room.findings = [{ level: "warning", message: "REQ-0003 contradicts REQ-0001", path: "requirements/0003.md" }];
+    open("findings");
+    view("Requirements");
+    expect(await screen.findByText(/REQ-0003 contradicts REQ-0001/)).toBeTruthy();
+    expect(screen.getByText(/requirements\/0003\.md/)).toBeTruthy();
+    expect(screen.getByText("warning")).toBeTruthy();
+  });
+
+  it("list the findings even when nothing is written down", async () => {
+    room.reqs = [];
+    room.findings = [{ level: "error", message: "the folder is unreadable" }];
+    open("findings-empty");
+    view("Requirements");
+    expect(await screen.findByText(/the folder is unreadable/)).toBeTruthy();
+    expect(screen.getByText(/Nothing is written down yet/)).toBeTruthy();
+  });
+
+  it("say nothing of findings when there are none", async () => {
+    open("no-findings");
+    view("Requirements");
+    await screen.findByRole("button", { name: "Ask" });
+    expect(screen.queryByRole("list", { name: "Findings" })).toBeNull();
+  });
+
+  it("tell a requirement read from the code that accepting files no work, and any other that it does", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockImplementation((m) => (room.confirmed.push(String(m)), false));
+    room.reqs = [
+      { number: 7, title: "Export", status: "observed", came_from_the_code: true },
+      { number: 8, title: "Mail", status: "proposed" },
+    ];
+    open("accept-words");
+    view("Requirements");
+    const accepts = await screen.findAllByRole("button", { name: "Accept" });
+    fireEvent.click(accepts[0]!);
+    fireEvent.click(accepts[1]!);
+    expect(room.confirmed[0]).toMatch(/no work is filed/);
+    expect(room.confirmed[1]).toMatch(/work is filed onto the board/);
+    expect(room.confirmed[1]).not.toMatch(/no work is filed/);
+    confirm.mockRestore();
   });
 });
 

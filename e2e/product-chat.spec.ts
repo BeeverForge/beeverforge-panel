@@ -94,7 +94,7 @@ test.describe("a message in the project room is addressed to the role", () => {
     expect(String(stream.says()[0]!.text)).toMatch(/^@\S+ About requirement \d+ .*is it in the next release\?$/);
     expect(await sent(page, stream, "@Product I asked already")).toBe("@Product I asked already");
 
-    await page.getByRole("button", { name: /Your first conversation/ }).click();
+    await page.locator("[data-first]").click();
     expect(await sent(page, stream, "only me")).toBe("only me");
   });
 });
@@ -103,13 +103,15 @@ test.describe("a message in the project room is addressed to the role", () => {
 test.describe("the product chat is a socket", () => {
   test("it reads on no clock: an open conversation left alone asks nothing", async ({ page }) => {
     await page.clock.install();
-    // What the room reads when it opens, read once: its conversations and what waits for the
-    // person (#225); then what its Requirements view reads once opened.
-    const read = (name: string) => page.waitForResponse((r) => new URL(r.url()).pathname === `/api/act/${name}`);
-    const opened = ["product_sessions", "product_agenda"].map(read);
+    // What the room reads when it opens, read once: its conversations, what waits for the person
+    // (#225), and the requirements and documents it counts on their buttons (#102); then what its
+    // Requirements view reads once opened, which is the status alone, the requirements being held.
+    const at = (path: string) => page.waitForResponse((r) => new URL(r.url()).pathname === path);
+    const read = (name: string) => at(`/api/act/${name}`);
+    const opened = [...["product_sessions", "product_agenda", "product_requirements"].map(read), at(`/api/v1/product/${PRODUCT}/documents`)];
     await page.goto(`/p/${PRODUCT}/product`);
     await Promise.all(opened);
-    const viewed = ["product_status", "product_requirements"].map(read);
+    const viewed = [read("product_status")];
     await productView(page, "Requirements");
     await Promise.all(viewed);
     await expect(page.getByLabel(/^Message /)).toBeVisible();
@@ -117,13 +119,19 @@ test.describe("the product chat is a socket", () => {
     const reads: string[] = [];
     const sockets: string[] = [];
     page.on("websocket", (ws) => void (/\/api\/product\/stream/.test(ws.url()) && sockets.push(ws.url())));
+    // EVERY read the page makes, the shell's too (#269): the tech lead's narration was read every 30 s
+    // here while this counted the product's own reads only. The one read left on a clock is the
+    // engine stream's own check that it missed nothing, once it has been silent for 60 s (README,
+    // "Live updates"), so it is counted apart and held to that one a minute.
     page.on("request", (r) => {
       const path = new URL(r.url()).pathname;
-      if (/^\/api\/(act\/product_|v1\/product|product\/)/.test(path)) reads.push(path);
+      if (path.startsWith("/api/")) reads.push(path);
     });
     // Ten minutes of the page's own time: a read on any interval of the old page's (5 s, 30 s) would show.
     await page.clock.runFor(10 * 60_000);
-    expect(reads, "the product room read again on a clock").toEqual([]);
+    const engine = reads.filter((p) => p === "/api/v1/temporal/jobs");
+    expect(reads.filter((p) => p !== "/api/v1/temporal/jobs"), "the product room read again on a clock").toEqual([]);
+    expect(engine.length, "the engine was read more often than its silence check, once a minute").toBeLessThanOrEqual(10);
     expect(sockets, "the conversation's socket was opened again with nothing wrong").toEqual([]);
   });
 
@@ -226,9 +234,9 @@ test.describe("the product chat is a socket", () => {
     const subscribes = () => stream.sent.filter((f) => f.kind === "subscribe");
     await page.getByRole("button", { name: /# Project room/ }).click();
     await expect.poll(() => subscribes().some((f) => f.room === true)).toBe(true);
-    await page.getByRole("button", { name: /Your first conversation/ }).click();
+    await page.locator("[data-first]").click();
     await expect.poll(() => subscribes().some((f) => f.room === false && !f.session)).toBe(true);
-    await page.getByRole("button", { name: "New conversation" }).click();
+    await page.getByRole("button", { name: "New conversation", exact: true }).click();
     await expect.poll(() => subscribes().some((f) => Boolean(f.session))).toBe(true);
     // A private conversation is the server's to key by who the browser is; the page names at most
     // one of this person's own conversations, by the id it minted for it ("" for the first).
@@ -314,7 +322,7 @@ test.describe("the room and the private conversation", () => {
   test("both are offered, and the one chosen is the one this browser opens next time", async ({ page }) => {
     await page.goto(`/p/${PRODUCT}/product`);
     const room = page.getByRole("button", { name: /# Project room/ });
-    const mine = page.getByRole("button", { name: /Your first conversation/ });
+    const mine = page.locator("[data-first]");
     await mine.click();
     await page.reload();
     await expect(mine).toHaveAttribute("aria-current", "true");
@@ -338,7 +346,7 @@ test.describe("the room and the private conversation", () => {
     await them.getByLabel(/^Message /).fill(WORDS);
     await them.getByLabel(/^Message /).press("Enter");
     await expect(thread(page).getByText(WORDS), "the room is a mailbox: what the other person said never arrived").toBeVisible();
-    await page.getByRole("button", { name: /Your first conversation/ }).click();
+    await page.locator("[data-first]").click();
     await expect(thread(page).getByText(WORDS)).toHaveCount(0);
     await page.getByRole("button", { name: /# Project room/ }).click();
     await expect(thread(page).getByText(WORDS), "the room opened again lost what was said there").toBeVisible();

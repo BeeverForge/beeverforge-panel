@@ -35,6 +35,10 @@ export function useMessages(project: string) {
 
 /** The tech-lead's narration has no stream of its own; engine changes ask for it, and a slow timer
  *  catches the rest. */
-export function useCoordinator() {
-  return useQuery({ ...q.coordinator(), refetchInterval: 30_000 });
+/** The tech lead's narration has no stream of its own: it is asked again when the engine stream's
+ *  frames change something (`engine.ts`), and on a 30 s clock besides, for what changes nothing the
+ *  engine says. `clock: false` leaves the clock out, for the product room, which reads nothing on a
+ *  clock while its streams are up (#269). */
+export function useCoordinator(clock = true) {
+  return useQuery({ ...q.coordinator(), refetchInterval: clock ? 30_000 : false });
 }

@@ -165,6 +165,18 @@ test("For you draws the agenda, read when the page opens and never on a clock", 
   expect(paths.filter((p) => p === "/api/act/product_agenda"), "the agenda was read on a clock").toHaveLength(1);
 });
 
+// Core: tests/test_accepting_what_the_code_already_does_files_nothing.py (#102): the yes says what it does
+test("accepting a requirement read from the code says no work is filed, and the button says how many are written down", async ({ page }) => {
+  const said: string[] = [];
+  page.on("dialog", (d) => void (said.push(d.message()), d.dismiss()));
+  await page.goto(`/p/${PRODUCT}/product`);
+  await expect(viewButton(page, "Requirements")).toHaveAccessibleName(/^Requirements \d+ written down$/);
+  const requirements = await part(page, "Requirements");
+  await requirements.getByRole("listitem").filter({ hasText: "read from the code" }).getByRole("button", { name: "Accept" }).click();
+  await expect.poll(() => said.length).toBe(1);
+  expect(said[0]).toMatch(/no work is filed/);
+});
+
 // Core: tests/test_events_and_the_agenda.py
 test("the Cards view is read again when it is opened again, and never on a clock", async ({ page }) => {
   await page.clock.install();
@@ -173,18 +185,34 @@ test("the Cards view is read again when it is opened again, and never on a clock
   const boardReads = () => paths.filter((p) => p === "/api/act/product_board").length;
   // The first read's answer is in before the page's time moves on, so what the view holds is ten
   // minutes old when it is opened again; an answer landing after the jump would be fresh, and
-  // rightly not read again (CI, Windows). A view opened again within ten seconds of its last read
-  // shows that read (`useAct`'s `staleTime`), where the core's page read it every time: said in
-  // docs/PARITY.md, not held here. Another view opened in its place closes it, as a tab did.
+  // rightly not read again (CI, Windows). Another view opened in its place closes it, as a tab did,
+  // and the view opened again is read again at once, as the core's page read a tab (#371).
   const answered = page.waitForResponse((r) => pathOf(r.url()) === "/api/act/product_board");
   await part(page, "Cards");
   await answered;
   await expect.poll(boardReads).toBe(1);
   await page.clock.runFor(10 * 60_000);
   expect(boardReads(), "the cards were read on a clock").toBe(1);
-  await part(page, "Requirements");
-  await part(page, "Cards");
-  await expect.poll(boardReads, { message: "opening the view again showed what the page read when it first opened" }).toBe(2);
+  // A view opened again while its read is still on its way joins that read, so each reopening waits
+  // for the answer before the next: what is held is that a landed answer never stands for a second.
+  const reopened = async (reads: number, message: string) => {
+    const landed = page.waitForResponse((r) => pathOf(r.url()) === "/api/act/product_board");
+    await part(page, "Requirements");
+    await part(page, "Cards");
+    await landed;
+    await expect.poll(boardReads, { message }).toBe(reads);
+  };
+  await reopened(2, "opening the view again showed what the page read when it first opened");
+  // and again at once: no read is held back for a few seconds
+  await reopened(3, "the view opened again within seconds showed its last read");
+});
+
+// Core: tests/test_a_refusal_is_not_an_answer.py (a read the server refused says its sentence, #97)
+test("a list of conversations the server refused says its sentence, not no conversations", async ({ page }) => {
+  const said = "the product role is not set up for this project";
+  await page.route("**/api/act/product_sessions", (r) => r.fulfill({ json: { ok: false, message: said, data: {} } }));
+  await page.goto(`/p/${PRODUCT}/product`);
+  await expect(rail(page).getByText(said)).toBeVisible();
 });
 
 // Core: tests/test_the_product_role_lives_outside_slack.py
@@ -204,7 +232,10 @@ test.describe("the product role's reading buttons", () => {
       const again = page.waitForRequest((r) => pathOf(r.url()) === `/api/act/${row}`);
       await press.click();
       await again;
-      await expect(page.getByRole("region", { name: "Notifications" })).toContainText(`${row} answered`);
+      // The report is a line of the conversation, which stays: a toast left after a few seconds (#97).
+      await expect(bubbles(page, "agent", `${row} answered`)).toBeVisible();
+      await viewButton(page, "Requirements").click();
+      await expect(bubbles(page, "agent", `${row} answered`), "the report did not stay").toBeVisible();
     });
   }
 
@@ -233,7 +264,7 @@ test.describe("the product role's reading buttons", () => {
     stream.toServer = (f) => (f.kind === "say" ? null : f);
     const paths = asked(page);
     await page.goto(`/p/${PRODUCT}/product`);
-    await page.getByRole("button", { name: /Your first conversation/ }).click();
+    await page.locator("[data-first]").click();
     await page.getByLabel(/^Message /).fill("Triage the board, please.");
     await page.getByLabel(/^Message /).press("Enter");
     await expect.poll(() => stream.says().length).toBe(1);
@@ -408,7 +439,7 @@ test.describe("the product owner's conversation", () => {
     const stream = await productStream(page);
     stream.toServer = (f) => (f.kind === "say" ? null : f);
     await page.goto(`/p/${PRODUCT}/product`);
-    await page.getByRole("button", { name: /Your first conversation/ }).click();
+    await page.locator("[data-first]").click();
     await expect(page.getByLabel(/^Message /)).toBeVisible();
     // The conversation the click opened has been handed its history: a line told before that
     // arrives is repainted away with the conversation the page left.
@@ -441,7 +472,7 @@ test.describe("the product owner's conversation", () => {
     // A conversation the simulator holds, with a line said in it.
     const stream = await productStream(page);
     await page.goto(`/p/${PRODUCT}/product`);
-    await page.getByRole("button", { name: "New conversation" }).click();
+    await page.getByRole("button", { name: "New conversation", exact: true }).click();
     const TITLE = `A conversation to rename (${Date.now()})`;
     await page.getByLabel(/^Message /).fill(TITLE);
     await page.getByLabel(/^Message /).press("Enter");
@@ -482,10 +513,30 @@ test.describe("the product owner's conversation", () => {
     expect(paths.filter((p) => p === "/api/act/product_session_delete"), "a declined delete erased the conversation").toEqual([]);
   });
 
+  // Core: tests/test_the_product_owner_s_page.py (one's conversations are searched, #102)
+  test("one's conversations are searched by what they are called and what was last said", async ({ page }) => {
+    const stream = await productStream(page);
+    await page.goto(`/p/${PRODUCT}/product`);
+    await page.getByRole("button", { name: "New conversation" }).click();
+    const TITLE = `Quarter close questions (${Date.now()})`;
+    await page.getByLabel(/^Message /).fill(TITLE);
+    await page.getByLabel(/^Message /).press("Enter");
+    await expect.poll(() => stream.says().length).toBe(1);
+    await page.reload();
+    const conversations = rail(page);
+    await expect(conversations.getByRole("button", { name: TITLE })).toBeVisible({ timeout: 20_000 });
+    const find = conversations.getByRole("searchbox", { name: "Search your conversations" });
+    await find.fill("no conversation says this");
+    await expect(conversations.getByText("No conversation of yours matches.")).toBeVisible();
+    await expect(conversations.getByRole("button", { name: TITLE })).toHaveCount(0);
+    await find.fill("quarter close");
+    await expect(conversations.getByRole("button", { name: TITLE })).toBeVisible();
+  });
+
   test("a new conversation is named by an id of its own, random, that names nobody", async ({ page }) => {
     const stream = await productStream(page);
     await page.goto(`/p/${PRODUCT}/product`);
-    for (let n = 0; n < 2; n++) await page.getByRole("button", { name: "New conversation" }).click();
+    for (let n = 0; n < 2; n++) await page.getByRole("button", { name: "New conversation", exact: true }).click();
     await expect.poll(() => stream.sent.filter((f) => f.kind === "subscribe" && f.session).length).toBe(2);
     const ids = stream.sent.filter((f) => f.kind === "subscribe" && f.session).map((f) => String(f.session));
     for (const id of ids) expect(id).toMatch(/^[0-9a-f]{16}$/);
@@ -497,7 +548,7 @@ test.describe("the product owner's conversation", () => {
     const stream = await productStream(page);
     stream.toServer = (f) => (f.kind === "say" ? null : f);
     await page.goto(`/p/${PRODUCT}/product`);
-    await page.getByRole("button", { name: "New conversation" }).click();
+    await page.getByRole("button", { name: "New conversation", exact: true }).click();
     const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
     const name = `${HOSTILE}.png`;
     await page.locator('input[type="file"]').setInputFiles({ name, mimeType: "image/png", buffer: PNG });

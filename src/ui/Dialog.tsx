@@ -15,9 +15,12 @@ interface Props {
   children: ReactNode;
   variant?: "dialog" | "drawer";
   width?: number;
+  /** A drawer whose body is a surface of its own (a conversation) that fills it, unpadded. Its width is
+   *  the stylesheet's: 400px, and the whole screen on a phone. */
+  fill?: boolean;
 }
 
-export function Dialog({ open, onOpenChange, title, description, children, variant = "dialog", width }: Props) {
+export function Dialog({ open, onOpenChange, title, description, children, variant = "dialog", width, fill = false }: Props) {
   // There is no Radix trigger, so Radix would cancel the browser's own restore and focus nothing.
   // Remember what held focus as the dialog took it, and hand it back on close.
   const opener = useRef<Opener | null>(null);
@@ -27,7 +30,8 @@ export function Dialog({ open, onOpenChange, title, description, children, varia
         <D.Overlay className={s.scrim} />
         <D.Content
           className={variant === "drawer" ? s.drawer : s.dialog}
-          style={width ? { width: `min(${width}px, calc(100vw - 24px))` } : undefined}
+          data-fill={fill || undefined}
+          style={width && !fill ? { width: `min(${width}px, calc(100vw - 24px))` } : undefined}
           onOpenAutoFocus={() => {
             opener.current = rememberOpener();
           }}
@@ -48,7 +52,7 @@ export function Dialog({ open, onOpenChange, title, description, children, varia
           </header>
           {description ? <D.Description className={s.desc}>{description}</D.Description> : <D.Description className="sr-only">{typeof title === "string" ? title : "Details"}</D.Description>}
           {/* data-scrolls: the Toaster keeps it at its end when the toasts take room (toast.tsx). */}
-          <div className={s.body} data-scrolls="">
+          <div className={s.body} data-scrolls="" data-fill={fill || undefined}>
             {children}
           </div>
         </D.Content>

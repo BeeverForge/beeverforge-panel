@@ -26,6 +26,8 @@ const server = vi.hoisted(() => ({
   down: false,
   /** A write whose answer never came back. */
   lose: null as Error | null,
+  /** While set, a write waits for it before it answers. */
+  hold: null as Promise<void> | null,
   /** What a create answers with. */
   made: { issue: "99", refusal: "" } as { issue: string; refusal: string },
 }));
@@ -44,6 +46,7 @@ vi.mock("../../api/actions", () => ({
         },
       };
     }
+    if (server.hold) await server.hold;
     if (server.lose) throw server.lose;
     return {
       ok: true,
@@ -88,6 +91,7 @@ beforeEach(() => {
   server.acts.length = 0;
   server.down = false;
   server.lose = null;
+  server.hold = null;
   server.made = { issue: "99", refusal: "" };
   useToasts.setState({ toasts: [] });
   server.reads = new Map(Object.values(CARDS).map((c) => [c.body, c.fields]));
@@ -390,33 +394,148 @@ describe("after a card is created", () => {
 });
 
 describe("a save whose answer was lost", () => {
-  it("says it is unconfirmed, keeps the draft and lists cards with the same title", async () => {
+  // The board as it was before the draft, and as it is read again after the lost save: the cards
+  // that were already there are not offered as the one just saved (#285).
+  const BEFORE = { cards: [{ ref: "3", title: "Export the report", column: "Backlog" }, { ref: "4", title: "Other", column: "Backlog" }] };
+  const AFTER = {
+    cards: [
+      { ref: "3", title: "Export the report", column: "Backlog" },
+      { ref: "4", title: "Other", column: "Backlog" },
+      { ref: "5", title: "Export the report", column: "Backlog" },
+      { ref: "6", title: "Another title", column: "Backlog" },
+    ],
+  };
+  const reading = { current: (() => Promise.resolve(AFTER)) as () => Promise<unknown> };
+  let get: ReturnType<typeof vi.spyOn>;
+  beforeEach(async () => {
+    const http = await import("../../api/http");
+    reading.current = () => Promise.resolve(AFTER);
+    get = vi.spyOn(http, "get").mockImplementation((() => reading.current()) as never);
+  });
+  afterEach(() => get.mockRestore());
+  const lostCreate = async (props: { board?: typeof BEFORE; onCreated?: (ref: string) => void; onClose?: () => void } = {}) => {
     const { Unreachable } = await import("../../api/http");
     server.lose = new Unreachable(new Error("network"));
-    const board = {
-      cards: [
-        { ref: "3", title: "Export the report", column: "Backlog" },
-        { ref: "4", title: "Other", column: "Backlog" },
-      ],
-    };
-    render(<CardForm project="acme" board={board} onClose={() => {}} />, {
-      wrapper: within,
-    });
-    fireEvent.change(screen.getByLabelText("Title"), {
-      target: { value: "Export the report" },
-    });
+    render(<CardForm project="acme" board={"board" in props ? props.board : BEFORE} onClose={props.onClose ?? (() => {})} onCreated={props.onCreated} />, { wrapper: within });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Export the report" } });
     fireEvent.click(screen.getByRole("button", { name: "Create card" }));
-    const notice = await screen.findByRole("alert");
+    return screen.findByRole("alert");
+  };
+
+  it("says it is unconfirmed, keeps the draft, and offers only the cards that were not on the board when it was opened", async () => {
+    const notice = await lostCreate();
     expect(notice.textContent).toMatch(/unconfirmed/i);
     expect(notice.textContent).not.toMatch(/not done/i);
-    expect(notice.textContent).toContain("#3");
-    expect(notice.textContent).not.toContain("#4");
-    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(
-      "Export the report",
-    );
+    const open = await screen.findByRole("button", { name: "Open #5" });
+    expect(notice.textContent).toMatch(/may not be yours/);
+    // #3 carries the title but was there before the draft: it is not offered; nor is a card of another title.
+    expect(notice.textContent).not.toContain("#3");
+    expect(screen.queryByRole("button", { name: "Open #3" })).toBeNull();
+    expect(notice.textContent).not.toContain("#6");
+    expect(open).toBeTruthy();
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Export the report");
   });
 
-  it("lists same-title cards when an edit's answer is lost", async () => {
+  it("says no new card has appeared, not that none carries the title, when only old ones do", async () => {
+    reading.current = () => Promise.resolve(BEFORE);
+    const notice = await lostCreate();
+    await waitFor(() => expect(notice.textContent).toMatch(/No new card with this title has appeared/));
+    expect(notice.textContent).not.toContain("#3");
+  });
+
+  it("opens an offered card from the form, which closes the draft", async () => {
+    const onCreated = vi.fn();
+    await lostCreate({ onCreated });
+    fireEvent.click(await screen.findByRole("button", { name: "Open #5" }));
+    expect(onCreated).toHaveBeenCalledWith("5");
+  });
+
+  it("offers the cards of the title that was sent, not of the one typed since", async () => {
+    await lostCreate();
+    await screen.findByRole("button", { name: "Open #5" });
+    // The person keeps editing and changes the title: the card the lost save may have made still carries the old one.
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "A different title" } });
+    expect(screen.getByRole("button", { name: "Open #5" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).not.toMatch(/No new card/);
+  });
+
+  it("closes the form itself when it is not told where an opened card goes", async () => {
+    const onClose = vi.fn();
+    await lostCreate({ onClose });
+    fireEvent.click(await screen.findByRole("button", { name: "Open #5" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("opens none of them while a retry is on its way", async () => {
+    const onCreated = vi.fn();
+    await lostCreate({ onCreated });
+    const open = await screen.findByRole("button", { name: "Open #5" });
+    let answer = () => {};
+    server.hold = new Promise<void>((resolve) => (answer = resolve));
+    fireEvent.click(screen.getByRole("button", { name: "Create card" }));
+    await waitFor(() => expect(sent("card_create")).toHaveLength(2));
+    expect((screen.getByRole("button", { name: "Open #5" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(open);
+    expect(onCreated).not.toHaveBeenCalled();
+    answer();
+    server.hold = null;
+  });
+
+  it("says the save is unconfirmed before the board has been read again", async () => {
+    let answer = (_: unknown) => {};
+    reading.current = () => new Promise((resolve) => (answer = resolve));
+    const notice = await lostCreate();
+    expect(notice.textContent).toMatch(/unconfirmed/i);
+    expect(screen.getByText("Reading the board again…")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open #5" })).toBeNull();
+    answer(AFTER);
+    expect(await screen.findByRole("button", { name: "Open #5" })).toBeTruthy();
+    expect(screen.queryByText("Reading the board again…")).toBeNull();
+  });
+
+  it("says nothing about matches when the board cannot be read again, not even from the read before the save", async () => {
+    reading.current = () => Promise.reject(new Error("the board could not be reached"));
+    const notice = await lostCreate();
+    await waitFor(() => expect(notice.textContent).toMatch(/could not be read again/));
+    expect(notice.textContent).not.toMatch(/#3|#5|No new card|No card/);
+    expect(screen.queryByRole("button", { name: /Open #/ })).toBeNull();
+  });
+
+  it("says nothing about matches when the board had not been read when the form was opened", async () => {
+    const notice = await lostCreate({ board: undefined });
+    await waitFor(() => expect(notice.textContent).toMatch(/had not been read when this form was opened/));
+    expect(screen.queryByRole("button", { name: /Open #/ })).toBeNull();
+    expect(notice.textContent).not.toMatch(/#5|No new card/);
+  });
+
+  it("gives up on a board read that stalls, and says so", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      reading.current = () => new Promise(() => {});
+      const notice = await lostCreate();
+      expect(screen.getByText("Reading the board again…")).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(8001);
+      await waitFor(() => expect(notice.textContent).toMatch(/could not be read again/));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("is not changed by a read of the board that answers after the retry was answered", async () => {
+    let late = (_: unknown) => {};
+    reading.current = () => new Promise((resolve) => (late = resolve));
+    const onCreated = vi.fn();
+    await lostCreate({ onCreated });
+    // Saved again, and this time answered: the form moves on to the card it made.
+    server.lose = null;
+    fireEvent.click(screen.getByRole("button", { name: "Create card" }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith("99"));
+    late(AFTER);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole("button", { name: "Open #5" })).toBeNull();
+    expect(onCreated).toHaveBeenCalledTimes(1);
+  });
+  it("lists no same-title card when an edit's answer is lost, and asks to check the board", async () => {
     const { Unreachable } = await import("../../api/http");
     server.lose = new Unreachable(new Error("network"));
     const board = {
@@ -439,21 +558,13 @@ describe("a save whose answer was lost", () => {
     fireEvent.click(await screen.findByRole("button", { name: /save/i }));
     const notice = await screen.findByRole("alert");
     expect(notice.textContent).toMatch(/unconfirmed/i);
-    expect(notice.textContent).toContain("#3");
+    expect(notice.textContent).toMatch(/check the board before saving again/i);
+    // The board holds #3 under the draft's title, yet an edit cannot make a duplicate: no card is listed.
+    expect(notice.textContent).not.toContain("#3");
     expect(notice.textContent).not.toContain("#5");
-  });
-
-  it("says the board could not be checked when its cards were not read", async () => {
-    const { Unreachable } = await import("../../api/http");
-    server.lose = new Unreachable(new Error("network"));
-    render(<CardForm project="acme" onClose={() => {}} />, { wrapper: within });
-    fireEvent.change(screen.getByLabelText("Title"), {
-      target: { value: "X" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Create card" }));
-    const notice = await screen.findByRole("alert");
-    expect(notice.textContent).toMatch(/could not be checked/i);
-    expect(notice.textContent).not.toMatch(/no card with this title/i);
+    expect(notice.textContent).not.toMatch(/already on the board/i);
+    expect(notice.querySelector("ul")).toBeNull();
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Renamed");
   });
 
   it.each(["502", "504", "abort"])(

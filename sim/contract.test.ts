@@ -113,6 +113,7 @@ describe("simulator views against the pinned contract", () => {
     const frame = {
       kind: "reply", product: "example", seq: 1, id: "reply-1", text: "Confirm?",
       type: "answer", in_reply_to: "message-1", options: { token: "t", approve: "Yes", reject: "No" }, final: true,
+      proposal: null, batch: null, took_s: null, filed: [], performed: [],
     };
     expect(() => contract.event("reply", frame)).toThrow();
     expect(() => contract.event("reply", { ...frame, options: { ...frame.options, typed: "Reply yes or no." } })).not.toThrow();
@@ -134,6 +135,8 @@ describe("simulator views against the pinned contract", () => {
     /** The proposal staged by the reply being read, until that reply's last frame has arrived. */
     let staged = "";
     let clicks = 0;
+    /** The requirement the last reply carried, which the `staged` frame after it must carry too. */
+    let replied: unknown = null;
     /** Every frame that arrived while a click was being answered. */
     const afterTheClick: string[] = [];
     try {
@@ -160,7 +163,11 @@ describe("simulator views against the pinned contract", () => {
             if (kind === "reply") {
               expect(frame.type).toBe("answer");
               expect(frame.options).toMatchObject({ token: expect.any(String), approve: expect.any(String), reject: expect.any(String), typed: expect.any(String) });
+              // A reply that stages a requirement carries it whole (core 9d040c7d, `engine.proposal_frame`).
+              expect(frame.proposal).toMatchObject({ title: expect.any(String), criteria: expect.any(Array), relations: { supersedes: [], affects: [] }, related: [] });
+              replied = frame.proposal;
             }
+            if (kind === "staged" && frame.staged) expect((frame.staged as { proposal: unknown }).proposal).toEqual(replied);
             contract.event(kind, frame);
             seen.add(kind);
             if (kind === "hello") socket.send(JSON.stringify({ kind: "subscribe", project: "example", session: "one" }));

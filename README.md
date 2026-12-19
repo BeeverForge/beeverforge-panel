@@ -210,7 +210,7 @@ where the board holds them.
 Polling only runs while a stream is down: 20 s for the jobs and the floor, 15 s for what needs
 you and 60 s for the trackers' budget while the engine stream is down, 30 s for the projects and
 15 s for a line's messages while the floor socket is. Two reads run on a timer whatever the streams
-do: the tech lead's narration, which has no stream of its own, every 30 s, and the jobs, once the
+do: the tech lead's narration, which has no stream of its own, every 30 s (on no clock in the product room, so while the engine stream is down the room reads none until it is back), and the jobs, once the
 engine stream has been silent for 60 s, to check that it missed nothing. So a quiet floor asks
 three times a minute ([measured](#beside-the-cores-page)). While the engine stream is up, the
 trackers' budget is asked again with a burst's reads, and only once its last answer is a minute
@@ -284,7 +284,7 @@ npm run build           # the production bundle in dist/, with its THIRD-PARTY-N
 npm run budget          # check the initial JavaScript after building
 npm run names           # no name the core's guards refuse, the built files included, after building
 npm run audit:policy    # no high or critical advisory without a reviewed exception
-npm run licences        # every package's licence is compatible with Apache-2.0 (licence-reviews.json)
+npm run licences        # every package's licence is compatible with Apache-2.0 (scripts/licence-reviews.json)
 ```
 
 `PANEL_IMAGE=<tag> node scripts/ci-e2e.mjs` runs the whole browser suite through an image, with the

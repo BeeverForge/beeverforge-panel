@@ -1,7 +1,7 @@
 // The product owner's room: talk to the product role in plain words, see what was written down,
 // what waits on you, the documents it reads, the cards being built, and the system it knows. The
 // conversation is the page (#225); the rest opens beside it, one view at a time, when asked for.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { act } from "../../api/actions";
@@ -11,6 +11,7 @@ import { useScope } from "../../api/scope";
 import { landingLine } from "../../app/lines";
 import type { ActResult } from "../../api/types";
 import { newSession, useProductConversation, type Turn } from "../../live/productSocket";
+import { isFilesPlaceholder, withoutSignOff } from "./bubbleText";
 import { endedWord } from "../../live/gate";
 import { useLive } from "../../live/status";
 import { ago, useNow } from "../../live/clock";
@@ -24,9 +25,11 @@ import { bytes, filesKey, named, useAttachments } from "./attachments";
 import type { Filed } from "../requirements/requirements";
 import { ProductCard } from "./ProductCard";
 import { SentFiles, type Where } from "./SentFiles";
+import { useReports } from "./reports";
 import { PreviewWalk } from "./PreviewWalk";
 import { addressNow, pageContext } from "./pageContext";
 import { SystemMap } from "./SystemMap";
+import { documentCounts, useDocuments } from "./documents";
 import { ConversationFiles } from "./ConversationFiles";
 import { ProductDocuments } from "./ProductDocuments";
 import { PresenceLine } from "./PresenceLine";
@@ -45,14 +48,24 @@ interface Requirement {
   filed?: Filed;
 }
 
+/** How old the room's count read of the agenda may be for For you's first opening to take it as its own,
+ *  compared when the view opens, never on a timer: an older one is read again. */
+const ROOM_READ_SHARED_MS = 60_000;
+
 type Read<T> = UseQueryResult<ActResult & { data?: T }>;
 
-const useAct = <T,>(name: string, project: string, extra: Record<string, unknown> = {}): Read<T> =>
+/** A view is read again each time it is opened, and shows what it held until the answer lands (the
+ *  core's page read a tab whenever it was opened). Never on a clock. The agenda is no exception: the
+ *  room's count read is its first opening's read (the view opened beside it does not ask twice), and
+ *  every opening after that reads again, as the core's tab opening did. `onMount` is for the
+ *  first: a read never made is still made. */
+const useAct = <T,>(name: string, project: string, extra: Record<string, unknown> = {}, onMount: boolean | ((read: { state: { dataUpdatedAt: number } }) => boolean) = true): Read<T> =>
   useQuery({
     queryKey: ["product-act", name, project, extra],
     queryFn: () => act(name, { project, ...extra }) as Promise<ActResult & { data?: T }>,
     enabled: Boolean(project),
-    staleTime: 10_000,
+    staleTime: 0,
+    refetchOnMount: typeof onMount === "function" ? (query) => onMount(query) : onMount,
   });
 
 export function ProductIndex() {
@@ -118,10 +131,14 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
   }
   // THE WALK INTO THE PREVIEW IS TAKEN ONCE: the address forgets it at once and keeps the card, so
   // Back from the preview lands on the card and does not walk in again.
+  // The projects whose For you has been opened and closed: its next opening reads again.
+  const agendaSeen = useRef<Set<string>>(new Set());
   const [walk, setWalk] = useState(() => (preview && card ? card : ""));
   useEffect(() => {
     if (preview) onCardAddress?.(card);
   }, [preview, card, onCardAddress]);
+  // How many times the first conversation was erased while open: its key, so it opens empty.
+  const [erased, setErased] = useState(0);
   const [seed, setSeed] = useState<{ text: string; n: number }>({ text: "", n: 0 });
   // The newest "Ask" start already put in a box, per page: a conversation opened again does not take it twice.
   const seeded = useRef(0);
@@ -220,7 +237,8 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
 
   const list = sessions.data?.data?.sessions;
   const open = list?.find((x) => x.session === session);
-  const title = room ? "Project room" : !session ? "Your first conversation" : open ? open.title || "Untitled conversation" : "New conversation";
+  const first = list?.find((x) => !x.session);
+  const title = room ? "Project room" : !session ? first?.title || "Your first conversation" : open ? open.title || "Untitled conversation" : "New conversation";
   const drawerOpen = drawer && fit !== "wide";
   const sheet = Boolean(panel) && fit === "phone";
 
@@ -253,13 +271,20 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
           onPick={pick}
           onNew={() => pick(false, newSession())}
           onHide={toggleRail}
-          onGone={(id) => session === id && setSession("")}
+          onGone={(id) => {
+            // What was half typed in a conversation does not outlive it, open or not.
+            drafts.delete(`${project}:${id}`);
+            if (session !== id || room) return;
+            setSession("");
+            // The first conversation has no id to change: it is opened again, empty, under a new key.
+            if (!id) setErased((n) => n + 1);
+          }}
         />
       )}
       {drawerOpen && <div className={s.scrim} aria-hidden="true" onClick={toggleRail} />}
 
       <Conversation
-        key={`${project}:${room ? "#room" : session}`}
+        key={`${project}:${room ? "#room" : session}:${erased}`}
         draftKey={`${project}:${room ? "#room" : session}`}
         project={project}
         agent={agent}
@@ -275,7 +300,7 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
             <Button id="product-rail-toggle" tier="quiet" icon="sidebar" aria-label="Show the conversations" aria-expanded={railShown} aria-controls="product-rail" onClick={toggleRail} />
           )
         }
-        tools={<PanelSwitch panel={panel} agenda={agenda} onOpen={openPanel} />}
+        tools={<PanelSwitch project={project} panel={panel} agenda={agenda} onOpen={openPanel} />}
       />
 
       {panel && (
@@ -289,7 +314,7 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
             {fit !== "phone" && <Button tier="quiet" icon="close" aria-label="Close the panel" className={s.panelClose} onClick={closePanel} />}
           </div>
           <div className={s.panelBody}>
-            {panel === "you" && <Agenda project={project} onCard={openCard} onTalk={openTalk} />}
+            {panel === "you" && <Agenda project={project} seen={agendaSeen} onCard={openCard} onTalk={openTalk} />}
             {panel === "reqs" && (
               <>
                 <ProductStatus project={project} />
@@ -340,6 +365,8 @@ const RAIL_WIDTH = 264;
 /** The status sentence about what the product knows, at the head of its requirements. */
 function ProductStatus({ project }: { project: string }) {
   const status = useAct<{ requirements?: number }>("product_status", project);
+  // A refused read says the server's sentence, never nothing (E18).
+  if (status.error) return <Note tone="alarm">{status.error.message || "The product's status could not be read."}</Note>;
   if (!status.data?.message) return null;
   return (
     <div className={s.status}>
@@ -350,16 +377,31 @@ function ProductStatus({ project }: { project: string }) {
 
 /** The switch for the product's views, in the conversation's head. For you first, with what waits
  *  for the person counted; the others are named, and drop their words where the head is narrow. */
-function PanelSwitch({ panel, agenda, onOpen }: { panel: PanelId | ""; agenda: Read<{ items?: Record<string, string>[] }>; onOpen: (id: PanelId) => void }) {
+function PanelSwitch({ project, panel, agenda, onOpen }: { project: string; panel: PanelId | ""; agenda: Read<{ items?: Record<string, string>[]; unread?: string }>; onOpen: (id: PanelId) => void }) {
   const items = agenda.data?.data?.items;
+  // The read failed outright: there is no count to give. Where the server lists and says the parked
+  // cards could not be read (`partial`), the count stays what was listed and the mark and the
+  // server's sentence stand beside it, so the button keeps its name "For you N waiting".
   const unread = !agenda.isPending && !items;
+  const said = agenda.data?.data?.unread;
+  const partial = !!items && typeof said === "string" && said !== "";
   const count = items?.length ?? 0;
+  // What each view holds, said on its button; a read that failed says nothing, never 0. These are the
+  // views' own reads, so opening a view does not ask twice.
+  const reqs = useAct<{ requirements?: unknown[] }>("product_requirements", project).data?.data?.requirements;
+  const docs = documentCounts(useDocuments(project).data);
+  // `badge` is what is seen beside the name; `rest` the words that follow it in the button's name, so the
+  // name holds what is seen ("Requirements 3 written down", as "For you 2 waiting" does).
+  const held: Partial<Record<PanelId, { badge: string; rest: string; unread?: boolean }>> = {
+    ...(reqs ? { reqs: { badge: String(reqs.length), rest: "written down" } } : {}),
+    ...(docs ? { docs: { badge: String(docs.read), rest: `read${docs.unread ? `, ${docs.unread} could not be read` : ""}`, unread: docs.unread > 0 } } : {}),
+  };
   // The panel is drawn only while open: a closed one is not named as what the buttons control.
   const controls = panel ? "product-panel" : undefined;
   return (
     <nav className={s.panelSwitch} aria-label="The product">
-      <button type="button" className={`${s.pbtn} ${s.forYou}`} data-panel="you" data-waiting={count > 0 || undefined} aria-pressed={panel === "you"} aria-controls={controls} onClick={() => onOpen("you")}>
-        {unread ? <Icon name="alert" size={14} /> : <Dot tone={count ? "alarm" : "idle"} />}
+      <button type="button" className={`${s.pbtn} ${s.forYou}`} data-panel="you" data-waiting={count > 0 || undefined} aria-pressed={panel === "you"} aria-controls={controls} title={partial ? said : undefined} onClick={() => onOpen("you")}>
+        {unread || partial ? <Icon name="alert" size={14} /> : <Dot tone={count ? "alarm" : "idle"} />}
         <span className={s.lbl}>For you</span>
         {agenda.isPending ? (
           <>
@@ -376,14 +418,25 @@ function PanelSwitch({ panel, agenda, onOpen }: { panel: PanelId | ""; agenda: R
           </>
         )}
       </button>
-      {VIEWS.map((v) => (
-        <button key={v.id} type="button" className={s.pbtn} data-panel={v.id} aria-label={v.label} title={v.label} aria-pressed={panel === v.id} aria-controls={controls} onClick={() => onOpen(v.id)}>
-          <Icon name={v.icon} size={16} />
-          <span className={s.lbl} aria-hidden="true">
-            {v.label}
-          </span>
-        </button>
-      ))}
+      {VIEWS.map((v) => {
+        const has = held[v.id];
+        return (
+          <button key={v.id} type="button" className={s.pbtn} data-panel={v.id} title={has ? `${v.label}: ${has.badge} ${has.rest}` : v.label} aria-pressed={panel === v.id} aria-controls={controls} onClick={() => onOpen(v.id)}>
+            <Icon name={v.icon} size={16} />
+            <span className={s.lbl}>{v.label}</span>
+            {has && (
+              <>
+                {" "}
+                <b className={s.pcount} data-unread={has.unread || undefined}>
+                  {has.badge}
+                </b>
+                {" "}
+                <span className="sr-only">{has.rest}</span>
+              </>
+            )}
+          </button>
+        );
+      })}
     </nav>
   );
 }
@@ -415,6 +468,14 @@ function Rail({
 }) {
   const now = useNow();
   const said = sessions.data?.data?.room;
+  const [find, setFind] = useState("");
+  const all = sessions.data?.data?.sessions ?? [];
+  const first = all.find((x) => !x.session);
+  const needle = find.trim().toLowerCase();
+  const mine = all.filter((x) => x.session && (!needle || x.title?.toLowerCase().includes(needle) || x.last?.toLowerCase().includes(needle)));
+  // Only once the list was read: before that, the open conversation may be a kept one the list has not named.
+  const listed = sessions.data?.data?.sessions;
+  const fresh = !room && Boolean(session) && !needle && Array.isArray(listed) && !listed.some((x) => x.session === session);
   return (
     <aside id="product-rail" className={s.rail} data-fit={fit} aria-labelledby="product-rail-title">
       <div className={s.railHead}>
@@ -436,21 +497,37 @@ function Rail({
         <Button icon="plus" size="sm" className={s.newConv} onClick={onNew}>
           New conversation
         </Button>
+        {sessions.error && <Note tone="alarm">The conversations could not be read: {sessions.error.message || "the server gave no reason"}</Note>}
         <h3 className={s.railSec}>Shared with the project</h3>
         <button type="button" className={s.conv} aria-current={room || undefined} onClick={() => onPick(true, "")}>
           <b># Project room</b>
           <span>{said?.text ? `${said.text}${said.ts ? ` · ${ago(said.ts, now)}` : ""}` : "everybody on the project"}</span>
         </button>
         <h3 className={s.railSec}>Only you</h3>
-        <button type="button" className={s.conv} aria-current={(!room && !session) || undefined} onClick={() => onPick(false, "")}>
-          <b>Your first conversation</b>
-          <span>private — only you</span>
-        </button>
-        {(sessions.data?.data?.sessions ?? [])
-          .filter((x) => x.session)
-          .map((x) => (
+        <input type="search" className={s.findBox} value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search your conversations" aria-label="Search your conversations" />
+        {first ? (
+          <Session project={project} x={first} on={!room && !session} onOpen={() => onPick(false, "")} onGone={() => onGone("")} />
+        ) : (
+          <button type="button" className={s.conv} data-first="" aria-current={(!room && !session) || undefined} onClick={() => onPick(false, "")}>
+            <b>Your first conversation</b>
+            <span>private — only you</span>
+          </button>
+        )}
+        {/* A conversation just started has said nothing yet, so the server does not list it: it is
+            listed here, marked as the one open, and offers no rename or delete until it holds
+            something (the core page does the same). */}
+        {fresh && (
+          <div className={s.convRow}>
+            <button type="button" className={s.conv} aria-current="true" onClick={() => onPick(false, session)}>
+              <b>New conversation</b>
+              <span>say something to start it</span>
+            </button>
+          </div>
+        )}
+        {needle && !mine.length && all.some((x) => x.session) && <p className={s.sub}>No conversation of yours matches.</p>}
+        {mine.map((x) => (
             <Session key={x.session} project={project} x={x} on={!room && session === x.session} onOpen={() => onPick(false, x.session)} onGone={() => onGone(x.session)} />
-          ))}
+        ))}
       </div>
       <p className={s.railNote}>{room ? "The project room: everybody on the project reads and writes here, and the role answers what names it." : "Only you can read this conversation."}</p>
     </aside>
@@ -472,6 +549,7 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
   });
   const rename = useMutation({
     mutationFn: (title: string) => act("product_session_rename", { project, session: x.session, title }),
+    onError: (e) => toast.alarm("Not renamed", (e as Error).message),
     onSettled: () => void client.invalidateQueries({ queryKey: ["product-act", "product_sessions", project] }),
   });
   return (
@@ -482,7 +560,11 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
           defaultValue={x.title}
           ref={(el) => el?.focus()}
           aria-label="Conversation name"
-          onBlur={(e) => (setRenaming(false), rename.mutate(e.target.value.trim()))}
+          onBlur={(e) => {
+            setRenaming(false);
+            // A name left as it was is not saved as a chosen one; an empty one gives the title back.
+            if (e.target.value.trim() !== x.title) rename.mutate(e.target.value.trim());
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter") (e.target as HTMLInputElement).blur();
             if (e.key === "Escape") {
@@ -493,8 +575,8 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
           }}
         />
       ) : (
-        <button type="button" className={s.conv} aria-current={on || undefined} onClick={onOpen}>
-          <b>{x.title || "Untitled conversation"}</b>
+        <button type="button" className={s.conv} data-first={x.session ? undefined : ""} aria-current={on || undefined} onClick={onOpen}>
+          <b>{x.title || (x.session ? "Untitled conversation" : "Your first conversation")}</b>
           <span>
             {x.last} · {ago(x.last_ts, now)}
           </span>
@@ -517,7 +599,9 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
   );
 }
 
-function Conversation({
+/** The conversation, as the room draws it and as the dock (#96) mounts it: the same component, so the
+ *  dock is no second implementation. In the dock it is a region of a dialog, not the page's main. */
+export function Conversation({
   draftKey,
   project,
   agent,
@@ -530,6 +614,7 @@ function Conversation({
   inert,
   lead,
   tools,
+  dock = false,
 }: {
   draftKey: string;
   project: string;
@@ -545,10 +630,45 @@ function Conversation({
   inert: boolean;
   lead: ReactNode;
   tools: ReactNode;
+  /** Mounted in the dock's drawer, over another page: a div, with a second-level title. */
+  dock?: boolean;
 }) {
   const chat = useProductConversation(project, room, session);
   const composer = useRef<HTMLTextAreaElement>(null);
   const client = useQueryClient();
+  // A conversation just started is listed once something was said in it. The list is read as a message
+  // is sent, which can be before the server has stored it, so it is read again as the lines change,
+  // for as long as the open conversation is not in it (the entry "New conversation" gives way then).
+  const lastLine = chat.turns.at(-1)?.id;
+  useEffect(() => {
+    if (room || !session || !lastLine) return;
+    const key = ["product-act", "product_sessions", project];
+    const read = client.getQueriesData<{ data?: { sessions?: SessionRow[] } }>({ queryKey: key });
+    const listed = read.some(([, answer]) => answer?.data?.sessions?.some((x) => x.session === session));
+    if (read.length && !listed) void client.invalidateQueries({ queryKey: key });
+  }, [client, project, room, session, lastLine]);
+  // A report asked for from the Cards view is said here, once, and stays with the thread.
+  const report = useReports((st) => st.last);
+  const reported = useRef(useReports.getState().last?.n ?? 0);
+  useEffect(() => {
+    if (!report || report.n <= reported.current) return;
+    reported.current = report.n;
+    if (report.project === project) chat.note(report.text || "Done.", { label: report.label });
+  }, [report, project, chat]);
+  // EACH REPLY OF THE ROLE reads again what it may have changed: what waits on the person, the
+  // cards, and the list of conversations. The history read as the conversation opens is not one.
+  const lastReply = useRef<string | null>(null);
+  const newest = [...chat.turns].reverse().find((t) => t.who === "agent" && !t.local)?.id ?? "";
+  useEffect(() => {
+    if (!chat.ready) return;
+    if (lastReply.current === null) {
+      lastReply.current = newest;
+      return;
+    }
+    if (newest === lastReply.current) return;
+    lastReply.current = newest;
+    for (const name of ["product_agenda", "product_board", "product_sessions"]) void client.invalidateQueries({ queryKey: ["product-act", name, project] });
+  }, [chat.ready, newest, client, project]);
   // "Ask" on a requirement or a document starts the sentence here; the person finishes it.
   // The words left here when the person went to another conversation are put back.
   useEffect(() => {
@@ -662,8 +782,9 @@ function Conversation({
   const link = useLive((st) => st.product);
   const productEnded = useLive((st) => st.productEnded);
 
+  const Root = dock ? "div" : "main";
   return (
-    <main
+    <Root
       className={s.chat}
       data-dropping={dropping || undefined}
       data-covered={covered || undefined}
@@ -688,7 +809,7 @@ function Conversation({
         {lead}
         {/* The head names the conversation open (#102), and says who reads it. */}
         <div className={s.titleBox}>
-          <h1>{title}</h1>
+          {dock ? <h2>{title}</h2> : <h1>{title}</h1>}
           <span className={s.scope}>{room ? "Shared" : "Private"}</span>
           {/* The page's own session first: a conversation the server ended, or one out of reconnect
               attempts, is said as that. Anything else is the role's presence (PresenceLine), which
@@ -825,7 +946,7 @@ function Conversation({
           </button>
         </div>
       </form>
-    </main>
+    </Root>
   );
 }
 
@@ -838,7 +959,7 @@ function Bubble({ t, agent, now, at }: { t: Turn; agent: string; now: number; at
           {t.label ? ` · ${t.label}` : ""}
         </span>
       )}
-      {t.who === "agent" ? <Markdown>{t.text}</Markdown> : t.text ? <p>{t.text}</p> : null}
+      {t.who === "agent" ? <Markdown>{withoutSignOff(t.text, agent)}</Markdown> : t.text && !isFilesPlaceholder(t.text, t.attachments) ? <p>{t.text}</p> : null}
       {!!t.attachments?.length && <SentFiles files={t.attachments} at={at} />}
       <span className={s.when}>{t.refused ? `Not delivered — ${t.refused}` : t.sending ? "sending…" : t.receipt ? `${ago(t.ts, now)} · ${t.receipt}` : ago(t.ts, now)}</span>
     </div>
@@ -893,6 +1014,31 @@ function LeftOut({ r }: { r: Requirement }) {
   );
 }
 
+/** What the yes does, told before it is given. Which it is comes from the server's row: a requirement
+ *  read off the code describes what is already built, so accepting it files nothing; any other has
+ *  its work filed. Never re-derived here from the status. */
+const acceptingWords = (r: Requirement) =>
+  `Accept requirement ${r.number}?\n\n${
+    r.came_from_the_code
+      ? "It describes what the code already does, so this confirms existing behaviour: no work is filed. After this the factory argues from it and treats a change in that behaviour as a defect."
+      : "After this the factory argues from it, and work is filed onto the board."
+  }`;
+
+/** What the server found wrong or contradictory in the requirements as a whole, as it said it. */
+function Findings({ list }: { list: { level?: string; message?: string; path?: string }[] }) {
+  if (!list.length) return null;
+  return (
+    <ul className={s.findings} aria-label="Findings">
+      {list.map((f, i) => (
+        <li key={i}>
+          <b>{f.level || "finding"}</b>: {f.message}
+          {f.path ? ` · ${f.path}` : ""}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, title: string) => void }) {
   const client = useQueryClient();
   const read = useAct<{ requirements?: Requirement[]; findings?: { level?: string; message?: string; path?: string }[] }>("product_requirements", project);
@@ -907,8 +1053,16 @@ function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, 
   if (read.isPending) return <Skeleton w="100%" h={120} />;
   const reqs = read.data?.data?.requirements;
   if (!reqs) return <Note tone="alarm">{read.data?.message || (read.error as Error | null)?.message || "The requirements could not be read."}</Note>;
-  if (!reqs.length) return <Note>Nothing is written down yet. Say what you need in the conversation and it is drafted for you to confirm.</Note>;
+  const findings = read.data?.data?.findings ?? [];
+  if (!reqs.length)
+    return (
+      <>
+        <Note>Nothing is written down yet. Say what you need in the conversation and it is drafted for you to confirm.</Note>
+        <Findings list={findings} />
+      </>
+    );
   return (
+    <>
     <ol className={s.reqs}>
       {reqs.map((r) => (
         <li key={r.number} className={s.req} data-status={r.status}>
@@ -935,7 +1089,7 @@ function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, 
               </Button>
             ) : r.status !== "dropped" ? (
               <>
-                <Button size="sm" tier="primary" onClick={() => window.confirm(`Accept requirement ${r.number}? The factory defends an accepted requirement from then on.`) && write.mutate({ name: "product_accept", number: r.number })}>
+                <Button size="sm" tier="primary" onClick={() => window.confirm(acceptingWords(r)) && write.mutate({ name: "product_accept", number: r.number })}>
                   Accept
                 </Button>
                 <Button
@@ -954,19 +1108,32 @@ function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, 
         </li>
       ))}
     </ol>
+    <Findings list={findings} />
+    </>
   );
 }
 
-function Agenda({ project, onCard, onTalk }: { project: string; onCard: (ref: string) => void; onTalk: (at: string, session: string) => void }) {
-  const read = useAct<{ items?: Record<string, string>[]; about?: string; empty?: string }>("product_agenda", project);
+function Agenda({ project, seen, onCard, onTalk }: { project: string; seen: MutableRefObject<Set<string>>; onCard: (ref: string) => void; onTalk: (at: string, session: string) => void }) {
+  // The first opening takes the room's count read as its own; each one after it reads again (#371).
+  const first = !seen.current.has(project);
+  useEffect(() => () => void seen.current.add(project), [seen, project]);
+  const read = useAct<{ items?: Record<string, string>[]; about?: string; empty?: string; unread?: string }>("product_agenda", project, {}, (q) => !first || Date.now() - q.state.dataUpdatedAt > ROOM_READ_SHARED_MS);
   if (read.isPending) return <Skeleton w="100%" h={80} />;
   const d = read.data?.data;
-  if (!d?.items) return <Note tone="alarm">{read.data?.message || "What is owed could not be read just now."}</Note>;
+  if (!d?.items) return <Note tone="alarm">{read.error?.message || read.data?.message || "What is owed could not be read just now."}</Note>;
+  // THE PARKED CARDS THAT COULD NOT BE READ ARE SAID, never "nothing is waiting" (core #482,
+  // ADR-0041): the server says it (`unread`) beside what it could list, and what it lists stays.
+  const unread = typeof d.unread === "string" ? d.unread : "";
   return (
     <>
       {d.about && <p className={s.about}>{d.about}</p>}
+      {unread && (
+        <div data-unread>
+          <Note tone="alarm">{unread}</Note>
+        </div>
+      )}
       {!d.items.length ? (
-        <Note>{d.empty || "Nothing is waiting on you here."}</Note>
+        unread ? null : <Note>{d.empty || "Nothing is waiting on you here."}</Note>
       ) : (
         <ol className={s.reqs}>
           {d.items.map((i, n) => (
@@ -1020,7 +1187,8 @@ function Cards({ project, card, walk = "", onLeave = () => {} }: { project: stri
   }
   const look = useMutation({
     mutationFn: (name: string) => act(name, { project }),
-    onSuccess: (out) => toast.info("The product role", out.message),
+    // The report is a line of the conversation, which stays; a toast left after a few seconds.
+    onSuccess: (out, name) => useReports.getState().say(project, name === "product_triage" ? "Triage" : "Waiting on you", out.message ?? ""),
     onError: (e) => toast.alarm("Not read", (e as Error).message),
   });
   if (opened) {

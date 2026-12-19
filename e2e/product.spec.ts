@@ -7,7 +7,7 @@ for (const choice of [
   { button: "Confirm and record", answer: "approve", result: "Recorded: a proposed requirement" },
 ]) test(`the product role sends ${choice.answer} for the person's choice`, async ({ page }) => {
   await page.goto("/p/tidepool-mobile/product");
-  await page.getByRole("button", { name: /Your first conversation/ }).click();
+  await page.locator("[data-first]").click();
   const box = page.getByLabel(/^Message /);
   await box.fill("I need the trail list to show which trails close today.");
   await box.press("Enter");
@@ -25,7 +25,7 @@ for (const choice of [
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 test("a file attached in a new conversation is kept for it and goes with the message", async ({ page }) => {
   await page.goto("/p/tidepool-mobile/product");
-  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.getByRole("button", { name: "New conversation", exact: true }).click();
   const upload = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/product/tidepool-mobile/attachments");
   await page.locator('input[type="file"]').setInputFiles({ name: "trail-map.png", mimeType: "image/png", buffer: PNG });
   const asked = new URL((await upload).url()).searchParams;
