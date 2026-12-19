@@ -63,4 +63,18 @@ describe("For you when the parked cards could not be read", () => {
     expect(await screen.findByText("Nothing is waiting on you here.")).toBeTruthy();
     expect(document.querySelector("[data-unread]")).toBeNull();
   });
+
+  it("does not count an unreadable park as nothing waiting", async () => {
+    server.agenda = { items: [], unread: UNREAD };
+    await forYou();
+    const sw = screen.getByRole("button", { name: /^For you/ });
+    expect(sw.textContent).toContain("what waits could not be read");
+    expect(sw.querySelector("b")).toBeNull();
+  });
+
+  it("counts what it could list beside an unreadable park", async () => {
+    server.agenda = { items: [ITEM], unread: UNREAD };
+    await forYou();
+    expect(screen.getByRole("button", { name: /^For you/ }).querySelector("b")?.textContent).toBe("1");
+  });
 });

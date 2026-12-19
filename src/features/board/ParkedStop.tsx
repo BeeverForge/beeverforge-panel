@@ -22,7 +22,7 @@ export function ParkedStop({ project, cardRef }: { project: string; cardRef: str
     queryFn: async () => (await act("product_board", { project, card: cardRef })).data?.card as { parked?: ParkedView } | undefined,
   });
   if (read.isPending) return null;
-  if (read.isError) return <p className={s.sub}>Whether this card is stopped could not be read just now.</p>;
+  if (read.isError) return <p className={s.sub}>{read.error instanceof Error && read.error.message ? read.error.message : "Whether this card is stopped could not be read just now."}</p>;
   const p = read.data?.parked;
   if (!p?.line) return null;
   return (

@@ -343,9 +343,11 @@ function ProductStatus({ project }: { project: string }) {
 
 /** The switch for the product's views, in the conversation's head. For you first, with what waits
  *  for the person counted; the others are named, and drop their words where the head is narrow. */
-function PanelSwitch({ panel, agenda, onOpen }: { panel: PanelId | ""; agenda: Read<{ items?: Record<string, string>[] }>; onOpen: (id: PanelId) => void }) {
+function PanelSwitch({ panel, agenda, onOpen }: { panel: PanelId | ""; agenda: Read<{ items?: Record<string, string>[]; unread?: string }>; onOpen: (id: PanelId) => void }) {
   const items = agenda.data?.data?.items;
-  const unread = !agenda.isPending && !items;
+  // Nothing listed beside a server that says the parked cards could not be read is not "0 waiting":
+  // it is unread. What it did list is still a count of at least that many, as the page below says.
+  const unread = !agenda.isPending && (!items || (!items.length && !!agenda.data?.data?.unread));
   const count = items?.length ?? 0;
   // The panel is drawn only while open: a closed one is not named as what the buttons control.
   const controls = panel ? "product-panel" : undefined;

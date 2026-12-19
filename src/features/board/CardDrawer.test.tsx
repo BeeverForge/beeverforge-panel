@@ -59,7 +59,8 @@ vi.mock("../../api/actions", () => ({
     server.acts.push({ name, params });
     if (name === "product_board") {
       const parked = server.parked[String(params.card)];
-      if (parked === "fails") return Promise.reject(new Error("the board could not be read"));
+      if (parked === "fails") return Promise.reject(new Error(""));
+      if (parked === "refused") return Promise.reject(new Error("The board is closed to this credential."));
       return Promise.resolve({ ok: true, message: "", data: { card: { ref: String(params.card), readable: true, ...(parked ? { parked } : {}) } } });
     }
     if (name !== "card_comment") return Promise.resolve({ ok: true, message: "" });
@@ -348,6 +349,13 @@ describe("a parked card in the read-only board's drawer", () => {
     server.parked = { "7": "fails" };
     await asProductOwner();
     expect(await screen.findByText("Whether this card is stopped could not be read just now.")).toBeTruthy();
+  });
+
+  it("says the server's reason when it refused the read", async () => {
+    server.parked = { "7": "refused" };
+    await asProductOwner();
+    expect(await screen.findByText("The board is closed to this credential.")).toBeTruthy();
+    expect(screen.queryByText("Whether this card is stopped could not be read just now.")).toBeNull();
   });
 
   it("is not asked for a viewer who works the board", async () => {
