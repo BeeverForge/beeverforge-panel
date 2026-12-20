@@ -325,6 +325,40 @@ describe("the conversations of one's own", () => {
     confirm.mockRestore();
   });
 
+  // BeeverForge/beeverforge-panel#449. The room is open and the private conversation kept beside it
+  // is deleted: the kept one is forgotten, so the room and the dock do not open the erased id again.
+  it("forgets the conversation kept beside the room once it is deleted from the room", async () => {
+    room.sessions = [FIRST, OTHER];
+    localStorage.setItem("bf.prod.room", "1");
+    localStorage.setItem("bf.prod.session.kept-delete", "s2");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    open("kept-delete");
+    const row = (await rail().findByText("Month-end questions")).closest("div") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(calls("product_session_delete")).toEqual([{ name: "product_session_delete", params: { project: "kept-delete", session: "s2" } }]));
+    await waitFor(() => expect(localStorage.getItem("bf.prod.session.kept-delete")).toBe(""));
+    // the room stays as it was; the next visit to one's own opens the first conversation, not the erased one
+    expect(room.opened.at(-1)).toBe("kept-delete room");
+    cleanup();
+    localStorage.setItem("bf.prod.room", "0");
+    open("kept-delete");
+    expect(room.opened.at(-1)).toBe("kept-delete first");
+    confirm.mockRestore();
+  });
+
+  it("names a first conversation with no title, when asking to delete it, as its row does", async () => {
+    room.sessions = [{ ...FIRST, title: "" }];
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    open("first-untitled");
+    // the listed row, untitled, offers Delete; the row drawn before the list is read does not
+    fireEvent.click(await rail().findByRole("button", { name: "Delete" }));
+    expect(rail().getByText("Your first conversation")).toBeTruthy();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm.mock.calls[0]?.[0]).toMatch(/^Delete “Your first conversation”\?/);
+    expect(calls("product_session_delete")).toEqual([]);
+    confirm.mockRestore();
+  });
+
   it("does not save a name left as it was, and saves a changed one", async () => {
     room.sessions = [FIRST];
     open("rename");
@@ -423,6 +457,47 @@ describe("the report of the board", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cards" }));
     fireEvent.click(await screen.findByRole("button", { name: "Triage the board" }));
     await waitFor(() => expect(room.notes).toEqual([{ text: "Two cards wait for triage.", label: "Triage" }]));
+  });
+
+  // BeeverForge/beeverforge-panel#450. On a phone the Cards view is a sheet over the conversation the
+  // report is said in: the sheet closes as the line lands, and the focus goes back to its switch.
+  describe("asked for on a phone", () => {
+    const matchMedia = window.matchMedia;
+    const fitTo = (width: number) => {
+      window.matchMedia = ((query: string) => {
+        const min = /min-width:\s*(\d+)px/.exec(query);
+        const max = /max-width:\s*(\d+)px/.exec(query);
+        const matches = (!min || width >= Number(min[1])) && (!max || width <= Number(max[1]));
+        return { matches, media: query, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false };
+      }) as typeof window.matchMedia;
+    };
+    afterEach(() => {
+      window.matchMedia = matchMedia;
+    });
+    const cardsSheet = () => screen.queryByRole("complementary", { name: "Cards" });
+    const cardsSwitch = () => screen.getByRole("button", { name: /^Cards( \d|$)/ });
+
+    it("closes the Cards sheet as the report lands, so the line is seen", async () => {
+      fitTo(390);
+      open("report-phone");
+      fireEvent.click(cardsSwitch());
+      expect(screen.getByRole("main").hasAttribute("data-covered")).toBe(true);
+      fireEvent.click(await screen.findByRole("button", { name: "Triage the board" }));
+      await waitFor(() => expect(room.notes).toEqual([{ text: "Two cards wait for triage.", label: "Triage" }]));
+      await waitFor(() => expect(cardsSheet()).toBeNull());
+      expect(screen.getByRole("main").hasAttribute("data-covered")).toBe(false);
+      await waitFor(() => expect(document.activeElement).toBe(cardsSwitch()));
+    });
+
+    it("keeps the Cards view open beside the conversation at a wider fit", async () => {
+      fitTo(1600);
+      open("report-wide");
+      fireEvent.click(cardsSwitch());
+      fireEvent.click(await screen.findByRole("button", { name: "What is waiting on me" }));
+      await waitFor(() => expect(room.notes).toHaveLength(1));
+      await new Promise((r) => setTimeout(r, 30));
+      expect(cardsSheet()).toBeTruthy();
+    });
   });
 });
 
