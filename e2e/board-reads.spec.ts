@@ -380,7 +380,10 @@ test("a board whose credential could not be read says so, offers no write contro
   });
   await card.focus();
   await page.keyboard.press("ArrowRight");
-  await page.waitForTimeout(300);
+  // A move would be sent as the key is handled; a board read that has come back since is after it.
+  const reread = page.waitForResponse((response) => isBoardRead("harbour-ledger")(response.request()));
+  await page.getByRole("button", { name: "Read again" }).click();
+  await reread;
   expect(moves).toEqual([]);
   // Asked again, the rig's own (unscoped) credential answers and the board follows it as today.
   failing = false;
