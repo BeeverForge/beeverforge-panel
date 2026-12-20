@@ -458,6 +458,47 @@ describe("the report of the board", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Triage the board" }));
     await waitFor(() => expect(room.notes).toEqual([{ text: "Two cards wait for triage.", label: "Triage" }]));
   });
+
+  // BeeverForge/beeverforge-panel#450. On a phone the Cards view is a sheet over the conversation the
+  // report is said in: the sheet closes as the line lands, and the focus goes back to its switch.
+  describe("asked for on a phone", () => {
+    const matchMedia = window.matchMedia;
+    const fitTo = (width: number) => {
+      window.matchMedia = ((query: string) => {
+        const min = /min-width:\s*(\d+)px/.exec(query);
+        const max = /max-width:\s*(\d+)px/.exec(query);
+        const matches = (!min || width >= Number(min[1])) && (!max || width <= Number(max[1]));
+        return { matches, media: query, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false };
+      }) as typeof window.matchMedia;
+    };
+    afterEach(() => {
+      window.matchMedia = matchMedia;
+    });
+    const cardsSheet = () => screen.queryByRole("complementary", { name: "Cards" });
+    const cardsSwitch = () => screen.getByRole("button", { name: /^Cards( \d|$)/ });
+
+    it("closes the Cards sheet as the report lands, so the line is seen", async () => {
+      fitTo(390);
+      open("report-phone");
+      fireEvent.click(cardsSwitch());
+      expect(screen.getByRole("main").hasAttribute("data-covered")).toBe(true);
+      fireEvent.click(await screen.findByRole("button", { name: "Triage the board" }));
+      await waitFor(() => expect(room.notes).toEqual([{ text: "Two cards wait for triage.", label: "Triage" }]));
+      await waitFor(() => expect(cardsSheet()).toBeNull());
+      expect(screen.getByRole("main").hasAttribute("data-covered")).toBe(false);
+      await waitFor(() => expect(document.activeElement).toBe(cardsSwitch()));
+    });
+
+    it("keeps the Cards view open beside the conversation at a wider fit", async () => {
+      fitTo(1600);
+      open("report-wide");
+      fireEvent.click(cardsSwitch());
+      fireEvent.click(await screen.findByRole("button", { name: "What is waiting on me" }));
+      await waitFor(() => expect(room.notes).toHaveLength(1));
+      await new Promise((r) => setTimeout(r, 30));
+      expect(cardsSheet()).toBeTruthy();
+    });
+  });
 });
 
 // BeeverForge/beeverforge-panel#265. The row a breakdown is retried from says what the last one left

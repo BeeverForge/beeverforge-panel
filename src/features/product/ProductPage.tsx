@@ -340,6 +340,11 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
                   setWalk("");
                   onCardAddress?.(undefined);
                 }}
+                // A report is said in the conversation, which a phone's sheet covers: the sheet closes
+                // as the line lands, as it does for "Ask", and the focus goes back to its switch.
+                onSaid={() => {
+                  if (fit === "phone") closePanel();
+                }}
               />
             )}
             {panel === "docs" && (
@@ -1219,7 +1224,7 @@ function building(c: { ref: string; column: string }, floor: ReturnType<typeof u
   return c.column.trim().toLowerCase() === "in progress" ? " · no work running" : "";
 }
 
-function Cards({ project, card, walk = "", onLeave = () => {} }: { project: string; card?: string; walk?: string; onLeave?: () => void }) {
+function Cards({ project, card, walk = "", onLeave = () => {}, onSaid = () => {} }: { project: string; card?: string; walk?: string; onLeave?: () => void; onSaid?: () => void }) {
   const read = useAct<{ cards?: { ref: string; title: string; column: string; started?: boolean; opened_by_product?: string }[] | null }>("product_board", project);
   const client = useQueryClient();
   // Which card a job holds is the floor's to say: a product credential is not asked for it, and
@@ -1237,6 +1242,8 @@ function Cards({ project, card, walk = "", onLeave = () => {} }: { project: stri
     onSuccess: (out, name) => useReports.getState().say(project, name === "product_triage" ? "Triage" : "Waiting on you", out.message ?? ""),
     onError: (e) => toast.alarm("Not read", (e as Error).message),
   });
+  // Told the room once the report is said, from the ask itself: a view the person has left since asks nothing.
+  const ask = (name: string) => look.mutate(name, { onSuccess: () => onSaid() });
   if (opened) {
     return (
       <>
@@ -1258,10 +1265,10 @@ function Cards({ project, card, walk = "", onLeave = () => {} }: { project: stri
   return (
     <>
       <div className={s.looks}>
-        <Button size="sm" busy={look.isPending && look.variables === "product_triage"} onClick={() => look.mutate("product_triage")}>
+        <Button size="sm" busy={look.isPending && look.variables === "product_triage"} onClick={() => ask("product_triage")}>
           Triage the board
         </Button>
-        <Button size="sm" tier="quiet" busy={look.isPending && look.variables === "product_pending"} onClick={() => look.mutate("product_pending")}>
+        <Button size="sm" tier="quiet" busy={look.isPending && look.variables === "product_pending"} onClick={() => ask("product_pending")}>
           What is waiting on me
         </Button>
         <Link to="/p/$project/board" params={{ project }} className={s.whole}>
