@@ -96,7 +96,13 @@ export const q = {
       gcTime: Infinity,
     }),
   whoami: () =>
-    queryOptions({ queryKey: keys.whoami, queryFn: ({ signal }) => withinTime(signal, WAITED_FOR_MS, (asked) => get<WhoamiRead>("/api/v1/whoami", asked)), staleTime: 60_000 }),
+    queryOptions({ queryKey: keys.whoami, queryFn: ({ signal }) => withinTime(signal, WAITED_FOR_MS, (asked) => get<WhoamiRead>("/api/v1/whoami", asked)),
+      staleTime: 60_000,
+      // A read that failed is asked again by the person (the board's button), not by every component that
+      // mounts (retryOnMount): a refetch puts a failed query with no data back to pending, the page behind it goes back
+      // to its skeleton and unmounts, and its next mount asked again, without end (#302).
+      retryOnMount: false,
+    }),
   projects: () => queryOptions({ queryKey: keys.projects, queryFn: ({ signal }) => get<ProjectRow[]>("/api/v1/projects", signal) }),
   // A read is merged the way a stream frame is: one that could not read the jobs (`jobs: null`)
   // keeps the list the engine last gave, marked as that, instead of emptying the floor (#64).
