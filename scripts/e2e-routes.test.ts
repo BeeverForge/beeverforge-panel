@@ -35,7 +35,8 @@ const valueTest = ({ typeOnly, clause }: Statement) => {
   const outside = clause.replace(/\{[^}]*\}/, "").replace(/,/g, "").trim();
   return outside !== "" || braced(clause).some((n) => n === "test" || n === "default");
 };
-const imports = (source: string) => statements(source).map((s) => ({ names: s.typeOnly ? [] : braced(s.clause), from: s.from }));const SHARED = "e2e/test.ts";
+const imports = (source: string) => statements(source).map((s) => ({ names: s.typeOnly ? [] : braced(s.clause), from: s.from }));
+const SHARED = "e2e/test.ts";
 
 /** The files that take `test` from `@playwright/test` (a value import or re-export, in any form: braced, default, namespace or `export *`; a `type` one is fine), other than the
  *  shared module itself. */
