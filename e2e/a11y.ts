@@ -30,7 +30,9 @@ export async function seriousViolations(page: Page) {
 async function settle(page: Page) {
   for (let pass = 0; pass < 5; pass++) {
     const waited = await page.evaluate(async () => {
-      const ends = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity && a.playState !== "finished");
+      // Only those running or about to start: a paused animation's `finished` never resolves, so
+      // waiting on it would hang until the test times out.
+      const ends = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity && (a.playState === "running" || a.pending));
       await Promise.allSettled(ends.map((a) => a.finished));
       return ends.length;
     });
