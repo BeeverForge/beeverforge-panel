@@ -40,20 +40,17 @@ Rows marked `post-pin` or `needs newer contract` also need `contract/core-ref` t
 
 | area | rows | same | changed | partial | missing | unclear |
 |---|---|---|---|---|---|---|
-| A. Shell, sign-in and the floor | 64 | 52 | 11 | 1 | 0 | 0 |
-| B. A line's page and the tech lead | 70 | 63 | 5 | 2 | 0 | 0 |
-| C. The board, cards, previews and pull requests | 73 | 68 | 4 | 1 | 0 | 0 |
-| D. Logs and costs | 59 | 49 | 9 | 1 | 0 | 0 |
+| A. Shell, sign-in and the floor | 64 | 53 | 11 | 0 | 0 | 0 |
+| B. A line's page and the tech lead | 70 | 65 | 5 | 0 | 0 | 0 |
+| C. The board, cards, previews and pull requests | 73 | 70 | 3 | 0 | 0 | 0 |
+| D. Logs and costs | 59 | 50 | 9 | 0 | 0 | 0 |
 | E. The product room and its chat | 88 | 84 | 4 | 0 | 0 | 0 |
 | X. Found through the core's guard tests | 10 | 9 | 1 | 0 | 0 | 0 |
-| **All** | **364** | **325** | **34** | **5** | **0** | **0** |
+| **All** | **364** | **331** | **33** | **0** | **0** | **0** |
 
 ## Gaps and the issues that close them
 
-The issues the audit opened for a `partial` or `missing` row ([#63](https://github.com/BeeverForge/beeverforge-panel/issues/63) to [#105](https://github.com/BeeverForge/beeverforge-panel/issues/105), [#11](https://github.com/BeeverForge/beeverforge-panel/issues/11) and [#265](https://github.com/BeeverForge/beeverforge-panel/issues/265), and the sub-issues the pipeline split [#79](https://github.com/BeeverForge/beeverforge-panel/issues/79), [#85](https://github.com/BeeverForge/beeverforge-panel/issues/85), [#87](https://github.com/BeeverForge/beeverforge-panel/issues/87), [#89](https://github.com/BeeverForge/beeverforge-panel/issues/89) and [#98](https://github.com/BeeverForge/beeverforge-panel/issues/98) into) are closed, with the pull requests the rows name. What is left is the part of a row that its issue's "Done when" did not include, and each has an issue of its own:
-
-| issue | rows | what a person meets |
-|---|---|---|
+The issues the audit opened for a `partial` or `missing` row ([#63](https://github.com/BeeverForge/beeverforge-panel/issues/63) to [#105](https://github.com/BeeverForge/beeverforge-panel/issues/105), [#11](https://github.com/BeeverForge/beeverforge-panel/issues/11) and [#265](https://github.com/BeeverForge/beeverforge-panel/issues/265), and the sub-issues the pipeline split [#79](https://github.com/BeeverForge/beeverforge-panel/issues/79), [#85](https://github.com/BeeverForge/beeverforge-panel/issues/85), [#87](https://github.com/BeeverForge/beeverforge-panel/issues/87), [#89](https://github.com/BeeverForge/beeverforge-panel/issues/89) and [#98](https://github.com/BeeverForge/beeverforge-panel/issues/98) into) are closed, with the pull requests the rows name. So are the issues for what a second reading found those issues had left out ([#430](https://github.com/BeeverForge/beeverforge-panel/issues/430)): [#431](https://github.com/BeeverForge/beeverforge-panel/issues/431) (A56), [#432](https://github.com/BeeverForge/beeverforge-panel/issues/432) (B25), [#433](https://github.com/BeeverForge/beeverforge-panel/issues/433) (B66 and D24), [#434](https://github.com/BeeverForge/beeverforge-panel/issues/434) (C5) and [#435](https://github.com/BeeverForge/beeverforge-panel/issues/435) (C13). No row is `partial` or `missing`.
 
 [#435](https://github.com/BeeverForge/beeverforge-panel/issues/435) decided C13: a product-only credential's board says it is read only and why, and a card keeps opening in the board's own read-only drawer, as the core's page does since its #482 (the row says why).
 
