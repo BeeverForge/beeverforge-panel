@@ -275,10 +275,13 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
           onGone={(id) => {
             // What was half typed in a conversation does not outlive it, open or not.
             drafts.delete(`${project}:${id}`);
-            if (session !== id || room) return;
+            if (session !== id) return;
+            // The one kept is forgotten wherever it was deleted from, the room included: a kept id
+            // the server has erased would open later as a conversation nobody can find in the list.
             setSession("");
             // The first conversation has no id to change: it is opened again, empty, under a new key.
-            if (!id) setErased((n) => n + 1);
+            // The room open beside it is not the one erased, and is not opened again.
+            if (!id && !room) setErased((n) => n + 1);
           }}
         />
       )}
@@ -539,6 +542,8 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
   const client = useQueryClient();
   const now = useNow();
   const [renaming, setRenaming] = useState(false);
+  // A conversation with no title is named as its row names it, in the row and when deleting it.
+  const shown = x.title || (x.session ? "Untitled conversation" : "Your first conversation");
   const del = useMutation({
     mutationFn: () => act("product_session_delete", { project, session: x.session }),
     onSuccess: (out) => {
@@ -577,7 +582,7 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
         />
       ) : (
         <button type="button" className={s.conv} data-first={x.session ? undefined : ""} aria-current={on || undefined} onClick={onOpen}>
-          <b>{x.title || (x.session ? "Untitled conversation" : "Your first conversation")}</b>
+          <b>{shown}</b>
           <span>
             {x.last} · {ago(x.last_ts, now)}
           </span>
@@ -591,7 +596,7 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
           type="button"
           aria-label="Delete"
           title="Delete — what you said is erased; what it already became in the product stays"
-          onClick={() => window.confirm(`Delete “${x.title}”? What you said in it is erased; what it already became in the product — a requirement, a card — stays.`) && del.mutate()}
+          onClick={() => window.confirm(`Delete “${shown}”? What you said in it is erased; what it already became in the product — a requirement, a card — stays.`) && del.mutate()}
         >
           <Icon name="close" size={13} />
         </button>
