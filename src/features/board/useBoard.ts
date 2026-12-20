@@ -3,7 +3,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { act } from "../../api/actions";
 import { isGatewayFailure, Refusal, Unreachable } from "../../api/http";
-import { keys } from "../../api/queries";
 import type { ActResult, BoardRead } from "../../api/types";
 import { toast } from "../../ui/toast";
 import type { Fields } from "./cardBody";
@@ -16,14 +15,23 @@ export function useBoardWrites(project: string) {
   const refresh = () =>
     void client.invalidateQueries({ queryKey: ["board", project] });
 
+  // Every read of the whole board, whichever page of delivered cards it holds: the board on screen
+  // may be a later Done page (`done:<offset>`, #383), and a move is drawn on whichever it is.
+  const boards = {
+    queryKey: ["board", project],
+    predicate: (query: { queryKey: readonly unknown[] }) => {
+      const [, , card, pr] = query.queryKey;
+      return card === "" && pr === "";
+    },
+  };
+
   const move = useMutation({
     mutationFn: (v: { issue: string; column: string }) =>
       act("card_move", { project, issue: v.issue, column: v.column }),
     onMutate: async ({ issue, column }) => {
-      const key = keys.board(project);
-      await client.cancelQueries({ queryKey: key });
-      const before = client.getQueryData<BoardRead>(key);
-      client.setQueryData<BoardRead>(key, (b) =>
+      await client.cancelQueries(boards);
+      const before = client.getQueriesData<BoardRead>(boards);
+      client.setQueriesData<BoardRead>(boards, (b) =>
         b
           ? {
               ...b,
@@ -36,13 +44,14 @@ export function useBoardWrites(project: string) {
       return { before };
     },
     onError: (e, { issue }, ctx) => {
-      if (ctx?.before) client.setQueryData(keys.board(project), ctx.before);
+      for (const [key, read] of ctx?.before ?? []) if (read) client.setQueryData(key, read);
       toast.alarm(`#${issue} stays where it was`, said(e));
     },
     onSuccess: (out, { issue, column }) => {
-      const queue = client.getQueryData<BoardRead>(
-        keys.board(project),
-      )?.pickup_column;
+      const queue = client
+        .getQueriesData<BoardRead>(boards)
+        .map(([, read]) => read?.pickup_column)
+        .find(Boolean);
       if (column === queue)
         toast.ok(
           `#${issue} is in the queue`,
