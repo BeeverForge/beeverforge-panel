@@ -275,10 +275,13 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
           onGone={(id) => {
             // What was half typed in a conversation does not outlive it, open or not.
             drafts.delete(`${project}:${id}`);
-            if (session !== id || room) return;
+            if (session !== id) return;
+            // The one kept is forgotten wherever it was deleted from, the room included: a kept id
+            // the server has erased would open later as a conversation nobody can find in the list.
             setSession("");
             // The first conversation has no id to change: it is opened again, empty, under a new key.
-            if (!id) setErased((n) => n + 1);
+            // The room open beside it is not the one erased, and is not opened again.
+            if (!id && !room) setErased((n) => n + 1);
           }}
         />
       )}
@@ -336,6 +339,11 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
                 onLeave={() => {
                   setWalk("");
                   onCardAddress?.(undefined);
+                }}
+                // A report is said in the conversation, which a phone's sheet covers: the sheet closes
+                // as the line lands, as it does for "Ask", and the focus goes back to its switch.
+                onSaid={() => {
+                  if (fit === "phone") closePanel();
                 }}
               />
             )}
@@ -539,6 +547,8 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
   const client = useQueryClient();
   const now = useNow();
   const [renaming, setRenaming] = useState(false);
+  // A conversation with no title is named as its row names it, in the row and when deleting it.
+  const shown = x.title || (x.session ? "Untitled conversation" : "Your first conversation");
   const del = useMutation({
     mutationFn: () => act("product_session_delete", { project, session: x.session }),
     onSuccess: (out) => {
@@ -577,7 +587,7 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
         />
       ) : (
         <button type="button" className={s.conv} data-first={x.session ? undefined : ""} aria-current={on || undefined} onClick={onOpen}>
-          <b>{x.title || (x.session ? "Untitled conversation" : "Your first conversation")}</b>
+          <b>{shown}</b>
           <span>
             {x.last} · {ago(x.last_ts, now)}
           </span>
@@ -591,7 +601,7 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
           type="button"
           aria-label="Delete"
           title="Delete — what you said is erased; what it already became in the product stays"
-          onClick={() => window.confirm(`Delete “${x.title}”? What you said in it is erased; what it already became in the product — a requirement, a card — stays.`) && del.mutate()}
+          onClick={() => window.confirm(`Delete “${shown}”? What you said in it is erased; what it already became in the product — a requirement, a card — stays.`) && del.mutate()}
         >
           <Icon name="close" size={13} />
         </button>
@@ -1214,7 +1224,7 @@ function building(c: { ref: string; column: string }, floor: ReturnType<typeof u
   return c.column.trim().toLowerCase() === "in progress" ? " · no work running" : "";
 }
 
-function Cards({ project, card, walk = "", onLeave = () => {} }: { project: string; card?: string; walk?: string; onLeave?: () => void }) {
+function Cards({ project, card, walk = "", onLeave = () => {}, onSaid = () => {} }: { project: string; card?: string; walk?: string; onLeave?: () => void; onSaid?: () => void }) {
   const read = useAct<{ cards?: { ref: string; title: string; column: string; started?: boolean; opened_by_product?: string }[] | null }>("product_board", project);
   const client = useQueryClient();
   // Which card a job holds is the floor's to say: a product credential is not asked for it, and
@@ -1232,6 +1242,8 @@ function Cards({ project, card, walk = "", onLeave = () => {} }: { project: stri
     onSuccess: (out, name) => useReports.getState().say(project, name === "product_triage" ? "Triage" : "Waiting on you", out.message ?? ""),
     onError: (e) => toast.alarm("Not read", (e as Error).message),
   });
+  // Told the room once the report is said, from the ask itself: a view the person has left since asks nothing.
+  const ask = (name: string) => look.mutate(name, { onSuccess: () => onSaid() });
   if (opened) {
     return (
       <>
@@ -1253,10 +1265,10 @@ function Cards({ project, card, walk = "", onLeave = () => {} }: { project: stri
   return (
     <>
       <div className={s.looks}>
-        <Button size="sm" busy={look.isPending && look.variables === "product_triage"} onClick={() => look.mutate("product_triage")}>
+        <Button size="sm" busy={look.isPending && look.variables === "product_triage"} onClick={() => ask("product_triage")}>
           Triage the board
         </Button>
-        <Button size="sm" tier="quiet" busy={look.isPending && look.variables === "product_pending"} onClick={() => look.mutate("product_pending")}>
+        <Button size="sm" tier="quiet" busy={look.isPending && look.variables === "product_pending"} onClick={() => ask("product_pending")}>
           What is waiting on me
         </Button>
         <Link to="/p/$project/board" params={{ project }} className={s.whole}>

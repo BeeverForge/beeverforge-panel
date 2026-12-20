@@ -38,7 +38,8 @@ change 12 s ago" while the streams are live, "Not live — last read 1 min ago" 
 | ![The floor: every production line with its live card and the station it has reached, the oldest ask a red plate with its answers, and Needs you beside them](docs/screens/floor.png) | ![One line's page: its stations with the time each took, the merge gate with the review's findings, its live log, the tech lead and how the line runs](docs/screens/line.png) | ![The floor on a phone: what needs you first, then the lines](docs/screens/phone.png) |
 
 [Beside the core's page](#beside-the-cores-page) measures it against `panel.html` on the same live
-floor, and [docs/PARITY.md](docs/PARITY.md) lists what that page does and this one does not yet.
+floor, and [docs/PARITY.md](docs/PARITY.md) lists everything that page does and where this one
+does it, and why where it does it differently.
 
 ## Run it
 
@@ -300,17 +301,25 @@ cursor and captions are drawn into the recording only.
 
 ## Known gaps
 
-- **Not at parity.** [docs/PARITY.md](docs/PARITY.md) lists what the core's `panel.html` does and
-  this one does not yet, with the issue for each.
+- **At parity, with differences kept on purpose.** [docs/PARITY.md](docs/PARITY.md) holds every
+  capability of the core's `panel.html`: no row is `partial` or `missing`. The rows marked `changed`
+  do the same job another way, each with its reason.
+- **Not yet run against a real deployment.** The maintainer runs it scenario by scenario on a nightly
+  release ([#19](https://github.com/BeeverForge/beeverforge-panel/issues/19)).
 - **Not the default yet.** The core's compose file starts the image only when `.env.compose` turns
   it on ([#9](https://github.com/BeeverForge/beeverforge-panel/issues/9)), so a deployment that does
   not ask still serves `panel.html` until the switch
   ([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)).
-- **The image has only met the simulator** and a stand-in for the core, not a real deployment.
+- **What the stage proves, and what it does not.** CI's `stage` job puts the image in front of a
+  real core, a real engine and a worker whose agent is a scripted harness that calls no model, and
+  runs `e2e/stage/`: a card reaches the merge gate and is merged from the panel, a parked decision
+  is answered, a held job is retried from the top, and a paused job is retried at once. It does not
+  yet cover a stuck job or a production approval
+  ([#22](https://github.com/BeeverForge/beeverforge-panel/issues/22), its third part); its forge and
+  tracker are the core's local ones, on a throwaway repository, and no model is called; and it does
+  not yet block a merge.
 - **The product role's replies are the simulator's**, a few fixed patterns; a real deployment's
   come from its worker. Requirements, documents, the system map and the agenda are the rig's own.
-- **A board read by a product-only credential** is offered read only, with no way to change
-  anything (`e2e/board-reads.spec.ts`).
 
 ## Licence
 
