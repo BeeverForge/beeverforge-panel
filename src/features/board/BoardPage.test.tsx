@@ -10,7 +10,7 @@ import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { BoardPage } from "./BoardPage";
 
-const server = vi.hoisted(() => ({ board: undefined as unknown, scopes: undefined as string[] | undefined, search: {} as Record<string, string>, whoamis: 0, asked: [] as string[], navigated: [] as unknown[] }));
+const server = vi.hoisted(() => ({ board: undefined as unknown, scopes: undefined as string[] | undefined, search: {} as Record<string, string>, whoamis: 0, whoamiFails: false, asked: [] as string[], navigated: [] as unknown[] }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => (
@@ -18,7 +18,7 @@ vi.mock("../../api/http", async (original) => ({
     path === "/api/v1/projects"
       ? [{ name: "acme" }]
       : path === "/api/v1/whoami"
-        ? (server.whoamis++, { id: "t", scopes: server.scopes })
+        ? (server.whoamis++, server.whoamiFails ? Promise.reject(new Error("the registry is locked")) : { id: "t", scopes: server.scopes })
         : path === "/api/v1/messages/acme"
           ? { project: "acme", messages: [], pending: [{ token: "t1", text: "Merge #7?", ts: "2026-12-03T10:01:00Z", options: [] }], suggestion: null }
           : server.board
@@ -69,6 +69,7 @@ afterEach(() => {
   server.scopes = undefined;
   server.search = {};
   server.whoamis = 0;
+  server.whoamiFails = false;
   server.asked = [];
   server.navigated = [];
 });
@@ -256,6 +257,65 @@ describe("a board read by a credential for the product area alone", () => {
     server.scopes = ["floor", "product"];
     await open(CARDS);
     expect(await screen.findByRole("button", { name: "New card" })).toBeTruthy();
+  });
+});
+
+// BeeverForge/beeverforge-panel#302. A `whoami` that could not be read is said as a failure, with a
+// way to ask again; the board is read only on no guess, either way. The core's page took it as an
+// unscoped credential and drew every control; the panel does not.
+describe("a board whose credential could not be read", () => {
+  const CARDS: BoardRead = { ...BOARD, cards: [{ ref: "7", title: "Seven", column: "Ready for Work", labels: [] }] };
+  const draw = () => {
+    server.board = CARDS;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <WordsContext.Provider value={WORDS}>
+          <BoardPage />
+        </WordsContext.Provider>
+      </QueryClientProvider>,
+    );
+  };
+
+  it("says so, and offers no write control", async () => {
+    server.whoamiFails = true;
+    draw();
+    const said = await screen.findByText(/^Who you are could not be read \(the registry is locked\)/);
+    expect(said.textContent).toContain("this board is read only");
+    const card = await screen.findByRole("button", { name: /Seven/ });
+    expect(screen.queryByRole("button", { name: "New card" })).toBeNull();
+    expect(card.getAttribute("aria-roledescription")).toBeNull();
+    fireEvent.keyDown(card, { key: "ArrowRight" });
+    await inAct(() => new Promise((r) => setTimeout(r, 20)));
+    expect(screen.getByRole("region", { name: /^Ready for Work, 1 cards/ })).toBeTruthy();
+    // It is not the product-only sentence: nobody named this credential.
+    expect(screen.queryByText(/^Read only/)).toBeNull();
+  });
+
+  it("reads again on request, and follows the scopes once it answers", async () => {
+    server.whoamiFails = true;
+    draw();
+    const again = await screen.findByRole("button", { name: "Read who you are again" });
+    server.whoamiFails = false;
+    server.scopes = ["floor", "product"];
+    fireEvent.click(again);
+    expect(await screen.findByRole("button", { name: "New card" })).toBeTruthy();
+    expect(screen.queryByText(/Who you are could not be read/)).toBeNull();
+  });
+
+  it("answered product-only: read only, and not said to have failed", async () => {
+    server.scopes = ["product"];
+    draw();
+    await screen.findByText(/^Read only/);
+    expect(screen.queryByText(/Who you are could not be read/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "New card" })).toBeNull();
+  });
+
+  it("is not said while the read is still asked, and offers nothing meanwhile", async () => {
+    server.scopes = ["floor", "product"];
+    draw();
+    expect(screen.queryByRole("button", { name: "New card" })).toBeNull();
+    expect(screen.queryByText(/Who you are could not be read/)).toBeNull();
+    await screen.findByRole("button", { name: "New card" });
   });
 });
 

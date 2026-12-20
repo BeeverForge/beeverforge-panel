@@ -360,3 +360,35 @@ test.describe("a read of the board leaves the person where they were", () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 });
+
+// BeeverForge/beeverforge-panel#302. A `whoami` that could not be read is said as a failure, with a
+// way to ask again; the board is read only on no guess, and follows the scopes once it answers.
+test("a board whose credential could not be read says so, offers no write control, and reads again", async ({ page }) => {
+  let failing = true;
+  await page.route("**/api/v1/whoami", (route) => (failing ? route.fulfill({ status: 500, json: { detail: "the credential store is locked" } }) : route.continue()));
+  await page.goto("/p/harbour-ledger/board");
+  await expect(page.getByText(/^Who you are could not be read \(the credential store is locked\)/)).toBeVisible();
+  await expect(column(page, "Backlog")).toBeVisible();
+  await expect(page.getByRole("button", { name: "New card" })).toHaveCount(0);
+  const card = column(page, "Backlog").locator("[data-card]").first();
+  await expect(card).toBeVisible();
+  // Nothing is moved by the arrow keys either: a move is answered here, so one sent would be seen.
+  const moves: unknown[] = [];
+  await page.route("**/api/act/card_move", async (route) => {
+    moves.push(route.request().postDataJSON());
+    await route.fulfill({ json: { ok: true, message: "moved", code: "", data: {} } });
+  });
+  await card.focus();
+  await page.keyboard.press("ArrowRight");
+  // A move would be sent as the key is handled; a board read that has come back since is after it.
+  const reread = page.waitForResponse((response) => isBoardRead("harbour-ledger")(response.request()));
+  await page.getByRole("button", { name: "Read again" }).click();
+  await reread;
+  expect(moves).toEqual([]);
+  // Asked again, the rig's own (unscoped) credential answers and the board follows it as today.
+  failing = false;
+  await page.getByRole("button", { name: "Read who you are again" }).click();
+  await expect(page.getByRole("button", { name: "New card" })).toBeVisible();
+  await expect(page.getByText(/Who you are could not be read/)).toHaveCount(0);
+  await page.unrouteAll({ behavior: "wait" });
+});
