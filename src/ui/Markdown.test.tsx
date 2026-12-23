@@ -229,3 +229,38 @@ describe("raw HTML in the text", () => {
     }
   });
 });
+
+// BeeverForge/beeverforge-panel#317. A text still being written ends with a caret, on the line being
+// written: inside the paragraph, the item, the cell or the block that holds its last word.
+describe("the caret of a text being written", () => {
+  const parent = (text: string) => {
+    const page = render(<Markdown caret>{text}</Markdown>).container;
+    const carets = page.querySelectorAll("span[aria-hidden='true']");
+    expect(carets).toHaveLength(1);
+    expect(carets[0]!.nextSibling, "something is drawn after the caret").toBeNull();
+    return { tag: carets[0]!.parentElement!.tagName, said: page.textContent!.trim() };
+  };
+
+  it.each([
+    ["a paragraph", "One.\n\nTwo thr", "P"],
+    ["a paragraph that ends in bold", "One **two**", "P"],
+    ["a list item", "- one\n- two", "LI"],
+    ["an item of a list in a list", "- one\n  - two", "LI"],
+    ["an item whose text is a paragraph", "- one\n\n- two", "P"],
+    ["a quote", "> one", "P"],
+    ["a heading", "## One", "H2"],
+    ["a table's cell", "| a | b |\n|---|---|\n| 1 | 2 |", "TD"],
+    ["a code block not closed yet", "```\nconst a = 1;", "CODE"],
+  ])("stands in %s", (_what, text, tag) => {
+    expect(parent(text).tag).toBe(tag);
+  });
+
+  it("stands on the last line of a code block, not under it", () => {
+    render(<Markdown caret>{"```\nconst a = 1;\n```"}</Markdown>);
+    expect(document.querySelector("code")!.textContent).toBe("const a = 1;");
+  });
+
+  it("is not drawn for a text that is whole", () => {
+    expect(shown("One.").querySelector("[aria-hidden]")).toBeNull();
+  });
+});

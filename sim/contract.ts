@@ -9,7 +9,7 @@ import addFormats from "ajv-formats";
 type Schema = Record<string, unknown>;
 
 const load = (name: string): Schema => JSON.parse(readFileSync(new NodeURL(`../contract/${name}`, import.meta.url), "utf8")) as Schema;
-const PRODUCT_EVENTS = new Set(["subscribed", "history", "earlier", "said", "reply", "staged", "presence", "resync", "ack", "refused"]);
+const PRODUCT_EVENTS = new Set(["subscribed", "history", "earlier", "said", "reply", "reply_partial", "status", "staged", "presence", "resync", "ack", "refused"]);
 
 export class Contract {
   private ajv = new Ajv2020({ allErrors: true, strict: false });

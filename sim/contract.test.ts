@@ -139,6 +139,8 @@ describe("simulator views against the pinned contract", () => {
     let replied: unknown = null;
     /** Every frame that arrived while a click was being answered. */
     const afterTheClick: string[] = [];
+    /** The answer being written, as last told. */
+    let partial = { text: "", n: 0, turn: "" };
     try {
       await new Promise<void>((resolve, reject) => {
         const timeout = setTimeout(() => reject(new Error(`Missing product frames; received ${[...seen].join(", ")}`)), 14000);
@@ -197,9 +199,22 @@ describe("simulator views against the pinned contract", () => {
               resolve();
             }
             if (kind === "staged" && frame.staged && typeof frame.staged === "object") staged = (frame.staged as { token: string }).token;
-            // THE CLICK WAITS FOR THE REPLY'S LAST FRAME (`presence: idle`), so no frame of the reply
-            // that staged the proposal can arrive in another read and be counted as the click's.
-            if (kind === "presence" && frame.state === "idle" && staged) {
+            // BeeverForge/beeverforge-panel#317. The text so far is whole each time, for the message
+            // its reply will answer, and the reply holds all of it.
+            if (kind === "reply_partial") {
+              expect(String(frame.text).startsWith(partial.text)).toBe(true);
+              expect(Number(frame.n)).toBeGreaterThan(partial.n);
+              partial = { text: String(frame.text), n: Number(frame.n), turn: String(frame.turn) };
+            }
+            if (kind === "reply") {
+              expect(partial).toMatchObject({ turn: frame.in_reply_to, text: expect.stringMatching(/./) });
+              expect(String(frame.text).startsWith(partial.text)).toBe(true);
+              partial = { text: "", n: 0, turn: "" };
+            }
+            // THE CLICK WAITS FOR THE REPLY'S LAST FRAME (the `status` that clears the line, sent
+            // after `presence: idle`), so no frame of the reply that staged the proposal can arrive
+            // in another read and be counted as the click's.
+            if (kind === "status" && frame.text === "" && staged) {
               const token = staged;
               staged = "";
               clicks += 1;
@@ -226,11 +241,53 @@ describe("simulator views against the pinned contract", () => {
           }
         });
       });
-      for (const kind of ["hello", "subscribed", "history", "earlier", "ack", "said", "presence", "reply", "staged"]) {
+      for (const kind of ["hello", "subscribed", "history", "earlier", "ack", "said", "presence", "status", "reply_partial", "reply", "staged"]) {
         expect(seen.has(kind), `missing ${kind}`).toBe(true);
       }
     } finally {
       socket.terminate();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  }, 16000);
+
+  // BeeverForge/beeverforge-panel#317. The transcript never holds a text still being written, so a
+  // page that joins in the middle of it is handed it after the history, as the core hands it.
+  it("hands a page that joins in the middle of an answer what the others were told", async () => {
+    const room = new ProductRoom(new Factory("http://unused.invalid", 1));
+    const server = createServer();
+    server.on("upgrade", (req, socket, head) => room.upgrade(req, socket, head));
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("No listening address");
+    const sockets: WebSocket[] = [];
+    const page = (heard: (frame: Record<string, unknown>, send: (frame: unknown) => void) => void) => {
+      const socket = new WebSocket(`ws://127.0.0.1:${address.port}/api/product/stream`);
+      sockets.push(socket);
+      const send = (frame: unknown) => socket.send(JSON.stringify(frame));
+      socket.on("open", () => send({ kind: "subscribe", project: "example", session: "one" }));
+      socket.on("message", (raw) => heard(JSON.parse(raw.toString()) as Record<string, unknown>, send));
+    };
+    try {
+      const joined = await new Promise<Record<string, unknown>[]>((resolve) => {
+        let second = false;
+        page((frame, send) => {
+          if (frame.kind === "history") send({ kind: "say", id: "message-1", text: "Hello there" });
+          if (frame.kind !== "reply_partial" || second) return;
+          second = true;
+          const heard: Record<string, unknown>[] = [];
+          page((f) => {
+            heard.push(f);
+            if (f.kind === "reply_partial") resolve(heard);
+          });
+        });
+      });
+      expect(joined.map((f) => f.kind)).toEqual(["hello", "subscribed", "history", "presence", "status", "reply_partial"]);
+      expect((joined[2]!.turns as { role: string }[]).map((t) => t.role), "a text still being written is no line of the history").toEqual(["person"]);
+      expect(joined[3]).toMatchObject({ state: "thinking", stage: joined[4]!.text });
+      expect(joined[5]).toMatchObject({ turn: "message-1", text: expect.stringMatching(/./) });
+      for (const frame of joined) contract.event(String(frame.kind), frame);
+    } finally {
+      for (const socket of sockets) socket.terminate();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   }, 16000);

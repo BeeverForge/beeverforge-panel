@@ -14,6 +14,21 @@
   .md > * + * {
     margin-top: 0.7em;
   }
+  /* After the last word of a text still being written. Reduced motion leaves it standing (base.css). */
+  .caret {
+    display: inline-block;
+    width: 0.5em;
+    height: 1.05em;
+    margin-left: 2px;
+    vertical-align: -0.15em;
+    background: var(--text-2);
+    animation: caret 1s steps(1) infinite;
+  }
+  @keyframes caret {
+    50% {
+      opacity: 0;
+    }
+  }
   .md h1,
   .md h2,
   .md h3 {

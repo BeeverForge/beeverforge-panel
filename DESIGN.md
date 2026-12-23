@@ -370,11 +370,11 @@ Responsive changes:
 
 ## Elevation & Depth
 
-The world is flat. Depth comes from the ink ladder (Night Floor behind, Cabinet Ink for fields, Raised Ink for overlays) and from hairline rules, not from shadows. Card stock carries only a one-pixel printed edge under it, the thickness of the card, not a lift. A real shadow appears only when something has left the field: the red plate turned over above its row, an overlay above the page, a board card being dragged, the log's jump-to-newest pill floating over the feed. When the plate holds focus the rest of the cabinet steps back (other rows to 42% opacity and 60% saturation) instead of the plate gaining a glow.
+The world is flat. Depth comes from the ink ladder (Night Floor behind, Cabinet Ink for fields, Raised Ink for overlays) and from hairline rules, not from shadows. Card stock carries only a one-pixel printed edge under it, the thickness of the card, not a lift. A real shadow appears only when something has left the field: the red plate turned over above its row, an overlay above the page, a board card being dragged, the jump-to-newest pill floating over a log's feed or the product conversation. When the plate holds focus the rest of the cabinet steps back (other rows to 42% opacity and 60% saturation) instead of the plate gaining a glow.
 
 ### Shadow Vocabulary
 - **Card edge** (`box-shadow: 0 1px 0 rgb(0 0 0 / 0.25)`): under kanban cards and ask strips; the paper's edge.
-- **Lift** (`box-shadow: 0 14px 30px -12px rgb(0 0 0 / 0.7), 0 4px 10px -4px rgb(0 0 0 / 0.5)`): the red plate at rest, the floating jump pill.
+- **Lift** (`box-shadow: 0 14px 30px -12px rgb(0 0 0 / 0.7), 0 4px 10px -4px rgb(0 0 0 / 0.5)`): the red plate at rest, the floating jump pills.
 - **Pop** (`box-shadow: 0 24px 60px -18px rgb(0 0 0 / 0.75), 0 8px 18px -8px rgb(0 0 0 / 0.5)`): dialogs, drawers, the command palette, toasts, a dragged board card, and the plate while it holds focus (with a 2px cream ring at 40%).
 
 The light theme softens Lift and Pop to ink at 18–32% (`--shadow-lift`, `--shadow-pop` in tokens.css).
@@ -461,6 +461,14 @@ Two ink columns beside the conversation, on Night Floor with a Hairline toward i
 - **The panel:** one view of the product at a time, under its title and a close button (a back arrow on a phone). Its left edge is the handle: a one-pixel rule with an 11px hit area that shows a 7×36px pill grip on hover, while dragged and on focus, where the edge turns Link Blue. It is a separator with its width as its value: ← and → move it 16px (Shift, 64px), Home and End go to the narrowest and the widest, Enter goes back to 440px, and a double click does too.
 - **Focus and Escape:** a panel takes the focus on its title as it opens. Escape closes the nearest thing that was opened, from inside it or from its button, and gives the focus back to the control that opened it; a field that answers Escape itself (a conversation's name being written) keeps it. While a drawer or a phone's sheet is open, what is under it is inert.
 
+### The Answer Being Written (product room)
+The role's bubble, at the end of the thread, from the moment it starts work until its answer lands in the same place.
+- **Before the first word:** what the role is doing ("Nina is reading the board") in Warm Grey with the three dots, replaced as it moves.
+- **As it is written:** the words, formatted as the answer will be, under "Nina · answering…". A Warm Grey caret, half an em wide, stands after the last word, inside the paragraph, item, cell or code block that holds it, and blinks once a second. The text is the server's, whole each time; the panel types nothing out by itself.
+- **When the connection drops:** what was read stays, under "Nina · not finished", with no caret, until the answer or more of it comes.
+- **Following:** a reader at the end is kept there, at once and not by a smooth scroll. One who scrolled up is left where they are, and the pill comes: 32px, on Raised Ink with a Strong Rule edge and the Lift shadow, centred 14px above the thread's end, a down arrow and "Nina is still answering · Jump to the newest", or "Jump to the newest" alone for a line that has landed. It is on one line on a phone too. Pressing it puts the focus on the thread.
+- **For a screen reader:** the thread is a log, which says each line once, as it lands. The bubble being written is busy and says nothing of its own; the head's status line says what the role is doing.
+
 ### The Product Dock
 The way to the product role from a project's other pages: its line, board, logs and costs. It is not offered on the floor, in the product room's own pages, to a credential without the product area, or for a project with no product role; a list of the products not read yet hides nothing, as the line's own bar does for its Product page.
 - **The button:** in the top bar's right-hand group, before Find, beside the account controls: the 32px outlined icon button of the theme and sign-out controls, with the product icon and the name "Ask the product" for a screen reader and a tooltip. It has no count and no dot, and reads nothing while closed, as the core's PO button does: the conversation says what waits once it is open. The bar's room is the line's name's first, so below 1280px, where the bar already moves the theme and sign-out into More, the button goes with them and "Ask the product" is an entry of the More menu that opens the same drawer; at 320px the line's name keeps at least 70px.
@@ -497,7 +505,7 @@ The way to the product role from a project's other pages: its line, board, logs 
 - **Do** fill the checked switch, the selected tab and the primary button with the text colour (cream on dark, ink on light).
 - **Do** draw unread as a sentence in a solid coral note and empty as a dashed slot with a sentence; never let one look like the other.
 - **Do** keep tabular numerals and right-aligned times, and use the one 16px, 1.5px-stroke icon set inline.
-- **Do** stop card travel, the plate's turn, the blinking dot and the shimmer under reduced motion.
+- **Do** stop card travel, the plate's turn, the blinking dot, the caret and the shimmer under reduced motion.
 
 ### Don't:
 - **Don't** use gold for anything but a moving card: not for warnings, selections, highlights, findings, chart strokes, chat tints or switch states.

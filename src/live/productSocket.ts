@@ -41,6 +41,14 @@ export interface Presence {
   stage?: string | null;
 }
 
+/** The answer the role is writing now, as far as the server has told it (`reply_partial`). */
+export interface Writing {
+  /** The message it answers: the `in_reply_to` its `reply` will carry. */
+  turn: string;
+  /** What it has written so far, WHOLE: each frame replaces the last, so one lost costs nothing. */
+  text: string;
+}
+
 const mint = () => {
   const b = crypto.getRandomValues(new Uint8Array(8));
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -83,6 +91,9 @@ export function useProductConversation(project: string, room: boolean, session: 
   const [turns, setTurns] = useState<Turn[]>([]);
   const [staged, setStaged] = useState<Staged | null>(null);
   const [presence, setPresence] = useState<Presence>({ state: "connecting", ahead: 0 });
+  // KEPT APART FROM THE LINES: it is no line of the conversation until its `reply` lands, and that
+  // frame, never this text, is the answer. A connection that drops leaves what was read on screen.
+  const [writing, setWriting] = useState<Writing | null>(null);
   const [earlier, setEarlier] = useState("");
   const [ready, setReady] = useState(false);
   const [refusal, setRefusal] = useState("");
@@ -143,6 +154,8 @@ export function useProductConversation(project: string, room: boolean, session: 
             // click, and then the history's row is the one drawn. One nothing recorded stays.
             const answered = new Set(history.filter((t) => (t.role === "agent" || t.role === "assistant") && t.in_reply_to).map((t) => String(t.in_reply_to)));
             setTurns((prev) => inTime(history.map(fromTurn), prev.filter((t) => (waiting.has(t.id) || (t.mine && t.sending)) && !stored.has(t.id) || (t.local && !(t.answers && answered.has(t.answers))))));
+            // The answer that was being written when the connection dropped, and has landed since.
+            setWriting((w) => (w && answered.has(w.turn) ? null : w));
             setStaged((m.staged as Staged | null) ?? null);
             setEarlier(String(m.earlier ?? ""));
             setReady(true);
@@ -170,7 +183,13 @@ export function useProductConversation(project: string, room: boolean, session: 
             );
             break;
           }
+          case "reply_partial":
+            setWriting({ turn: String(m.turn ?? ""), text: String(m.text ?? "") });
+            break;
           case "reply":
+            // The answer takes the place of what was being written. A line that answers something
+            // else, or nothing, can land in the middle of it and leaves it there.
+            setWriting((w) => (w?.turn === String(m.in_reply_to ?? "") ? null : w));
             setTurns((t) => [...t, { id: String(m.id ?? mint()), who: "agent", speaker: "", text: String(m.text ?? ""), ts: new Date().toISOString(), mine: false }]);
             break;
           case "staged":
@@ -178,6 +197,9 @@ export function useProductConversation(project: string, room: boolean, session: 
             break;
           case "presence":
             setPresence({ state: (m.state as Presence["state"]) ?? "idle", ahead: Number(m.ahead ?? 0), stage: (m.stage as string) ?? null });
+            // A turn can end with no reply, and the server sends no frame for a text that is gone: a
+            // role that rests is writing nothing.
+            if ((m.state ?? "idle") === "idle") setWriting(null);
             break;
           case "ack":
             // The core builds this frame flat, {kind, id, ok, text, state, ahead, product}
@@ -268,7 +290,7 @@ export function useProductConversation(project: string, room: boolean, session: 
     );
   }, []);
 
-  return { turns, staged, setStaged, presence, earlier, loadEarlier, say, note, ready, refusal };
+  return { turns, writing, staged, setStaged, presence, earlier, loadEarlier, say, note, ready, refusal };
 }
 
 export const newSession = mint;

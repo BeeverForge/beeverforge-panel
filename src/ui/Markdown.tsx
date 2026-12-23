@@ -149,11 +149,41 @@ function singleStarBold(text: string): string {
   return out.join("\n");
 }
 
+interface HtmlNode {
+  type: string;
+  tagName?: string;
+  value?: string;
+  properties?: Record<string, unknown>;
+  children?: HtmlNode[];
+}
+
+/** What a caret is put inside of; anything else that ends the text (bold, a link, a rule) it follows. */
+const HOLDS_LINES = new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "blockquote", "pre", "table", "thead", "tbody", "tr", "th", "td"]);
+
+/** A caret after the last word, inside the paragraph, the list item, the cell or the code block that
+ *  holds it: on the line being written, never on one of its own under the text. */
+function endWithCaret() {
+  return (tree: HtmlNode) => {
+    let at = tree;
+    for (;;) {
+      const last = [...(at.children ?? [])].reverse().find((c) => c.type !== "text" || c.value?.trim());
+      const inside = last?.type === "element" && (HOLDS_LINES.has(last.tagName ?? "") || (at.tagName === "pre" && last.tagName === "code"));
+      if (!inside) break;
+      at = last;
+    }
+    // A code block's text ends with a line break of Markdown's own, which would put it a line below.
+    const end = at.children?.at(-1);
+    if (at.tagName === "code" && end?.type === "text") end.value = end.value?.replace(/\n$/, "");
+    at.children = [...(at.children ?? []), { type: "element", tagName: "span", properties: { className: [s.caret], ariaHidden: "true" }, children: [] }];
+  };
+}
+
 export function Markdown({
   children,
   breaks = false,
   starBold = false,
   compact = false,
+  caret = false,
 }: {
   children: string;
   /** Keep each written line break. */
@@ -162,12 +192,15 @@ export function Markdown({
   starBold?: boolean;
   /** Inherit the surrounding size, spacing and colour instead of setting its own. */
   compact?: boolean;
+  /** The text is still being written: a caret stands after its last word. */
+  caret?: boolean;
 }) {
   const text = starBold ? singleStarBold(children) : children;
   return (
     <div className={compact ? `${s.md} ${s.compact}` : s.md}>
       <ReactMarkdown
         remarkPlugins={breaks ? [remarkGfm, dropDisclosureTags, keepLineBreaks] : [remarkGfm, dropDisclosureTags]}
+        rehypePlugins={caret ? [endWithCaret] : []}
         components={{
           a: ({ href, node, children: c }) => (
             <TextLink href={href} node={node as MdNode | undefined}>
