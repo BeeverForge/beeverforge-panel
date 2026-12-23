@@ -130,6 +130,10 @@ export function Answers({ project, issue, kind, need, job, onPlate, compact }: P
 
   let body: React.ReactNode = null;
   switch (kind) {
+    // A running job that did not answer: whether it waits for a person is not known, and the
+    // server's item carries no `answer`. The sentence is said by whoever draws the ask.
+    case "unread":
+      return dialogs;
     case "decision": {
       const opts = need?.decision?.options ?? job?.action?.decision?.options ?? [];
       const rec = need?.decision?.default ?? job?.action?.decision?.default;

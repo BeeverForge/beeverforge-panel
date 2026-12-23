@@ -248,6 +248,7 @@ export type Action1 = ({
 } | null)
 export type Attention = (boolean | null)
 export type Wedged = (boolean | null)
+export type Unread = (boolean | null)
 export type Need = (string | null)
 export type Options1 = (Option[] | null)
 export type Address = (string | null)
@@ -827,6 +828,10 @@ build?: Build
  * offered about it, as `/api/v1/inbox` gives them: `[]` where the ask carries no list (a decision
  * has its own in `action.decision`, an approval is a form, a rate limit waits). Both are `None`
  * on a job nobody is asked about.
+ * 
+ * `unread` is true when the job did not answer, usually because its worker is gone: `state` is
+ * then `running`, which is all the engine says of it, and whether it waits for a person is not
+ * known.
  */
 export interface EngineJob {
 workflow_id?: WorkflowId
@@ -839,6 +844,7 @@ state?: State2
 action?: Action1
 attention?: Attention
 wedged?: Wedged
+unread?: Unread
 need?: Need
 options?: Options1
 [k: string]: unknown
