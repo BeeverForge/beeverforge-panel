@@ -1,11 +1,11 @@
 // The engine stream (`/api/temporal/stream`): every frame is written into the same query entry a
 // read of `/api/v1/temporal/jobs` fills, and the reads the server derives from the jobs — the floor
 // sentence, what needs you, the boards — are asked again at once instead of on a timer.
-import type { QueryClient } from "@tanstack/react-query";
+import type { Query, QueryClient } from "@tanstack/react-query";
 import { keys } from "../api/queries";
 import type { EngineJob, EngineRead } from "../api/types";
 import type { EndedData } from "../api/generated/events";
-import { changedJobs, mergeEngineFrame } from "./engineFrame";
+import { changedJobs, mergeEngineFrame, saidBy } from "./engineFrame";
 import { useLive } from "./status";
 import { usePending } from "../features/answer/pending";
 
@@ -23,6 +23,21 @@ import { usePending } from "../features/answer/pending";
  */
 export const ENGINE_SILENCE_LIMIT_MS = 60_000;
 
+/**
+ * A deployment's stream is never silent: the core puts the poller's clocks in the frame and reads
+ * them again every 10 s, so a floor at rest gets six frames a minute in which only time passed. Each
+ * one asked the four derived reads again, 25 requests a minute (#464). A frame that says nothing new
+ * asks at most ONE read, this long after the last one was answered: the oldest of the three that can
+ * change with no job changing, so each is at most about three and a half minutes old.
+ *   the floor's sentence: a poller that stopped is told by its silence alone (late after two ticks
+ *   and a minute, 7 min for the default 3 min poller);
+ *   what needs you: the requester's acceptance at a merge gate is on it and not on the job;
+ *   the trackers' budget, which the floor's verdict reads.
+ * With the narration's own clock (`useCoordinator`) that is two requests a minute.
+ */
+export const AT_REST_READ_MS = 60_000;
+const AT_REST_READS = new Set<unknown>([keys.floor()[0], keys.inbox[0], keys.budget[0]]);
+
 /** `ended` is the server's name for the event it sends before it ends a stream. */
 export function startEngineStream(client: QueryClient, ended: string): () => void {
   const live = useLive.getState();
@@ -34,6 +49,8 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
   let silence: number | undefined;
   let halted = false;
   let lastJobs: EngineJob[] | null | undefined;
+  /** What the last frame of this connection said (`saidBy`), or undefined before its first. */
+  let said: string | undefined;
 
   // Any message from the stream starts the limit again; when it runs out the engine is read again.
   const heardNow = () => {
@@ -79,15 +96,36 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
     }, 120);
   };
 
+  // Only time passed. A read that failed counts from its failure, and nothing is asked over one that
+  // is still on its way.
+  const atRest = () => {
+    const answeredAt = ({ state }: Query) => Math.max(state.dataUpdatedAt, state.errorUpdatedAt);
+    const onScreen = client.getQueryCache().findAll({ type: "active", predicate: (query) => AT_REST_READS.has(query.queryKey[0]) && !query.isDisabled() });
+    if (onScreen.some((query) => query.state.fetchStatus !== "idle" || Date.now() - answeredAt(query) < AT_REST_READ_MS)) return;
+    const oldest = onScreen.sort((a, b) => answeredAt(a) - answeredAt(b))[0];
+    if (!oldest) return;
+    const had = oldest.state.data;
+    void client.refetchQueries({ queryKey: oldest.queryKey, exact: true, type: "active" }).then(() => {
+      // A floor that says something else may say it because of the budget: the two are read together,
+      // as in a burst, so the bar never stands beside a verdict it does not explain. The budget's own
+      // minute has passed: nothing is asked here before the newest of the three is that old.
+      if (!stopped && oldest.queryKey[0] === keys.floor()[0] && oldest.state.data !== had) void client.refetchQueries({ queryKey: keys.budget, type: "active" });
+    });
+  };
+
   const open = () => {
     if (stopped) return;
     source?.close();
+    said = undefined;
     const es = new EventSource("/api/temporal/stream");
     source = es;
     live.set({ engine: useLive.getState().engineAt ? "reconnecting" : "connecting" });
     heardNow();
     es.onopen = () => {
       heardNow();
+      // The browser reconnects by itself, and what happened meanwhile was not heard: the first
+      // frame of a connection asks the reads again, whatever it says.
+      said = undefined;
       useLive.getState().set({ engine: "live" });
     };
     es.onmessage = (ev) => {
@@ -108,7 +146,10 @@ export function startEngineStream(client: QueryClient, ended: string): () => voi
       client.setQueryData(keys.engine, merged);
       lastJobs = merged.jobs;
       useLive.getState().set({ engine: "live", engineAt: Date.now(), engineEnded: null });
-      nudge();
+      const says = saidBy(frame);
+      if (says !== said || touched.size > 0) nudge();
+      else atRest();
+      said = says;
     };
     es.onerror = () => {
       // EventSource reconnects by itself while CONNECTING; CLOSED means it gave up.

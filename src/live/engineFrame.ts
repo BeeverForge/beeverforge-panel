@@ -29,6 +29,18 @@ export function mergeEngineFrame(prev: EngineRead | undefined, answer: EngineRea
   };
 }
 
+/** What a schedule says of its own clock. The core computes these again every 10 s (`view.intake`,
+ *  `_STREAM_SLOW_S`), so they differ on every frame of a floor where nothing happens. */
+const SCHEDULE_CLOCK = new Set(["fired_ago_s", "next_in_s", "created_ago_s", "switched_ago_s", "fired_at", "next_at", "num_actions", "running_now"]);
+
+/** What a frame says, but for the time that passed: two frames that say the same differ at most in
+ *  the clocks of the schedules, the poller's and each one under `watchers`. Whether a clock is known
+ *  at all still counts, and so does every field this page does not know: only a clock is left out. */
+export function saidBy(frame: EngineRead): string {
+  const intake = JSON.stringify(frame?.intake ?? null, (key, value: unknown) => (SCHEDULE_CLOCK.has(key) && value !== null ? "known" : value));
+  return JSON.stringify([{ ...frame, intake: null }, intake]);
+}
+
 const jobKey = (j: EngineJob) => `${j.project}#${j.issue}`;
 const jobSig = (j: EngineJob) =>
   JSON.stringify([j.run_id, j.status, j.state, j.action ?? null, j.deploy ?? null, j.wedged ?? false]);

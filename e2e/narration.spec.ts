@@ -17,14 +17,15 @@ const after = [
 ];
 
 test("each project's new narration is announced though another project used its id, and a failure stays until dismissed", async ({ page }) => {
+  test.setTimeout(120_000);
   let reads = 0;
   await page.route("**/api/v1/coordinator/messages", (route) => route.fulfill({ json: reads++ === 0 ? before : after }));
   await page.goto("/");
   const toasts = page.getByRole("region", { name: "Notifications" }).getByRole("listitem");
 
-  // The second read can wait for the slow timer, 30 s.
+  // The second read can wait for the slow timer, a minute.
   const pickup = toasts.filter({ hasText: "▶ Picking up #4" });
-  await expect(pickup).toBeVisible({ timeout: 45_000 });
+  await expect(pickup).toBeVisible({ timeout: 75_000 });
   await expect(pickup).toHaveAttribute("data-tone", "info");
   // Its id is atlas-docs' merge's too: one set of ids for every project never said it.
   const failed = toasts.filter({ hasText: "✗ #9 production deploy failure" });

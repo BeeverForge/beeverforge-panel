@@ -211,9 +211,13 @@ where the board holds them.
 Polling only runs while a stream is down: 20 s for the jobs and the floor, 15 s for what needs
 you and 60 s for the trackers' budget while the engine stream is down, 30 s for the projects and
 15 s for a line's messages while the floor socket is. Two reads run on a timer whatever the streams
-do: the tech lead's narration, which has no stream of its own, every 30 s (on no clock in the product room, so while the engine stream is down the room reads none until it is back), and the jobs, once the
-engine stream has been silent for 60 s, to check that it missed nothing. So a quiet floor asks
-three times a minute ([measured](#beside-the-cores-page)). While the engine stream is up, the
+do: the tech lead's narration, which has no stream of its own, once a minute, and every 30 s while the engine
+stream is down (on no clock in the product room, so while that stream is down the room reads none until it is
+back), and the jobs, once the engine stream has been silent for 60 s, to check that it missed nothing. A
+deployment's engine stream is not silent at rest: every 10 s it sends a frame in which only the poller's
+clocks moved. In place of the jobs' check, such a frame asks one read a minute, the oldest of the floor's
+sentence, what needs you and the trackers' budget, so each is at most about three and a half minutes old. Either way a quiet
+floor asks twice a minute, held against a real core by `e2e/stage/at-rest.spec.ts`. While the engine stream is up, the
 trackers' budget is asked again with a burst's reads, and only once its last answer is a minute
 old, as long as the server keeps it. What this browser asked of a job shows on its card at once
 and clears the moment the engine's next frame for that job lands.
@@ -313,8 +317,8 @@ cursor and captions are drawn into the recording only.
 - **What the stage proves, and what it does not.** CI's `stage` job puts the image in front of a
   real core, a real engine and a worker whose agent is a scripted harness that calls no model, and
   runs `e2e/stage/`: a card reaches the merge gate and is merged from the panel, a parked decision
-  is answered, a held job is retried from the top, and a paused job is retried at once. It does not
-  yet cover a stuck job or a production approval
+  is answered, a held job is retried from the top, a paused job is retried at once, and a floor at
+  rest asks about two requests a minute. It does not yet cover a stuck job or a production approval
   ([#22](https://github.com/BeeverForge/beeverforge-panel/issues/22), its third part); its forge and
   tracker are the core's local ones, on a throwaway repository, and no model is called; and it does
   not yet block a merge.

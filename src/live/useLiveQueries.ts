@@ -33,12 +33,12 @@ export function useMessages(project: string) {
   return useQuery({ ...q.messages(project), enabled: Boolean(project), refetchInterval: whileDown(link, 15_000) });
 }
 
-/** The tech-lead's narration has no stream of its own; engine changes ask for it, and a slow timer
- *  catches the rest. */
 /** The tech lead's narration has no stream of its own: it is asked again when the engine stream's
- *  frames change something (`engine.ts`), and on a 30 s clock besides, for what changes nothing the
- *  engine says. `clock: false` leaves the clock out, for the product room, which reads nothing on a
- *  clock while its streams are up (#269). */
+ *  frames change something (`engine.ts`), and on a clock besides, for what changes nothing the engine
+ *  says: once a minute while that stream is up, half of what a floor at rest may ask (#464), and every
+ *  30 s while it is down, when no frame asks for it. `clock: false` leaves the clock out, for the
+ *  product room, which reads nothing on a clock while its streams are up (#269). */
 export function useCoordinator(clock = true) {
-  return useQuery({ ...q.coordinator(), refetchInterval: clock ? 30_000 : false });
+  const link = useLive((s) => s.engine);
+  return useQuery({ ...q.coordinator(), refetchInterval: clock ? (link === "live" ? 60_000 : 30_000) : false });
 }
