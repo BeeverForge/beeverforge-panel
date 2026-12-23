@@ -45,11 +45,13 @@ or writes a version. The release does not wait for the comparison or for Teams.
    automatic version selection.
 3. Run **Test the panel SemVer notification** from `main` to send a synthetic breaking
    change. Check delivery in the channel. This workflow has no release job.
-4. The first automatic run that plans each night compares the same commit and previous
+4. The first automatic run that completes planning each night compares the same commit and previous
    tag as the release, excluding the release App's own merges. Check the Actions summary
    for all PRs, reasons, migrations and [maintainer feedback](../CONTRIBUTING.md#semver-simulation).
    A card links to the run and comparison. If delivery fails, inspect the simulation job.
-   A manual release or a rerun sends no second card.
+   A manual release or a rerun sends no second card. If the plan fails (including red CI
+   or a missing final tag), the simulation does not run. A candidate holds publication
+   while the report still shows what the changes would require.
 5. Record disagreements and the outcome on [#477](https://github.com/BeeverForge/beeverforge-panel/issues/477)
    before deciding whether to implement enforcement. No change to core is part of this test.
 

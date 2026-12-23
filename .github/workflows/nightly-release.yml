@@ -242,6 +242,7 @@ jobs:
           SHA: ${{ needs.plan.outputs.sha }}
           PREVIOUS: ${{ needs.plan.outputs.previous }}
           PLANNED: ${{ needs.plan.outputs.tag }}
+          PLAN_REASON: ${{ needs.plan.outputs.reason }}
         run: node scripts/semver-pilot.ts plan
       - name: Send the simulation to Nightly Releases
         if: steps.pilot.outputs.ready == 'true'

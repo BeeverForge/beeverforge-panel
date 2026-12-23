@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
-import { assessment, automatic, inspect, notify, pilotDay, recommend, report } from "./semver-pilot.ts";
+import { assessment, automatic, inspect, notify, pilotDay, recommend, report, simulate } from "./semver-pilot.ts";
 
 const head = "b".repeat(40);
 const sha = "a".repeat(40);
@@ -96,6 +96,25 @@ it("distinguishes beta milestones from compatible changes and never promotes bet
   expect(recommend("v1.4.7", [{ ...major, impact: "none" }]).bump).toBe("none");
   expect(recommend("v1.4.7", []).bump).toBe("none");
   expect(recommend("v1.4.7", [major, { ...patch, impact: "review" }])).toMatchObject({ bump: "review", approval: true });
+});
+
+it("keeps the actual hold reason and simulated major gate together, excluding release merges", () => {
+  const env = { PREVIOUS: "v0.1.8", PLANNED: "", SHA: sha, RUN: run, PLAN_REASON: "a candidate is being tried" };
+  const result = simulate(1, env, args => {
+    if (args[0] === "git" && args.at(-1) === "v0.1.8..HEAD") {
+      return head + "\tbeeverforge-release[bot]\tThe package declares 0.1.9-dev.0 (#4)\n" + sha + "\tAda\tA change (#12)";
+    }
+    if (args[2]?.endsWith(sha + "/pulls")) return JSON.stringify([pull]);
+    if (args[2]?.includes("/12/comments")) return JSON.stringify([[comment()]]);
+    throw new Error("unexpected request");
+  });
+  for (const text of [result.summary, JSON.stringify(result.card)]) {
+    expect(text).toContain("a candidate is being tried");
+    expect(text).toContain("A release manager would need to approve");
+    expect(text).toContain("v0.2.0");
+    expect(text).not.toContain("GitHub evidence unavailable");
+  }
+  expect(simulate(1, { ...env, PLAN_REASON: "no changes" }, () => "").summary).toContain("no changes");
 });
 
 it("posts a bounded Teams card with a comparison, full summary and simulated gate", async () => {

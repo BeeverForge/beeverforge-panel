@@ -96,13 +96,10 @@ export function recommend(previous: string, entries: Assessment[]) {
 const plain = (s: string) => s.replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/[<>`*_~[\]\\@|!#]/gu, " ").replace(/\s+/gu, " ").trim();
 
 export function report(night: number, previous: string, planned: string, sha: string, runUrl: string,
-                       entries: (Assessment & { ref: string; head?: string })[]) {
-  const decisionFromChanges = recommend(previous, entries);
-  const { bump, proposal, approval } = !planned && entries.length
-    ? { bump: "hold", proposal: "Wait for candidate final", approval: false }
-    : decisionFromChanges;
+                       entries: (Assessment & { ref: string; head?: string })[], hold = "") {
+  const { bump, proposal, approval } = recommend(previous, entries);
   const title = "Panel · SemVer simulation · Day " + night + "/7";
-  const decision = previous + " → " + proposal + " (" + bump + ") · Current plan: " + (planned || "no release");
+  const decision = previous + " → " + proposal + " (" + bump + ") · Current plan: " + (planned || plain(hold) || "no release");
   const gate = approval ? "Breaking change. A release manager would need to approve. No approval requested."
     : "Simulation only. Release and approval rules are unchanged.";
   const sorted = [...entries].sort((a, b) => impacts.indexOf(b.impact) - impacts.indexOf(a.impact));
@@ -120,6 +117,13 @@ export function report(night: number, previous: string, planned: string, sha: st
       block("[All results](" + runUrl + ") · [Compare](" + compare + ")"),
     ] } }] };
   return { summary, card };
+}
+
+export function simulate(night: number, env: NodeJS.ProcessEnv, run: Run = command) {
+  const previous = env.PREVIOUS!;
+  if (!lastFinal([previous])) throw new Error("No final version in the nightly plan");
+  const entries = merges(mergedCommits(previous, "HEAD", { run })).map(c => inspect(c, run));
+  return report(night, previous, env.PLANNED!, env.SHA!, env.RUN!, entries, env.PLAN_REASON);
 }
 
 export function automatic(env: NodeJS.ProcessEnv) {
@@ -154,10 +158,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   } else if (night && automatic(env) && mode === "notify") {
     await notify(env.NIGHTLY_TEAMS_WEBHOOK, JSON.parse(readFileSync(env.RUNNER_TEMP + "/semver.json", "utf8")));
   } else if (night && automatic(env) && mode === "plan") {
-    const previous = env.PREVIOUS!;
-    if (!lastFinal([previous])) throw new Error("No final version in the nightly plan");
-    const entries = merges(mergedCommits(previous, "HEAD")).map(c => inspect(c));
-    const result = report(night, previous, env.PLANNED!, env.SHA!, env.RUN!, entries);
+    const result = simulate(night, env);
     appendFileSync(env.GITHUB_STEP_SUMMARY!, result.summary);
     writeFileSync(env.RUNNER_TEMP + "/semver.json", JSON.stringify(result.card));
     appendFileSync(env.GITHUB_OUTPUT!, "ready=true\n");

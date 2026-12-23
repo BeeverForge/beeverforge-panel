@@ -153,7 +153,7 @@ a release assessment to its existing PR review. The review verdict stays separat
 Only a passing review on the merged PR head counts. A label cannot select a release.
 
 To correct the simulation, a repository maintainer with the maintain or admin role can
-leave a single-line PR comment before the nightly plan. Use `/semver <full PR head SHA>
+leave a single-line PR comment. The simulation reads comments when it runs. Use `/semver <full PR head SHA>
 <impact> <reason>` with a reason of up to 300 characters. Choose `major`, `minor`, `patch`,
 `none`, `review` or `milestone` (a compatible feature worth a new beta line). The latest
 eligible comment for that SHA wins. The nightly summary shows both assessments.

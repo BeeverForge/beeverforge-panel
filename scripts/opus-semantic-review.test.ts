@@ -12,9 +12,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { assessment } from "./semver-pilot.ts";
 
 interface Step { name?: string; run?: string }
-interface Workflow { jobs: Record<string, { steps: Step[] }> }
+interface Workflow { env: { REVIEW_MARKER: string }; jobs: Record<string, { steps: Step[] }> }
 
 const workflow = parse(readFileSync(new URL("../.github/workflows/opus-semantic-review.yml", import.meta.url), "utf8")) as Workflow;
 
@@ -74,6 +75,7 @@ function reviewWithOpus({ stdout = "", stderr = "", exit = 1, atCall = 1, start 
   git(source, "commit", "-q", "-m", "first");
   mkdirSync(join(work, "context"));
   writeFileSync(join(work, "context", "changed-files.json"), "[]");
+  writeFileSync(join(work, "context", "issue-1.json"), JSON.stringify({ trusted_author: true }));
   const temp = join(work, "runner-temp");
   mkdirSync(temp);
   writeFileSync(join(temp, "claude"), FAKE_CLAUDE);
@@ -89,7 +91,7 @@ function reviewWithOpus({ stdout = "", stderr = "", exit = 1, atCall = 1, start 
       PILOT_START: start, FAKE_FROM: String(atCall), FAKE_SELECTION: SELECTION, FAKE_STDOUT: stdout, FAKE_STDERR: stderr, FAKE_EXIT: String(exit),
     },
   });
-  return { run, output: readFileSync(output, "utf8"), calls: () => readFileSync(join(temp, "claude-calls"), "utf8").trim() };
+  return { run, temp, output: readFileSync(output, "utf8"), calls: () => readFileSync(join(temp, "claude-calls"), "utf8").trim() };
 }
 
 /** The one error the step wrote, after checking it stopped and wrote exactly one. */
@@ -119,6 +121,43 @@ describe.skipIf(process.platform === "win32")("Opus during the SemVer pilot", ()
     expect(report.endsWith("Needs tests")).toBe(true);
     const expired = reviewWithOpus({ stdout, exit: 0, atCall: 2, start: "2020-01-01T00:00:00Z" });
     expect(expired.output).toBe('verdict=changes_requested\nreport="Needs tests"\n');
+  });
+
+  it("consumes the exact comment produced by the real review and publish steps", () => {
+    const response = JSON.parse(answer("A new feature"));
+    response.structured_output.verdict = "pass";
+    const { run, output, temp } = reviewWithOpus({ stdout: JSON.stringify(response), exit: 0, atCall: 2, start });
+    expect(run.status, run.stderr).toBe(0);
+    expect(output).toContain("verdict=pass\n");
+    const head = "b".repeat(40);
+    // Stub only GitHub's network boundary. Exercise creation and the edit on a new head.
+    const publish = `gh() {
+      case "$*" in
+        *"/pulls/9"*) echo "$HEAD_SHA" ;;
+        *"--paginate"*) echo "$COMMENTS" ;;
+        *"/statuses/"*) return 0 ;;
+        *"body=@"*) echo "$*" > "$RUNNER_TEMP/request" ;;
+        *) exit 99 ;;
+      esac
+    }
+    ` + step("publish", "Update the PR");
+    const user = { login: "github-actions[bot]" };
+    const previous = { id: 8, user, body: workflow.env.REVIEW_MARKER };
+    for (const comments of [[], [previous]]) {
+      const result = spawnSync("bash", ["-eo", "pipefail", "-c", publish], {
+        cwd: temp, encoding: "utf8",
+        env: {
+          PATH: process.env.PATH, RUNNER_TEMP: temp, HEAD_SHA: head, PR_NUMBER: "9", REVIEW_RESULT: "success",
+          REPORT_JSON: output.split("report=")[1]!.trim(), VERDICT: "pass", REVIEW_MARKER: workflow.env.REVIEW_MARKER,
+          GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "BeeverForge/beeverforge-panel",
+          GITHUB_RUN_ID: "10", COMMENTS: JSON.stringify(comments),
+        },
+      });
+      expect(result.status, result.stderr).toBe(0);
+      expect(readFileSync(join(temp, "request"), "utf8")).toContain(comments.length ? "PATCH" : "POST");
+      const body = readFileSync(join(temp, "review.md"), "utf8");
+      expect(assessment(head, [{ user, body }])).toMatchObject({ impact: "minor", reason: "A new feature" });
+    }
   });
 
   it("checks the new fields for credentials before exporting them", () => {
