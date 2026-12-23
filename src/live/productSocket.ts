@@ -186,10 +186,18 @@ export function useProductConversation(project: string, room: boolean, session: 
           case "reply_partial":
             setWriting({ turn: String(m.turn ?? ""), text: String(m.text ?? "") });
             break;
+          case "status":
+            // The server tells of ONE turn at a time. Told of another, or that this one's line is
+            // cleared, what this one had written is gone: it ended with no answer, or gave its place
+            // to the next, and with a message waiting no rest is told in between. An answer always
+            // comes before this frame, so it never blinks out ahead of it.
+            setWriting((w) => (w && (String(m.turn ?? "") !== w.turn || !m.text) ? null : w));
+            break;
           case "reply":
             // The answer takes the place of what was being written. A line that answers something
-            // else, or nothing, can land in the middle of it and leaves it there.
-            setWriting((w) => (w?.turn === String(m.in_reply_to ?? "") ? null : w));
+            // else, or nothing, can land in the middle of it and leaves it there, and so does the
+            // hand-off of a long turn (`final: false`), which says that the answer is still to come.
+            setWriting((w) => (w?.turn === String(m.in_reply_to ?? "") && m.final !== false ? null : w));
             setTurns((t) => [...t, { id: String(m.id ?? mint()), who: "agent", speaker: "", text: String(m.text ?? ""), ts: new Date().toISOString(), mine: false }]);
             break;
           case "staged":

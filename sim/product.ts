@@ -241,13 +241,13 @@ export class ProductRoom {
           : { audience: "owner", kind: "private", readers: "Only you can read this conversation. Nobody else in the project sees it unless you share it." };
         send({ kind: "subscribed", project, product: project, private: !room, room, session, audience });
         send({ kind: "history", product: project, turns: current.turns.slice(-40), staged: s ? { token: s.token, approve: s.approve, reject: s.reject, proposal: s.proposal } : null, earlier: current.turns.length > 40 ? "40" : "" });
-        // A TURN ALREADY UNDER WAY, after the history: what the others were told of it.
-        if (current.under) {
-          const { status, partial } = current.under;
-          send({ kind: "presence", product: project, state: "thinking", ahead: 0, stage: status.text });
-          send(status);
-          if (partial) send(partial);
-        }
+        // THE PRESENCE IS TOLD TO WHOEVER SUBSCRIBES, after the history, a rest too
+        // (`ProductChat.subscribe`): it is how a page that comes back hears that the turn it was
+        // reading has ended. Then a turn already under way, as the others were told of it.
+        const { status, partial } = current.under ?? { status: null, partial: null };
+        send({ kind: "presence", product: project, state: status ? "thinking" : "idle", ahead: 0, ...(status ? { stage: status.text } : {}) });
+        if (status) send(status);
+        if (partial) send(partial);
         return;
       }
       if (m.kind === "earlier" && current) {

@@ -442,6 +442,37 @@ describe("the answer being written", () => {
     expect(result.current.turns.at(-1)?.text).toBe("Card #7 shipped.");
   });
 
+  it("stays through the hand-off of a long turn, which is a line but not the answer", async () => {
+    const { result } = await open();
+    hear(partial("The export"));
+    hear({ kind: "reply", id: "2.0", text: "I am still on it.", in_reply_to: "m2", type: "handoff", final: false });
+    expect(result.current.writing?.text).toBe("The export");
+    expect(result.current.turns.at(-1)?.text).toBe("I am still on it.");
+    hear({ kind: "reply", id: "3.0", text: "The export is built.", in_reply_to: "m2", type: "answer", final: true });
+    expect(result.current.writing).toBeNull();
+  });
+
+  // The core's `_Watch._stream`: with a message waiting, a turn that ends with no answer is followed
+  // by the next one's stage, or by its own line cleared, and never by a rest.
+  it.each([
+    ["another turn's stage", { turn: "m3", text: "reading the board" }],
+    ["its own line cleared", { turn: "m2", text: "" }],
+  ])("goes when the server tells of %s, though the role does not rest", async (_what, status) => {
+    const { result } = await open();
+    hear(thinking);
+    hear(partial("The export"));
+    hear({ kind: "status", conversation: "c", ...status });
+    expect(result.current.presence.state).toBe("thinking");
+    expect(result.current.writing).toBeNull();
+  });
+
+  it("stays while the stage of its own turn moves", async () => {
+    const { result } = await open();
+    hear(partial("The export"));
+    hear({ kind: "status", conversation: "c", turn: "m2", text: "checking the numbers" });
+    expect(result.current.writing?.text).toBe("The export");
+  });
+
   it("goes when the role rests without having answered", async () => {
     const { result } = await open();
     hear(partial("The export"));
