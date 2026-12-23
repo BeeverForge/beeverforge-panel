@@ -23,13 +23,13 @@ describe("a requirement", () => {
     expect(reqName(12345)).toBe("REQ-12345");
   });
 
-  it("is archived when something replaced it or it was dropped, and only then", () => {
-    expect(isArchived(r({ superseded_by: 9, status: "superseded" }))).toBe(true);
-    expect(isArchived(r({ status: "dropped" }))).toBe(true);
-    // a file that says `superseded` and names nothing is still not live to the core
-    expect(isArchived(r({ status: "superseded", superseded_by: null }))).toBe(true);
-    expect(isArchived(r({ status: "proposed" }))).toBe(false);
-    expect(isArchived(r({ status: "observed", superseded_by: undefined }))).toBe(false);
+  it("is archived when the server says it is no longer live, whatever its status word", () => {
+    expect(isArchived(r({ live: false, status: "superseded", superseded_by: 9 }))).toBe(true);
+    expect(isArchived(r({ live: true, status: "proposed" }))).toBe(false);
+    // the verdict is the server's: a status this page never heard of is archived by it, and one that
+    // reads as over is not
+    expect(isArchived(r({ live: false, status: "retired" }))).toBe(true);
+    expect(isArchived(r({ live: true, status: "dropped" }))).toBe(false);
   });
 });
 
@@ -37,7 +37,7 @@ describe("a narrowing", () => {
   it("keeps a requirement holding every word typed, in any case, in its name, title, requester or reason", () => {
     expect(shows(r({}), { ...all, text: "WEEKLY req-0007" })).toBe(true);
     expect(shows(r({}), { ...all, text: "weekly import" })).toBe(false);
-    expect(shows(r({ status: "dropped", dropped_reason: "the client left" }), { ...all, archived: true, text: "client" })).toBe(true);
+    expect(shows(r({ live: false, dropped_reason: "the client left" }), { ...all, archived: true, text: "client" })).toBe(true);
     expect(shows(r({}), { ...all, text: "ana" })).toBe(true);
   });
 
@@ -48,7 +48,7 @@ describe("a narrowing", () => {
   });
 
   it("keeps each half to itself", () => {
-    expect(shows(r({ status: "dropped" }), all)).toBe(false);
+    expect(shows(r({ live: false }), all)).toBe(false);
     expect(shows(r({}), { ...all, archived: true })).toBe(false);
   });
 });
