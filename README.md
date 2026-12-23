@@ -213,7 +213,10 @@ you and 60 s for the trackers' budget while the engine stream is down, 30 s for 
 15 s for a line's messages while the floor socket is. Two reads run on a timer whatever the streams
 do: the tech lead's narration, which has no stream of its own, every 30 s (on no clock in the product room, so while the engine stream is down the room reads none until it is back), and the jobs, once the
 engine stream has been silent for 60 s, to check that it missed nothing. So a quiet floor asks
-three times a minute ([measured](#beside-the-cores-page)). While the engine stream is up, the
+three times a minute ([measured](#beside-the-cores-page)). A deployment's engine stream is not
+silent at rest: every 10 s it sends a frame in which only the poller's clocks moved. Such a frame
+asks the floor's sentence and what needs you, and only once their last answer is two minutes old, in place of
+the jobs' check: three requests a minute there too. While the engine stream is up, the
 trackers' budget is asked again with a burst's reads, and only once its last answer is a minute
 old, as long as the server keeps it. What this browser asked of a job shows on its card at once
 and clears the moment the engine's next frame for that job lands.
