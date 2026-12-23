@@ -30,6 +30,39 @@ next one.
 - **A candidate (`-rc.N`) is optional**, for a change worth trying before everybody gets it. While
   `main` declares a candidate, the night releases nothing and waits for its final.
 
+## Seven-day SemVer simulation (#477)
+
+The panel compares the current patch plan with a recommendation. Only the existing plan
+can publish. No simulation creates a proposal issue, changes a label, requests an approval
+or writes a version. The release does not wait for the comparison or for Teams.
+
+1. In Teams Workflows, create a flow that posts a webhook's Adaptive Card to the
+   **Nightly Releases** channel. Store the HTTPS URL in the Actions repository secret
+   `NIGHTLY_TEAMS_WEBHOOK`. Treat the URL as a credential.
+2. Set the repository variable `SEMVER_PILOT_START` to the activation time in UTC
+   (`YYYY-MM-DDTHH:MM:SSZ`). Both Opus and the nightly report use the half-open interval
+   from that time until 168 hours later. Remove the variable to pause. Expiry never enables
+   automatic version selection.
+3. Run **Test the panel SemVer notification** from `main` to send a synthetic breaking
+   change. Check delivery in the channel. This workflow has no release job.
+4. The first automatic run that completes planning each night compares the same commit and previous
+   tag as the release, excluding the release App's own merges. Check the Actions summary
+   for all PRs, reasons, migrations and [maintainer feedback](../CONTRIBUTING.md#semver-simulation).
+   A card links to the run and comparison. If delivery fails, inspect the simulation job.
+   A manual release or a rerun sends no second card. If the plan fails (including red CI
+   or a missing final tag), the simulation does not run. A candidate holds publication
+   while the report still shows what the changes would require.
+5. Record disagreements and the outcome on [#477](https://github.com/BeeverForge/beeverforge-panel/issues/477)
+   before deciding whether to implement enforcement. No change to core is part of this test.
+
+Missing, conflicting, stale or uncertain evidence calls for review, including PRs reviewed
+before activation. Otherwise the highest impact wins. Stable versions increment major for
+breaking changes, minor for new compatible capabilities and patch for fixes. During 0.x,
+compatible changes increment patch unless a maintainer marks a feature as a milestone.
+A milestone or breaking change increments minor. A breaking change always simulates a
+release-manager approval. The pilot never proposes 1.0.0. Only internal changes suggest
+skipping publication. An active candidate still holds the release.
+
 ## The night, by itself
 
 `.github/workflows/nightly-release.yml` releases every night at 02:00 in Lisbon, or as soon after

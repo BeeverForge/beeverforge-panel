@@ -146,6 +146,19 @@ open issue there names it as `beeverforge-panel#<n>`, so that is the term to sea
 issue when you open it, and give it no milestone: [epic #2](https://github.com/BeeverForge/beeverforge-panel/issues/2)
 holds the plan, and the label says how soon.
 
+## SemVer simulation
+
+During the [one-week pilot](docs/RELEASING.md#seven-day-semver-simulation-477) Opus adds
+a release assessment to its existing PR review. The review verdict stays separate.
+Only a passing review on the merged PR head counts. A label cannot select a release.
+
+To correct the simulation, a repository maintainer with the maintain or admin role can
+leave a single-line PR comment. The simulation reads comments when it runs. Use `/semver <full PR head SHA>
+<impact> <reason>` with a reason of up to 300 characters. Choose `major`, `minor`, `patch`,
+`none`, `review` or `milestone` (a compatible feature worth a new beta line). The latest
+eligible comment for that SHA wins. The nightly summary shows both assessments.
+A new push requires a new review and invalidates earlier corrections.
+
 ## Pull requests
 
 Keep pull requests small and focused. Target `main`, and use the

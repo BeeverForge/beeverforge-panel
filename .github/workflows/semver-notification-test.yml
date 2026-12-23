@@ -1,0 +1,22 @@
+name: Test the panel SemVer notification
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.repository == 'BeeverForge/beeverforge-panel' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Send a synthetic approval scenario to Teams
+        env:
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PILOT_START: ${{ vars.SEMVER_PILOT_START }}
+          NIGHTLY_TEAMS_WEBHOOK: ${{ secrets.NIGHTLY_TEAMS_WEBHOOK }}
+        run: node scripts/semver-pilot.ts test

@@ -209,6 +209,47 @@ jobs:
         run: |
           node scripts/nightly-release.ts go --event "$GITHUB_EVENT_NAME" --attempt "$GITHUB_RUN_ATTEMPT" --actor "$GITHUB_TRIGGERING_ACTOR" --trigger "$TRIGGER" | tee -a "$GITHUB_OUTPUT"
 
+  # #477. A read-only sibling of go. Nothing in the release depends on its result.
+  simulation:
+    name: panel SemVer simulation
+    needs: plan
+    if: >-
+      vars.SEMVER_PILOT_START != '' && needs.plan.outputs.sha != '' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      (github.event_name == 'schedule' || github.actor == vars.NIGHTLY_TRIGGER)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      PILOT_START: ${{ vars.SEMVER_PILOT_START }}
+      TRIGGER: ${{ vars.NIGHTLY_TRIGGER }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Compare the scheduled plan with the reviewed PRs
+        id: pilot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+          PLANNED: ${{ needs.plan.outputs.tag }}
+          PLAN_REASON: ${{ needs.plan.outputs.reason }}
+        run: node scripts/semver-pilot.ts plan
+      - name: Send the simulation to Nightly Releases
+        if: steps.pilot.outputs.ready == 'true'
+        env:
+          NIGHTLY_TEAMS_WEBHOOK: ${{ secrets.NIGHTLY_TEAMS_WEBHOOK }}
+        run: node scripts/semver-pilot.ts notify
+
   # THE RELEASE WRITES NOTHING BEFORE THIS JOB PASSES: no tracking issue, no pull request, no tag.
   # It checks nothing out and runs nothing of the repository's: its environment is the go. Only the
   # word `release`, the plan's answer for a night and an admin's start, goes straight through; any
