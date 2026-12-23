@@ -95,6 +95,55 @@ test("narrows by state, by who asked and by words, and a reload keeps what was c
   await expect(page.getByText("No requirement valid today matches these filters.")).toBeVisible();
 });
 
+/** One part of what an opened requirement says: its heading and what stands under it. */
+const part = (page: Page, req: string, title: string) =>
+  page.getByRole("region", { name: `${req} in detail` }).locator("div", { has: page.locator(":scope > h2", { hasText: new RegExp(`^${title}$`) }) });
+
+test("a requirement opens to its text, the decisions taken while it was built and the question they answered", async ({ page }) => {
+  await page.goto(PAGE("harbour-ledger"));
+  await page.getByRole("button", { name: /^REQ-0006 / }).click();
+  await expect(part(page, "REQ-0006", "Why")).toContainText("The bank now sends a CAMT.053 file every evening.");
+  const must = part(page, "REQ-0006", "What must be true").getByRole("listitem");
+  await expect(must).toHaveCount(2);
+  // its card on the board carries both, and has not been delivered
+  await expect(must.nth(0)).toContainText("a valid CAMT.053 file creates one statement line per entry");
+  await expect(must.nth(0)).toContainText("On a card, not delivered yet");
+  await expect(part(page, "REQ-0006", "Out of scope")).toContainText("other statement formats");
+  const taken = part(page, "REQ-0006", "Decisions").getByRole("listitem");
+  await expect(taken).toHaveCount(2);
+  await expect(taken.nth(0)).toContainText("the whole file is refused, naming both balances");
+  await expect(taken.nth(0)).toContainText("2026-10-28 · controller, in the product room");
+  await expect(part(page, "REQ-0006", "Answered questions")).toContainText("Is a file imported when its opening balance is not the last closing balance?");
+  await expect(part(page, "REQ-0006", "Open questions")).toContainText("No question is open.");
+  expect(await seriousViolations(page)).toEqual([]);
+});
+
+test("a requirement with a question open and no decision says both, and one with neither says so", async ({ page }) => {
+  await page.goto(PAGE("harbour-ledger", "?open=3"));
+  await expect(part(page, "REQ-0003", "Open questions").getByRole("listitem")).toHaveText(["Should a correcting entry be allowed into a locked period with a second approval?"]);
+  await expect(part(page, "REQ-0003", "Decisions")).toContainText("No decision is recorded.");
+  await page.goto(PAGE("tidepool-mobile", "?open=1"));
+  await expect(part(page, "REQ-0001", "Why")).toContainText("There is no signal on the north reef trail");
+  await expect(part(page, "REQ-0001", "Open questions")).toContainText("No question is open.");
+  await expect(part(page, "REQ-0001", "Decisions")).toContainText("No decision is recorded.");
+});
+
+test("a requirement whose text could not be read says so, never that it has none, and is read again", async ({ page }) => {
+  let down = true;
+  await page.route("**/api/act/product_requirement", (route) =>
+    down ? route.fulfill({ status: 409, json: { ok: false, message: "the product corpus could not be read." } }) : route.continue(),
+  );
+  await page.goto(PAGE("harbour-ledger", "?open=6"));
+  const detail = page.getByRole("region", { name: "REQ-0006 in detail" });
+  await expect(detail.getByText("The server refused to read this requirement: the product corpus could not be read.")).toBeVisible();
+  await expect(detail.getByText("No decision is recorded.")).toHaveCount(0);
+  // its facts and its cards are the list's, and stay
+  await expect(detail).toContainText("src/ledger/statements.py");
+  down = false;
+  await detail.getByRole("button", { name: "Read it again" }).click();
+  await expect(part(page, "REQ-0006", "Decisions").getByRole("listitem")).toHaveCount(2);
+});
+
 test("a requirement opens to where its cards are on the board, and a card opens there", async ({ page }) => {
   const vocabulary = (await (await page.request.get("/api/v1/vocabulary")).json()) as { board_stages: { key: string; meaning: string }[] };
   const meaning = (key: string) => vocabulary.board_stages.find((s) => s.key === key)!.meaning;
@@ -104,6 +153,7 @@ test("a requirement opens to where its cards are on the board, and a card opens 
   const card = detail.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^#\S+$/ }) });
   await expect(card).toHaveCount(1);
   await expect(card).toContainText(meaning("todo"));
+  await expect(card).toContainText("Weekly reconciliation export");
   await expect(detail).toContainText("src/ledger/export.py");
   await card.getByRole("link").click();
   await expect(page).toHaveURL(/\/p\/harbour-ledger\/board\?card=/);
@@ -121,7 +171,7 @@ test("another product keeps its own requirements, and says a drop nobody gave a 
   await expect(count(page)).toHaveText("3 valid today");
   await page.getByRole("button", { name: /^Archived 1$/ }).click();
   await expect.poll(() => listed(page)).toEqual(["REQ-0004"]);
-  await expect(list(page).getByRole("listitem")).toContainText("Dropped; no reason was recorded.");
+  await expect(list(page).getByRole("listitem")).toContainText("Its file names no replacement and gives no reason.");
 });
 
 test("a product with nothing written down says so", async ({ page }) => {
