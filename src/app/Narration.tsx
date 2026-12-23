@@ -5,7 +5,7 @@ import { useCoordinator } from "../live/useLiveQueries";
 import { toast } from "../ui/toast";
 import { newsOf, toneOf, type Marks } from "./news";
 
-/** `clock` is whether the feed is also read every 30 s. The product room says no: its page reads
+/** `clock` is whether the feed is also read on a clock (`useCoordinator`). The product room says no: its page reads
  *  nothing on a clock while its streams are up, and what the engine stream moves still asks again. */
 export function Narration({ clock = true }: { clock?: boolean }) {
   const coordinator = useCoordinator(clock);
