@@ -1,22 +1,26 @@
 // A product's requirements on a page of their own, at the page's full width: what is valid today,
 // narrowed by state, by who asked and by the words typed, with a count; what was replaced or dropped
 // kept behind its own view, read-only, each saying what replaced it or why it was dropped. A
-// requirement opens in place to where its cards are on the board.
+// requirement opens in place to what it says (`RequirementText`) and where its cards are on the board.
 //
-// ONE READ, THE PRODUCT ROOM'S OWN. The query key is the one the room's Requirements tab uses, so an
-// accept or a drop made there is seen here at once, and the other way round.
+// THE LIST IS THE PRODUCT ROOM'S OWN READ. The query key is the one the room's Requirements tab uses,
+// so an accept or a drop made there is seen here at once, and the other way round. An opened
+// requirement is a read of its own, made when it is opened.
 //
 // THE FILTERS LIVE IN THE ADDRESS, so a narrowed list or an opened requirement can be sent to
 // somebody and survives a reload.
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { act } from "../../api/actions";
 import { isGatewayFailure, Refusal } from "../../api/http";
 import type { ActResult } from "../../api/types";
 import { useWords } from "../../api/words";
 import { Button, Note, Skeleton } from "../../ui/Button";
-import { isArchived, reqName, shows, tally, UNRECORDED, type Requirement, type RequirementsRead, type RequirementsSearch } from "./requirements";
+import { capitalise } from "../../ui/text";
+import { RequirementText } from "./RequirementText";
+import { isArchived, reqName, shows, tally, UNRECORDED, type FiledCard, type Requirement, type RequirementsRead, type RequirementsSearch } from "./requirements";
+import { useWhole, wholeKey } from "./whole";
 import s from "./requirements.module.css";
 
 const ROUTE = "/p/$project/product/requirements";
@@ -27,6 +31,7 @@ export function RequirementsPage() {
   const { project } = useParams({ from: ROUTE });
   const search = useSearch({ from: ROUTE });
   const navigate = useNavigate({ from: ROUTE });
+  const client = useQueryClient();
   const read = useQuery({
     queryKey: ["product-act", "product_requirements", project, {}],
     queryFn: () => act("product_requirements", { project }) as Promise<ActResult & { data?: RequirementsRead }>,
@@ -34,6 +39,11 @@ export function RequirementsPage() {
   });
   const [asked, setAsked] = useState(false);
   const rows = read.data?.data?.requirements;
+  // The list and the requirement that is open: "Read again" is about what is on the page.
+  const again = () => {
+    setAsked(true);
+    void Promise.all([read.refetch(), client.refetchQueries({ queryKey: wholeKey(project), type: "active" })]).finally(() => setAsked(false));
+  };
   const set = (next: Partial<RequirementsSearch>) => void navigate({ search: (cur) => ({ ...cur, ...next }), replace: true });
 
   return (
@@ -47,7 +57,7 @@ export function RequirementsPage() {
           <Link to="/p/$project/product" params={{ project }} className={s.room}>
             The product room
           </Link>
-          <Button icon="refresh" tier="quiet" busy={asked} onClick={() => (setAsked(true), void read.refetch().finally(() => setAsked(false)))}>
+          <Button icon="refresh" tier="quiet" busy={asked} onClick={again}>
             Read again
           </Button>
         </div>
@@ -219,8 +229,9 @@ function Row({ project, r, rows, open, onToggle, onGo }: { project: string; r: R
 }
 
 /** What became of an archived requirement, in the row's own words: what replaced it, or why it was
- *  dropped. */
+ *  dropped. A row that carries neither says what its status means, in the server's words. */
 function Fate({ r, rows, onGo }: { r: Requirement; rows: Requirement[]; onGo: (n: number) => void }) {
+  const words = useWords();
   if (r.superseded_by != null) {
     const next = rows.find((x) => x.number === r.superseded_by);
     // A replacement the list does not hold is named, not offered: there is nothing to open.
@@ -235,72 +246,84 @@ function Fate({ r, rows, onGo }: { r: Requirement; rows: Requirement[]; onGo: (n
       <p className={s.fate}>Replaced by {reqName(r.superseded_by)}, which is not in this product's list.</p>
     );
   }
-  if (r.status !== "dropped") return <p className={s.fate}>Replaced; its file does not name the requirement that replaced it.</p>;
-  return <p className={s.fate}>{r.dropped_reason ? `Dropped: ${r.dropped_reason}` : "Dropped; no reason was recorded."}</p>;
+  if (r.dropped_reason) return <p className={s.fate}>{`${capitalise(r.status)}: ${r.dropped_reason}`}</p>;
+  const meaning = words.requirementStatuses.get(r.status)?.meaning;
+  return <p className={s.fate}>{`${capitalise(r.status)}${meaning ? ` — ${meaning}` : ""}. Its file names no replacement and gives no reason.`}</p>;
 }
 
 function Detail({ id, project, r, rows, onGo }: { id: string; project: string; r: Requirement; rows: Requirement[]; onGo: (n: number) => void }) {
   const replaced = rows.filter((x) => x.superseded_by === r.number);
   const affects = (r.affects ?? []).filter((a) => a && a !== "(not stated)");
+  const read = useWhole(project, r.number);
+  const whole = read.data?.data;
   return (
     <section id={id} className={s.detail} aria-label={`${reqName(r.number)} in detail`}>
-      <dl className={s.facts}>
-        <dt>State</dt>
-        <dd>{r.status}</dd>
-        <dt>Asked by</dt>
-        <dd>{said(r.asked_by || UNRECORDED)}</dd>
-        {r.date && (
-          <>
-            <dt>Written down</dt>
-            <dd>{r.date}</dd>
-          </>
-        )}
-        {r.came_from_the_code && r.evidence && (
-          <>
-            <dt>Read from the code</dt>
-            <dd>{r.evidence}</dd>
-          </>
-        )}
-        {!!replaced.length && (
-          <>
-            <dt>Replaces</dt>
-            <dd>
-              {replaced.map((x, i) => (
-                <span key={x.number}>
-                  {i ? ", " : ""}
-                  <button type="button" className={s.go} onClick={() => onGo(x.number)}>
-                    {reqName(x.number)} — {x.title}
-                  </button>
-                </span>
-              ))}
-            </dd>
-          </>
-        )}
-        {!!affects.length && (
-          <>
-            <dt>Affects</dt>
-            <dd>
-              <ul className={s.paths}>
-                {affects.map((a) => (
-                  <li key={a}>
-                    <code>{a.replace(/^`|`$/g, "")}</code>
-                  </li>
+      <RequirementText read={read} />
+      <div className={s.beside}>
+        <dl className={s.facts}>
+          <dt>State</dt>
+          <dd>{r.status}</dd>
+          <dt>Asked by</dt>
+          <dd>{said(r.asked_by || UNRECORDED)}</dd>
+          {r.date && (
+            <>
+              <dt>Written down</dt>
+              <dd>{r.date}</dd>
+            </>
+          )}
+          {r.came_from_the_code && r.evidence && (
+            <>
+              <dt>Read from the code</dt>
+              <dd>{r.evidence}</dd>
+            </>
+          )}
+          {!!replaced.length && (
+            <>
+              <dt>Replaces</dt>
+              <dd>
+                {replaced.map((x, i) => (
+                  <span key={x.number}>
+                    {i ? ", " : ""}
+                    <button type="button" className={s.go} onClick={() => onGo(x.number)}>
+                      {reqName(x.number)} — {x.title}
+                    </button>
+                  </span>
                 ))}
-              </ul>
-            </dd>
-          </>
-        )}
-      </dl>
-      <Cards project={project} r={r} />
+              </dd>
+            </>
+          )}
+          {!!affects.length && (
+            <>
+              <dt>Affects</dt>
+              <dd>
+                <ul className={s.paths}>
+                  {affects.map((a) => (
+                    <li key={a}>
+                      <code>{a.replace(/^`|`$/g, "")}</code>
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </>
+          )}
+          {!!whole?.documents?.length && (
+            <>
+              <dt>Cites</dt>
+              <dd>{whole.documents.map((d) => d.name).join(", ")}</dd>
+            </>
+          )}
+        </dl>
+        {/* The read whole names each card; until it answers, the row says where they are. */}
+        <Cards project={project} r={r} cards={whole ? whole.cards : r.filed?.cards} />
+      </div>
     </section>
   );
 }
 
 /** Where each card that executes the requirement is on the board, in the server's words for the
  *  column's stage; a board that could not be read is said, never drawn as no card. */
-function Cards({ project, r }: { project: string; r: Requirement }) {
+function Cards({ project, r, cards }: { project: string; r: Requirement; cards: FiledCard[] | null | undefined }) {
   const words = useWords();
-  const cards = r.filed?.cards;
   const left = r.filed?.left_out ?? [];
   return (
     <div className={s.cards}>
@@ -317,6 +340,7 @@ function Cards({ project, r }: { project: string; r: Requirement }) {
                 {c.ref}
               </Link>{" "}
               <span>
+                {c.title ? `${c.title} · ` : ""}
                 {words.stages.get(c.stage) ?? "In a column the factory has no stage for"}
                 {c.closed ? " · closed" : ""}
               </span>

@@ -23,9 +23,13 @@ month-end found two or three typing mistakes.
 
 - `src/ledger/statements.py`
 
-## Open questions
+## Answered questions
+
+- Is a file imported when its opening balance is not the last closing balance? — answered on 2026-10-28: see the decision register
 
 ## Decisions taken during execution
 
 | date | decision | who decided, and where |
 |---|---|---|
+| 2026-10-28 | the whole file is refused, naming both balances | controller, in the product room |
+| 2026-11-04 | an entry in a foreign currency keeps the bank's own rate | finance-lead, on the card |

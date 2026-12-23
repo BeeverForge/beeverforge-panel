@@ -6,6 +6,8 @@
  *  (`board.stages_for`), `""` for a column the factory has no stage for. */
 export interface FiledCard {
   ref: string;
+  /** Sent by the requirement read whole, not by the list's row. */
+  title?: string;
   stage: string;
   closed: boolean;
 }
@@ -30,6 +32,8 @@ export interface Requirement {
   has_decisions?: boolean;
   came_from_the_code?: boolean;
   evidence?: string;
+  /** THE SERVER'S VERDICT on whether it still says what the product should do (`corpus.Requirement.is_live`). */
+  live?: boolean;
   /** The requirement that replaced this one; `null` when none did. */
   superseded_by?: number | null;
   /** Why it was dropped, as the person who dropped it said; `""` when it was not dropped. */
@@ -39,6 +43,39 @@ export interface Requirement {
 
 export interface RequirementsRead {
   requirements?: Requirement[];
+}
+
+/** One thing that must be true. `met` is read from the cards' delivery: `true` when a card carrying
+ *  it was delivered, `false` when cards carry it and none was, `null` when no card carries it or the
+ *  board could not be read. */
+export interface Criterion {
+  text: string;
+  met: boolean | null;
+}
+
+export interface Decision {
+  date: string;
+  who: string;
+  text: string;
+}
+
+/** One requirement read whole (`product_requirement`, `product/requirement_view.read`), restated here
+ *  from the core for the same reason as the row above. */
+export interface RequirementWhole {
+  number: number;
+  why?: string;
+  criteria?: Criterion[];
+  out_of_scope?: string[];
+  decisions?: Decision[];
+  /** The questions still open. One a decision answered is in `answered_questions` instead. */
+  questions?: string[];
+  answered_questions?: string[];
+  /** `null` when the board could not be read. */
+  cards?: FiledCard[] | null;
+  /** The product's documents its text names. */
+  documents?: { id: string; name: string }[];
+  /** What could not be read while composing it, in the server's sentences. */
+  gaps?: string[];
 }
 
 /** The page's address carries what narrows it: the archived half, a state, a requester, the words
@@ -69,12 +106,9 @@ export const UNRECORDED = "unrecorded";
 /** How the core names a requirement in its files and its sentences: `REQ-0007`. */
 export const reqName = (n: number) => `REQ-${String(n).padStart(4, "0")}`;
 
-/** ARCHIVED IS WHAT THE CORE CALLS NO LONGER LIVE (`corpus.Requirement.is_live`): replaced or
- *  dropped. The row does not send that verdict yet, so until `contract/core-ref` names a core that
- *  does (BeeverForge/beeverforge-oss#1119, read from #242 on), the two statuses `is_live` names are
- *  read here. A row naming what replaced it counts too: a file can say `superseded` and name nothing,
- *  and the core still reads it as replaced. */
-export const isArchived = (r: Requirement) => r.status === "superseded" || r.status === "dropped" || r.superseded_by != null;
+/** ARCHIVED IS WHAT THE SERVER SAYS IS NO LONGER LIVE, and nothing else is read for it: a status word
+ *  copied here would be the core's rule a second time (BeeverForge/beeverforge-oss#1119). */
+export const isArchived = (r: Requirement) => r.live === false;
 
 export interface Narrowing {
   archived: boolean;
