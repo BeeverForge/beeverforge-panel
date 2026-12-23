@@ -59,11 +59,11 @@ function git(cwd: string, ...args: string[]): string {
   return done.stdout.trim();
 }
 
-interface Answer { stdout?: string; stderr?: string; exit?: number; atCall?: number }
+interface Answer { stdout?: string; stderr?: string; exit?: number; atCall?: number; start?: string }
 
 /** The step `Review with Opus`, whole, with a `claude` that answers its call number `atCall` and
  *  every one after it with `stdout`, `stderr` and `exit`. */
-function reviewWithOpus({ stdout = "", stderr = "", exit = 1, atCall = 1 }: Answer) {
+function reviewWithOpus({ stdout = "", stderr = "", exit = 1, atCall = 1, start = "" }: Answer) {
   const work = mkdtempSync(join(tmpdir(), "panel-review-"));
   made.push(work);
   const source = join(work, "source");
@@ -86,10 +86,10 @@ function reviewWithOpus({ stdout = "", stderr = "", exit = 1, atCall = 1 }: Answ
     env: {
       PATH: process.env.PATH, HOME: work, RUNNER_TEMP: temp, GITHUB_OUTPUT: output, GITHUB_REPOSITORY: "acme/panel",
       PR_NUMBER: "9", HEAD_SHA: git(source, "rev-parse", "HEAD"), CLAUDE_CODE_OAUTH_TOKEN: TOKEN,
-      FAKE_FROM: String(atCall), FAKE_SELECTION: SELECTION, FAKE_STDOUT: stdout, FAKE_STDERR: stderr, FAKE_EXIT: String(exit),
+      PILOT_START: start, FAKE_FROM: String(atCall), FAKE_SELECTION: SELECTION, FAKE_STDOUT: stdout, FAKE_STDERR: stderr, FAKE_EXIT: String(exit),
     },
   });
-  return { run, calls: () => readFileSync(join(temp, "claude-calls"), "utf8").trim() };
+  return { run, output: readFileSync(output, "utf8"), calls: () => readFileSync(join(temp, "claude-calls"), "utf8").trim() };
 }
 
 /** The one error the step wrote, after checking it stopped and wrote exactly one. */
@@ -100,6 +100,35 @@ function theError(run: ReturnType<typeof spawnSync>): string {
   expect(errors, out + String(run.stderr)).toHaveLength(1);
   return errors[0]!;
 }
+
+describe.skipIf(process.platform === "win32")("Opus during the SemVer pilot", () => {
+  const start = new Date(Date.now() - 60000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  const answer = (reason: string) => JSON.stringify({
+    ...JSON.parse(SELECTION),
+    structured_output: { verdict: "changes_requested", report: "Needs tests",
+      semver: { impact: "minor", confidence: "high", reason, migration: "" } },
+  });
+
+  it("adds a single machine-readable line only during the week and preserves the verdict", () => {
+    const stdout = answer("new\ncontrol");
+    const result = reviewWithOpus({ stdout, exit: 0, atCall: 2, start });
+    expect(result.run.status, result.run.stderr).toBe(0);
+    expect(result.output).toContain("verdict=changes_requested\n");
+    const report = JSON.parse(result.output.split("report=")[1]!);
+    expect(JSON.parse(report.split("\n")[2])).toEqual(JSON.parse(stdout).structured_output.semver);
+    expect(report.endsWith("Needs tests")).toBe(true);
+    const expired = reviewWithOpus({ stdout, exit: 0, atCall: 2, start: "2020-01-01T00:00:00Z" });
+    expect(expired.output).toBe('verdict=changes_requested\nreport="Needs tests"\n');
+  });
+
+  it("checks the new fields for credentials before exporting them", () => {
+    const result = reviewWithOpus({ stdout: answer(TOKEN), exit: 0, atCall: 2, start });
+    expect(result.run.status).not.toBe(0);
+    expect(result.output).toBe("");
+    expect(result.run.stderr).toContain("credential-like");
+    expect(result.run.stderr).not.toContain(TOKEN);
+  });
+});
 
 describe.skipIf(process.platform === "win32")("a review Claude Code could not finish", () => {
   it("says what 2.1.328 answers with no credential: its result and why it ended", () => {
