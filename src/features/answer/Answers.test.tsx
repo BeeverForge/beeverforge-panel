@@ -57,6 +57,21 @@ describe("why a card needs a person", () => {
   });
 });
 
+describe("a job that did not answer", () => {
+  it("is offered no answer: the server's item has nothing to POST", () => {
+    // the core's own item (`kind: "unread"`): nobody could ask whether it waits for a person
+    const item: InboxItem = { project: "acme", issue: "7", kind: "unread", note: "It did not answer.", options: [] };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <WordsContext.Provider value={WORDS}>
+          <Answers project="acme" issue="7" kind="unread" job={{ ...job, need: null, options: null }} need={item} />
+        </WordsContext.Provider>
+      </QueryClientProvider>,
+    );
+    expect(buttons()).toEqual([]);
+  });
+});
+
 describe("a merge gate", () => {
   it("offers the answers on the job's row while the inbox is not read, and no others", () => {
     draw({ action: { kind: "merge_wait", can_review: true, adjusts_left: 2 } });

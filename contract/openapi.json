@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "BeeverForge",
-    "version": "0.3.15.dev0"
+    "version": "0.3.16.dev0"
   },
   "paths": {
     "/api/v1/preview/{project}/{unit}": {
@@ -4272,6 +4272,7 @@
     "/auth/login": {
       "get": {
         "summary": "Auth Login",
+        "description": "Sign in. With `step_up=1`, the identity provider is asked to authenticate the person again\nunless they did so within the deployment's step-up window (five minutes unless the deployment\nsets another, or `0` for none), which a production approval needs.",
         "operationId": "auth_login_auth_login_get",
         "parameters": [
           {
@@ -4282,6 +4283,16 @@
               "type": "string",
               "default": "/",
               "title": "Next"
+            }
+          },
+          {
+            "name": "step_up",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Step Up"
             }
           }
         ],
@@ -6411,6 +6422,17 @@
             ],
             "title": "Wedged"
           },
+          "unread": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unread"
+          },
           "need": {
             "anyOf": [
               {
@@ -6440,7 +6462,7 @@
         "additionalProperties": true,
         "type": "object",
         "title": "EngineJob",
-        "description": "One job as the durable engine lists it (`runtime.temporal.view.list_jobs`).\n\n`need` is why the job needs a person, one of the vocabulary's `needs`, and `options` the choices\noffered about it, as `/api/v1/inbox` gives them: `[]` where the ask carries no list (a decision\nhas its own in `action.decision`, an approval is a form, a rate limit waits). Both are `None`\non a job nobody is asked about."
+        "description": "One job as the durable engine lists it (`runtime.temporal.view.list_jobs`).\n\n`need` is why the job needs a person, one of the vocabulary's `needs`, and `options` the choices\noffered about it, as `/api/v1/inbox` gives them: `[]` where the ask carries no list (a decision\nhas its own in `action.decision`, an approval is a form, a rate limit waits). Both are `None`\non a job nobody is asked about.\n\n`unread` is true when the job did not answer, usually because its worker is gone: `state` is\nthen `running`, which is all the engine says of it, and whether it waits for a person is not\nknown."
       },
       "EngineJobsRead": {
         "properties": {
@@ -7277,7 +7299,7 @@
         "additionalProperties": true,
         "type": "object",
         "title": "InboxItem",
-        "description": "One thing a person must answer, and exactly how to POST the answer."
+        "description": "One thing a person must answer, and exactly how to POST the answer.\n\nOf `kind` `unread`, a running job that did not answer, usually because its worker is gone:\nwhether it waits for a person is not known, and there is no `answer`."
       },
       "InboxRead": {
         "items": {
@@ -8981,14 +9003,6 @@
       },
       "PromoteBody": {
         "properties": {
-          "approver": {
-            "type": "string",
-            "title": "Approver"
-          },
-          "password": {
-            "type": "string",
-            "title": "Password"
-          },
           "version": {
             "type": "string",
             "title": "Version"
@@ -8997,12 +9011,25 @@
             "type": "string",
             "title": "Comment",
             "default": ""
+          },
+          "proof": {
+            "type": "string",
+            "title": "Proof",
+            "default": ""
+          },
+          "approver": {
+            "type": "string",
+            "title": "Approver",
+            "default": ""
+          },
+          "password": {
+            "type": "string",
+            "title": "Password",
+            "default": ""
           }
         },
         "type": "object",
         "required": [
-          "approver",
-          "password",
           "version"
         ],
         "title": "PromoteBody"

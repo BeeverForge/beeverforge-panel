@@ -2184,7 +2184,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Auth Login */
+        /**
+         * Auth Login
+         * @description Sign in. With `step_up=1`, the identity provider is asked to authenticate the person again
+         *     unless they did so within the deployment's step-up window (five minutes unless the deployment
+         *     sets another, or `0` for none), which a production approval needs.
+         */
         get: operations["auth_login_auth_login_get"];
         put?: never;
         /**
@@ -2990,6 +2995,10 @@ export interface components {
          *     offered about it, as `/api/v1/inbox` gives them: `[]` where the ask carries no list (a decision
          *     has its own in `action.decision`, an approval is a form, a rate limit waits). Both are `None`
          *     on a job nobody is asked about.
+         *
+         *     `unread` is true when the job did not answer, usually because its worker is gone: `state` is
+         *     then `running`, which is all the engine says of it, and whether it waits for a person is not
+         *     known.
          */
         EngineJob: {
             /** Workflow Id */
@@ -3014,6 +3023,8 @@ export interface components {
             attention?: boolean | null;
             /** Wedged */
             wedged?: boolean | null;
+            /** Unread */
+            unread?: boolean | null;
             /** Need */
             need?: string | null;
             /** Options */
@@ -3228,6 +3239,9 @@ export interface components {
         /**
          * InboxItem
          * @description One thing a person must answer, and exactly how to POST the answer.
+         *
+         *     Of `kind` `unread`, a running job that did not answer, usually because its worker is gone:
+         *     whether it waits for a person is not known, and there is no `answer`.
          */
         InboxItem: {
             /** Project */
@@ -3771,10 +3785,6 @@ export interface components {
         ProjectsRead: components["schemas"]["ProjectRow"][];
         /** PromoteBody */
         PromoteBody: {
-            /** Approver */
-            approver: string;
-            /** Password */
-            password: string;
             /** Version */
             version: string;
             /**
@@ -3782,6 +3792,21 @@ export interface components {
              * @default
              */
             comment: string;
+            /**
+             * Proof
+             * @default
+             */
+            proof: string;
+            /**
+             * Approver
+             * @default
+             */
+            approver: string;
+            /**
+             * Password
+             * @default
+             */
+            password: string;
         };
         /**
          * PromoteRead
@@ -7611,6 +7636,7 @@ export interface operations {
         parameters: {
             query?: {
                 next?: string;
+                step_up?: boolean;
             };
             header?: never;
             path?: never;
