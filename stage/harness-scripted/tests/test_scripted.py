@@ -10,6 +10,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 import beeverforge_scripted as scripted
 
@@ -87,8 +88,23 @@ class OutcomeLine(unittest.TestCase):
         self.assertEqual(scripted.outcome_of("## Objective\nx\nscripted-outcome: holds\n"), "holds")
 
     def test_every_named_outcome_is_in_the_table(self) -> None:
-        for name in ("delivers", "decides", "pauses", "holds"):
+        for name in ("delivers", "decides", "pauses", "holds", "hangs"):
             self.assertIn(name, scripted.OUTCOMES)
+
+
+class Hangs(unittest.TestCase):
+    def test_the_pass_waits_in_a_process_of_the_box(self) -> None:
+        # What the core can end: a harness that slept in its own process would outlive a Stop.
+        asked = []
+
+        class Box:
+            def run(self, *, workspace, command, timeout):
+                asked.append((workspace, command, timeout))
+                return 137, "killed"
+
+        result = scripted.OUTCOMES["hangs"].execute(SimpleNamespace(sandbox=Box(), workspace="work"))
+        self.assertEqual(asked, [("work", f"sleep {scripted.HANG_SECONDS}", scripted.HANG_SECONDS)])
+        self.assertFalse(result.ok)
 
 
 if __name__ == "__main__":

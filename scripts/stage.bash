@@ -10,8 +10,9 @@
 #   the core at contract/core-ref, installed with its `runtime` extra into a venv of its own;
 #   the Temporal CLI at a pinned version (its checksum checked), serving a dev engine;
 #   the add-on in stage/harness-scripted, a harness that calls no model;
-#   one project, `stage`, on a throwaway git repository, on the core's local tracker, board and
-#   forge, with `merge_policy: human`: a job stops at the merge gate until a person merges it;
+#   two projects, `stage` and `release`, each on a throwaway git repository, on the core's local
+#   tracker, board and forge, with `merge_policy: human`: a job stops at the merge gate until a
+#   person merges it, and one of `release` then waits for a person to approve its production;
 #   `beeverforge up`: the engine, the worker and `serve`.
 # The rig (scripts/rig.bash) has no worker and no engine, so its jobs never run; the stage's do.
 #
@@ -159,22 +160,50 @@ make_the_deployment() {
     "$env_file"
   printf 'BEEVERFORGE_HARNESS_%s=scripted\n' EXECUTOR REVIEWER TECHLEAD PRODUCT >> "$env_file"
 
-  # The project's repository: one commit, then the manifest the core scaffolds, its placeholder
-  # test command made one that passes, committed on `main` where the job reads it.
-  local repo="$stage/repos/$project"
+  # HOW LONG A JOB MAY RUN AT NO GATE before the core calls it stuck: 36 seconds, so a spec can see
+  # one. The slowest honest pass the stage makes takes about a second. The core counts from the
+  # job's start, parks included: a spec that answers a parked job has to end within the limit.
+  printf 'BEEVERFORGE_STUCK_AFTER_HOURS=0.01\n' >> "$env_file"
+
+  make_a_project "$project" ''
+
+  # A SECOND PROJECT, `release`, whose manifest declares a production and nothing before it: a merge
+  # there waits for a person's approval, and a merge on `stage` still ends at `merged`. The health
+  # check the release asks is the stage's own API, and `operator` may approve it.
+  make_a_project release "$(printf '%s\n' \
+    'environments:' \
+    '  prod:' \
+    "    health_url: http://127.0.0.1:$api_port/api/v1/temporal/jobs" \
+    "    url: http://127.0.0.1:$api_port/" \
+    'prod_approvers: [operator]')"
+  # `approver add` asks for the password twice. `setsid` leaves it no terminal to ask on, so it
+  # reads the two lines it is piped.
+  local said
+  said=$(printf '%s\n' test-password test-password | stage_run setsid -w beeverforge approver add operator 2>&1) ||
+    die "the stage's approver was not saved: $said"
+}
+
+# A project of the stage's: a repository with one commit, then the manifest the core scaffolds, its
+# placeholder test command made one that passes, committed on `main` where the job reads it.
+# Run as: make_a_project <name> <lines the manifest gains, or ''>
+make_a_project() {
+  local name=$1 extra=$2
+  local repo="$stage/repos/$name"
+  local manifest="$repo/.beeverforge/project.yaml"
   mkdir -p "$repo"
   git -C "$repo" init -q -b main
   git -C "$repo" config user.name stage
   git -C "$repo" config user.email stage@stage.invalid
-  printf '# stage\n\nA throwaway repository for the panel'"'"'s browser suite.\n' > "$repo/README.md"
+  printf '# %s\n\nA throwaway repository for the panel'"'"'s browser suite.\n' "$name" > "$repo/README.md"
   git -C "$repo" add README.md
-  git -C "$repo" commit -q -m 'Start the stage'
-  stage_run beeverforge project init "$project" "$repo" >/dev/null
-  sed -i 's#^  test: "python -m unittest"#  test: "true"#' "$repo/.beeverforge/project.yaml"
-  grep -q '^merge_policy: human$' "$repo/.beeverforge/project.yaml" || die 'the scaffolded manifest does not say merge_policy: human'
+  git -C "$repo" commit -q -m "Start the $name project"
+  stage_run beeverforge project init "$name" "$repo" >/dev/null
+  sed -i 's#^  test: "python -m unittest"#  test: "true"#' "$manifest"
+  grep -q '^merge_policy: human$' "$manifest" || die "the scaffolded manifest of $name does not say merge_policy: human"
+  if [ -n "$extra" ]; then printf '\n%s\n' "$extra" >> "$manifest"; fi
   git -C "$repo" add .beeverforge
-  git -C "$repo" commit -q -m 'The stage project'
-  stage_run beeverforge box prove "$project"
+  git -C "$repo" commit -q -m "The $name project"
+  stage_run beeverforge box prove "$name"
 }
 
 start() {
@@ -199,6 +228,26 @@ start() {
     sleep 1
   done
   printf '%s\n' "$api" > "$stage/api"
+}
+
+# A command of a box runs in a process group of its own, and the worker ends a stopped job's some
+# seconds after the Stop (22 measured): a `down` before that would leave it running. Whatever still
+# works inside the stage is ended.
+end_what_works_in_the_stage() {
+  local dir proc pid callers=" " up=$$
+  dir=$(cd "$stage" 2>/dev/null && pwd -P) || return 0
+  # Never this script, nor whoever called it, however far up: a shell may sit inside the stage.
+  while [ "${up:-0}" -gt 0 ]; do
+    callers+="$up "
+    up=$(awk '/^PPid:/ { print $2 }' "/proc/$up/status" 2>/dev/null) || break
+  done
+  for proc in /proc/[0-9]*; do
+    pid=${proc#/proc/}
+    case $callers in *" $pid "*) continue ;; esac
+    case $(readlink "$proc/cwd" 2>/dev/null) in
+      "$dir"/*) kill -KILL "$pid" 2>/dev/null || true ;;
+    esac
+  done
 }
 
 down_unless_up() {
@@ -246,6 +295,9 @@ down() {
   fi
   # Whatever the group left, by what only this stage's engine carries on its command line.
   pkill -f "[t]emporal server start-dev --db-filename $stage/" 2>/dev/null || true
+  end_what_works_in_the_stage
+  # The product role's workspace is written read-only, which `rm -rf` alone cannot empty.
+  chmod -R u+w "$stage" 2>/dev/null || true
   rm -rf "$stage"
 }
 

@@ -216,6 +216,19 @@ def _holds_once(run: Run) -> AgentRunResult:
                           model="scripted", harness="scripted")
 
 
+#: Longer than any spec waits, and ended long before it lifts: by the core when the job is stopped.
+HANG_SECONDS = 1700
+
+
+def _hangs(run: Run) -> AgentRunResult:
+    """The pass starts and does not end, so the job runs at no gate until the core calls it stuck. It
+    waits in a process of the box, which is what the core ends when a person stops the job."""
+    code, out = run.sandbox.run(workspace=run.workspace, command=f"sleep {HANG_SECONDS}",
+                                timeout=HANG_SECONDS)
+    return AgentRunResult(ok=False, summary=f"the hanging pass ended ({code})", raw_output=out,
+                          model="scripted", harness="scripted")
+
+
 class Outcome:
     """What one outcome does on each pass. A pass an outcome leaves as `None` is answered as
     `delivers` answers it: an outcome names where a card differs, not every step of the way."""
@@ -234,6 +247,8 @@ OUTCOMES: dict[str, Outcome] = {
     "pauses": Outcome(execute=_pauses_once),
     # held after a failed pass, then delivered once a person retries it
     "holds": Outcome(execute=_holds_once),
+    # a pass that never ends: the job is stuck until a person stops it
+    "hangs": Outcome(execute=_hangs),
 }
 
 

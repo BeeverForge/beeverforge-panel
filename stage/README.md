@@ -13,8 +13,8 @@ npm run e2e:stage               # up, the panel in front of it, the specs of e2e
 
 Linux only (on Windows, inside WSL). `up` takes about a minute: the core at `contract/core-ref`
 with its `runtime` extra in a venv of its own, the Temporal CLI at a pinned version with its
-checksum checked, the add-on below, a project on a throwaway repository with `merge_policy: human`,
-`beeverforge box prove`, then `beeverforge up`. It starts from an empty environment and refuses to
+checksum checked, the add-on below, two projects on throwaway repositories with
+`merge_policy: human`, `beeverforge box prove`, then `beeverforge up`. It starts from an empty environment and refuses to
 start when the caller's holds a `BEEVERFORGE_*`, `TEMPORAL_*`, `GH_*`, `GITHUB_*`, model-provider or
 cloud-credential variable; see the head of `scripts/stage.bash`.
 
@@ -36,6 +36,14 @@ exist.
 | `decides` | the first run stops with a question and two options; the tech lead's take is attached by the core's own route | parked (`blocked`, need `decision`); the answer's run delivers |
 | `pauses` | the first run reports a usage limit (`pause_reason="rate_limit"`) that lifts in an hour | `paused`; a person's Retry now starts a run that delivers |
 | `holds` | the first run and the core's recovery passes stop without finishing, with no question | `on_hold`; Retry from the top starts a run that delivers, Skip ends the job |
+| `hangs` | the pass does not end: it waits in a process of the box | `running`, called stuck after 36 seconds (`BEEVERFORGE_STUCK_AFTER_HOURS`); Stop ends it |
+
+## The two projects
+
+`stage` ends a job at `merged`. `release` declares a production in its manifest and nothing before it,
+so a job there waits after the merge (`awaiting_prod_approval`) until a person approves the release:
+`operator` with the password `test-password`, in the stage's own approver store. The release tags the
+throwaway repository and checks the stage's own API as the production's health.
 
 `pauses` and `holds` act differently on the second run, so they count a card's runs in a file named by
 the card under the worker's own HOME (the stage's). `STAGE_CORE_REF=<commit>` tries the stage against

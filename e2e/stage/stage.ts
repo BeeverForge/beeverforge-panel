@@ -28,11 +28,15 @@ export interface StagedCard {
   issue: string;
   /** The engine's state of the card's job, or "" while it has none. */
   state(): Promise<string>;
-  /** Frees the lane: a job still at the merge gate is discarded, and any other job still holding it
-   *  (parked, on hold, paused) is abandoned. A spec that failed before its card finished would
-   *  otherwise hold the project's one lane, and the next spec's card would never start. */
+  /** Frees the lane: a job still at the merge gate is discarded, one at the production gate is
+   *  released, a running one is stopped, and any other job still holding it (parked, on hold,
+   *  paused) is abandoned. A spec that failed before its card finished would otherwise hold the
+   *  project's one lane, and the next spec's card would never start. */
   settle(): Promise<void>;
 }
+
+/** Who the stage lets approve a production release (scripts/stage.bash). */
+export const APPROVER = { approver: "operator", password: "test-password" };
 
 /** Files a card that asks the scripted harness for `outcome`, moves it to To do and scans the
  *  project until the worker has taken it: the poller's own tick is minutes away, `scan` is the same
@@ -69,13 +73,17 @@ export async function stageCard(
     const now = await state();
     if (now === "awaiting_your_merge") await act(request, "discard", { project: card.project, issue });
     // Best effort, and never an error of its own: this runs after a spec that may already have failed.
+    // The core refuses to stop a job at the production gate: an answer is the one way out of it.
+    else if (now === "awaiting_prod_approval") await request.post(`/api/temporal/approve/${card.project}/${issue}`, { data: { ...APPROVER, version: `0.0.${issue}` } });
+    // A running job has no park to skip: it is stopped.
+    else if (now === "running") await request.post("/api/act/stop", { data: { params: { project: card.project, issue, reason: "the spec ended" } } });
     else if (now && !ENDED.has(now)) await request.post("/api/act/skip", { data: { params: { project: card.project, issue } } });
   };
   return { project: card.project, issue, state, settle };
 }
 
 /** The states a job ends in: nothing is left holding the lane. */
-const ENDED = new Set(["merged", "skipped"]);
+const ENDED = new Set(["merged", "skipped", "done", "failed"]);
 
 /** `test`, with the cards a spec files on the stage settled when it ends, whatever its verdict: a
  *  card left at a gate, parked or paused holds the project's one lane, and the next spec's card
