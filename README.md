@@ -55,7 +55,7 @@ BeeverForge works the other way round. You set the policy once and the factory d
 
 The panel puts all of that on one screen you can leave open all day. Here is the whole tour, in under two minutes and without sound:
 
-https://github.com/user-attachments/assets/24fb0e59-83eb-4856-bd63-a4072a6891ed
+https://github.com/user-attachments/assets/1d5ae31b-72ee-411b-b60a-fe7e51ce0899
 
 ## What you get
 
@@ -154,8 +154,8 @@ A card travels through the same stations every time. Most of the way it needs no
 ```mermaid
 flowchart LR
     todo["Your card"]:::card --> spec(Spec) --> prep(Prep) --> code(Code) --> test(Test) --> review(Review) --> pr(PR) --> merge(Merge) --> done["Done"]:::done
-    code -. "cannot decide" .-> you(["You"]):::you
-    merge -. "your call" .-> you
+    you(["You"]):::you -. "answer a question" .-> code
+    you -. "make the call" .-> merge
 
     classDef card fill:#FAF9F6,stroke:#1F1F24,color:#1F1F24
     classDef done fill:#17713F,stroke:#17713F,color:#FAF9F6
@@ -167,12 +167,13 @@ The panel does not run any of it. It draws what the core says and sends back wha
 
 ```mermaid
 flowchart LR
-    browser(["Your browser"]):::card <--> panel["<b>beeverforge-panel</b><br/>the screen, this repository"]
-    panel <-- "public API<br/>and live streams" --> core["<b>beeverforge-oss</b><br/>the factory"]
-    core <--> agents["Coding agents,<br/>in throwaway boxes"]:::card
-    core <--> forge["Your board, your<br/>repository, your CI"]:::card
+    agents["Coding agents"]:::card <--> core["<b>The factory</b><br/>beeverforge-oss"]
+    forge["Your board,<br/>code and CI"]:::card <--> core
+    core <-- "public API,<br/>live streams" --> panel["<b>The panel</b><br/>this repository"]
+    panel <--> browser(["You"]):::you
 
     classDef card fill:#FAF9F6,stroke:#1F1F24,color:#1F1F24
+    classDef you fill:#C2372D,stroke:#C2372D,color:#FAF9F6
     classDef default fill:#D4A24C,stroke:#8A6420,color:#1F1F24
 ```
 

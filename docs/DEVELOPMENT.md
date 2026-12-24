@@ -159,8 +159,8 @@ The README's video is this recording. GitHub draws a player only for a video att
 a pull request, never for a file of the repository, so it is attached to
 [#491](https://github.com/BeeverForge/beeverforge-panel/issues/491). To replace it, convert the new one
 to H.264 under 10 MB, attach it with `gh issue comment --attach`, and put its address in the README, on
-a line of its own:
+a line of its own. The first second is the page opening, and the first frame is the video's cover:
 
 ```bash
-ffmpeg -i docs/demo/panel-demo.webm -c:v libx264 -preset slow -crf 23 -pix_fmt yuv420p -movflags +faststart -an docs/demo/tour.mp4
+ffmpeg -ss 1.2 -i docs/demo/panel-demo.webm -c:v libx264 -preset slow -crf 23 -pix_fmt yuv420p -movflags +faststart -an docs/demo/tour.mp4
 ```
