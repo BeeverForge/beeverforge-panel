@@ -161,7 +161,8 @@ make_the_deployment() {
   printf 'BEEVERFORGE_HARNESS_%s=scripted\n' EXECUTOR REVIEWER TECHLEAD PRODUCT >> "$env_file"
 
   # HOW LONG A JOB MAY RUN AT NO GATE before the core calls it stuck: 36 seconds, so a spec can see
-  # one. The slowest honest pass the stage makes takes about a second.
+  # one. The slowest honest pass the stage makes takes about a second. The core counts from the
+  # job's start, parks included: a spec that answers a parked job has to end within the limit.
   printf 'BEEVERFORGE_STUCK_AFTER_HOURS=0.01\n' >> "$env_file"
 
   make_a_project "$project" ''
@@ -233,11 +234,16 @@ start() {
 # seconds after the Stop (22 measured): a `down` before that would leave it running. Whatever still
 # works inside the stage is ended.
 end_what_works_in_the_stage() {
-  local dir proc pid
+  local dir proc pid callers=" " up=$$
   dir=$(cd "$stage" 2>/dev/null && pwd -P) || return 0
+  # Never this script, nor whoever called it, however far up: a shell may sit inside the stage.
+  while [ "${up:-0}" -gt 0 ]; do
+    callers+="$up "
+    up=$(awk '/^PPid:/ { print $2 }' "/proc/$up/status" 2>/dev/null) || break
+  done
   for proc in /proc/[0-9]*; do
     pid=${proc#/proc/}
-    [ "$pid" != "$$" ] && [ "$pid" != "$PPID" ] || continue
+    case $callers in *" $pid "*) continue ;; esac
     case $(readlink "$proc/cwd" 2>/dev/null) in
       "$dir"/*) kill -KILL "$pid" 2>/dev/null || true ;;
     esac
