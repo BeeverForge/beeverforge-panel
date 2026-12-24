@@ -15,6 +15,7 @@ const PATHS = {
   chevronRight: <path d="m6 3.5 4.5 4.5L6 12.5" />,
   chevronDown: <path d="m3.5 6 4.5 4.5L12.5 6" />,
   arrowLeft: <><path d="M13 8H3" /><path d="m7 4-4 4 4 4" /></>,
+  arrowDown: <><path d="M8 3v10" /><path d="m4 9 4 4 4-4" /></>,
   external: <><path d="M9.5 2.5h4v4" /><path d="M13.5 2.5 8 8" /><path d="M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3" /></>,
   play: <path d="M5 3.5v9l7-4.5z" />,
   skip: <><path d="M4 3.5v9l6-4.5z" /><path d="M12.5 3.5v9" /></>,

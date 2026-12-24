@@ -58,11 +58,15 @@ function requirementOf(what: string): Record<string, unknown> {
 interface Conversation {
   turns: Turn[];
   staged: Staged | null;
+  /** What the turn under way has told so far: a page that joins in the middle of it is handed it. */
+  under: { status: Record<string, unknown>; partial: Record<string, unknown> | null } | null;
   title: string;
   sockets: Set<WebSocket>;
 }
 
 const AGENT = "Nina";
+/** How many times an answer is told while it is written, before it lands whole. */
+const PARTIALS = 6;
 /** The catalogue rows the product area answers itself; every other `product_*` row is the rig's. */
 export const PRODUCT_ACTIONS = ["product_answer", "product_sessions", "product_session_rename", "product_session_delete", "product_resume_parked"] as const;
 
@@ -82,7 +86,7 @@ export class ProductRoom {
   private conversation(key: string): Conversation {
     let c = this.conversations.get(key);
     if (!c) {
-      c = { turns: [], staged: null, title: "", sockets: new Set() };
+      c = { turns: [], staged: null, under: null, title: "", sockets: new Set() };
       this.conversations.set(key, c);
     }
     return c;
@@ -163,7 +167,35 @@ export class ProductRoom {
     for (const ws of c.sockets) if (ws.readyState === ws.OPEN) ws.send(text);
   }
 
+  /** THE TURN'S STAGE, as the core tells it: in the presence, and in a `status` frame of its own for
+   *  the message being answered (`_Watch._stream`, core 391c05e8). */
+  private doing(c: Conversation, project: string, conversation: string, turn: string, stage: string) {
+    this.broadcast(c, { kind: "presence", product: project, state: "thinking", ahead: 0, stage });
+    const status = { kind: "status", product: project, conversation, turn, text: stage };
+    c.under = { status, partial: c.under?.partial ?? null };
+    this.broadcast(c, status);
+  }
+
+  /** THE ANSWER AS IT IS WRITTEN: the text so far, whole each time, about every 150 ms, and then the
+   *  `reply`, which is the answer. Nothing says that the last partial is gone, as in the core. */
+  private write(c: Conversation, project: string, conversation: string, text: string, inReplyTo: string, staged?: Staged) {
+    this.doing(c, project, conversation, inReplyTo, "writing the answer");
+    const words = text.split(/(?<=\s)/);
+    let n = 0;
+    const tell = () => {
+      n += 1;
+      if (n > PARTIALS) return this.reply(c, project, text, inReplyTo, staged);
+      const partial = { kind: "reply_partial", product: project, conversation, turn: inReplyTo, text: words.slice(0, Math.ceil((words.length * n) / (PARTIALS + 1))).join("").trimEnd(), n };
+      if (c.under) c.under.partial = partial;
+      this.broadcast(c, partial);
+      setTimeout(tell, 150);
+    };
+    tell();
+  }
+
   private reply(c: Conversation, project: string, text: string, inReplyTo: string, staged?: Staged) {
+    const status = c.under?.status;
+    c.under = null;
     const id = `r${this.seq}`;
     c.turns.push({ role: "agent", actor: AGENT, text, ts: new Date().toISOString(), id, in_reply_to: inReplyTo, mine: false, overheard: false, took_s: null });
     this.broadcast(c, { kind: "presence", product: project, state: "answering", ahead: 0 });
@@ -175,11 +207,14 @@ export class ProductRoom {
       this.broadcast(c, { kind: "staged", product: project, staged: { token: staged.token, approve: staged.approve, reject: staged.reject, proposal: staged.proposal } });
     }
     this.broadcast(c, { kind: "presence", product: project, state: "idle", ahead: 0 });
+    // The line that goes is said as cleared, for the message it was about.
+    if (status) this.broadcast(c, { ...status, text: "" });
   }
 
   private serve(ws: WebSocket) {
     let current: Conversation | null = null;
     let project = "";
+    let conversation = "";
     const send = (frame: Record<string, unknown>) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(frame));
     send({ kind: "hello" });
     ws.on("close", () => current?.sockets.delete(ws));
@@ -195,7 +230,8 @@ export class ProductRoom {
         project = String(m.project ?? "");
         const room = Boolean(m.room);
         const session = String(m.session ?? "");
-        current = this.conversation(this.key(project, room, session));
+        conversation = this.key(project, room, session);
+        current = this.conversation(conversation);
         current.sockets.add(ws);
         const s = current.staged;
         // WHO READS IT, as the core's `product.shared.audience` says it for the room and for a
@@ -205,6 +241,13 @@ export class ProductRoom {
           : { audience: "owner", kind: "private", readers: "Only you can read this conversation. Nobody else in the project sees it unless you share it." };
         send({ kind: "subscribed", project, product: project, private: !room, room, session, audience });
         send({ kind: "history", product: project, turns: current.turns.slice(-40), staged: s ? { token: s.token, approve: s.approve, reject: s.reject, proposal: s.proposal } : null, earlier: current.turns.length > 40 ? "40" : "" });
+        // THE PRESENCE IS TOLD TO WHOEVER SUBSCRIBES, after the history, a rest too
+        // (`ProductChat.subscribe`): it is how a page that comes back hears that the turn it was
+        // reading has ended. Then a turn already under way, as the others were told of it.
+        const { status, partial } = current.under ?? { status: null, partial: null };
+        send({ kind: "presence", product: project, state: status ? "thinking" : "idle", ahead: 0, ...(status ? { stage: status.text } : {}) });
+        if (status) send(status);
+        if (partial) send(partial);
         return;
       }
       if (m.kind === "earlier" && current) {
@@ -221,10 +264,11 @@ export class ProductRoom {
         c.turns.push({ role: "person", actor: "you", text, ts: new Date().toISOString(), id, in_reply_to: "", mine: true, overheard: false, took_s: null });
         send({ kind: "ack", id, ok: true, text: "received", product: project });
         this.broadcast(c, { kind: "said", product: project, seq: this.seq++, id, text, speaker: "you", mine: true, overheard: false });
-        this.broadcast(c, { kind: "presence", product: project, state: "thinking", ahead: 0, stage: "reading the requirements and the board" });
+        const [asked, about] = [project, conversation];
+        this.doing(c, asked, about, id, "reading the requirements and the board");
         setTimeout(() => {
-          const [said, staged] = this.answer(project, text);
-          this.reply(c, project, said, id, staged);
+          const [said, staged] = this.answer(asked, text);
+          this.write(c, asked, about, said, id, staged);
         }, 2600);
       }
     });

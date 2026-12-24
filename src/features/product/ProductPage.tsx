@@ -10,7 +10,7 @@ import { q } from "../../api/queries";
 import { useScope } from "../../api/scope";
 import { landingLine } from "../../app/lines";
 import type { ActResult } from "../../api/types";
-import { newSession, useProductConversation, type Turn } from "../../live/productSocket";
+import { newSession, type Presence, useProductConversation, type Turn } from "../../live/productSocket";
 import { isFilesPlaceholder, withoutSignOff } from "./bubbleText";
 import { endedWord } from "../../live/gate";
 import { useLive } from "../../live/status";
@@ -733,20 +733,37 @@ export function Conversation({
   // scroll is still running (`own`, until it gets there or ends) is not the reader leaving.
   const atEnd = useRef(true);
   const own = useRef(false);
-  const seen = useRef({ first: "", height: 0 });
+  const seen = useRef({ first: "", newest: "", height: 0 });
+  const newestLine = chat.turns.at(-1)?.id ?? "";
+  const written = chat.writing?.text;
+  // Since when the reader has been away from the end: the newest line as they left it, or null at the
+  // end. What came after it, or is being written, is what the pill brings them back to.
+  const [away, setAway] = useState<string | null>(null);
   useLayoutEffect(() => {
     const el = thread.current;
     if (!el) return;
     const first = chat.turns[0]?.id ?? "";
+    const newest = chat.turns.at(-1)?.id ?? "";
     const before = seen.current;
     const prepended = before.first !== "" && first !== before.first && chat.turns.some((t) => t.id === before.first);
     if (prepended) el.scrollTop += el.scrollHeight - before.height;
     else if (atEnd.current) {
       own.current = true;
-      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      // Words come several times a second: a smooth scroll would be started again by each, and lag.
+      el.scrollTo({ top: el.scrollHeight, behavior: written && newest === before.newest ? "instant" : "smooth" });
     }
-    seen.current = { first, height: el.scrollHeight };
-  }, [chat.turns, chat.presence.state]);
+    seen.current = { first, newest, height: el.scrollHeight };
+  }, [chat.turns, chat.presence.state, written]);
+  const toNewest = () => {
+    const el = thread.current;
+    if (!el) return;
+    atEnd.current = true;
+    own.current = true;
+    setAway(null);
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    // The pill goes as it is pressed: the focus stays with what it brought the person to.
+    el.focus({ preventScroll: true });
+  };
 
   useEffect(() => {
     const el = thread.current;
@@ -835,10 +852,17 @@ export function Conversation({
         </div>
         {tools}
       </header>
+      <div className={s.threadBox}>
+      {/* A log: a line that lands is said once, whole, and what is being written is said by nobody
+          until it lands (BeingWritten). A keyboard reaches it to scroll it (WCAG 2.1.1). */}
       <div
         className={s.thread}
         ref={thread}
+        role="log"
+        aria-label={`Conversation with ${agent}`}
         aria-live="polite"
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
         onScroll={(e) => {
           const el = e.currentTarget;
           const left = el.scrollHeight - el.scrollTop - el.clientHeight;
@@ -847,6 +871,7 @@ export function Conversation({
             return;
           }
           atEnd.current = left < 40;
+          setAway((was) => (left < 40 ? null : (was ?? newestLine)));
         }}
       >
         {chat.refusal && <Note tone="alarm">{chat.refusal}</Note>}
@@ -865,13 +890,9 @@ export function Conversation({
         ) : (
           chat.turns.map((t) => <Bubble key={t.id} t={t} agent={agent} now={now} at={{ project, room, session }} />)
         )}
-        {(chat.presence.state === "thinking" || chat.presence.state === "answering") && !(chat.presence.ahead > 0) && (
-          <div className={s.typing} aria-label={`${agent} is answering`}>
-            <i />
-            <i />
-            <i />
-          </div>
-        )}
+        {/* Somebody else's answer, or the one before a queued message, is read as it is written; that
+            the role is at work on another's is said only by the place in the queue, in the head. */}
+        {(written || (atWork(chat.presence) && !(chat.presence.ahead > 0))) && <BeingWritten agent={agent} presence={chat.presence} text={written ?? ""} />}
         {chat.staged && (
           <div className={s.staged} role="group" aria-label="Waiting for your answer">
             <span>Waiting for your answer</span>
@@ -885,6 +906,13 @@ export function Conversation({
             </div>
           </div>
         )}
+      </div>
+      {away !== null && (written || newestLine !== away) && (
+        <button type="button" className={s.toNewest} onClick={toNewest}>
+          <Icon name="arrowDown" size={14} />
+          {written ? `${agent} is still answering · Jump to the newest` : "Jump to the newest"}
+        </button>
+      )}
       </div>
       <form
         className={s.composer}
@@ -958,6 +986,36 @@ export function Conversation({
         </div>
       </form>
     </Root>
+  );
+}
+
+const atWork = (presence: Presence) => presence.state === "thinking" || presence.state === "answering";
+
+/** THE ANSWER BEING WRITTEN (#317): what the role is doing, then its words as they come. It is no line
+ *  of the conversation, and a screen reader is not told of it word by word: it is busy and says nothing
+ *  of its own, the head's status line says what the role is doing, and the answer is said when it lands
+ *  in its place. A connection that drops leaves what was read, with no caret: nothing moves there. */
+function BeingWritten({ agent, presence, text }: { agent: string; presence: Presence; text: string }) {
+  const moving = atWork(presence);
+  return (
+    <div className={s.bubble} data-who="writing" role="group" aria-label={moving ? `${agent} is answering` : `What ${agent} had written so far`} aria-busy="true" aria-live="off">
+      <span className={s.speaker}>
+        {agent}
+        {text ? (moving ? " · answering…" : " · not finished") : ""}
+      </span>
+      {text ? (
+        <Markdown caret={moving}>{withoutSignOff(text, agent)}</Markdown>
+      ) : (
+        <p className={s.stage}>
+          {agent} is {presence.stage ?? presence.state}
+          <span className={s.typing} aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+        </p>
+      )}
+    </div>
   );
 }
 

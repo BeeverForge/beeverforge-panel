@@ -27,7 +27,13 @@ test("while the role works, one line says what it is doing, replaced as it moves
   stream.tell({ kind: "presence", state: "thinking", ahead: 0, stage: "reviewing the card (1/2)" });
   await expect(presence(page)).toContainText("reviewing the card (1/2)");
   await expect(page.getByText("reading the board"), "the stage before was kept beside the one that replaced it").toHaveCount(0);
-  await expect(thread(page), "a stage was drawn in the conversation as something said").not.toContainText("reviewing the card");
+  // Where the answer will be, the role's own bubble says it too (#317). That bubble is no line of the
+  // conversation, and a screen reader is told the stage by the head's line alone.
+  const said = thread(page).locator('[data-who]:not([data-who="writing"])');
+  await expect(said).toHaveCount(2);
+  await expect(said.filter({ hasText: "reviewing the card" }), "a stage was drawn in the conversation as something said").toHaveCount(0);
+  await expect(thread(page).locator('[data-who="writing"]')).toContainText("reviewing the card (1/2)");
+  await expect(thread(page).locator('[data-who="writing"]')).toHaveAttribute("aria-live", "off");
   stream.tell({ kind: "presence", state: "thinking", ahead: 0 });
   await expect(presence(page)).toContainText(/is thinking$/);
   // Waiting in line behind someone else, the person is told their place, whatever the stage.

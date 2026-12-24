@@ -408,3 +408,96 @@ describe("presence", () => {
     expect(result.current.presence.state).toBe("offline");
   });
 });
+
+// BeeverForge/beeverforge-panel#317. The core tells the answer as it is written (`reply_partial`, the
+// text so far, whole), and then the answer (`reply`), which alone is a line of the conversation.
+describe("the answer being written", () => {
+  const partial = (text: string, turn = "m2") => ({ kind: "reply_partial", conversation: "c", turn, text, n: text.length });
+  const hear = (frame: Record<string, unknown>) => act(() => Socket.last!.hear(frame));
+  const thinking = { kind: "presence", state: "thinking", ahead: 0, stage: "writing the answer" };
+
+  it("is the text so far as last told, and no line of the conversation", async () => {
+    const { result } = await open();
+    const lines = result.current.turns;
+    hear(thinking);
+    hear(partial("The export"));
+    hear(partial("The export is being built"));
+    expect(result.current.writing).toEqual({ turn: "m2", text: "The export is being built" });
+    expect(result.current.turns).toBe(lines);
+  });
+
+  it("gives way to its reply, which is drawn once and in the reply's own words", async () => {
+    const { result } = await open();
+    hear(partial("The export is being"));
+    hear({ kind: "reply", id: "2.0", text: "The export is being built.", in_reply_to: "m2" });
+    expect(result.current.writing).toBeNull();
+    expect(result.current.turns.filter((t) => t.text.startsWith("The export"))).toEqual([expect.objectContaining({ id: "2.0", text: "The export is being built." })]);
+  });
+
+  it.each([["another message", "m1"], ["no message", ""]])("stays while a line that answers %s lands", async (_what, answers) => {
+    const { result } = await open();
+    hear(partial("The export"));
+    hear({ kind: "reply", id: "2.0", text: "Card #7 shipped.", in_reply_to: answers });
+    expect(result.current.writing?.text).toBe("The export");
+    expect(result.current.turns.at(-1)?.text).toBe("Card #7 shipped.");
+  });
+
+  it("stays through the hand-off of a long turn, which is a line but not the answer", async () => {
+    const { result } = await open();
+    hear(partial("The export"));
+    hear({ kind: "reply", id: "2.0", text: "I am still on it.", in_reply_to: "m2", type: "handoff", final: false });
+    expect(result.current.writing?.text).toBe("The export");
+    expect(result.current.turns.at(-1)?.text).toBe("I am still on it.");
+    hear({ kind: "reply", id: "3.0", text: "The export is built.", in_reply_to: "m2", type: "answer", final: true });
+    expect(result.current.writing).toBeNull();
+  });
+
+  // The core's `_Watch._stream`: with a message waiting, a turn that ends with no answer is followed
+  // by the next one's stage, or by its own line cleared, and never by a rest.
+  it.each([
+    ["another turn's stage", { turn: "m3", text: "reading the board" }],
+    ["its own line cleared", { turn: "m2", text: "" }],
+  ])("goes when the server tells of %s, though the role does not rest", async (_what, status) => {
+    const { result } = await open();
+    hear(thinking);
+    hear(partial("The export"));
+    hear({ kind: "status", conversation: "c", ...status });
+    expect(result.current.presence.state).toBe("thinking");
+    expect(result.current.writing).toBeNull();
+  });
+
+  it("stays while the stage of its own turn moves", async () => {
+    const { result } = await open();
+    hear(partial("The export"));
+    hear({ kind: "status", conversation: "c", turn: "m2", text: "checking the numbers" });
+    expect(result.current.writing?.text).toBe("The export");
+  });
+
+  it("goes when the role rests without having answered", async () => {
+    const { result } = await open();
+    hear(partial("The export"));
+    hear({ kind: "presence", state: "idle", ahead: 0 });
+    expect(result.current.writing).toBeNull();
+  });
+
+  it("stays while the role cannot be reached, and while the connection is opened again", async () => {
+    const { result } = await open();
+    hear(partial("The export"));
+    hear({ kind: "presence", state: "offline", ahead: 0 });
+    expect(result.current.writing?.text).toBe("The export");
+    act(() => Socket.last!.onclose?.());
+    expect(result.current.presence.state).toBe("connecting");
+    expect(result.current.writing?.text).toBe("The export");
+    // the history says nothing of a text that is still being written: it is no line yet
+    hear({ kind: "history", turns: [turn("person", "And the totals?", "m2")], staged: null });
+    expect(result.current.writing?.text).toBe("The export");
+  });
+
+  it("is gone once the history holds the reply that landed meanwhile", async () => {
+    const { result } = await open();
+    hear(partial("The export"));
+    hear({ kind: "history", turns: [turn("person", "And the totals?", "m2"), turn("agent", "The export is built.", "r2", "m2")], staged: null });
+    expect(result.current.writing).toBeNull();
+    expect(result.current.turns.filter((t) => t.text.startsWith("The export"))).toHaveLength(1);
+  });
+});

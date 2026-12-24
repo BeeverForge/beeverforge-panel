@@ -221,6 +221,14 @@
   .presence[data-state="queued"] {
     font-weight: 600;
   }
+  /* the thread, and the pill that floats over its end */
+  .threadBox {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
   .thread {
     flex: 1;
     overflow: auto;
@@ -250,10 +258,10 @@
     gap: 4px;
     max-width: min(640px, 82%);
   }
-  .bubble[data-who="agent"] {
+  .bubble:is([data-who="agent"], [data-who="writing"]) {
     align-self: flex-start;
   }
-  .bubble[data-who="agent"] > div {
+  .bubble:is([data-who="agent"], [data-who="writing"]) > div {
     padding: 12px 14px;
     background: var(--cabinet);
     border: 1px solid var(--rule);
@@ -295,18 +303,51 @@
     font-size: var(--t-11);
     color: var(--text-3);
   }
-  .typing {
+  /* what the role is doing now, before its first words */
+  .stage {
     display: flex;
-    gap: 4px;
+    align-items: center;
+    gap: 8px;
     padding: 12px 14px;
-    align-self: flex-start;
     background: var(--cabinet);
     border: 1px solid var(--rule);
     border-radius: 4px 12px 12px 12px;
+    font-size: var(--t-13);
+    color: var(--text-2);
+  }
+  .toNewest {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    z-index: 3;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    /* Half the thread is what `left: 50%` leaves it, which broke its words in two on a phone. */
+    width: max-content;
+    max-width: calc(100% - 28px);
+    min-height: 32px;
+    padding: 0 14px 0 12px;
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--r-pill);
+    background: var(--raised);
+    color: var(--text);
+    box-shadow: var(--shadow-lift);
+    font-size: var(--t-12);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .toNewest svg {
+    flex: none;
+  }
+  .typing {
+    display: inline-flex;
+    gap: 3px;
   }
   .typing i {
-    width: 6px;
-    height: 6px;
+    width: 4px;
+    height: 4px;
     border-radius: 50%;
     background: var(--text-3);
     animation: hop 1.2s ease-in-out infinite;
