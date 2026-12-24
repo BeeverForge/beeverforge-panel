@@ -1,5 +1,5 @@
 // The product conversation, for tests that need a hand on it: its socket passed through to the
-// simulator, which plays the product role (README.md, "The test bed").
+// simulator, which plays the product role (docs/DEVELOPMENT.md, "The test bed").
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
 
 export type Frame = Record<string, unknown>;

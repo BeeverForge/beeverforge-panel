@@ -1,4 +1,4 @@
-// Measures the core's page (panel.html) and this panel on the same live floor, for the README's
+// Measures the core's page (panel.html) and this panel on the same live floor, for docs/STATUS.md's
 // "Beside the core's page": the page's size, the API requests each makes in a minute of steady state,
 // and axe's serious and critical findings. Needs the rig, the simulator and the panel running
 // (npm start). It goes with panel.html, the rig and the simulator (#21).

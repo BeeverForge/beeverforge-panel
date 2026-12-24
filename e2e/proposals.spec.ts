@@ -1,7 +1,7 @@
 // A proposal waiting for a person's yes, and the answer to it: in the product room and in a line's
 // tech lead. These carry the promises the core's guards hold `panel.html` to (#16, slice a); each
 // test names the core's file it carries. The product role's replies are the simulator's
-// (README.md, "The test bed"), which records a click as the core does and sends no frame for it.
+// (docs/DEVELOPMENT.md, "The test bed"), which records a click as the core does and sends no frame for it.
 import { type Page } from "@playwright/test";
 import { expect, test } from "./test";
 import { bubbles, type Frame, newConversation as opened, productStream } from "./conversation";

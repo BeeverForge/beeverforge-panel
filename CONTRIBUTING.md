@@ -51,7 +51,7 @@ On Windows the rig runs the core API in WSL; Node, the panel and the browser run
 On Linux and macOS the rig runs directly. The rig needs Python with `venv`, pip and Git; installing
 the core also needs access to its Python dependencies. Playwright may need additional system
 dependencies on Linux. The rig uses synthetic data and its own registry and home directory; see
-the [test bed](README.md#the-test-bed) for what it does. The rig, the seed and the factory
+the [test bed](docs/DEVELOPMENT.md#the-test-bed) for what it does. The rig, the seed and the factory
 simulator are how the panel is worked on and tested until its browser tests run against the real
 API and a real engine ([#22](https://github.com/BeeverForge/beeverforge-panel/issues/22)); they are
 removed with the core's `panel.html` ([#21](https://github.com/BeeverForge/beeverforge-panel/issues/21)),
@@ -101,7 +101,7 @@ earlier core. Run `npm run lint:sh` when ShellCheck is available, and
 `bash scripts/rig-install-check.bash` (in WSL on Windows) after changing how the rig installs.
 After changing `docker/`, `index.html`, `public/` or the router's addresses, run
 `npm run test:image`, which needs Docker; CI also runs the browser suite through
-[the image](README.md#the-image). Report any checks you could not run; do not treat a unit-test
+[the image](docs/IMAGE.md). Report any checks you could not run; do not treat a unit-test
 pass as proof of the browser or live-service behaviour.
 
 ## Reading the system first
@@ -111,7 +111,10 @@ relevant source and these maps:
 
 | Document | What it covers |
 |---|---|
-| [README.md](README.md) | Setup, the image, the test bed, live updates, source layout, and the measurements beside the core's page |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Running the panel from source, the test bed, the source layout, the checks, and the README's pictures |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How it stays live, the contract, the server's words, and the names the core refuses |
+| [docs/IMAGE.md](docs/IMAGE.md) | The image: its settings, what it answers and what it passes on |
+| [docs/STATUS.md](docs/STATUS.md) | What is proven and what is not, and the measurements beside the core's page |
 | [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md) | Product intent and design direction |
 | [contract/README.md](contract/README.md) | The core's contract the panel is built against, and how to move it |
 | [docs/PARITY.md](docs/PARITY.md) | Every capability of the core's `panel.html`, where it is here, and the issue for each gap |
