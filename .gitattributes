@@ -1,4 +1,6 @@
 # The rig's shell script runs inside WSL or Linux from this checkout; a CRLF line ending breaks it.
 * text=auto eol=lf
 *.png binary
+*.gif binary
+*.webp binary
 *.woff2 binary

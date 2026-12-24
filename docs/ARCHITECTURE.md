@@ -1,0 +1,67 @@
+# How the panel works
+
+The panel is a client of the core
+([BeeverForge/beeverforge-oss](https://github.com/BeeverForge/beeverforge-oss)) and uses its public
+front-end API only
+([`the-front-end-api.md`](https://github.com/BeeverForge/beeverforge-oss/blob/main/docs/reference/the-front-end-api.md)):
+the versioned `/api/v1/` reads, the catalogued actions, the two server-sent-event streams and the
+two sockets. The core's ADR-0059 records why it is a repository of its own
+([BeeverForge/beeverforge-oss#590](https://github.com/BeeverForge/beeverforge-oss/pull/590)).
+
+## How it stays live
+
+```
+/api/temporal/stream (SSE) ─┐  every frame → the engine query's cache entry,
+                            │  then the reads the server derives from the jobs (the floor's
+                            │  sentence, what needs you, boards, the run's details) are asked once
+                            │  per burst — not on a timer
+/api/stream (WebSocket) ────┤  projects and the tech lead's conversation, pushed per project
+/api/jobs/…/stream (SSE) ───┤  a run's log, shared by every view that shows it; resumes with
+                            │  Last-Event-ID; at most four at once, past that read on change
+/api/product/stream (WS) ───┘  the product conversation, one socket per conversation on screen
+```
+
+Polling only runs while a stream is down: 20 s for the jobs and the floor, 15 s for what needs
+you and 60 s for the trackers' budget while the engine stream is down, 30 s for the projects and
+15 s for a line's messages while the floor socket is. Two reads run on a timer whatever the streams
+do: the tech lead's narration, which has no stream of its own, once a minute, and every 30 s while the engine
+stream is down (on no clock in the product room, so while that stream is down the room reads none until it is
+back), and the jobs, once the engine stream has been silent for 60 s, to check that it missed nothing. A
+deployment's engine stream is not silent at rest: every 10 s it sends a frame in which only the poller's
+clocks moved. In place of the jobs' check, such a frame asks one read a minute, the oldest of the floor's
+sentence, what needs you and the trackers' budget, so each is at most about three and a half minutes old. Either way a quiet
+floor asks twice a minute, held against a real core by `e2e/stage/at-rest.spec.ts`. While the engine stream is up, the
+trackers' budget is asked again with a burst's reads, and only once its last answer is a minute
+old, as long as the server keeps it. What this browser asked of a job shows on its card at once
+and clears the moment the engine's next frame for that job lands.
+
+## The contract
+
+`contract/` holds the core's `openapi.json`, `events.schema.json` and `vocabulary.json` at one
+commit of the core, named in `contract/core-ref`; the types in `src/api/generated/` are generated
+from the first two, and the rig installs the core at the same commit.
+[contract/README.md](../contract/README.md) says how to move to a newer core.
+`scripts/contract-routes.test.ts` fails when `src/` calls an address under `/api/` that the contract
+does not list.
+
+## The server's words
+
+The line's stations, what each state means, why a job needs a person and with what it is answered,
+what a board column is for, how a run ended and the panel's name are the server's. The panel reads
+them from `/api/v1/vocabulary` when it opens and keeps no copy, so against a core that does not
+serve that route it says the server needs upgrading and draws nothing else. A read with no answer in
+8 s is given up and asked again. A deployment sets the name with `BEEVERFORGE_PLATFORM_NAME`. `scripts/server-words.test.ts` fails when `src/` spells two
+keys of one of the core's lists together, a published sentence, or the default name.
+
+## Names the core refuses
+
+The core's guards that read `panel.html` refuse names in it: a vendor in a heading, a chat vendor
+anywhere, an OpenFactory 0.7 name, the platform's former name, a route that names a vendor.
+`scripts/names.ts` holds this repository to the same rules, read from those guards as
+`contract/core-ref` has them, so a name the core adds is refused here from the next contract pull.
+It reads the source, the simulator and scripts, the documents, the image's files, the workflows and
+the built files, and leaves out tests, comments and `node_modules`. `ALLOWED` in that file lists
+the few names said on purpose, each with its reason.
+
+The panel speaks English, whoever reads it. `scripts/one-language.ts` refuses, in the text of the
+panel's screens, the Portuguese words the core's guard refuses in `panel.html`, read from that guard.

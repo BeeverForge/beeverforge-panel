@@ -1,6 +1,6 @@
 // The conversation with the product role, as the product room holds it. These carry the promises the
 // core's guards hold `panel.html` to (#16, slice b); each test names the core's file it carries. The
-// role's replies are the simulator's (README.md, "The test bed"), which says every line is the
+// role's replies are the simulator's (docs/DEVELOPMENT.md, "The test bed"), which says every line is the
 // viewer's own.
 import { readFileSync } from "node:fs";
 import { type Page, type WebSocketRoute } from "@playwright/test";
@@ -167,8 +167,8 @@ test.describe("the product chat is a socket", () => {
     page.on("websocket", (ws) => void (/\/api\/product\/stream/.test(ws.url()) && sockets.push(ws.url())));
     // EVERY read the page makes, the shell's too (#269): the tech lead's narration was read every 30 s
     // here while this counted the product's own reads only. The one read left on a clock is the
-    // engine stream's own check that it missed nothing, once it has been silent for 60 s (README,
-    // "Live updates"), so it is counted apart and held to that one a minute.
+    // engine stream's own check that it missed nothing, once it has been silent for 60 s
+    // (docs/ARCHITECTURE.md, "How it stays live"), so it is counted apart and held to that one a minute.
     page.on("request", (r) => {
       const path = new URL(r.url()).pathname;
       if (path.startsWith("/api/")) reads.push(path);

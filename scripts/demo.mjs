@@ -1,7 +1,7 @@
 // Records a short, captioned tour of the panel as a video, against the rig and the simulator.
 // Restart the simulator first so every line is just starting, with the outcomes the tour needs:
 //
-//   $env:SIM_SPEED="3"; $env:SIM_FORCE="tidepool-mobile=decision,harbour-ledger=merge_human,quarry-api=repair_then_merge,atlas-docs=merge_auto"; npx tsx sim/server.ts
+//   $env:SIM_SPEED="3"; $env:SIM_FORCE="atlas-docs=merge_human,harbour-ledger=decision,quarry-api=repair_then_merge,tidepool-mobile=repair_then_merge"; npx tsx sim/server.ts
 //   node scripts/demo.mjs [out-dir]
 //
 // The cursor and the captions are drawn into the recorded page only; the app is not changed.
@@ -105,8 +105,11 @@ try {
   const plate = cabinet.locator('article[aria-label*="needs you first"]');
   await plate.waitFor({ timeout: 90_000 });
   await caption("When it cannot decide, it asks — on the card itself, with the recommended answer first.");
+  // The tech lead's take arrives a moment later, and moves the answers down.
+  await plate.getByText(/Recommends/).waitFor({ timeout: 20_000 });
+  await hold(1800);
   await glide(plate.getByRole("button", { name: /^A · / }));
-  await hold(2800);
+  await hold(1400);
   await plate.getByRole("button", { name: /^A · / }).click();
   await hold(900);
   await caption("The click shows at once ('Resuming…') and clears the moment the engine confirms it.");
@@ -115,7 +118,7 @@ try {
   // 3 — a pull request waiting at the merge gate
   const merge = cabinet.getByRole("button", { name: "Merge", exact: true }).first();
   await merge.waitFor({ timeout: 120_000 });
-  await caption("A pull request waits for you. If the review had doubts, they sit right beside Merge.");
+  await caption("A pull request waits for you. What the review found sits right beside Merge.");
   await glide(merge);
   await hold(3200);
   await merge.click();
@@ -154,9 +157,9 @@ try {
 
   // 6 — the product room
   await tap(nav.getByRole("link", { name: "Product" }));
+  await tap(page.getByRole("button", { name: "New conversation" }));
   const box = page.getByLabel(/^Message /);
   await box.waitFor();
-  await page.getByText("Finance can download the week's reconciled lines").waitFor();
   await caption("The product room: say what you need in plain words.");
   await tap(box);
   await page.keyboard.type("I need the weekly export to include the counterparty's VAT number.", { delay: 34 });
@@ -193,7 +196,7 @@ try {
   await hold(3200);
   await tap(page.getByRole("button", { name: "Switch to the dark theme" }));
   await hold(1200);
-  await caption("The new panel, built only on the public API. Beside the default panel, on the same floor.");
+  await caption("Open source, on your own machines. The machine works; the screen asks.");
   await hold(4800);
   await caption(null);
   await hold(600);
