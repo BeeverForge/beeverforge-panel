@@ -106,20 +106,22 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node scripts/new-runtime-dependencies.mjs
 
-  # THE BROWSER SUITE RUNS IN THREE PARTS, here and in `image`, each on a runner of its own (#485).
+  # THE BROWSER SUITE RUNS IN FOUR PARTS, here and in `image`, each on a runner of its own (#485).
   # Its tests share one simulator and change what the others see of it, so they run one at a time
   # (playwright.config.ts), and one after another they took 14 to 18 minutes. A part has a simulator
-  # to itself. Playwright deals whole files out, so a file's tests stay together and in order.
+  # to itself. Playwright deals whole files out, so a file's tests stay together and in order, and it
+  # counts tests, not seconds: with three parts one held 395 s of tests and another 96 s. With four
+  # the longest holds about 250 s, and a fifth would not shorten it.
   # scripts/browser-parts.test.ts holds the parts listed to the number they are cut into.
   e2e:
-    name: e2e (${{ matrix.os }}, ${{ matrix.part }}/3)
+    name: e2e (${{ matrix.os }}, ${{ matrix.part }}/4)
     strategy:
       fail-fast: false
       matrix:
         # Windows is switched off, not removed: add `windows-latest` back to this list to run it
         # again. Its steps below (the WSL install, the Windows-only conditions) stay as they were.
         os: [ubuntu-latest]
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -151,7 +153,7 @@ jobs:
       - name: Build the production panel
         run: npm run build
       - name: Exercise the panel through its rig and simulator
-        run: node scripts/ci-e2e.mjs --shard=${{ matrix.part }}/3
+        run: node scripts/ci-e2e.mjs --shard=${{ matrix.part }}/4
       - name: Retain browser failure artifacts
         if: ${{ failure() }}
         uses: actions/upload-artifact@v4
@@ -163,11 +165,11 @@ jobs:
   # The image a deployment runs (docker/Dockerfile): its routing and headers asked of a container of
   # it, then the browser suite through it, in parts as in `e2e`. Linux only: the image is a Linux image.
   image:
-    name: image (${{ matrix.part }}/3)
+    name: image (${{ matrix.part }}/4)
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -199,7 +201,7 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Exercise the panel as its image serves it
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        run: node scripts/ci-e2e.mjs --shard=${{ matrix.part }}/3
+        run: node scripts/ci-e2e.mjs --shard=${{ matrix.part }}/4
       - name: Retain browser failure artifacts
         if: ${{ failure() }}
         uses: actions/upload-artifact@v4
