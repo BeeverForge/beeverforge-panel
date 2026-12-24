@@ -199,7 +199,12 @@ Then open <http://localhost:8787>.
 > BEEVERFORGE_CORE_PORT=8786       # the core moves here; the port must be free
 > ```
 >
-> Then run `docker compose --env-file .env.compose up -d` in that folder.
+> Then start it again, from the folder it is installed in:
+>
+> ```bash
+> cd beeverforge
+> docker compose --env-file .env.compose up -d
+> ```
 
 For one release you can go back to the classic page: [the core's guide](https://github.com/BeeverForge/beeverforge-oss/blob/main/docs/ONBOARDING.md#the-new-panel) has the four lines that do it.
 
@@ -235,8 +240,8 @@ Open <http://127.0.0.1:5173/> and wait a few seconds: a line will need you soon 
 | ✅ | **It does everything the classic page does.** 364 capabilities were compared one by one and none is missing ([the audit](docs/PARITY.md)). |
 | ✅ | **It has run on a real deployment**, scenario by scenario ([#19](https://github.com/BeeverForge/beeverforge-panel/issues/19)). |
 | ✅ | **It is released every night** that something changed, as an image with an SBOM and a build attestation. |
-| ✅ | **It is what BeeverForge opens**, from the first core release after `v0.3.16` ([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)). |
 | 🚧 | **Two scenarios are still to be run on a real deployment:** addressing review comments ([#471](https://github.com/BeeverForge/beeverforge-panel/issues/471)) and a production release ([#472](https://github.com/BeeverForge/beeverforge-panel/issues/472)). |
+| 🚧 | **It is what BeeverForge opens from the next core release on.** The change is merged; `v0.3.16`, the one the installer gives today, still opens the classic page ([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)). |
 
 What is proven, what is not, and how it measures against the classic page: [docs/STATUS.md](docs/STATUS.md).
 
