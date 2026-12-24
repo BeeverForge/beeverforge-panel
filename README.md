@@ -275,7 +275,9 @@ CI runs installation, typecheck, lint, unit tests, the production build, the dep
 Windows for each pull request. On Windows, the browser and panel run natively and the core API runs
 in WSL. Shellcheck runs on Linux. On Linux it also builds
 the [image](#the-image), tests a container of it and runs the Playwright suite through it. The
-required `check` passes only if both platforms, both browser runs and the image succeed. The initial
+required `check` passes only if both platforms, both browser runs and the image succeed. Each browser
+run is cut into four parts that run side by side, each with a simulator of its own; to run one here,
+`node scripts/ci-e2e.mjs --shard=1/4`. The initial
 JavaScript budget includes the entry and all its static imports, separately gzipped: 165 KiB maximum
 (147.5 KiB at `bbe5b20`).
 

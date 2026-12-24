@@ -152,33 +152,37 @@ for (const width of [930, 1100, 1200, 1300, 375]) {
 // the full plate for the oldest ask, a strip for each other one. atlas-docs holds the long title.
 // Earlier tests leave lines held, so for the plate every other line is staged again after it, which
 // starts each one's wait anew and leaves atlas-docs's the oldest; for a strip one line before it does.
+// Holding the lines is nearly all the time this takes, and the widths ask nothing new of them, so they
+// are held once and each width opens the floor afresh (#485).
 const OTHERS = PROJECTS.map((p) => p.name).filter((n) => n !== "atlas-docs");
 const ASKS = [
   { ask: "plate", order: ["atlas-docs", ...OTHERS], name: "needs you first:" },
   { ask: "strip", order: ["harbour-ledger", "atlas-docs"], name: "needs you:" },
 ];
 for (const { ask, order, name } of ASKS) {
-  for (const width of [930, 1200, 1300, 375]) {
-    test(`a held line's ${ask} carries the whole title at ${width}px`, async ({ page }) => {
-      const speed = await simSpeed();
-      try {
-        await simSpeed(20);
-        for (const project of order) {
-          await simStage(project, "merge_human");
-          await expect.poll(async () => (await simLive()).find((j) => j.project === project)?.state, { timeout: 30_000 }).toBe("awaiting_your_merge");
-        }
-        await page.setViewportSize({ width, height: 900 });
-        await page.goto("/");
-        const cabinet = page.getByRole("region", { name: "Production lines" });
-        const held = cabinet.getByRole("article", { name: new RegExp(`^#\\S+ ${name} .*${LONG.slice(0, 30)}`) });
-        await expect(held).toBeVisible();
-        await expectWhole(page, held);
-        await noSidewaysScroll(page);
-      } finally {
-        await simSpeed(speed);
+  test(`a held line's ${ask} carries the whole title at every width`, async ({ page }) => {
+    const speed = await simSpeed();
+    try {
+      await simSpeed(20);
+      for (const project of order) {
+        await simStage(project, "merge_human");
+        await expect.poll(async () => (await simLive()).find((j) => j.project === project)?.state, { timeout: 30_000 }).toBe("awaiting_your_merge");
       }
-    });
-  }
+      for (const width of [930, 1200, 1300, 375]) {
+        await test.step(`at ${width}px`, async () => {
+          await page.setViewportSize({ width, height: 900 });
+          await page.goto("/");
+          const cabinet = page.getByRole("region", { name: "Production lines" });
+          const held = cabinet.getByRole("article", { name: new RegExp(`^#\\S+ ${name} .*${LONG.slice(0, 30)}`) });
+          await expect(held).toBeVisible();
+          await expectWhole(page, held);
+          await noSidewaysScroll(page);
+        });
+      }
+    } finally {
+      await simSpeed(speed);
+    }
+  });
 }
 
 // Where the cabinet is wide enough not to fold, the grid is as it was: the stations' heads are drawn
