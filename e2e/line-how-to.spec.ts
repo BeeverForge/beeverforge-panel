@@ -13,7 +13,12 @@ test("the how-to names the panel's own board before the hosted ones, which are t
 
   await page.goto(`/p/${PROJECT}`);
   await page.getByText("How to change any of this").click();
-  const board = (await page.locator("details p", { hasText: "Tracker, forge and board." }).textContent()) ?? "";
+  const said = page.locator("details p", { hasText: "Tracker, forge and board." });
+  // The page draws this paragraph before its own read of the line answers, and adds the hosted
+  // boards when it does. Waited for, one by one, before the order is read: a text taken once could
+  // be the one from before the answer.
+  for (const name of hosted) await expect(said, `${name} is named`).toContainText(name);
+  const board = (await said.textContent()) ?? "";
   const own = board.indexOf("a board of its own");
   expect(own, "the paragraph names this panel's own board").toBeGreaterThan(0);
   for (const name of hosted) {
