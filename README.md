@@ -182,29 +182,33 @@ flowchart LR
 
 ## Turn it on
 
-You need Docker, and a BeeverForge deployment. If you do not have one yet, this installs it in `./beeverforge`:
+You need Docker. This installs BeeverForge in `./beeverforge` and starts it:
 
 ```bash
 curl -fsSL https://beeverforge.com/install.sh | sh
-cd beeverforge
 ```
 
-The panel is already in the compose file there, switched off. Add three lines to the `.env.compose` beside it:
-
-```bash
-BEEVERFORGE_PANEL_REPLICAS=1     # start the panel
-BEEVERFORGE_PANEL_PULL=missing   # let compose download its image
-BEEVERFORGE_CORE_PORT=8786       # the classic page moves here; the port must be free
-```
-
-Then start it, and open <http://localhost:8787>:
-
-```bash
-docker compose --env-file .env.compose up -d
-```
+Then open <http://localhost:8787>.
 
 > [!IMPORTANT]
-> The panel is opt-in for now: until [it becomes the default](https://github.com/BeeverForge/beeverforge-panel/issues/20), BeeverForge opens its classic page. The core also chooses which panel release it ships, after testing the two together, so yours can be older than [the newest one](https://github.com/BeeverForge/beeverforge-panel/releases/latest) and than the pictures here. To go back, delete the three lines and run the same command.
+> **This panel is what opens there from the first core release after `v0.3.16`.** On `v0.3.16` or older, BeeverForge opens its classic page until you add these three lines to `.env.compose`; a newer release needs none of them, and works with them too.
+>
+> ```bash
+> BEEVERFORGE_PANEL_REPLICAS=1     # start the panel
+> BEEVERFORGE_PANEL_PULL=missing   # let compose download its image
+> BEEVERFORGE_CORE_PORT=8786       # the core moves here; the port must be free
+> ```
+>
+> Then start it again, from the folder it is installed in:
+>
+> ```bash
+> cd beeverforge
+> docker compose --env-file .env.compose up -d
+> ```
+
+For one release you can go back to the classic page: [the core's guide](https://github.com/BeeverForge/beeverforge-oss/blob/main/docs/ONBOARDING.md#the-new-panel) has the four lines that do it.
+
+The core chooses which panel release it ships, after testing the two together, so yours can be older than [the newest one](https://github.com/BeeverForge/beeverforge-panel/releases/latest) and than the pictures here.
 
 Running the image by hand, its settings and what it serves are in [docs/IMAGE.md](docs/IMAGE.md).
 
@@ -237,7 +241,7 @@ Open <http://127.0.0.1:5173/> and wait a few seconds: a line will need you soon 
 | ✅ | **It has run on a real deployment**, scenario by scenario ([#19](https://github.com/BeeverForge/beeverforge-panel/issues/19)). |
 | ✅ | **It is released every night** that something changed, as an image with an SBOM and a build attestation. |
 | 🚧 | **Two scenarios are still to be run on a real deployment:** addressing review comments ([#471](https://github.com/BeeverForge/beeverforge-panel/issues/471)) and a production release ([#472](https://github.com/BeeverForge/beeverforge-panel/issues/472)). |
-| 🚧 | **It is not the default yet** ([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)). |
+| 🚧 | **It is what BeeverForge opens from the next core release on.** The change is merged; `v0.3.16`, the one the installer gives today, still opens the classic page ([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)). |
 
 What is proven, what is not, and how it measures against the classic page: [docs/STATUS.md](docs/STATUS.md).
 
