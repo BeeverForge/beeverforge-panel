@@ -1,6 +1,6 @@
 # Parity with the core's `panel.html`
 
-Every capability of the core's `beeverforge/api/panel.html`, and where it is in this panel. The switch ([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)) waits on this audit ([ADR-0059](https://github.com/BeeverForge/beeverforge-oss/blob/main/docs/adr/0059-the-react-panel-replaces-panel-html.md)); it was asked for in [#12](https://github.com/BeeverForge/beeverforge-panel/issues/12).
+Every capability of the core's `beeverforge/api/panel.html`, and where it is in this panel. The switch ([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)) waited on this audit ([ADR-0059](https://github.com/BeeverForge/beeverforge-oss/blob/main/docs/adr/0059-the-react-panel-replaces-panel-html.md)); it was asked for in [#12](https://github.com/BeeverForge/beeverforge-panel/issues/12).
 
 ## Baseline and method
 
