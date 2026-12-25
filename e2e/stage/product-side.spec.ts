@@ -1,14 +1,14 @@
 // The product beside the conversation: its requirements, what waits on the person, its documents,
 // its cards and its system map. These carry the promises the core's guards hold `panel.html` to
-// (#16, slice c); each test names the core's file it carries. The reads are the rig's own (the
-// core at `contract/core-ref`); where the rig cannot produce a state (a published system map, a
-// document it could not read, a card a person may queue) the core's answer is written into what
-// the page reads, in the core's shape.
+// (#16, slice c); each test names the core's file it carries. The reads are the stage's own (the
+// core at `contract/core-ref`); where its world does not hold a state (a document the role could not
+// read, a card a person may queue) the core's answer is written into what the page reads, in the
+// core's shape.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { type Page, type Route } from "@playwright/test";
-import { expect, test } from "./test";
-import { bubbles, type Frame, productStream, productView, type ProductView, viewButton } from "./conversation";
+import { expect, test } from "../test";
+import { bubbles, type Frame, productStream, productView, type ProductView, viewButton } from "../conversation";
 
 const PRODUCT = "harbour-ledger";
 const HOSTILE = "<img src=x onerror=alert(1)>";
@@ -49,7 +49,7 @@ function noScript(page: Page) {
 // Core: tests/test_a_front_not_filed_stays_where_the_requirement_is.py (the rows read again after a
 // breakdown; what was not filed is not drawn yet: see the pull request).
 test("a breakdown asked from the room reads the requirements again", async ({ page }) => {
-  // The rig has no worker to break a requirement down: the row answers as the core's does when it filed.
+  // Answered here as the core does when it filed: a real breakdown would leave cards on the line's board.
   await page.route("**/api/act/product_break_down", (r) => r.fulfill({ json: { ok: true, message: "Filed 2 cards for requirement 1.", data: {} } }));
   page.on("dialog", (d) => void d.accept());
   await page.goto(`/p/${PRODUCT}/product`);
@@ -87,12 +87,12 @@ test("the room's row, where a breakdown is retried, says which fronts its last b
 });
 
 // Core: tests/test_the_requirements_tab_says_what_each_status_allows.py (#370). What each status
-// allows is the vocabulary's `requirement_statuses`, read from the rig's core: the room draws each
+// allows is the vocabulary's `requirement_statuses`, read from the stage's core: the room draws each
 // row's buttons and the legend from it, and has no rule of its own for a status.
 test("the room's Requirements offer what each status allows, as the core's vocabulary says it, and a legend says what each means", async ({ page }) => {
   const words = ((await (await page.request.get("/api/v1/vocabulary")).json()) as { requirement_statuses: { status: string; meaning: string; allows: string; acts: string[] }[] }).requirement_statuses;
   const offered = (acts: string[]) => ["Ask", ...(acts.includes("product_break_down") ? [/^Break down/] : []), ...(acts.includes("product_accept") ? ["Accept"] : []), ...(acts.includes("product_drop") ? ["Drop"] : [])];
-  // THE RIG'S SEED DOES NOT HOLD A REQUIREMENT OF EVERY STATUS, so the read's rows are given one each,
+  // THE SEED DOES NOT HOLD A REQUIREMENT OF EVERY STATUS, so the read's rows are given one each,
   // in turn: every status the vocabulary names, then one it does not (`archived`), written into the read
   // the way the core would send it. What each row must offer is still the vocabulary's, read above.
   const statuses = [...words.map((w) => w.status), "archived"];
@@ -177,7 +177,7 @@ test.describe("a requirements read the server refuses", () => {
 // Core: tests/test_events_and_the_agenda.py. The core's page read the agenda when it opened
 // (`bootProduct`); so does this one since #225, for the count in the conversation's head.
 test("For you draws the agenda, read when the page opens and never on a clock", async ({ page }) => {
-  // The rig's agenda waits on nobody, so the agenda drawn is the core's shape with two items in it
+  // The stage's agenda waits on nobody, so the agenda drawn is the core's shape with two items in it
   // (`product/agenda.py`, as the core's own test of the page builds one).
   const AGENDA = {
     about: "What waits between you and the product role, and since when.",
@@ -510,7 +510,7 @@ test.describe("the product owner's conversation", () => {
   });
 
   test("a conversation of one's own is renamed in place, and deleting it first says what is erased and what stays", async ({ page }) => {
-    // A conversation the simulator holds, with a line said in it.
+    // A conversation the core holds, with a line said in it.
     const stream = await productStream(page);
     await page.goto(`/p/${PRODUCT}/product`);
     await page.getByRole("button", { name: "New conversation", exact: true }).click();
@@ -577,8 +577,11 @@ test.describe("the product owner's conversation", () => {
   test("a new conversation is named by an id of its own, random, that names nobody", async ({ page }) => {
     const stream = await productStream(page);
     await page.goto(`/p/${PRODUCT}/product`);
-    for (let n = 0; n < 2; n++) await page.getByRole("button", { name: "New conversation", exact: true }).click();
-    await expect.poll(() => stream.sent.filter((f) => f.kind === "subscribe" && f.session).length).toBe(2);
+    for (const nth of [1, 2]) {
+      await page.getByRole("button", { name: "New conversation", exact: true }).click();
+      // One left before its socket opened is asked of nobody.
+      await expect.poll(() => stream.sent.filter((f) => f.kind === "subscribe" && f.session).length).toBe(nth);
+    }
     const ids = stream.sent.filter((f) => f.kind === "subscribe" && f.session).map((f) => String(f.session));
     for (const id of ids) expect(id).toMatch(/^[0-9a-f]{16}$/);
     expect(ids[0]).not.toBe(ids[1]);

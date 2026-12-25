@@ -1,12 +1,16 @@
-// BeeverForge/beeverforge-panel#317. The role's answer is read as it is written. The simulator tells
-// it as the core does (`reply_partial`, the text so far; `status`, what the role is doing), and then
-// sends the answer (`reply`), which is what the conversation keeps.
+// BeeverForge/beeverforge-panel#317. The role's answer is read as it is written. The core tells it
+// while the scripted harness writes a slow answer (`streams`, some eight seconds): `reply_partial`, the
+// text so far; `status`, what the role is doing; and then the answer (`reply`), which is what the
+// conversation keeps.
 import type { Page } from "@playwright/test";
-import { expect, test } from "./test";
-import { seriousViolations } from "./a11y";
-import { bubbles, type Frame, newConversation, productStream } from "./conversation";
+import { expect, test } from "../test";
+import { seriousViolations } from "../a11y";
+import { bubbles, firstStage, type Frame, newConversation, productStream } from "../conversation";
+import { outcomeLine } from "./stage";
 
 const PRODUCT = "tidepool-mobile";
+/** A question the role takes its time to answer. */
+const SLOWLY = `How far along is the offline map?\n${outcomeLine("streams")}`;
 const thread = (page: Page) => page.getByRole("log", { name: /^Conversation with / });
 const written = (page: Page) => thread(page).locator('[data-who="writing"]');
 const pill = (page: Page) => page.getByRole("button", { name: /Jump to the newest/ });
@@ -16,7 +20,7 @@ const left = (page: Page) => thread(page).evaluate((el) => Math.round(el.scrollH
 
 /** Asks, and stops the answer before it lands: what the page was told of it by then stays on screen
  *  for as long as the test needs, and `land` lets the rest through. */
-async function midAnswer(page: Page, question = "How far along is the offline map?") {
+async function midAnswer(page: Page, question = SLOWLY) {
   const stream = await productStream(page);
   const box = await newConversation(page, PRODUCT);
   const held: Frame[] = [];
@@ -29,7 +33,7 @@ async function midAnswer(page: Page, question = "How far along is the offline ma
   };
   await box.fill(question);
   await box.press("Enter");
-  await expect.poll(() => held.some((f) => f.kind === "status"), { message: "the simulator did not finish its answer", timeout: 20_000 }).toBe(true);
+  await expect.poll(() => held.some((f) => f.kind === "status"), { message: "the role did not finish its answer", timeout: 40_000 }).toBe(true);
   const turn = String(stream.says()[0]!.id);
   return {
     stream,
@@ -47,11 +51,14 @@ const LONG = Array.from({ length: 40 }, (_, n) => `Paragraph ${n + 1} of an answ
 test("an answer is read as it is written, and the conversation keeps it once", async ({ page }) => {
   const stream = await productStream(page);
   const box = await newConversation(page, PRODUCT);
-  await box.fill("How far along is the offline map?");
+  const first = firstStage(stream);
+  await box.fill(SLOWLY);
   await box.press("Enter");
-  await expect(written(page)).toContainText("is reading the requirements and the board");
+  // What it is doing before it writes, in the server's words.
+  await expect(written(page)).toContainText(`is ${await first.words()}`);
+  first.release();
   await expect(written(page), "no word of the answer was drawn before it was whole").toContainText("answering…");
-  await expect(bubbles(page, "agent", /./)).toHaveCount(1, { timeout: 20_000 });
+  await expect(bubbles(page, "agent", /./)).toHaveCount(1, { timeout: 40_000 });
   await expect(written(page)).toHaveCount(0);
 
   const partials = stream.received.filter((f) => f.kind === "reply_partial").map((f) => String(f.text));
@@ -92,20 +99,20 @@ test("what was read of an answer stays when the connection drops, and the answer
   const answer = await midAnswer(page);
   await expect(written(page)).toContainText("answering…");
   await answer.stream.drop();
-  // The history handed on coming back holds the answer: the simulator recorded it, and only the page was kept from it.
+  // The history handed on coming back holds the answer: the core recorded it, and only the page was kept from it.
   await expect(bubbles(page, "agent", /./)).toHaveCount(1);
   await expect(written(page)).toHaveCount(0);
 });
 
 test("a page that opens the conversation in the middle of an answer is told what was written so far", async ({ page, context }) => {
   const box = await newConversation(page, PRODUCT);
-  await box.fill("How far along is the offline map?");
+  await box.fill(SLOWLY);
   await box.press("Enter");
   await expect(written(page)).toBeVisible();
   const other = await context.newPage();
   await other.goto(`/p/${PRODUCT}/product`);
   await expect(written(other)).toBeVisible();
-  await expect(bubbles(other, "agent", /./)).toHaveCount(1, { timeout: 20_000 });
+  await expect(bubbles(other, "agent", /./)).toHaveCount(1, { timeout: 40_000 });
   await expect(written(other)).toHaveCount(0);
 });
 
@@ -130,6 +137,8 @@ for (const theme of ["dark", "light"] as const) {
 test("on a phone the pill is inside the screen and over nothing but the thread", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const stream = await productStream(page);
+  // The answer is this test's: the core says the role rests, which ends an answer being written.
+  stream.toPage = (f) => (f.kind === "presence" ? null : f);
   await page.goto(`/p/${PRODUCT}/product`);
   await expect(thread(page)).toBeVisible();
   await expect.poll(() => stream.histories.length).toBeGreaterThan(0);

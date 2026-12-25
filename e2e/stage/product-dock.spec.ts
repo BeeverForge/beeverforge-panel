@@ -2,11 +2,11 @@
 // tests/test_the_panel_is_a_chat.py "chat on every page": the product role can be reached from a
 // project's other pages, in a drawer that holds the room's own conversation, and a message sent there
 // carries the page it was written on. Not offered on the floor, in the product room's own pages, or
-// for a project with no product role. Against the simulator, which plays the role.
+// for a project with no product role.
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
-import { cardAnswer, cardRead, cardsIn, literally, prRead } from "./board-routes";
-import { productStream } from "./conversation";
+import { expect, test } from "../test";
+import { cardAnswer, cardRead, cardsIn, literally, prRead } from "../board-routes";
+import { productStream } from "../conversation";
 
 const PRODUCT = "harbour-ledger";
 const NO_PRODUCT = "atlas-docs";
@@ -115,7 +115,7 @@ test("it is not offered on the floor, in the product room, or for a project with
   await expect(page.getByRole("navigation", { name: "The product" })).toBeVisible();
   await expect(dock(page)).toHaveCount(0);
 
-  // The rig gives every line a product role: say, as the nav spec does, that only one has it.
+  // The stage gives every line of the synthetic world a product role: say, as the nav spec does, that only one has it.
   await page.route("**/api/v1/product/projects", (route) => route.fulfill({ json: [{ name: PRODUCT }] }));
   await page.goto(`/p/${NO_PRODUCT}`);
   await expect(page.getByRole("navigation", { name: `Pages of ${NO_PRODUCT}` }).first()).toBeAttached();

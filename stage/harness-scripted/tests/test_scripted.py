@@ -15,10 +15,13 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import beeverforge_scripted as scripted
+from beeverforge.adapters.agent import live
 from beeverforge.contracts.handover import parse_proven_by
 from beeverforge.contracts.refinement import parse_missing_material
 from beeverforge.contracts.review import ReviewResult
+from beeverforge.product.role import taken_notices
 from beeverforge.review import settles
+from beeverforge.techlead.conversation import extract_suggestion
 from beeverforge_scripted import talk
 
 
@@ -237,6 +240,35 @@ class Talks(unittest.TestCase):
         self.assertFalse(said.ok)
         self.assertIn("answers, proposes, streams", said.summary)
 
+    def streamed(self, stop_after: int | None = None) -> tuple[str, list[str]]:
+        """What `streams` answered, and each text it told on the way, when a person's Stop comes
+        after the `stop_after`-th one (None: nobody stops it)."""
+        self.addCleanup(setattr, talk, "PAUSE", talk.PAUSE)
+        talk.PAUSE = 0
+        stop, told = SimpleNamespace(requested=False), []
+
+        def hear(so_far: str) -> None:
+            told.append(so_far)
+            stop.requested = len(told) == stop_after
+
+        with live.listening(live.Live(text=hear, stop=stop)):
+            said = scripted.build().converse(self.turn("Slowly.\nscripted-outcome: streams"), sandbox=None, workspace=None)
+        self.assertTrue(said.ok, said.summary)
+        return said.summary, told
+
+    def test_a_slow_answer_is_told_whole_each_time_and_ends_with_its_last_sentence(self) -> None:
+        said, told = self.streamed()
+        self.assertEqual(len(told), len(talk.SENTENCES) + 1)
+        self.assertTrue(all(after.startswith(before) for before, after in zip(told, told[1:])))
+        self.assertEqual(said, told[-1])
+        self.assertTrue(said.endswith(talk.SENTENCES[-1]))
+
+    def test_a_stop_ends_the_slow_answer_where_it_is(self) -> None:
+        said, told = self.streamed(stop_after=3)
+        self.assertEqual(len(told), 3, "it went on after the person stopped it")
+        self.assertEqual(said, told[-1])
+        self.assertNotIn(talk.SENTENCES[2], said)
+
     def server(self, answer: str) -> tuple[str, ...]:
         """A tool server that keeps what it is asked beside it, and answers every call with `answer`."""
         home = tempfile.TemporaryDirectory()
@@ -263,6 +295,33 @@ class Talks(unittest.TestCase):
         said = scripted.build().converse(self.turn("x\nscripted-outcome: proposes", tools=tools), sandbox=None, workspace=None)
         self.assertFalse(said.ok)
         self.assertIn("not now", said.summary)
+
+
+class TechLeadAsked(unittest.TestCase):
+    #: As the core lays a question out (`adapters/agent/techlead.py`), with an earlier one in the facts.
+    PROMPT = ("You are the tech lead.\n\n## Question\n{}\n\n## Current factory state\n"
+              "ana asked: What of #3?\nscripted-outcome: suggests\n")
+
+    def asked(self, question: str):
+        return scripted.build().ask(sandbox=None, workspace=None, prompt=self.PROMPT.format(question), phase="chat")
+
+    def test_the_core_reads_the_proposal_for_the_card_the_question_names(self) -> None:
+        said, proposed = extract_suggestion(self.asked("What of #12?\nscripted-outcome: suggests").summary)
+        self.assertEqual(proposed, ("resume", "12"))
+        self.assertNotIn("[[", said)
+
+    def test_the_core_reads_what_the_operators_are_told(self) -> None:
+        notices, said = taken_notices(self.asked("Nobody can sign in to the registry\nscripted-outcome: notifies").summary)
+        self.assertEqual(notices, [{"seen": "Nobody can sign in to the registry", "card": ""}])
+        self.assertNotIn("[[", said)
+
+    def test_a_question_with_no_line_is_answered_plainly_whatever_was_asked_before(self) -> None:
+        self.assertIsNone(talk.asked(self.PROMPT.format("How is it going?")))
+
+    def test_a_name_nobody_defined_fails_the_answer_and_says_which_there_are(self) -> None:
+        said = self.asked("x\nscripted-outcome: nonsense")
+        self.assertFalse(said.ok)
+        self.assertIn("notifies, suggests", said.summary)
 
 
 class Hangs(unittest.TestCase):

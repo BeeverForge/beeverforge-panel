@@ -1,11 +1,11 @@
 // What a line of the product conversation says in its bubble. These carry the promises the core's
 // guards hold `panel.html` to (#16, slice b); each test names the core's file it carries.
 import { type Locator, type Page } from "@playwright/test";
-import { expect, test } from "./test";
-import { bubbles, newConversation, productStream } from "./conversation";
+import { expect, test } from "../test";
+import { bubbles, newConversation, productStream } from "../conversation";
 
 const PRODUCT = "tidepool-mobile";
-/** The role's name as the simulator's `product_sessions` gives it. */
+/** The role's name on this line, as the core's `product_sessions` gives it. */
 const ROLE = "Nina";
 
 // Core: tests/test_the_product_owner_s_page.py

@@ -1,11 +1,11 @@
 // The conversation with the product role, as the product room holds it. These carry the promises the
 // core's guards hold `panel.html` to (#16, slice b); each test names the core's file it carries. The
-// role's replies are the simulator's (docs/DEVELOPMENT.md, "The test bed"), which says every line is the
-// viewer's own.
+// role's replies are the scripted harness's (stage/README.md).
 import { readFileSync } from "node:fs";
 import { type Page, type WebSocketRoute } from "@playwright/test";
-import { expect, test } from "./test";
-import { bubbles, type Frame, newConversation, productStream, productView } from "./conversation";
+import { expect, test } from "../test";
+import { bubbles, firstStage, type Frame, newConversation, productStream, productView, sayInRoom } from "../conversation";
+import { outcomeLine } from "./stage";
 
 const PRODUCT = "tidepool-mobile";
 const thread = (page: Page) => page.locator('div[aria-live="polite"]');
@@ -15,12 +15,15 @@ const presence = (page: Page) => page.getByRole("main").locator("header").getByR
 test("while the role works, one line says what it is doing, replaced as it moves, and a place in line is never hidden", async ({ page }) => {
   const stream = await productStream(page);
   const box = await newConversation(page, PRODUCT);
-  await box.fill("How far along is the offline map?");
+  const first = firstStage(stream);
+  await box.fill(`How far along is the offline map?\n${outcomeLine("streams")}`);
   await box.press("Enter");
-  // The simulator's own stage, sent as the core sends it: in the presence frame, never as a line.
-  await expect(presence(page)).toContainText("reading the requirements and the board");
-  await expect(bubbles(page, "agent", /./)).toHaveCount(1, { timeout: 20_000 });
-  await expect(presence(page)).not.toContainText("reading");
+  // The core's own stage, in its words: told in the presence frame, never as a line.
+  const stage = await first.words();
+  await expect(presence(page)).toContainText(stage);
+  first.release();
+  await expect(bubbles(page, "agent", /./)).toHaveCount(1, { timeout: 40_000 });
+  await expect(presence(page)).not.toContainText(stage);
 
   stream.tell({ kind: "presence", state: "thinking", ahead: 0, stage: "reading the board" });
   await expect(presence(page)).toContainText("reading the board");
@@ -111,7 +114,7 @@ test.describe("the product chat is a socket", () => {
   test("it reads on no clock: an open conversation left alone asks nothing", async ({ page }) => {
     await page.clock.install();
     // The engine stream is held open and silent for the whole test (#425). The floor's live queries
-    // are read again whenever that stream moves something, so with the rig's real engine free to send
+    // are read again whenever that stream moves something, so with the stage's real engine free to send
     // an event or reopen the stream during the window, the test counted a read set off by an event as
     // a read on a clock, and failed by chance. A route cannot hold a response open, and one left
     // unanswered would leave the link down, where the page does poll (`useLiveQueries.ts`); so the
@@ -265,10 +268,11 @@ test.describe("the product chat is a socket", () => {
     const mine = bubbles(page, "me", WORDS);
     await expect(mine).toContainText("sending…");
     await expect.poll(() => held.length).toBeGreaterThanOrEqual(2);
-    const receipt = held.find((f) => f.kind === "ack");
-    expect(receipt?.text, "the simulator's receipt").toBeTruthy();
-    for (const f of held) stream.tell(f);
-    await expect(mine).toContainText(String(receipt!.text));
+    expect(held.find((f) => f.kind === "ack"), "the core's receipt for the message").toMatchObject({ id: stream.says()[0]!.id, ok: true });
+    // The core's receipt has words only when it has something to say; this one is given some to be read by.
+    const RECEIPT = "kept for the role";
+    for (const f of held) stream.tell(f.kind === "ack" ? { ...f, text: RECEIPT } : f);
+    await expect(mine).toContainText(RECEIPT);
     await expect(mine).not.toContainText("sending…");
     await expect(mine, "the page's own message was drawn twice").toHaveCount(1);
   });
@@ -296,26 +300,11 @@ test.describe("the product chat is a socket", () => {
 
 // Core: tests/test_the_product_chat_pages_the_whole_conversation.py
 test("Earlier messages asks for the page before over the socket and puts it above, back to the start", async ({ page }) => {
-  const session = "e2e" + Date.now().toString(16).padStart(13, "0");
-  const LINES = 45;
-  // A conversation longer than the page the history hands over, written through the socket.
-  await page.goto(`/p/${PRODUCT}/product`);
-  await page.evaluate(
-    ({ project, session, n }) =>
-      new Promise<void>((done) => {
-        const u = new URL("/api/product/stream", location.href);
-        u.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-        const ws = new WebSocket(u);
-        ws.onopen = () => {
-          ws.send(JSON.stringify({ kind: "subscribe", project, room: false, session }));
-          for (let i = 0; i < n; i++) ws.send(JSON.stringify({ kind: "say", id: `${session}-${i}`, text: `paged line ${String(i).padStart(2, "0")}` }));
-          // The simulator answers each line after a moment; the answers make the conversation longer still.
-          setTimeout(() => (ws.close(), done()), 4500);
-        };
-      }),
-    { project: PRODUCT, session, n: LINES },
-  );
-  await page.addInitScript(({ project, session }) => (localStorage.setItem("bf.prod.room", "0"), localStorage.setItem(`bf.prod.session.${project}`, session)), { project: PRODUCT, session });
+  // The room, made longer than the page the history hands over. It holds what other tests said there too.
+  const mark = `paged ${Date.now()} line`;
+  const said = Array.from({ length: 45 }, (_, i) => `${mark} ${String(i).padStart(2, "0")}`);
+  await sayInRoom(page, PRODUCT, said);
+  await page.addInitScript(() => localStorage.setItem("bf.prod.room", "1"));
   const stream = await productStream(page);
   await page.goto(`/p/${PRODUCT}/product`);
   await expect.poll(() => stream.histories.length).toBe(1);
@@ -336,8 +325,11 @@ test("Earlier messages asks for the page before over the socket and puts it abov
     cursor = String(pages().at(-1)!.earlier ?? "");
   }
   await expect(earlierButton, "the start of the conversation still offers a page before it").toHaveCount(0);
-  const drawn = await bubbles(page, "me", /^paged line \d\d/).locator("p").allTextContents();
-  expect(drawn, "every line once, oldest first").toEqual(Array.from({ length: LINES }, (_, i) => `paged line ${String(i).padStart(2, "0")}`));
+  const drawn = await lines.locator("p").filter({ hasText: mark }).allTextContents();
+  // When each was said is the core's to tell.
+  const kept = [stream.histories[0]!, ...pages()].flatMap((f) => f.turns as { text: string; ts: string }[]).filter((t) => t.text.startsWith(mark));
+  expect(kept.map((t) => t.text).sort(), "the pages do not hold every line once").toEqual(said);
+  expect(drawn, "every line once, oldest first").toEqual(kept.sort((a, b) => (a.ts < b.ts ? -1 : 1)).map((t) => t.text));
 });
 
 // Core: tests/test_the_web_conversation_is_directed_at_the_person_in_it.py

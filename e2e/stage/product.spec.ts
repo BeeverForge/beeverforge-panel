@@ -1,23 +1,30 @@
-import { expect, test } from "./test";
-import { seriousViolations } from "./a11y";
-import { productView, viewButton } from "./conversation";
+import { expect, test } from "../test";
+import { seriousViolations } from "../a11y";
+import { aProposal, bubbles, productStream, productView, sayInRoom, viewButton } from "../conversation";
+import { outcomeLine } from "./stage";
 
+// The role proposes; that its proposal waits with two buttons, and what an answer comes to, are the
+// test's to say (`aProposal`): the core offers them to a person it can name.
 for (const choice of [
-  { button: "Do not record", answer: "reject", result: "Not recorded. Nothing was written." },
-  { button: "Confirm and record", answer: "approve", result: "Recorded: a proposed requirement" },
-]) test(`the product role sends ${choice.answer} for the person's choice`, async ({ page }) => {
+  { button: "Do not record", answer: "reject" },
+  { button: "Confirm and record", answer: "approve" },
+] as const) test(`the product role sends ${choice.answer} for the person's choice`, async ({ page }) => {
+  const stream = await productStream(page);
   await page.goto("/p/tidepool-mobile/product");
   await page.locator("[data-first]").click();
   const box = page.getByLabel(/^Message /);
-  await box.fill("I need the trail list to show which trails close today.");
+  await box.fill(`I need the trail list to show which trails close today.\n${outcomeLine("proposes")}`);
   await box.press("Enter");
   await expect(page.getByRole("main").getByText("I need the trail list to show which trails close today.").first()).toBeVisible();
+  await expect(bubbles(page, "agent", "Shall I write it down?")).toHaveCount(1);
+  const proposal = aProposal();
+  await proposal.on(page, stream);
   const waiting = page.getByRole("group", { name: "Waiting for your answer" });
-  await expect(waiting).toBeVisible({ timeout: 20_000 });
+  await expect(waiting).toBeVisible();
   const request = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/act/product_answer");
   await waiting.getByRole("button", { name: choice.button }).click();
   expect((await request).postDataJSON()).toMatchObject({ params: { answer: choice.answer, yes: true } });
-  await expect(page.getByText(choice.result, { exact: false }).last()).toBeVisible();
+  await expect(page.getByText(proposal.SAID[choice.answer], { exact: false }).last()).toBeVisible();
 });
 
 // BeeverForge/beeverforge-panel#75. A file attached in a new conversation, kept by the core for that
@@ -45,7 +52,7 @@ test("a file attached in a new conversation is kept for it and goes with the mes
 test("a file sent in a conversation is opened without a token in its address, and discarded", async ({ page }) => {
   await page.goto("/p/tidepool-mobile/product");
   await page.getByRole("button", { name: "New conversation" }).click();
-  // The rig's core lists the conversation's files itself, with the path each was filed to (core #1342).
+  // The core lists the conversation's files itself, with the path each was filed to (core #1342).
   await page.locator('input[type="file"]').setInputFiles({ name: "trail-map.png", mimeType: "image/png", buffer: PNG });
   await expect(page.getByRole("list", { name: "Files for this message" }).getByRole("listitem")).toHaveAttribute("data-status", "ready");
   await page.getByLabel(/^Message /).press("Enter");
@@ -216,31 +223,18 @@ test("the panel is resized by its edge, by pointer and by keyboard, and keeps it
 // Earlier messages put above the one being read leave it where it was: the page adds the height
 // by hand, and the browser's own scroll anchoring is off so it does not add it again.
 test("loading earlier messages keeps the message being read where it was", async ({ page }) => {
-  await page.goto("/p/harbour-ledger/product");
-  await page.evaluate(
-    (n) =>
-      new Promise<void>((done) => {
-        const u = new URL("/api/product/stream", location.href);
-        u.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-        const ws = new WebSocket(u);
-        ws.onopen = () => {
-          ws.send(JSON.stringify({ kind: "subscribe", project: "harbour-ledger", room: true }));
-          for (let i = 0; i < n; i++) ws.send(JSON.stringify({ kind: "say", id: `scroll-${i}`, text: `scrolling line ${i}` }));
-          setTimeout(() => (ws.close(), done()), 4500);
-        };
-      }),
-    24,
-  );
+  const mark = `scrolling ${Date.now()} line`;
+  await sayInRoom(page, "harbour-ledger", Array.from({ length: 45 }, (_, i) => `${mark} ${i}`));
   await page.reload();
   const thread = page.locator('div[aria-live="polite"]');
   const earlier = page.getByRole("button", { name: "Earlier messages" });
   await expect(earlier).toBeVisible();
   await thread.evaluate((el) => (el.scrollTop = 0));
-  const read = page.getByRole("main").getByText(/^scrolling line \d+$/).first();
+  const read = page.getByRole("main").getByText(new RegExp(`^${mark} \\d+$`)).first();
   const text = (await read.textContent())!;
   const top = async () => (await page.getByRole("main").getByText(text, { exact: true }).first().boundingBox())!.y;
   const before = await top();
-  const lines$ = page.getByRole("main").getByText(/^scrolling line \d+$/);
+  const lines$ = page.getByRole("main").getByText(new RegExp(`^${mark} \\d+$`));
   const drawn = await lines$.count();
   await earlier.click();
   await expect.poll(() => lines$.count()).toBeGreaterThan(drawn);
@@ -253,8 +247,8 @@ test("loading earlier messages keeps the message being read where it was", async
 // A message is drawn as its author wrote it: a line break in it is a line break on screen, on
 // either side of the conversation.
 test("a message of two lines is drawn on two lines, mine and another person's", async ({ page }) => {
-  // The simulator says every message is the viewer's own, so another person's is added to the
-  // stream the page hears, after the history, the way the core would send it.
+  // The core can name nobody on the stage's open panel, so a line of somebody it named is added to
+  // the stream the page hears, after the history, the way the core would send it.
   await page.routeWebSocket(/\/api\/product\/stream/, (ws) => {
     const server = ws.connectToServer();
     server.onMessage((data) => {

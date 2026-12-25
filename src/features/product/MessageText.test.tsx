@@ -41,7 +41,7 @@ describe("a message in the thread", () => {
     const { container } = show({ text: "one\ntwo" });
     const p = [...container.querySelectorAll("p")].find((x) => x.textContent === "one\ntwo")!;
     expect(p.textContent).toBe("one\ntwo");
-    // The text keeps its newline; that the browser draws it as a line is checked in e2e/product.spec.ts.
+    // The text keeps its newline; that the browser draws it as a line is checked in e2e/stage/product.spec.ts.
   });
 
   it("shows markup in it as text", () => {

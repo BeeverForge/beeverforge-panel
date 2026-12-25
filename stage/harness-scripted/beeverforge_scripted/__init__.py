@@ -427,6 +427,9 @@ class ScriptedHarness(talk.Talks):
 
     def ask(self, *, sandbox: Any, workspace: Any, prompt: str, phase: str = "ask",
             system: str = "") -> AgentRunResult:
+        # A question to the tech lead chooses its answer as a message to the product role does.
+        if phase == "chat" and (answer := talk.asked(prompt)) is not None:
+            return answer
         name = outcome_of(prompt)
         outcome = _outcome(name)
         if outcome is None:

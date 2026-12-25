@@ -1,4 +1,5 @@
-"""What the scripted harness says in a conversation: the product role's answer to a person.
+"""What the scripted harness says in a conversation: the product role's answer to a person, and the
+tech lead's.
 
 THE CORE ASKS IT OF THE HARNESS AS A TURN OF A CONTINUING SESSION (`SessionTurn`, asked for with
 `converses`): the message, the session's name and home, and the command of the platform's own tool
@@ -16,8 +17,16 @@ THE ANSWERS (the table `TALKS`; adding one adds a row):
   proposes   a requirement kept for the person's yes (the tool `requirement`, `do: propose`).
 A name that is not in the table fails the turn, and the core says it could not answer.
 
-THE YES TO A PROPOSAL HAS NO ANSWER HERE. The core writes a requirement for a person on the
-product's own list, and the stage's panel is open: whoever calls it is nobody the core can name.
+THE ANSWER TO A PROPOSAL IS NOT REACHED FROM HERE. The core takes a yes or a no from a person it can
+name, and the stage's panel is open: whoever calls it is nobody, and is refused in a sentence.
+
+THE TECH LEAD IS ASKED ANOTHER WAY: one read-only question (`ask`, phase `chat`) and prose back. What
+it proposes, or has the operators told, it writes as a tag the core takes out of its answer
+(`techlead/conversation.py`). A question chooses with the same line (the table `ASKED`):
+  suggests   one action on the card the question names (`#12`): `resume`, which a held card takes.
+  notifies   what the question says, told to the operators: a question the factory asks on the line,
+             with two answers.
+A question with no line is not answered here: the harness has a sentence for it.
 """
 
 from __future__ import annotations
@@ -39,6 +48,10 @@ DEFAULT_TALK = "answers"
 
 #: How the core heads the person's words in what it hands the session: `[<when>, <who> writes.]`.
 WRITES = re.compile(r"^\[[^\]\n]* writes\.\]\n", re.MULTILINE)
+
+#: Where the core puts a person's question in what it hands the tech lead. The facts of the factory
+#: come after it, and can hold what was asked before.
+QUESTION = re.compile(r"^## Question\n(.*?)(?=\n\n## Current factory state\n|\Z)", re.MULTILINE | re.DOTALL)
 
 #: The sentences of `streams`, and how long passes before each.
 SENTENCES = tuple(
@@ -136,6 +149,36 @@ def _proposes(turn: Any) -> str:
     return (f"I propose this requirement: {PROPOSED['title']}. "
             + " ".join(f"{n}. {one}." for n, one in enumerate(PROPOSED["must_be_true"], 1))
             + " Shall I write it down?")
+
+
+def _suggests(question: str) -> str:
+    card = re.search(r"#([A-Za-z0-9._-]*[A-Za-z0-9])", question)
+    if card is None:
+        raise ValueError("a question that asks for a proposal names the card, as #12")
+    return (f"#{card[1]} is held, and the cause has passed: a fresh run would finish it. Shall I resume it?\n"
+            f"[[SUGGEST resume #{card[1]}]]")
+
+
+def _notifies(question: str) -> str:
+    return f"That is for the operators to settle.\n[[AVISO_OPERADORES: {question}]]"
+
+
+ASKED: dict[str, Callable[[str], str]] = {
+    "suggests": _suggests,
+    "notifies": _notifies,
+}
+
+
+def asked(prompt: str) -> AgentRunResult | None:
+    """The tech lead's answer to a question that chooses one, or None for a question that does not."""
+    question = QUESTION.search(prompt or "")
+    found = OUTCOME_LINE.search(question[1]) if question else None
+    if found is None:
+        return None
+    if found[1] not in ASKED:
+        return _ran(False, f"the scripted tech lead has no answer named {found[1]!r}; it has: "
+                           f"{', '.join(sorted(ASKED))}")
+    return _ran(True, ASKED[found[1]](" ".join(OUTCOME_LINE.sub("", question[1]).split())))
 
 
 TALKS: dict[str, Callable[[Any], str]] = {
