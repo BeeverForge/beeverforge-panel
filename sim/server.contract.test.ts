@@ -509,9 +509,10 @@ describe("simulator transport against the pinned contract", () => {
     expect(asked.status).toBe(200);
     expect(asked.body).toMatchObject({ ok: true, code: "", data: { project: "example" } });
     // The answer is the outcome's message, as the core's `_ask` returns it, and the conversation
-    // holds it in the same words (#262).
+    // holds it in the same words (#262). It need not be the last thing said: the tech lead's take on
+    // the parked decision is said on a timer, and may come between the question and this read.
     const thread = (await (await fetch(`${base}/api/v1/messages/example`)).json()) as { messages: { kind: string; text: string }[] };
-    expect(thread.messages.filter((m) => m.kind === "said").at(-1)?.text).toBe(asked.body.message);
+    expect(thread.messages.filter((m) => m.kind === "said").map((m) => m.text)).toContain(asked.body.message);
     const stopped = await act("stop", { ...card, reason: "contract test" });
     expect(stopped.status).toBe(200);
     expect(stopped.body).toMatchObject({ ok: true, code: "", data: card });
