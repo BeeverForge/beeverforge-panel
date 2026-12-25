@@ -16,6 +16,7 @@ interface Step {
   with?: Record<string, unknown>;
 }
 interface Job {
+  if?: string;
   strategy?: { "fail-fast"?: boolean; matrix?: { part?: number[] } };
   needs?: string[];
   steps: Step[];
@@ -42,6 +43,11 @@ describe("the required check", () => {
 
   it("waits for every other job of the workflow", () => {
     expect([...needs!].sort()).toEqual(Object.keys(jobs).filter((name) => name !== "check").sort());
+  });
+
+  // Without it a failed job skips `check`, and a required check that was skipped does not hold a merge.
+  it("runs whatever the jobs it waits for did", () => {
+    expect(jobs.check!.if).toBe("${{ always() }}");
   });
 
   it("is green when every job is", () => {
