@@ -7,12 +7,19 @@ recommends nothing because the prompt changed shape.
 """
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
 import beeverforge_scripted as scripted
+from beeverforge.contracts.handover import parse_proven_by
+from beeverforge.contracts.refinement import parse_missing_material
+from beeverforge.contracts.review import ReviewResult
+from beeverforge.review import settles
+from beeverforge_scripted import talk
 
 
 class RunCounting(unittest.TestCase):
@@ -88,8 +95,174 @@ class OutcomeLine(unittest.TestCase):
         self.assertEqual(scripted.outcome_of("## Objective\nx\nscripted-outcome: holds\n"), "holds")
 
     def test_every_named_outcome_is_in_the_table(self) -> None:
-        for name in ("delivers", "decides", "pauses", "holds", "hangs"):
+        for name in ("delivers", "flags", "rejects", "decides", "pauses", "holds", "fails", "refines", "hangs"):
             self.assertIn(name, scripted.OUTCOMES)
+
+
+class Shell:
+    """A box that runs the harness's command in a real repository of its own."""
+
+    def __init__(self, at: str) -> None:
+        self.at = at
+
+    def run(self, *, workspace, command, timeout):
+        done = subprocess.run(["sh", "-c", command], cwd=self.at, capture_output=True, text=True, timeout=timeout)
+        return done.returncode, done.stdout + done.stderr
+
+
+class InARepository(unittest.TestCase):
+    def setUp(self) -> None:
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.repo = Path(self.dir.name, "quarry-api")
+        self.repo.mkdir()
+        self.box = Shell(str(self.repo))
+        self.box.run(workspace=None, command="git init -q -b main", timeout=60)
+
+    def run_of(self, ticket: str = "#7", attempt: int = 1, decision: str = "") -> scripted.Run:
+        card = SimpleNamespace(id=ticket, acceptance_criteria=["the marker names the card", "a test covers it"])
+        return scripted.Run(self.box, None, SimpleNamespace(ticket=card, decision=decision), attempt)
+
+    def check(self) -> tuple[int, str]:
+        """The project's own check, as `make_a_project` in scripts/stage.bash declares it."""
+        return self.box.run(workspace=None, timeout=60,
+                            command="for t in tests/*.sh; do test ! -f $t || sh $t || exit 1; done")
+
+
+class Delivered(InARepository):
+    def test_each_criterion_is_given_the_test_the_change_adds_and_the_check_passes(self) -> None:
+        said = scripted.OUTCOMES["delivers"].execute(self.run_of())
+        self.assertTrue(said.ok)
+        self.assertEqual(parse_proven_by(said.raw_output), {1: ["tests/card-7.sh"], 2: ["tests/card-7.sh"]})
+        _, held = self.box.run(workspace=None, command="git ls-tree -r --name-only HEAD", timeout=60)
+        self.assertEqual(held.split(), ["scripted/card-7.txt", "tests/card-7.sh"])
+        self.assertEqual(self.check(), (0, ""))
+
+    def test_two_cards_change_no_file_in_common(self) -> None:
+        self.assertNotEqual(scripted.changed_file("#7"), scripted.changed_file("#8"))
+        self.assertNotEqual(scripted.test_file("#7"), scripted.test_file("#8"))
+
+    def test_the_answer_a_person_gave_is_in_the_change(self) -> None:
+        scripted.OUTCOMES["decides"].execute(self.run_of(decision="DECISION B"))
+        self.assertIn("DECISION B", (self.repo / "scripted/card-7.txt").read_text())
+
+
+class FailsTheCheck(InARepository):
+    def test_the_first_run_fails_the_check_and_prints_why(self) -> None:
+        scripted.OUTCOMES["fails"].execute(self.run_of())
+        code, said = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn(f"FAILED tests/card-7.sh - {scripted.FAILED_WHY}", said)
+
+    def test_a_run_after_a_retry_passes_it_on_the_same_branch(self) -> None:
+        scripted.OUTCOMES["fails"].execute(self.run_of())
+        scripted.OUTCOMES["fails"].execute(self.run_of(attempt=2))
+        self.assertEqual(self.check(), (0, ""))
+
+
+class CardOf(InARepository):
+    def test_two_projects_with_one_card_number_are_two_cards(self) -> None:
+        context = SimpleNamespace(ticket=SimpleNamespace(id="#7"))
+        self.assertEqual(scripted.card_of(self.box, None, context), "quarry-api#7")
+
+    def test_a_box_that_answers_nothing_is_a_card_of_no_project(self) -> None:
+        silent = SimpleNamespace(run=lambda **_: (0, ""))
+        self.assertEqual(scripted.card_of(silent, None, SimpleNamespace(ticket=SimpleNamespace(id="#7"))), "#7")
+
+
+CARD = "## Acceptance criteria\n- the marker names the card\n- a test covers it\n"
+
+
+def review_of(outcome: str) -> ReviewResult:
+    return ReviewResult(**json.loads(scripted.OUTCOMES[outcome].review(CARD).raw_output))
+
+
+class Reviews(unittest.TestCase):
+    def sent_back(self, review: ReviewResult):
+        """What the core would send back to the builder for this review, by its own rule."""
+        return settles.by_a_pass(SimpleNamespace(
+            review=review, protected_hits=[], floor_unreadable=False, diff_unreadable=False, proofs=[],
+            criteria=["the marker names the card", "a test covers it"], files_limited=False, named_tests=[]))
+
+    def test_every_criterion_is_answered(self) -> None:
+        for name in ("delivers", "flags", "rejects"):
+            self.assertEqual([a.criterion for a in review_of(name).acceptance],
+                             ["the marker names the card", "a test covers it"], name)
+
+    def test_flags_approves_with_findings_and_rejects_does_not(self) -> None:
+        flags, rejects = review_of("flags"), review_of("rejects")
+        self.assertEqual((flags.decision, rejects.decision), ("approved_with_findings", "rejected"))
+        self.assertEqual({f.severity for f in flags.findings}, {"low", "medium", "high"})
+        self.assertEqual([a.status for a in rejects.acceptance], ["failed", "passed"])
+
+    def test_the_core_sends_nothing_back_so_the_review_stands_at_the_gate(self) -> None:
+        # A pass sent for a finding pushes a new head, and the review of the one before it is then
+        # "out of date": the state these two outcomes exist to show would never be seen.
+        for name in ("flags", "rejects"):
+            self.assertIsNone(self.sent_back(review_of(name)), name)
+
+
+class Refines(unittest.TestCase):
+    def test_the_core_reads_what_the_card_lacks(self) -> None:
+        said = scripted.OUTCOMES["refines"].execute(SimpleNamespace())
+        self.assertEqual(parse_missing_material(said.raw_output).needed, "the list of colours the marker may name")
+
+
+class Talks(unittest.TestCase):
+    HANDED = ("[2026-12-24 10:00, ana writes.]\nPropose it.\nscripted-outcome: proposes\n\n"
+              "[2026-12-24 10:05, ana writes.]\n{}")
+
+    def test_the_latest_words_choose_the_answer(self) -> None:
+        self.assertEqual(talk.talk_of(self.HANDED.format("Slowly.\nscripted-outcome: streams")), "streams")
+
+    def test_a_line_in_an_earlier_message_chooses_nothing(self) -> None:
+        self.assertEqual(talk.talk_of(self.HANDED.format("How is it going?")), "answers")
+
+    def test_the_answer_quotes_the_words_and_not_the_line(self) -> None:
+        self.assertEqual(talk.words_of(self.HANDED.format("How is\nit going?\nscripted-outcome: answers")), "How is it going?")
+
+    def turn(self, message: str, **more) -> SimpleNamespace:
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        return SimpleNamespace(message=message, home=home.name, session="s1", **more)
+
+    def test_a_session_answered_once_is_remembered(self) -> None:
+        harness, turn = scripted.build(), self.turn("Hello")
+        self.assertFalse(harness.remembers(home=Path(turn.home), session="s1"))
+        self.assertEqual(harness.converse(turn, sandbox=None, workspace=None).summary, "Scripted answer to: Hello")
+        self.assertTrue(harness.remembers(home=Path(turn.home), session="s1"))
+
+    def test_a_name_nobody_defined_fails_the_turn_and_says_which_there_are(self) -> None:
+        said = scripted.build().converse(self.turn("x\nscripted-outcome: nonsense"), sandbox=None, workspace=None)
+        self.assertFalse(said.ok)
+        self.assertIn("answers, proposes, streams", said.summary)
+
+    def server(self, answer: str) -> tuple[str, ...]:
+        """A tool server that keeps what it is asked beside it, and answers every call with `answer`."""
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        self.asked = Path(home.name, "asked")
+        return (sys.executable, "-I", "-c", (
+            "import json, sys\n"
+            "for line in sys.stdin:\n"
+            "    ask = json.loads(line)\n"
+            f"    open({str(self.asked)!r}, 'a').write(line)\n"
+            f"    result = {answer} if ask['method'] == 'tools/call' else {{}}\n"
+            "    print(json.dumps({'jsonrpc': '2.0', 'id': ask['id'], 'result': result}), flush=True)\n"))
+
+    def test_a_proposal_is_kept_through_the_platforms_tool(self) -> None:
+        tools = self.server("{'content': [{'type': 'text', 'text': 'kept as S1'}]}")
+        said = scripted.build().converse(self.turn("x\nscripted-outcome: proposes", tools=tools), sandbox=None, workspace=None)
+        self.assertTrue(said.ok, said.summary)
+        call = json.loads(self.asked.read_text().splitlines()[-1])["params"]
+        self.assertEqual((call["name"], call["arguments"]["do"], call["arguments"]["title"]),
+                         ("requirement", "propose", talk.PROPOSED["title"]))
+
+    def test_a_tool_that_refuses_fails_the_turn_in_its_own_words(self) -> None:
+        tools = self.server("{'isError': True, 'content': [{'type': 'text', 'text': 'not now'}]}")
+        said = scripted.build().converse(self.turn("x\nscripted-outcome: proposes", tools=tools), sandbox=None, workspace=None)
+        self.assertFalse(said.ok)
+        self.assertIn("not now", said.summary)
 
 
 class Hangs(unittest.TestCase):
