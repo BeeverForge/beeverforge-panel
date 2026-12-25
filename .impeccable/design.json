@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-14T17:43:05Z",
+  "generatedAt": "2026-12-25T23:29:48Z",
   "title": "Design System: BeeverForge Panel",
   "extensions": {
     "colorMeta": {
@@ -52,7 +52,7 @@
     },
     "shadows": [
       { "name": "card-edge", "value": "0 1px 0 rgb(0 0 0 / 0.25)", "purpose": "The paper edge under kanban cards and ask strips; not a lift." },
-      { "name": "lift", "value": "0 14px 30px -12px rgb(0 0 0 / 0.7), 0 4px 10px -4px rgb(0 0 0 / 0.5)", "purpose": "The red plate at rest and the floating jump-to-newest pill. Light theme: 0 14px 30px -14px rgb(31 31 36 / 0.28), 0 4px 10px -6px rgb(31 31 36 / 0.18)." },
+      { "name": "lift", "value": "0 14px 30px -12px rgb(0 0 0 / 0.7), 0 4px 10px -4px rgb(0 0 0 / 0.5)", "purpose": "The red plate at rest and the floating jump-to-newest pills, over a log's feed and the product conversation. Light theme: 0 14px 30px -14px rgb(31 31 36 / 0.28), 0 4px 10px -6px rgb(31 31 36 / 0.18)." },
       { "name": "pop", "value": "0 24px 60px -18px rgb(0 0 0 / 0.75), 0 8px 18px -8px rgb(0 0 0 / 0.5)", "purpose": "Dialogs, drawers, the command palette, toasts and a dragged board card. Light theme: 0 24px 60px -20px rgb(31 31 36 / 0.32), 0 8px 18px -10px rgb(31 31 36 / 0.18)." },
       { "name": "plate-focus", "value": "var(--shadow-pop), 0 0 0 2px color-mix(in srgb, var(--plate-text) 40%, transparent)", "purpose": "The plate while it holds focus; the rest of the cabinet dims instead of the plate glowing." },
       { "name": "focus-ring", "value": "outline: 2px solid var(--focus); outline-offset: 2px", "purpose": "Every keyboard focus; inputs use offset 0 with the border cleared." }
@@ -64,16 +64,20 @@
       { "name": "card-travel", "value": "spring(stiffness 420, damping 38, mass 0.9)", "purpose": "A card moving to the next station's pigeonhole as one shared layout, when the server says it moved." },
       { "name": "plate-turn", "value": "rotateX(-70deg) to 0, spring(stiffness 300, damping 30)", "purpose": "The held card's ask turning over to its red reverse." },
       { "name": "work-blink", "value": "opacity 1 to 0.25, 1.6s ease-in-out infinite", "purpose": "The running card's foot dot and the line page's current station mark." },
+      { "name": "caret", "value": "opacity 1 to 0, 1s steps(1) infinite", "purpose": "The caret after the last word of an answer still being written." },
+      { "name": "typing-dots", "value": "translateY(-4px) at 30%, 1.2s ease-in-out infinite, each dot 0.15s after the last", "purpose": "The three dots beside what the role is doing, before its first word." },
       { "name": "shimmer", "value": "background-position sweep, 1.4s linear infinite", "purpose": "Loading skeletons; the only gradient in the system." },
       { "name": "answer-focus", "value": "opacity 0.42, saturate(0.6) over dur-2", "purpose": "Every other cabinet row steps back while the plate holds focus." },
-      { "name": "reduced-motion", "value": "prefers-reduced-motion: reduce", "purpose": "Card travel, plate turn, blink and shimmer stop; transitions collapse to 0.01ms." }
+      { "name": "reduced-motion", "value": "prefers-reduced-motion: reduce", "purpose": "Card travel, plate turn, blink, caret, typing dots and shimmer stop; transitions collapse to 0.01ms." }
     ],
     "breakpoints": [
+      { "name": "room-rail", "value": "1280px" },
       { "name": "stack", "value": "1180px" },
       { "name": "topbar-icons", "value": "1100px" },
       { "name": "cabinet-fold", "value": "900px" },
       { "name": "single-column", "value": "760px" },
       { "name": "compact", "value": "700px" },
+      { "name": "line-bar", "value": "420px" },
       { "name": "minimum", "value": "320px" }
     ]
   },
@@ -173,6 +177,27 @@
       "description": "A ticket on the board: cream stock with a 3px band in its column's state colour, on an ink column that carries no band.",
       "html": "<div class='ds-bc-col'><button class='ds-bc' data-tone='done'><span class='ds-bc-top'><b>#7</b><span>3 hours ago</span></span><span class='ds-bc-title'>Add VAT number validation for EU customers</span></button><button class='ds-bc'><span class='ds-bc-top'><b>#4</b><span>3 hours ago</span></span><span class='ds-bc-title'>Show the posting period on every journal entry</span></button></div>",
       "css": ".ds-bc-col { display: flex; flex-direction: column; gap: 6px; width: 190px; padding: 10px; background: var(--cabinet, #1f1f24); border: 1px solid var(--rule, #2f2f37); border-radius: var(--r-3, 6px); } .ds-bc { --tone: var(--slot, #3d3d46); display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 8px 10px 9px; border: 0; border-top: 3px solid var(--tone); border-radius: 0 0 var(--r-1, 3px) var(--r-1, 3px); background: var(--card, #faf9f6); color: var(--card-ink, #1f1f24); font-family: var(--font, 'Archivo Variable', Archivo, ui-sans-serif, system-ui, sans-serif); font-stretch: 84%; font-variant-numeric: tabular-nums; text-align: left; cursor: grab; } .ds-bc[data-tone='progress'] { --tone: var(--run, #d4a24c); } .ds-bc[data-tone='needs'] { --tone: var(--alarm, #f47870); } .ds-bc[data-tone='done'] { --tone: var(--ok, #3ddc84); } .ds-bc:hover { box-shadow: 0 0 0 1px var(--rule-strong, #4a4a53); } .ds-bc:focus-visible { outline: 2px solid var(--focus, #72b6ff); outline-offset: 2px; } .ds-bc-top { display: flex; justify-content: space-between; font-size: 11px; color: var(--card-3, #68665e); } .ds-bc-top b { font-weight: 700; color: var(--card-2, #4b4942); } .ds-bc-title { font-size: 13px; font-weight: 600; line-height: 1.25; }"
+    },
+    {
+      "name": "Answer Being Written",
+      "kind": "custom",
+      "description": "The role's bubble while it works: what it is doing with three dots, then its words as they come with a caret after the last one. A dropped connection leaves what was read, with no caret.",
+      "html": "<div class='ds-thread'><div class='ds-bubble' role='group' aria-label='Nina is answering' aria-busy='true'><span class='ds-speaker'>Nina</span><p class='ds-stage'>Nina is reading the board<span class='ds-typing' aria-hidden='true'><i></i><i></i><i></i></span></p></div><div class='ds-bubble' role='group' aria-label='Nina is answering' aria-busy='true'><span class='ds-speaker'>Nina · answering…</span><div class='ds-said'><p>Two cards are waiting on the same review<span class='ds-caret' aria-hidden='true'></span></p></div></div><div class='ds-bubble' role='group' aria-label='What Nina had written so far'><span class='ds-speaker'>Nina · not finished</span><div class='ds-said'><p>Two cards are waiting on</p></div></div></div>",
+      "css": ".ds-thread { display: flex; flex-direction: column; gap: 14px; width: 400px; padding: 20px 24px; background: var(--ground, #151518); font-family: var(--font, 'Archivo Variable', Archivo, ui-sans-serif, system-ui, sans-serif); } .ds-bubble { display: flex; flex-direction: column; align-self: flex-start; gap: 4px; max-width: min(640px, 82%); } .ds-speaker { font-size: 12px; font-weight: 600; color: var(--text-2, #b6b5af); } .ds-stage { display: flex; align-items: center; gap: 8px; margin: 0; padding: 12px 14px; background: var(--cabinet, #1f1f24); border: 1px solid var(--rule, #2f2f37); border-radius: 4px 12px 12px 12px; font-size: 13px; color: var(--text-2, #b6b5af); } .ds-said { padding: 12px 14px; background: var(--cabinet, #1f1f24); border: 1px solid var(--rule, #2f2f37); border-radius: 4px 12px 12px 12px; font-size: 14px; line-height: 1.55; color: var(--text, #faf9f6); overflow-wrap: anywhere; } .ds-said p { margin: 0; } .ds-caret { display: inline-block; width: 0.5em; height: 1.05em; margin-left: 2px; vertical-align: -0.15em; background: var(--text-2, #b6b5af); animation: ds-caret 1s steps(1) infinite; } @keyframes ds-caret { 50% { opacity: 0; } } .ds-typing { display: inline-flex; gap: 3px; } .ds-typing i { width: 4px; height: 4px; border-radius: 50%; background: var(--text-3, #8e8d95); animation: ds-hop 1.2s ease-in-out infinite; } .ds-typing i:nth-child(2) { animation-delay: 0.15s; } .ds-typing i:nth-child(3) { animation-delay: 0.3s; } @keyframes ds-hop { 30% { transform: translateY(-4px); background: var(--text-2, #b6b5af); } } @media (prefers-reduced-motion: reduce) { .ds-caret, .ds-typing i { animation: none; } }"
+    },
+    {
+      "name": "Jump To Newest Pill",
+      "kind": "button",
+      "description": "Floats over the end of the product conversation for a reader who scrolled up: one line, on Raised Ink with the Lift shadow. It says so when the role is still answering.",
+      "html": "<div class='ds-newest-box'><button type='button' class='ds-newest'><svg width='14' height='14' viewBox='0 0 16 16' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M8 3v10'/><path d='m4 9 4 4 4-4'/></svg>Nina is still answering · Jump to the newest</button></div>",
+      "css": ".ds-newest-box { position: relative; width: 400px; height: 90px; background: var(--ground, #151518); } .ds-newest { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 28px); min-height: 32px; padding: 0 14px 0 12px; border: 1px solid var(--rule-strong, #4a4a53); border-radius: var(--r-pill, 999px); background: var(--raised, #26262c); color: var(--text, #faf9f6); box-shadow: var(--shadow-lift, 0 14px 30px -12px rgb(0 0 0 / 0.7), 0 4px 10px -4px rgb(0 0 0 / 0.5)); font-family: var(--font, 'Archivo Variable', Archivo, ui-sans-serif, system-ui, sans-serif); font-size: 12px; font-weight: 600; cursor: pointer; } .ds-newest svg { flex: none; } .ds-newest:focus-visible { outline: 2px solid var(--focus, #72b6ff); outline-offset: 2px; }"
+    },
+    {
+      "name": "Product Dock",
+      "kind": "custom",
+      "description": "The way to the product role from a project's other pages: a 32px icon button in the top bar, with no count, that opens the product room's own conversation in a 400px drawer from the right.",
+      "html": "<div class='ds-dock'><button type='button' class='ds-dock-btn' aria-haspopup='dialog' aria-label='Ask the product' title='Ask the product'><svg width='15' height='15' viewBox='0 0 16 16' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M3 3.5h10v7H8l-3 2.5v-2.5H3z'/></svg></button><section class='ds-dock-drawer' aria-label=\"acme's product\"><header class='ds-dock-top'><b>acme's product</b><button type='button' class='ds-dock-close' aria-label='Close'><svg width='14' height='14' viewBox='0 0 16 16' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='m4 4 8 8'/><path d='m12 4-8 8'/></svg></button></header><p class='ds-dock-desc'>Talk to the product role from this page</p><div class='ds-dock-head'><b>Project room</b><span class='ds-dock-scope'>Shared</span><div class='ds-dock-choice' role='group' aria-label='Which conversation'><button type='button' class='ds-dock-pick' aria-pressed='true'>Room</button><button type='button' class='ds-dock-pick' aria-pressed='false'>Yours</button></div></div></section></div>",
+      "css": ".ds-dock { display: flex; align-items: flex-start; gap: 24px; padding: 12px; background: var(--ground, #151518); color: var(--text, #faf9f6); font-family: var(--font, 'Archivo Variable', Archivo, ui-sans-serif, system-ui, sans-serif); } .ds-dock-btn { display: grid; flex: none; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--rule, #2f2f37); border-radius: var(--r-3, 6px); background: none; color: var(--text-2, #b6b5af); cursor: pointer; } .ds-dock-btn:hover { color: var(--text, #faf9f6); border-color: var(--rule-strong, #4a4a53); } .ds-dock-drawer, .ds-dock-head { box-sizing: border-box; } .ds-dock-drawer { width: 400px; min-height: 220px; background: var(--raised, #26262c); border-left: 1px solid var(--rule-strong, #4a4a53); box-shadow: var(--shadow-pop, 0 24px 60px -18px rgb(0 0 0 / 0.75), 0 8px 18px -8px rgb(0 0 0 / 0.5)); } .ds-dock-top { display: flex; align-items: center; gap: 12px; padding: 16px 16px 0 20px; } .ds-dock-top b { flex: 1; } .ds-dock-top b, .ds-dock-head b { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; } .ds-dock-close { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-2, 5px); background: none; color: var(--text-2, #b6b5af); cursor: pointer; } .ds-dock-close:hover { color: var(--text, #faf9f6); background: color-mix(in srgb, var(--text, #faf9f6) 8%, transparent); } .ds-dock-desc { margin: 0; padding: 6px 20px 0; color: var(--text-2, #b6b5af); font-size: 13px; line-height: 1.5; } .ds-dock-head { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 16px 6px 24px; border-bottom: 1px solid var(--rule, #2f2f37); } .ds-dock-scope { padding: 1px 8px; border: 1px solid var(--rule-strong, #4a4a53); border-radius: var(--r-pill, 999px); font-size: 11px; color: var(--text-2, #b6b5af); } .ds-dock-choice { display: flex; gap: 4px; margin-left: auto; } .ds-dock-pick { height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-3, 6px); background: none; color: var(--text-2, #b6b5af); font-family: inherit; font-size: 13px; font-weight: 500; cursor: pointer; } .ds-dock-pick:hover { color: var(--text, #faf9f6); background: color-mix(in srgb, var(--text, #faf9f6) 6%, transparent); } .ds-dock-pick[aria-pressed='true'] { color: var(--text, #faf9f6); background: color-mix(in srgb, var(--text, #faf9f6) 9%, transparent); } .ds-dock-btn:focus-visible, .ds-dock-close:focus-visible, .ds-dock-pick:focus-visible { outline: 2px solid var(--focus, #72b6ff); outline-offset: 2px; }"
     }
   ],
   "narrative": {
@@ -196,7 +221,9 @@
       { "name": "The Printed Band Rule", "body": "A printed top band belongs to cream card stock only: the kanban card 5px, the line page's current station 4px, the board card and the ask strip 3px. Its top corners are square (radius 0 0 r r). Ink containers (board columns, panels, Needs you items, requirement cards) carry no band.", "section": "shapes" },
       { "name": "The Dashed Means Empty Rule", "body": "A dashed edge marks an empty slot: an idle line, an empty board column, an honest empty note. Anything real, including an unread error, gets a solid edge.", "section": "shapes" },
       { "name": "The Three Tiers Rule", "body": "Primary decides, plain redirects, quiet ends or dismisses. No fourth tier and no coloured buttons; an ask's answers keep these tiers on ink, on the plate and on stock.", "section": "components" },
-      { "name": "The Answer In Place Rule", "body": "Answers are drawn on the ask itself (the plate, the strip, the Needs you item, the line page) with the same buttons in the same order; answering never opens another page.", "section": "components" }
+      { "name": "The Answer In Place Rule", "body": "Answers are drawn on the ask itself (the plate, the strip, the Needs you item, the line page) with the same buttons in the same order; answering never opens another page.", "section": "components" },
+      { "name": "The Named Tile Rule", "body": "A census tile never stands alone: every group is named under its tiles in words, and stopped is an outline where need you is filled, because gold and the two coral states are not told apart by colour alone.", "section": "components" },
+      { "name": "The Line Speaks For Itself Rule", "body": "The floor's verdict speaks for the factory. A cause the server ties to a line is said on that line's row and in Needs you; the verdict names the line as a tag and does not write its sentence again.", "section": "components" }
     ],
     "dos": [
       "Do put each live card in the slot of the station it is at, as cream stock with a 5px gold band, number and cost on top, title, one detail line, and the station time and run time right-aligned in the foot.",
@@ -205,7 +232,7 @@
       "Do fill the checked switch, the selected tab and the primary button with the text colour (cream on dark, ink on light).",
       "Do draw unread as a sentence in a solid coral note and empty as a dashed slot with a sentence; never let one look like the other.",
       "Do keep tabular numerals and right-aligned times, and use the one 16px, 1.5px-stroke icon set inline.",
-      "Do stop card travel, the plate's turn, the blinking dot and the shimmer under reduced motion."
+      "Do stop card travel, the plate's turn, the blinking dot, the caret and the shimmer under reduced motion."
     ],
     "donts": [
       "Don't use gold for anything but a moving card: not for warnings, selections, highlights, findings, chart strokes, chat tints or switch states.",
@@ -216,5 +243,6 @@
       "Don't fall back to a status table with pills and a separate inbox that sends the operator elsewhere to answer.",
       "Don't load fonts or icons from another host; Archivo Variable and the icon set are bundled."
     ]
-  }
+  },
+  "designMdFingerprint": { "algorithm": "sha256", "normalization": "lf-v1", "digest": "3f96d92d6a66027ea2b1bb27b65d28b6a1234d2be4f7177b6ea3ccd090bd0218" }
 }
