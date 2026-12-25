@@ -163,20 +163,22 @@ make_the_deployment() {
     -e "s#^TEMPORAL_UI_URL=.*#TEMPORAL_UI_URL=http://127.0.0.1:$ui_port#" \
     -e "s#^BEEVERFORGE_PANEL_URL=.*#BEEVERFORGE_PANEL_URL=http://127.0.0.1:$api_port#" \
     "$env_file"
-  printf 'BEEVERFORGE_HARNESS_%s=scripted\n' EXECUTOR REVIEWER TECHLEAD PRODUCT >> "$env_file"
+  {
+    printf 'BEEVERFORGE_HARNESS_%s=scripted\n' EXECUTOR REVIEWER TECHLEAD PRODUCT
 
-  # HOW LONG A JOB MAY RUN AT NO GATE before the core calls it stuck: 36 seconds, so a spec can see
-  # one. The slowest honest pass the stage makes takes about a second. The core counts from the
-  # job's start, parks included: a spec that answers a parked job has to end within the limit.
-  printf 'BEEVERFORGE_STUCK_AFTER_HOURS=0.01\n' >> "$env_file"
+    # HOW LONG A JOB MAY RUN AT NO GATE before the core calls it stuck: 36 seconds, so a spec can see
+    # one. The slowest honest pass the stage makes takes about a second. The core counts from the
+    # job's start, parks included: a spec that answers a parked job has to end within the limit.
+    printf 'BEEVERFORGE_STUCK_AFTER_HOURS=0.01\n'
 
-  # HOW MANY JOBS WORK AT ONCE, over every project: a lane of one card for each project (the core's
-  # default), and none waiting for another project's. The core's own default is one job in all.
-  # BEEVERFORGE_STATE_DIR is left unset on purpose. With a directory it can write, the core notes the
-  # place it gives a started job and keeps the note for up to three minutes unless a later count sees
-  # the job at work (`runtime/lane_places.py`, GIVEN_FOR). The stage's jobs end in seconds, so the
-  # note outlived them and held the project's lane (measured). Unset, the running jobs are counted.
-  printf 'BEEVERFORGE_MAX_CONCURRENT_JOBS=6\n' >> "$env_file"
+    # HOW MANY JOBS WORK AT ONCE, over every project: a lane of one card for each project (the core's
+    # default), and none waiting for another project's. The core's own default is one job in all.
+    # BEEVERFORGE_STATE_DIR is left unset on purpose. With a directory it can write, the core notes the
+    # place it gives a started job and keeps the note for up to three minutes unless a later count sees
+    # the job at work (`runtime/lane_places.py`, GIVEN_FOR). The stage's jobs end in seconds, so the
+    # note outlived them and held the project's lane (measured). Unset, the running jobs are counted.
+    printf 'BEEVERFORGE_MAX_CONCURRENT_JOBS=6\n'
+  } >> "$env_file"
 
   make_a_project "$project" ''
 
@@ -219,6 +221,8 @@ make_a_project() {
   git -C "$repo" add README.md
   git -C "$repo" commit -q -m "Start the $name project"
   stage_run beeverforge project init "$name" "$repo" >/dev/null
+  # `$t` is the manifest's own: the shell that runs the check expands it.
+  # shellcheck disable=SC2016
   sed -i 's#^  test: "python -m unittest"#  test: "for t in tests/*.sh; do test ! -f $t || sh $t || exit 1; done"#' "$manifest"
   grep -q '^  test: "for t in tests/' "$manifest" || die "the scaffolded manifest of $name has no placeholder test command to replace"
   grep -q '^merge_policy: human$' "$manifest" || die "the scaffolded manifest of $name does not say merge_policy: human"
