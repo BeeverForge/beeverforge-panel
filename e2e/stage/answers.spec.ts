@@ -25,7 +25,9 @@ test("a person can have a pull request reviewed again", async ({ page, request, 
   // The change was read a second time, and the gate is the person's again with a verdict beside it.
   await expect.poll(async () => (await journal(request, card)).filter((e) => e.kind === "review").length, { timeout: 60_000 }).toBe(2);
   await expect.poll(async () => (await inboxItem(request, card))?.review?.word, { timeout: 60_000 }).toBe("Review approved it, with flags");
-  await expect(ask.getByRole("button", { name: "Merge", exact: true })).toBeVisible();
+  // The scripted review takes about a second, and the engine's stream looks every two. When it saw
+  // nothing move, the page asks again 20 s after the answer (features/answer/useAnswer.ts).
+  await expect(ask.getByRole("button", { name: "Merge", exact: true })).toBeVisible({ timeout: 30_000 });
 });
 
 test("a person can send a pull request back with what should change", async ({ page, request, stage }) => {

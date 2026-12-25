@@ -23,10 +23,22 @@ function useRun<V extends Target>(label: (v: V) => string, send: (v: V) => Promi
     onMutate: (v: V) => usePending.getState().start(jobKey(v.project, v.issue), label(v)),
     onSuccess: (out, v) => {
       toast.ok(`${v.project} #${v.issue}`, out?.message || label(v));
-      void client.invalidateQueries({ queryKey: keys.inbox });
-      void client.invalidateQueries({ queryKey: ["floor"] });
-      // The frame that confirms it clears the card; this is the backstop if none comes.
-      window.setTimeout(() => usePending.getState().clear(jobKey(v.project, v.issue)), 20_000);
+      const read = () => {
+        void client.invalidateQueries({ queryKey: keys.inbox });
+        void client.invalidateQueries({ queryKey: ["floor"] });
+      };
+      read();
+      // The frame that confirms it clears the card and asks these reads again; this is the backstop if
+      // none comes. None does when the job is back where it stood before the stream looked again: it
+      // looks every 2 s and says only what changed. The reads above may then have been answered while
+      // the answer was carried out, and "Nothing needs you" would stand beside a card that asks (#510).
+      const key = jobKey(v.project, v.issue);
+      const sent = usePending.getState().byJob[key];
+      window.setTimeout(() => {
+        if (!sent || usePending.getState().byJob[key] !== sent) return;
+        usePending.getState().clear(key);
+        read();
+      }, 20_000);
     },
     onError: (e, v) => {
       usePending.getState().clear(jobKey(v.project, v.issue));
