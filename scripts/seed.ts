@@ -55,7 +55,18 @@ for (const project of PROJECTS) {
     repo_path: `${repos}/${project.name}`,
   });
   console.log(`${project.name}: ${String(init.message).split(";")[0]}`);
+}
 
+// BEFORE ANY CARD: the core takes a file's `accepted` only once per product, the first time it reads
+// its requirements, into a record of its own; after that the file's line is not trusted
+// (BeeverForge/beeverforge-oss#238). A card written first is such a read, of an empty repository, and
+// every requirement committed afterwards reads as proposed.
+const reqs = spawnSync(process.execPath, [resolve(here, "rig.mjs"), "requirements"], { encoding: "utf8" });
+process.stdout.write(reqs.stdout);
+if (reqs.status !== 0) throw new Error(`the requirements could not be committed: ${reqs.stderr}`);
+
+for (const project of PROJECTS) {
+  console.log(`${project.name}:`);
   const board = await read<{ cards: { ref: string; title: string }[] | null }>(
     `/api/v1/board/${encodeURIComponent(project.name)}`,
   );
@@ -84,9 +95,5 @@ for (const project of PROJECTS) {
   });
   if (!res.ok) throw new Error(`pickup for ${project.name} answered ${res.status}`);
 }
-
-const reqs = spawnSync(process.execPath, [resolve(here, "rig.mjs"), "requirements"], { encoding: "utf8" });
-process.stdout.write(reqs.stdout);
-if (reqs.status !== 0) throw new Error(`the requirements could not be committed: ${reqs.stderr}`);
 
 console.log("seeded. Start the simulator and the panel with: npm start");
