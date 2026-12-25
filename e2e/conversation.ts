@@ -1,10 +1,10 @@
-// The product conversation, for tests that need a hand on it: its socket passed through to the
-// simulator, which plays the product role (docs/DEVELOPMENT.md, "The test bed").
+// The product conversation, for tests that need a hand on it: its socket passed through to the core
+// of the stage (stage/README.md), whose product role is the scripted harness.
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
 
 export type Frame = Record<string, unknown>;
 
-/** The product conversation's socket, passed through to the simulator. A test can change or hold
+/** The product conversation's socket, passed through to the core. A test can change or hold
  *  back a frame either way, tell the page what the server did not, and drop the connection the way a
  *  network does, after which the page opens another and catches up. */
 export async function productStream(page: Page) {
@@ -60,6 +60,113 @@ export async function productStream(page: Page) {
       return s.histories.at(-1)!;
     },
   });
+}
+
+type Stream = Awaited<ReturnType<typeof productStream>>;
+
+/** Holds the page at the first stage the core tells of a turn, which the next replaces within a
+ *  second or so, until the test has read it there. Set before the message is sent. */
+export function firstStage(stream: Stream) {
+  const through = stream.toPage;
+  const held: Frame[] = [];
+  let stage = "";
+  stream.toPage = (f) => {
+    if (stage && (f.kind === "presence" || f.kind === "reply_partial")) return (held.push(f), null);
+    if (f.kind === "presence" && f.stage) stage = String(f.stage);
+    return through(f);
+  };
+  return {
+    async words() {
+      await expect.poll(() => stage, { message: "the server never said what the role is doing" }).not.toBe("");
+      return stage;
+    },
+    release() {
+      stream.toPage = through;
+      for (const f of held) stream.tell(f);
+    },
+  };
+}
+
+/** Has `lines` said in the project's room, and written in its history. IN THE ROOM, because a line
+ *  there that does not name the role is kept as a line of its own and answered by nobody; what is sent
+ *  together to the role is joined into one turn. A SOCKET A LINE, because the core takes a socket's
+ *  lines one after another: so their order is the core's, not the order given. SOME AT A TIME, so each
+ *  is still in the newest page of the history, forty lines, when it is looked for there. */
+export async function sayInRoom(page: Page, product: string, lines: string[]) {
+  await page.goto(`/p/${product}/product`);
+  for (let at = 0; at < lines.length; at += 15) {
+    await page.evaluate(
+      ({ product, lines }) =>
+        Promise.all(
+          lines.map(
+            (text) =>
+              new Promise<void>((kept, failed) => {
+                const url = new URL("/api/product/stream", location.href);
+                url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+                const socket = new WebSocket(url);
+                const read = () => socket.send(JSON.stringify({ kind: "subscribe", project: product, room: true }));
+                let sent = false;
+                socket.onopen = read;
+                socket.onclose = () => failed(new Error(`the room was closed before it held "${text}"`));
+                socket.onmessage = ({ data }) => {
+                  const f = JSON.parse(String(data)) as { kind: string; ok?: boolean; text?: string; turns?: { text: string }[] };
+                  if (f.kind === "ack" && !f.ok) failed(new Error(`the room did not take "${text}": ${f.text}`));
+                  if (f.kind !== "history") return;
+                  if (f.turns?.some((t) => t.text === text)) {
+                    kept();
+                    socket.close();
+                    return;
+                  }
+                  if (!sent) socket.send(JSON.stringify({ kind: "say", id: crypto.randomUUID(), text }));
+                  sent = true;
+                  setTimeout(read, 300);
+                };
+              }),
+          ),
+        ),
+      { product, lines: lines.slice(at, at + 15) },
+    );
+  }
+}
+
+/** A proposal that waits for the person's answer, HELD BY THE TEST IN THE CORE'S PLACE. The core
+ *  offers its buttons to a person it can name and takes the yes from an approver of the product; the
+ *  stage's panel is open, so whoever asks is nobody, and what the role proposes there is agreed to by
+ *  typing. Told in the core's shapes: what waits, in its own frame and in each history
+ *  (`api/product_chat.py::staged_for`); the outcome of `product_answer`; and, after a yes, the click
+ *  and the reply to it in the histories that follow. A no is recorded nowhere. */
+export function aProposal() {
+  const token = `e2e|${Date.now().toString(16)}`;
+  let waits: Frame | null = { token, approve: "Confirm and record", reject: "Do not record", proposal: null };
+  const recorded: Frame[] = [];
+  const SAID = { approve: "Recorded: a proposed requirement.", reject: "Right, I've dropped the proposal. Nothing was recorded." };
+  return {
+    /** What the page is told of each answer. */
+    SAID,
+    /** Has it wait on this page. Two pages given the same one share it, as two tabs do. */
+    async on(page: Page, stream: Stream) {
+      const through = stream.toPage;
+      stream.toPage = (f) => {
+        const out = through(f);
+        return out?.kind === "history" ? { ...out, staged: waits, turns: [...(out.turns as Frame[]), ...recorded] } : out;
+      };
+      await page.route("**/api/act/product_answer", async (route) => {
+        const { params } = route.request().postDataJSON() as { params: { token: string; answer: "approve" | "reject"; message_id: string } };
+        // Any other proposal is the core's to answer.
+        if (params.token !== token) return route.continue();
+        waits = null;
+        if (params.answer === "approve") {
+          const ts = new Date().toISOString();
+          recorded.push(
+            { role: "person", actor: "ana", text: "sim", ts, id: params.message_id, in_reply_to: "", mine: true },
+            { role: "agent", actor: "Nina", text: SAID.approve, ts, id: "", in_reply_to: params.message_id, mine: false },
+          );
+        }
+        await route.fulfill({ json: { ok: true, message: SAID[params.answer], code: "", data: {} } });
+      });
+      if (stream.route) stream.tell({ kind: "staged", staged: waits });
+    },
+  };
 }
 
 /** A conversation of its own, so no other test's lines or proposals are in it. */

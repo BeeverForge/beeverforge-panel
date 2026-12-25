@@ -1,37 +1,45 @@
 // A proposal waiting for a person's yes, and the answer to it: in the product room and in a line's
 // tech lead. These carry the promises the core's guards hold `panel.html` to (#16, slice a); each
-// test names the core's file it carries. The product role's replies are the simulator's
-// (docs/DEVELOPMENT.md, "The test bed"), which records a click as the core does and sends no frame for it.
-import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
-import { bubbles, type Frame, newConversation as opened, productStream } from "./conversation";
-import { simLive, simSpeed, simStage } from "./sim";
+// test names the core's file it carries. The tech lead's proposal and its question are the core's own,
+// asked for in the words the scripted harness answers so (stage/README.md). THE PRODUCT ROOM'S PROPOSAL
+// IS HELD BY THE TEST, and so are the yes and the no to it (`aProposal`): the core offers its buttons to
+// a person it can name, and the stage's panel is open. What the click sends, and what the page does with
+// the answer and with the history after it, is what these tests hold.
+import { type APIRequestContext, type Page } from "@playwright/test";
+import { expect } from "../test";
+import { aProposal, bubbles, type Frame, newConversation as opened, productStream } from "../conversation";
+import { act, outcomeLine, test } from "./stage";
 
 const PRODUCT = "tidepool-mobile";
-const ASK = "I need the trail list to show which trails close today.";
 const newConversation = (page: Page) => opened(page, PRODUCT);
 
-async function stageAProposal(page: Page) {
-  const box = page.getByLabel(/^Message /);
-  await box.fill(ASK);
-  await box.press("Enter");
+/** A proposal that waits in the conversation just opened, on the page as its two buttons. */
+async function stageAProposal(page: Page, stream: Awaited<ReturnType<typeof productStream>>) {
+  const proposal = aProposal();
+  await proposal.on(page, stream);
+  // The last connection opened has been handed its history: none is on its way to change what waits.
+  await expect.poll(() => stream.connections > 0 && stream.historyOn === stream.connections).toBe(true);
   const waiting = page.getByRole("group", { name: "Waiting for your answer" });
-  await expect(waiting).toBeVisible({ timeout: 20_000 });
-  return waiting;
+  await expect(waiting).toBeVisible();
+  return { waiting, proposal };
 }
+
+/** A line a person said, whoever the page says they are: the core hands the lines of somebody it cannot
+ *  name back as nobody's, so on an open panel a visitor's own are drawn as another person's once the history is read. */
+const personLine = (page: Page, text: string) => page.getByRole("main").locator('[data-who="me"], [data-who="person"]').filter({ hasText: text });
 
 // Core: tests/test_a_clicked_yes_is_answered_once.py
 test.describe("a clicked yes is answered once", () => {
   test("the answer to a click is drawn once, before and after the conversation catches up", async ({ page }) => {
     const stream = await productStream(page);
     await newConversation(page);
-    const waiting = await stageAProposal(page);
+    const { waiting, proposal } = await stageAProposal(page, stream);
     const asked = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/act/product_answer");
     await waiting.getByRole("button", { name: "Confirm and record" }).click();
     const id = String(((await asked).postDataJSON() as { params: { message_id?: string } }).params.message_id ?? "");
     // The shape the core's row takes (`actions/catalog.py::_MESSAGE_ID`): one it refuses is every click refused.
     expect(id, "the click carries an id of its own that the core accepts").toMatch(/^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$/);
-    const answer = bubbles(page, "agent", /Recorded: a proposed requirement/);
+    const answer = bubbles(page, "agent", proposal.SAID.approve);
     await expect(answer).toHaveCount(1);
 
     const history = await stream.drop();
@@ -45,13 +53,13 @@ test.describe("a clicked yes is answered once", () => {
   test("an answer nothing recorded stays through a catch-up, and answers that say the same words are each kept", async ({ page }) => {
     const stream = await productStream(page);
     await newConversation(page);
-    const waiting = await stageAProposal(page);
+    const { waiting, proposal } = await stageAProposal(page, stream);
     await waiting.getByRole("button", { name: "Do not record" }).click();
-    const SAID = "Not recorded. Nothing was written.";
+    const SAID = proposal.SAID.reject;
     const answer = bubbles(page, "agent", SAID);
     await expect(answer).toHaveCount(1);
 
-    // A refusal is recorded nowhere, so the history cannot hold it. The history this conversation is
+    // A no is recorded nowhere, so the history cannot hold it. The history this conversation is
     // handed holds two earlier answers to other clicks, in the same words: not by the words.
     const earlier = new Date(Date.now() - 60_000).toISOString();
     const sameWords = ["click-one-0000", "click-two-0000"].flatMap((click) => [
@@ -78,13 +86,17 @@ test.describe("a clicked yes is answered once", () => {
     await box.fill(LOST);
     await box.press("Enter");
     await expect(bubbles(page, "me", LOST)).toContainText("sending…");
+    // The core writes a line down when its turn begins, some seconds after it was said: by the answer it has.
+    const stored = () => stream.says().find((f) => f.text === STORED)?.id;
+    await expect.poll(() => stream.received.some((f) => f.kind === "reply" && f.in_reply_to === stored()), { message: "the role never answered the first line" }).toBe(true);
+    await expect(bubbles(page, "me", STORED)).toContainText("sending…");
 
     const turns = (await stream.drop()).turns as Frame[];
     expect(turns.map((t) => t.text)).toContain(STORED);
     expect(turns.map((t) => t.text)).not.toContain(LOST);
     // The history's row replaces the one drawn while it was on its way, which said "sending…".
-    await expect(bubbles(page, "me", STORED)).not.toContainText("sending…");
-    await expect(bubbles(page, "me", STORED), "the person's own words, twice").toHaveCount(1);
+    await expect(personLine(page, STORED)).not.toContainText("sending…");
+    await expect(personLine(page, STORED), "the person's own words, twice").toHaveCount(1);
     await expect(bubbles(page, "me", LOST), "a line the server does not hold yet was dropped").toHaveCount(1);
   });
 });
@@ -94,40 +106,41 @@ test.describe("a proposal is offered only while the server says it waits", () =>
   test("its buttons follow the server: gone when it names nothing, back when it names it again, gone once it is answered", async ({ page, context }) => {
     const stream = await productStream(page);
     await newConversation(page);
-    const waiting = await stageAProposal(page);
+    const { waiting, proposal } = await stageAProposal(page, stream);
 
     // What the core sends once a typed yes answered it elsewhere.
     stream.tell({ kind: "staged", staged: null });
     await expect(waiting, "a proposal the server says nothing about still offered its buttons").toHaveCount(0);
 
-    // The simulator still holds it, and a catch-up says so.
+    // It waits all the same, and a catch-up says so.
     await stream.drop();
     await expect(waiting.getByRole("button", { name: "Confirm and record" })).toBeVisible();
 
     // Answered in another tab of the same browser, the same conversation: this one is told at its next catch-up.
     const other = await context.newPage();
+    await proposal.on(other, await productStream(other));
     await other.goto(`/p/${PRODUCT}/product`);
     await other.getByRole("group", { name: "Waiting for your answer" }).getByRole("button", { name: "Do not record" }).click();
-    await expect(bubbles(other, "agent", "Not recorded. Nothing was written.")).toHaveCount(1);
+    await expect(bubbles(other, "agent", proposal.SAID.reject)).toHaveCount(1);
     const history = await stream.drop();
     expect(history.staged).toBeNull();
     await expect(waiting, "a proposal answered elsewhere kept its buttons through the catch-up").toHaveCount(0);
   });
 
   test("a reload offers the proposal still waiting, and it is answered from there", async ({ page }) => {
+    const stream = await productStream(page);
     await newConversation(page);
-    await stageAProposal(page);
+    const { waiting, proposal } = await stageAProposal(page, stream);
     await page.reload();
-    const waiting = page.getByRole("group", { name: "Waiting for your answer" });
     await waiting.getByRole("button", { name: "Confirm and record" }).click();
-    await expect(bubbles(page, "agent", /Recorded: a proposed requirement/)).toHaveCount(1);
+    await expect(bubbles(page, "agent", proposal.SAID.approve)).toHaveCount(1);
     await expect(waiting).toHaveCount(0);
   });
 
   test("a staged frame replaces the proposal whole, and a click answers the one it names", async ({ page }) => {
     const stream = await productStream(page);
     await newConversation(page);
-    const waiting = await stageAProposal(page);
+    const { waiting } = await stageAProposal(page, stream);
     stream.tell({ kind: "staged", staged: { token: "tok-replaced", approve: "Yes, file it", reject: "Not now" } });
     await expect(waiting.getByRole("button")).toHaveText(["Yes, file it", "Not now"]);
     const asked = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/act/product_answer");
@@ -140,17 +153,9 @@ test.describe("a proposal is offered only while the server says it waits", () =>
 
 const LINE = "quarry-api";
 
-/** The line held, so the simulator's tech lead proposes to resume it (as the core stages one). */
-async function holdTheLine() {
-  const speed = await simSpeed();
-  await simSpeed(20);
-  try {
-    await simStage(LINE, "fail_hold");
-    await expect.poll(async () => (await simLive()).find((j) => j.project === LINE)?.state, { timeout: 30_000 }).toBe("on_hold");
-  } finally {
-    await simSpeed(speed);
-  }
-}
+/** Has the tech lead propose to resume `card`. The core stages what it proposes for whatever card it
+ *  names, so a test that only reads the proposal names one of the seed's. */
+const proposeToResume = (request: APIRequestContext, card: string) => act(request, "ask", { project: LINE, question: `What of #${card}?\n${outcomeLine("suggests")}` });
 
 /** The tech lead's conversation as the page reads it, by HTTP and by the floor's socket, changed by `edit`. */
 async function techLeadReads(page: Page, edit: (read: Frame) => Frame) {
@@ -170,7 +175,7 @@ async function techLeadReads(page: Page, edit: (read: Frame) => Frame) {
 const techLead = (page: Page) => page.getByRole("region", { name: "Tech lead" });
 
 test.describe("the tech lead's proposal", () => {
-  test.beforeAll(holdTheLine);
+  test.beforeAll(({ request }) => proposeToResume(request, "1"));
 
   // Core: tests/test_a_staged_decision_survives_a_refresh.py
   test("is read from the server, so a refresh keeps it", async ({ page }) => {
@@ -227,26 +232,43 @@ test.describe("the tech lead's proposal", () => {
     expect(Object.keys((await pressed).postDataJSON() as Frame)).toEqual(["token"]);
   });
 
-  // Core: tests/test_a_staged_decision_survives_a_refresh.py. Last: pressing it resumes the line.
-  test("pressed, it does what it proposed and is offered no more", async ({ page }) => {
+  // Core: tests/test_a_staged_decision_survives_a_refresh.py. On a card that is held, which it resumes.
+  test("pressed, it does what it proposed and is offered no more", async ({ page, request, stage }) => {
+    const card = await stage({ project: LINE, title: `Held for its proposal ${Date.now()}`, outcome: "holds" });
+    await expect.poll(async () => card.state(), { timeout: 60_000 }).toBe("on_hold");
+    await proposeToResume(request, card.issue);
     await page.goto(`/p/${LINE}`);
-    const proposal = techLead(page).getByText(/^It proposes: resume #\d+$/);
-    const pressed = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === `/api/messages/${LINE}/suggestion`);
-    await techLead(page).getByRole("button", { name: "Do it" }).click();
-    const token = ((await pressed).postDataJSON() as { token?: string }).token;
+    const proposal = techLead(page).locator("div").filter({ has: page.getByText(`It proposes: resume #${card.issue}`, { exact: true }) }).last();
+    const pressed = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === `/api/messages/${LINE}/suggestion`);
+    await proposal.getByRole("button", { name: "Do it" }).click();
+    const token = ((await pressed).request().postDataJSON() as { token?: string }).token;
     expect(token, "the press names the proposal it was shown").toBeTruthy();
-    await expect(page.getByRole("region", { name: "Notifications" }).locator('[data-tone="ok"]')).toBeVisible();
-    await expect(proposal, "a proposal carried out is still offered").toHaveCount(0);
+    const { message } = (await (await pressed).json()) as { message: string };
+    await expect(page.getByRole("region", { name: "Notifications" }).locator('[data-tone="ok"]').filter({ hasText: message })).toBeVisible();
+    // The core keeps it, as one that was answered: it stays in view and says so.
+    await expect(proposal.getByRole("button"), "a proposal carried out is still offered").toHaveCount(0);
+    await expect(proposal).toContainText("Already carried out.");
+    await expect.poll(async () => card.state(), { timeout: 60_000, message: "the card was not resumed" }).toBe("awaiting_your_merge");
   });
 });
+
+/** Has the tech lead tell the operators `text`, which the core asks them on the line as a question
+ *  with two answers: the question, as the server lists it. */
+async function askTheOperators(request: APIRequestContext, text: string) {
+  await act(request, "ask", { project: LINE, question: `${text}\n${outcomeLine("notifies")}` });
+  const { pending } = (await (await request.get(`/api/v1/messages/${LINE}`)).json()) as { pending: { token: string; text: string; options: { key: string; label: string }[] }[] };
+  const asked = pending.find((q) => q.text.includes(text));
+  expect(asked, "the core asked the operators nothing").toBeTruthy();
+  return { ...asked!, buttons: asked!.options.map((o) => `${o.key} · ${o.label}`) };
+}
 
 test.describe("the tech lead's conversation", () => {
   // Core: tests/test_the_chat_thread_survives_a_refresh.py
   test("a person's question and the answer are one thread in time order, on their own sides, through a refresh", async ({ page }) => {
     await page.goto(`/p/${LINE}`);
     const thread = techLead(page).getByRole("list", { name: "The tech lead's conversation" });
-    // The simulator answers a question with the line's state; earlier runs' answers may be in the thread.
-    const ANSWER = /is at .+; it has cost|Nothing is running on/;
+    // What the scripted harness answers a question with; earlier runs' answers may be in the thread.
+    const ANSWER = /^scripted answer for chat/;
     await expect(thread).toBeVisible();
     const before = await thread.locator('li[data-who="tl"]').filter({ hasText: ANSWER }).count();
     const QUESTION = `Where does the held card stand? (${Date.now()})`;
@@ -268,17 +290,17 @@ test.describe("the tech lead's conversation", () => {
   });
 
   // Core: tests/test_the_panel_is_a_channel.py
-  test("a question the factory asks is answered with its own buttons, and closes", async ({ page }) => {
-    const SIM = process.env.SIM_URL ?? "http://127.0.0.1:8790";
-    const text = `Open this as a new requirement? (${Date.now()})`;
-    await fetch(`${SIM}/__sim/confirm?project=${LINE}&text=${encodeURIComponent(text)}`, { method: "POST" });
+  test("a question the factory asks is answered with its own buttons, and closes", async ({ page, request }) => {
+    const text = `Nobody can sign in to the registry (${Date.now()})`;
+    const { buttons } = await askTheOperators(request, text);
     await page.goto(`/p/${LINE}`);
-    const question = techLead(page).locator("li").filter({ hasText: text });
+    // What the person told the tech lead is a turn of its own; the question quotes it.
+    const question = techLead(page).locator("li").filter({ hasText: `What it saw: ${text}` });
     // The factory records the question as an `asked` row too; it is drawn once, where it is answered.
     await expect(question, "the question is drawn twice: as a turn and as the pending question").toHaveCount(1);
-    await expect(question.getByRole("button")).toHaveText(["approve · Approve", "reject · Reject"]);
+    await expect(question.getByRole("button")).toHaveText(buttons);
     const answered = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === `/api/messages/${LINE}/answer`);
-    await question.getByRole("button", { name: "approve · Approve" }).click();
+    await question.getByRole("button", { name: buttons[0] }).click();
     expect((await answered).postDataJSON()).toMatchObject({ answer: "approve" });
     await expect(page.getByRole("region", { name: "Notifications" }).locator('[data-tone="ok"]').filter({ hasText: "Answered" })).toBeVisible();
     await expect(question.getByRole("button"), "an answered question still offers its buttons").toHaveCount(0);
@@ -286,10 +308,9 @@ test.describe("the tech lead's conversation", () => {
 
   // Core: tests/test_the_panel_is_a_channel.py. A question somebody else already answered is refused
   // with a 409; a green "Answered" over it would tell this reader they decided something they did not.
-  test("an answer the server refuses is said as refused, in its words", async ({ page }) => {
-    const SIM = process.env.SIM_URL ?? "http://127.0.0.1:8790";
-    const text = `Merge the held card? (${Date.now()})`;
-    const { token } = (await (await fetch(`${SIM}/__sim/confirm?project=${LINE}&text=${encodeURIComponent(text)}`, { method: "POST" })).json()) as { token: string };
+  test("an answer the server refuses is said as refused, in its words", async ({ page, request }) => {
+    const text = `The registry refuses every sign-in (${Date.now()})`;
+    const { token, buttons } = await askTheOperators(request, text);
     // The page reads the question once and is told nothing more, as a tab that has not caught up:
     // its socket hears nothing, and every later read of the conversation answers what the first one
     // did. The socket alone was not enough: the running line's engine frames make the page read the
@@ -302,12 +323,12 @@ test.describe("the tech lead's conversation", () => {
       await route.fulfill({ body: firstRead, contentType: "application/json" });
     });
     await page.goto(`/p/${LINE}`);
-    const question = techLead(page).locator("li").filter({ hasText: text });
-    await expect(question.getByRole("button", { name: "approve · Approve" })).toBeVisible();
+    const question = techLead(page).locator("li").filter({ hasText: `What it saw: ${text}` });
+    await expect(question.getByRole("button", { name: buttons[0] })).toBeVisible();
     // Answered on another screen meanwhile.
-    const elsewhere = await fetch(`${SIM}/api/messages/${LINE}/answer`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token, answer: "reject" }) });
-    expect(elsewhere.ok).toBe(true);
-    await question.getByRole("button", { name: "approve · Approve" }).click();
+    const elsewhere = await request.post(`/api/messages/${LINE}/answer`, { data: { token, answer: "reject" } });
+    expect(elsewhere.ok()).toBe(true);
+    await question.getByRole("button", { name: buttons[0] }).click();
     const toasts = page.getByRole("region", { name: "Notifications" });
     // Another alarm may be up (since #279 a narration failure is one): the refusal is the one in the server's words.
     await expect(toasts.locator('[data-tone="alarm"]').filter({ hasText: "that question is not open" })).toBeVisible();

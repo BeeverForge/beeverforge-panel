@@ -79,11 +79,20 @@ exist.
 | `streams` | seventeen sentences, one each half second, after a look at the board: what is on the page while an answer is written |
 | `proposes` | a requirement, kept by the core until a person says yes |
 
+**So does a question to a line's tech lead** ("Ask the tech lead", the row `ask`). A line of its own cannot
+be typed in the page's box, so a spec asks these through the row:
+
+| Answer | What the tech lead says |
+|---|---|
+| (no line) | one sentence, the same for every question |
+| `suggests` | proposes to resume the card the question names (`#12`): the proposal with its button |
+| `notifies` | tells the operators what the question says: a question of the factory's, with two answers |
+
 `pauses`, `holds` and `fails` act differently on the second run, so they count a card's runs in a file named
 by the project and the card under the worker's own HOME (the stage's). `STAGE_CORE_REF=<commit>` tries
 the stage against another commit of the core than `contract/core-ref`.
 
-An outcome is a row of `OUTCOMES` (`beeverforge_scripted/__init__.py`) or of `TALKS` (`talk.py`), with a
+An outcome is a row of `OUTCOMES` (`beeverforge_scripted/__init__.py`) or of `TALKS` or `ASKED` (`talk.py`), with a
 unit test in `tests/` (`bash scripts/stage.bash unit`) and a test against the real core in
 `e2e/stage/`: the core may read an answer differently from what its shape suggests.
 
@@ -141,7 +150,10 @@ the core sends, and says so.
 
 - **Review comments on the forge** (the gate's "Address comments"): the local forge keeps none.
 - **A yes to a proposed requirement**: the core writes one only for a person it can name as an
-  approver of the product, and the stage's panel is open, so whoever asks is nobody.
+  approver of the product, and the stage's panel is open, so whoever asks is nobody. Nor does it offer
+  that nobody the two buttons of a proposal (`aProposal` in `e2e/conversation.ts` holds both).
+- **A line of the product conversation that is "mine" once it is read again**: for the same reason the
+  core hands every line back as nobody's.
 - **A preview**: one runs in Docker, and this deployment names no runtime for them.
 - **A comment with a person's name on it**: the panel is open, so the core has no name to write.
 - **Anything old**: a card delivered before the board's two-week window, a cost of last month. The

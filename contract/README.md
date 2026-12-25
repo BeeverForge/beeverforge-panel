@@ -16,7 +16,7 @@ of `panel.html` in `names/test_*.py`: the core removed them with its old tests, 
 The panel reads the words from the running server, never from this copy. The copy is what
 `scripts/server-words.test.ts` holds the source to: no list the core owns is spelled in `src/`.
 `scripts/names.ts` reads its rules out of the guards in `names/`, and `scripts/one-language.ts` its
-word list, so they are the core's, never retyped here. `e2e/product-chat.spec.ts` reads the role's
+word list, so they are the core's, never retyped here. `e2e/stage/product-chat.spec.ts` reads the role's
 handles out of `product/addressing.py`.
 
 `src/api/generated/` is generated from them (`npm run gen:types`), and the rig installs the core at

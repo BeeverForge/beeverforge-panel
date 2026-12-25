@@ -1,7 +1,7 @@
 // A conversation just started, before the first message is stored. These carry the promises the
 // core's guards hold `panel.html` to (#16, slice b); each test names the core's file it carries.
-import { expect, test } from "./test";
-import { newConversation } from "./conversation";
+import { expect, test } from "../test";
+import { newConversation } from "../conversation";
 
 const PRODUCT = "tidepool-mobile";
 
