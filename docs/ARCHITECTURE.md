@@ -39,7 +39,7 @@ and clears the moment the engine's next frame for that job lands.
 
 `contract/` holds the core's `openapi.json`, `events.schema.json` and `vocabulary.json` at one
 commit of the core, named in `contract/core-ref`; the types in `src/api/generated/` are generated
-from the first two, and the rig installs the core at the same commit.
+from the first two, and the stage installs the core at the same commit.
 [contract/README.md](../contract/README.md) says how to move to a newer core.
 `scripts/contract-routes.test.ts` fails when `src/` calls an address under `/api/` that the contract
 does not list.
@@ -59,7 +59,7 @@ The core's guards that read `panel.html` refuse names in it: a vendor in a headi
 anywhere, an OpenFactory 0.7 name, the platform's former name, a route that names a vendor.
 `scripts/names.ts` holds this repository to the same rules, read from those guards as
 `contract/core-ref` has them, so a name the core adds is refused here from the next contract pull.
-It reads the source, the simulator and scripts, the documents, the image's files, the workflows and
+It reads the source, the scripts, the documents, the image's files, the workflows and
 the built files, and leaves out tests, comments and `node_modules`. `ALLOWED` in that file lists
 the few names said on purpose, each with its reason.
 

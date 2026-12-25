@@ -7,7 +7,7 @@
 // those copies: a vendor or a spelling the core adds is held here from the next pull, and a guard
 // that stops defining what is read fails here rather than holding nothing.
 //
-// WHAT IS READ. The panel's source, its simulator and scripts, its documents, what its image is
+// WHAT IS READ. The panel's source, its scripts, its documents, what its image is
 // built from, its workflows and, from `npm run names`, the built files in `dist/`. Comments are not
 // read, as in the core: a TypeScript or JavaScript file is read through the TypeScript parser, so
 // a `//` inside a string is not a comment and a name inside one is. Not read: tests and their
@@ -420,7 +420,7 @@ const RULES: [Rule, (piece: Piece, names: CoreNames) => Hit[]][] = [
 function holds(rule: Rule, path: string): boolean {
   switch (rule) {
     case "vendor-route":
-      return SCRIPT.test(path) && /^(src|dist|sim)\//.test(path);
+      return SCRIPT.test(path) && /^(src|dist)\//.test(path);
     case "vendor-host":
       return SCRIPT.test(path) && path.startsWith("src/");
     case "heading-vendor":
@@ -461,7 +461,7 @@ export function findings(path: string, source: string, names: CoreNames, props?:
 
 /** Where the panel's own files are. The root's own files are read too, but for the lockfile, which
  *  names other people's packages, and `.git`, which in a worktree is a file naming a directory. */
-export const ROOTS = ["src", "sim", "scripts", "docs", "public", "docker", ".github", "contract/README.md"];
+export const ROOTS = ["src", "scripts", "docs", "public", "docker", ".github", "contract/README.md"];
 const NOT_ROOT_FILES = new Set(["package-lock.json", ".git"]);
 
 /** Tests and their helpers plant the names on purpose; the core's are not held either. This file is
@@ -500,13 +500,6 @@ export interface Allowed {
 }
 
 export const ALLOWED: Allowed[] = [
-  {
-    path: "scripts/rig.bash",
-    rule: "former-name",
-    name: "OPENFACTORY_*",
-    why: "the rig unsets them, so a 0.7 deployment's settings on the machine never reach the core it runs",
-    until: "openfactory-environment",
-  },
   {
     path: "scripts/stage.bash",
     rule: "former-name",

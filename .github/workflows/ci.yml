@@ -60,14 +60,9 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run lint
 
-      - name: Shellcheck the rig and the image's settings
+      - name: Shellcheck the stage and the image's settings
         if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os == 'Linux' }}
         run: npm run lint:sh
-
-      # A contributor's venv outlives a pin. Linux only: Windows runs this same script in WSL.
-      - name: The rig's install moves a venv left at an earlier core
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os == 'Linux' }}
-        run: bash scripts/rig-install-check.bash
 
       - name: Unit tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
@@ -106,72 +101,13 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node scripts/new-runtime-dependencies.mjs
 
-  # THE BROWSER SUITE RUNS IN FOUR PARTS, here and in `image`, each on a runner of its own (#485).
-  # Its tests share one simulator and change what the others see of it, so they run one at a time
-  # (playwright.config.ts), and one after another they took 14 to 18 minutes. A part has a simulator
-  # to itself. Playwright deals whole files out, so a file's tests stay together and in order, and it
-  # counts tests, not seconds: with three parts one held 395 s of tests and another 96 s. With four
-  # the longest holds about 250 s, and a fifth would not shorten it.
-  # scripts/browser-parts.test.ts holds the parts listed to the number they are cut into.
-  e2e:
-    name: e2e (${{ matrix.os }}, ${{ matrix.part }}/4)
-    strategy:
-      fail-fast: false
-      matrix:
-        # Windows is switched off, not removed: add `windows-latest` back to this list to run it
-        # again. Its steps below (the WSL install, the Windows-only conditions) stay as they were.
-        os: [ubuntu-latest]
-        part: [1, 2, 3, 4]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      # The core uses POSIX locks. On Windows the browser and panel stay native; only the core's
-      # API runs in WSL. WSL1 shares localhost with Windows and does not require nested virtualization.
-      - name: Install WSL for the core API
-        if: ${{ runner.os == 'Windows' }}
-        uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7
-        with:
-          distribution: Ubuntu-24.04
-          wsl-version: 1
-          additional-packages: python3 python3-venv python3-pip git
-      - name: Install panel dependencies
-        run: npm run setup
-      # On Linux, `--with-deps` runs `apt-get update`, which reads every source on the runner. One the
-      # panel does not use answered 403 and failed a run (#251), while every package Chromium needs
-      # comes from Ubuntu's archive. scripts/apt-archive-only.bash has the measurements, and why
-      # leaving the other sources out beats retrying them. On Windows `--with-deps` runs no apt.
-      - name: Apt reads Ubuntu's archive only, where Chromium's dependencies come from
-        if: ${{ runner.os == 'Linux' }}
-        run: sudo bash scripts/apt-archive-only.bash
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-      - name: Build the production panel
-        run: npm run build
-      - name: Exercise the panel through its rig and simulator
-        run: node scripts/ci-e2e.mjs --shard=${{ matrix.part }}/4
-      - name: Retain browser failure artifacts
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-${{ matrix.os }}-${{ matrix.part }}
-          path: test-results/
-          if-no-files-found: ignore
-
   # The image a deployment runs (docker/Dockerfile): its routing and headers asked of a container of
-  # it, then the browser suite through it, in parts as in `e2e`. Linux only: the image is a Linux image.
+  # it, with a stand-in for the core. The browser suite meets the image in `stage`. Linux only: the
+  # image is a Linux image.
   image:
-    name: image (${{ matrix.part }}/4)
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3, 4]
+    name: image
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     env:
       PANEL_IMAGE: beeverforge-panel:ci
     steps:
@@ -183,52 +119,92 @@ jobs:
       - name: Install panel dependencies
         run: npm run setup
       - name: Build the panel's image
-        id: build
         run: docker build -f docker/Dockerfile -t "$PANEL_IMAGE" .
-      # Once, and in the part whose browser tests take the least time.
       - name: The image serves the pages and passes everything else to the core
-        if: ${{ matrix.part == 3 }}
         run: npm run test:image
-      # As in `e2e` (#251). Chromium is installed only once apt reads the archive alone; `!cancelled()`
-      # would otherwise let it run with every source after this step failed.
-      - name: Apt reads Ubuntu's archive only, where Chromium's dependencies come from
-        id: apt
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: sudo bash scripts/apt-archive-only.bash
-      - name: Install Chromium
-        id: chromium
-        if: ${{ !cancelled() && steps.apt.outcome == 'success' }}
-        run: npx playwright install --with-deps chromium
-      - name: Exercise the panel as its image serves it
-        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        run: node scripts/ci-e2e.mjs --shard=${{ matrix.part }}/4
-      - name: Retain browser failure artifacts
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-image-${{ matrix.part }}
-          path: test-results/
-          if-no-files-found: ignore
 
   # The stage (#22): the panel, as its image serves it, in front of a real core, a real engine and a
   # worker whose agent is a scripted harness that calls no model (scripts/stage.bash,
   # stage/harness-scripted). Nothing in this job is simulated, and the specs it runs are the ones
   # under e2e/stage/. Linux only: the stage and the image are.
   #
-  # REQUIRED BY `check` since 25 December 2026. It arrived on 19 December and was to block a merge
-  # after two weeks green; the maintainer waived the rest of the wait, because the simulator is to go
-  # (#21) and this is then the only browser suite. By then 175 runs of it had passed and 3 had failed,
-  # each for a cause found in a test: twice the at-rest count (#481), once a version typed before the
-  # core's suggestion was read (e2e/stage/release.spec.ts). It still installs the core from GitHub,
-  # downloads the engine's CLI and waits on a real engine's timers, so read its log before the panel.
+  # IT IS THE ONLY BROWSER SUITE (#21), and `check` has required it since 25 December 2026. It installs
+  # the core from GitHub, downloads the engine's CLI and waits on a real engine's timers, so when it
+  # fails read its log before the panel.
   #
-  # IN TWO PARTS, as `e2e` is in four: each has a stage of its own, and its specs run one at a time.
+  # IN PARTS, each on a runner of its own (#485): each has a stage to itself, and its specs run one at a
+  # time, because they change what the others see of it. EACH PART NAMES ITS SPECS, dealt by the seconds
+  # each took here: Playwright's own `--shard` counts tests, not seconds, and puts the slowest file with
+  # its neighbours. A NEW SPEC GOES IN THE PART THAT ENDS FIRST, by the last run's times; one that no part names,
+  # or that two do, turns scripts/browser-parts.test.ts red.
   stage:
-    name: stage (${{ matrix.part }}/2)
+    name: stage (${{ matrix.part }}/6)
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        include:
+          - part: 1
+            specs: >-
+              e2e/stage/nav.spec.ts
+          - part: 2
+            specs: >-
+              e2e/stage/at-rest.spec.ts
+              e2e/stage/decision.spec.ts
+              e2e/stage/hold.spec.ts
+              e2e/stage/pause.spec.ts
+              e2e/stage/reads.spec.ts
+              e2e/stage/shell.spec.ts
+              e2e/stage/tech-lead-door.spec.ts
+              e2e/stage/tech-lead.spec.ts
+          - part: 3
+            specs: >-
+              e2e/stage/board-columns.spec.ts
+              e2e/stage/floor-line.spec.ts
+              e2e/stage/floorbar.spec.ts
+              e2e/stage/line-board-columns.spec.ts
+              e2e/stage/line-runs.spec.ts
+              e2e/stage/outcomes.spec.ts
+              e2e/stage/parked-card.spec.ts
+              e2e/stage/product-side.spec.ts
+              e2e/stage/product-stream.spec.ts
+              e2e/stage/product-system-readable.spec.ts
+          - part: 4
+            specs: >-
+              e2e/stage/answers.spec.ts
+              e2e/stage/card-address.spec.ts
+              e2e/stage/links.spec.ts
+              e2e/stage/product-bubbles.spec.ts
+              e2e/stage/product-dock.spec.ts
+              e2e/stage/proposals.spec.ts
+              e2e/stage/register.spec.ts
+              e2e/stage/requirements.spec.ts
+              e2e/stage/runs-layout.spec.ts
+              e2e/stage/stuck.spec.ts
+          - part: 5
+            specs: >-
+              e2e/stage/done-window.spec.ts
+              e2e/stage/floor.spec.ts
+              e2e/stage/line.spec.ts
+              e2e/stage/merge-gate.spec.ts
+              e2e/stage/pages-a11y.spec.ts
+              e2e/stage/preview-link.spec.ts
+              e2e/stage/product-new-conversation.spec.ts
+              e2e/stage/product.spec.ts
+              e2e/stage/release.spec.ts
+              e2e/stage/toasts.spec.ts
+              e2e/stage/verdict.spec.ts
+          - part: 6
+            specs: >-
+              e2e/stage/addresses.spec.ts
+              e2e/stage/board-reads.spec.ts
+              e2e/stage/board.spec.ts
+              e2e/stage/image.spec.ts
+              e2e/stage/line-how-to.spec.ts
+              e2e/stage/lost-save.spec.ts
+              e2e/stage/narration.spec.ts
+              e2e/stage/page-width.spec.ts
+              e2e/stage/product-chat.spec.ts
+              e2e/stage/scoped.spec.ts
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -244,7 +220,11 @@ jobs:
       - name: Build the panel's image
         id: build
         run: docker build -f docker/Dockerfile -t "$PANEL_IMAGE" .
-      # As in `e2e` (#251).
+      # `--with-deps` runs `apt-get update`, which reads every source on the runner. One the panel does
+      # not use answered 403 and failed a run (#251), while every package Chromium needs comes from
+      # Ubuntu's archive. scripts/apt-archive-only.bash has the measurements, and why leaving the other
+      # sources out beats retrying them. Chromium is installed only once apt reads the archive alone;
+      # `!cancelled()` would otherwise let it run with every source after this step failed.
       - name: Apt reads Ubuntu's archive only, where Chromium's dependencies come from
         id: apt
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -257,7 +237,7 @@ jobs:
       # the specs and stops everything, whatever the verdict.
       - name: Exercise the panel on the stage
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        run: node scripts/ci-stage.mjs --shard=${{ matrix.part }}/2
+        run: node scripts/ci-stage.mjs ${{ matrix.specs }}
       - name: Retain browser failure artifacts
         if: ${{ failure() }}
         uses: actions/upload-artifact@v4
@@ -266,18 +246,17 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
 
-  # Keep the ruleset's required context stable. A failed, skipped or cancelled platform, E2E, image
-  # or stage run must never make this required check green (scripts/browser-parts.test.ts runs it).
+  # Keep the ruleset's required context stable. A failed, skipped or cancelled platform, image or
+  # stage run must never make this required check green (scripts/browser-parts.test.ts runs it).
   check:
     name: check
     if: ${{ always() }}
-    needs: [platform, e2e, image, stage]
+    needs: [platform, image, stage]
     runs-on: ubuntu-latest
     steps:
-      - name: Require the platform checks, both browser runs, the image and the stage
+      - name: Require the platform checks, the image and the stage
         env:
           PLATFORM_RESULT: ${{ needs.platform.result }}
-          E2E_RESULT: ${{ needs.e2e.result }}
           IMAGE_RESULT: ${{ needs.image.result }}
           STAGE_RESULT: ${{ needs.stage.result }}
-        run: test "$PLATFORM_RESULT" = success && test "$E2E_RESULT" = success && test "$IMAGE_RESULT" = success && test "$STAGE_RESULT" = success
+        run: test "$PLATFORM_RESULT" = success && test "$IMAGE_RESULT" = success && test "$STAGE_RESULT" = success

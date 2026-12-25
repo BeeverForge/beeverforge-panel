@@ -34,47 +34,48 @@ that needs one says so in its pull request. `scripts/licences.ts` lists what pas
 whose code or files the bundle holds, and the image carries it. A package in the bundle that ships
 no licence file fails the build, by name: use a release of it that ships one, or replace it.
 
-The browser suite also needs Chromium, Python 3.12 or later and the BeeverForge core API. The
-rig installs the core at the revision pinned in `contract/core-ref`; a separate core checkout
-is not required. From the panel checkout:
+The browser suite runs on the **stage**: a real core, a real engine and a worker whose agent calls no
+model, started from an empty environment. It installs the core at the revision pinned in
+`contract/core-ref`; a separate core checkout is not required. The stage needs Linux, Python 3.12 or
+later with `venv` and pip, Git, curl, and access to GitHub and the Python package index; the suite needs
+Chromium. From the panel checkout, on Linux:
 
 ```bash
-npx playwright install chromium
-npm run rig:install
-npm run rig:serve       # terminal 1
-npm run rig:seed        # once, after the rig is serving
-npm start               # terminal 2
-npm run e2e             # terminal 3; no spec is left there, `npm run e2e:stage` runs them all
+npx playwright install chromium    # add --with-deps where the system lacks its libraries
+npm run build
+npm run e2e:stage                  # starts the stage and the panel, runs every spec, stops both
 ```
 
-On Windows the rig runs the core API in WSL; Node, the panel and the browser run on Windows.
-On Linux and macOS the rig runs directly. The rig needs Python with `venv`, pip and Git; installing
-the core also needs access to its Python dependencies. Playwright may need additional system
-dependencies on Linux. The rig uses synthetic data and its own registry and home directory; see
-the [test bed](docs/DEVELOPMENT.md#the-test-bed) for what it does. The rig, the seed and the factory
-simulator are how the panel is worked on and tested until its browser tests run against the real
-API and a real engine ([#22](https://github.com/BeeverForge/beeverforge-panel/issues/22)); they are
-removed with the core's `panel.html` ([#21](https://github.com/BeeverForge/beeverforge-panel/issues/21)),
-as the core's ADR-0059 D8 decided.
+On Windows the stage runs in WSL, and Node, the panel and the browser on Windows:
 
-The **stage** is the other backend, and the one the simulator is to give way to: a real core, a real
-engine and a worker whose agent calls no model, started from an empty environment by
-`bash scripts/stage.bash up` (Linux, or WSL). `npm run e2e:stage` runs the specs under `e2e/stage/`
-against it, and CI's `stage` job does the same through the panel's image; the required `check` waits
-for it. **A new browser test goes in `e2e/stage/`**, unless it needs a state the stage cannot reach.
-[stage/README.md](stage/README.md) says what it starts, how a card chooses its outcome, which states
-it cannot reach, and how to move a spec from the simulator.
+```powershell
+npx playwright install chromium
+npm run build
+wsl bash scripts/stage.bash up
+npx vite preview --host 127.0.0.1  # terminal 2: the build on :4173, in front of the stage
+$env:PANEL_URL = "http://127.0.0.1:4173"
+npx playwright test --config playwright.stage.config.ts
+wsl bash scripts/stage.bash down
+```
 
-`npm run dev:live` serves the panel in front of a real deployment instead of the simulator: the
-address is `PANEL_API` in `.env.live` (`http://127.0.0.1:8787`), and the environment's `PANEL_API`
-wins over it.
+CI's `stage` job does the same through the panel's image, and the required `check` waits for it. **A new
+browser test goes in `e2e/stage/`, and in one of the parts that job runs in** (`specs` in `ci.yml`): one
+left out of either would run nowhere, so a unit test refuses it.
+To write one against a stage that stays up, and for how a card chooses its outcome and which states the
+stage cannot reach, read [stage/README.md](stage/README.md).
+
+To use the panel by hand, `bash scripts/stage.bash up` and `npm run dev`
+([Run it](docs/DEVELOPMENT.md#run-it)). `npm run dev:live` serves the panel in front of [a core of your
+own](docs/DEVELOPMENT.md#in-front-of-a-core-of-your-own), which is the way on macOS, or of a
+deployment: the address is `PANEL_API` in `.env.live` (`http://127.0.0.1:8787`), and the environment's
+`PANEL_API` wins over it.
 
 ## The contract
 
 The panel is a client of the core's public front-end API
 ([`the-front-end-api.md`](https://github.com/BeeverForge/beeverforge-oss/blob/main/docs/reference/the-front-end-api.md))
 and reads nothing else. `contract/` holds that API's description as one commit of the core has it,
-the commit named in `contract/core-ref`; the generated types in `src/api/generated/` and the rig's
+the commit named in `contract/core-ref`; the generated types in `src/api/generated/` and the stage's
 core come from the same commit. [contract/README.md](contract/README.md) lists the files.
 
 - **A read, a field or a word the panel needs and the core does not publish is added in the core
@@ -83,25 +84,23 @@ core come from the same commit. [contract/README.md](contract/README.md) lists t
   ```bash
   npm run contract:pull -- <commit, tag or branch of the core>   # the files and core-ref
   npm run gen:types
-  npm run rig:install     # the rig's core, at the new core-ref
   npm run typecheck
   ```
 
 - **Nothing in `contract/` or `src/api/generated/` is edited by hand**: the commands above write
   both. `contract/README.md` is the one file there written by a person.
-- **To try a core change before it merges**, install the rig from a checkout of it:
-  `BEEVERFORGE_CORE=../beeverforge-oss npm run rig:install`.
+- **To try a core change before it merges**, start the stage on its commit, which has to be on GitHub:
+  `STAGE_CORE_REF=<full commit hash> bash scripts/stage.bash up`. One that is still in your checkout is
+  tried by hand, with [the core running from there](docs/DEVELOPMENT.md#in-front-of-a-core-of-your-own).
 
-On Linux, `bash scripts/box-e2e.bash` does all of the above in one command, as CI's `e2e` job does,
-with a rig in a temporary directory, and stops everything it started when it ends. Arguments go to
-`playwright test`, so `bash scripts/box-e2e.bash e2e/<name>.spec.ts` runs one spec. It is how the
-factory's box runs the browser suite.
+On Linux, `bash scripts/box-e2e.bash` builds the panel and runs the browser suite in one command, on a
+stage in a temporary directory, and stops everything it started when it ends. Arguments go to
+`playwright test`, so `bash scripts/box-e2e.bash e2e/stage/<name>.spec.ts` runs one spec, and a path that
+names no spec is refused. It is how the factory's box runs the browser suite.
 
-CI runs the platform and browser checks on Linux; Windows is switched off in its matrices
+CI runs the platform and browser checks on Linux; Windows is switched off in its matrix
 ([Checks](docs/DEVELOPMENT.md#checks)). It also runs ShellCheck
-for the rig, the stage and the image's settings script, and checks that `rig:install` moves a venv holding an
-earlier core. Run `npm run lint:sh` when ShellCheck is available, and
-`bash scripts/rig-install-check.bash` (in WSL on Windows) after changing how the rig installs.
+for the stage and the image's settings script. Run `npm run lint:sh` when ShellCheck is available.
 After changing `docker/`, `index.html`, `public/` or the router's addresses, run
 `npm run test:image`, which needs Docker; CI also runs the browser suite through
 [the image](docs/IMAGE.md). Report any checks you could not run; do not treat a unit-test
@@ -114,7 +113,7 @@ relevant source and these maps:
 
 | Document | What it covers |
 |---|---|
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Running the panel from source, the test bed, the source layout, the checks, and the README's pictures |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Running the panel from source, the stage, the source layout and the checks |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How it stays live, the contract, the server's words, and the names the core refuses |
 | [docs/IMAGE.md](docs/IMAGE.md) | The image: its settings, what it answers and what it passes on |
 | [docs/STATUS.md](docs/STATUS.md) | What is proven and what is not, and the measurements beside the core's page |

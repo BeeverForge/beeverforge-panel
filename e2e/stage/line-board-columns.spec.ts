@@ -3,10 +3,9 @@
 // old page's `paintBoardMap`: a line's page asks `project_board_columns` for the project and draws
 // every stage with its column, a stage no column is as "unmapped", and the pickup column, flagged
 // ("not a column of this board") when the board lacks it, its names as text; a refused read is said
-// in the server's words, never as an empty map; a project with no board says it has none. Against
-// the simulator, which passes the row through to the rig's own board; a pickup column the board
-// lacks, a refusal and a project with no board are written over the row's own answer, since the
-// rig's boards are whole.
+// in the server's words, never as an empty map; a project with no board says it has none. A pickup
+// column the board lacks, a refusal and a project with no board are written over the row's own
+// answer, since the stage's boards are whole.
 import { type Page } from "@playwright/test";
 import { expect, test } from "../test";
 
@@ -30,7 +29,7 @@ async function columnsOf(page: Page): Promise<Outcome> {
 
 test("a line's page draws every stage with its column, and the pickup column, as the catalogue's row reads them", async ({ page }) => {
   const outcome = await columnsOf(page);
-  expect(outcome.data.board, "the rig's projects have a board").toBeTruthy();
+  expect(outcome.data.board, "the stage's projects have a board").toBeTruthy();
   await page.goto(`/p/${PROJECT}`);
   for (const [stage, column] of Object.entries(outcome.data.mapping)) {
     await expect(said(page, stage.replaceAll("_", " "))).toHaveText(column ?? "unmapped");

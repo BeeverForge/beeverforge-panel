@@ -37,7 +37,7 @@ checks the stage's own API as the production's health.
 **`harbour-ledger`, `tidepool-mobile`, `quarry-api` and `atlas-docs` are the synthetic world**
 (`world/`), and pickup is off. `world/world.json` holds their cards and `world/requirements/` the
 requirements of the first two; `world/seed.py` writes the cards through the public API. Everything in
-it is invented: no customer, no real code. The rig's seed and the simulator read the same files.
+it is invented: no customer, no real code.
 
 - **A card of Done was delivered.** Nobody may move a card to Done, so its job ran, stopped at the
   merge gate and was merged. The card has a run, a journal and a pull request to show for it.
@@ -120,28 +120,15 @@ product room may narrow what a stopped card must meet.
 needs from a person), `journal` (what the run wrote), `askOf` (the card's ask on the page) and
 `answered` (press an answer; returns what was sent and what the core said).
 
-## Moving a spec here
+Where a spec goes, and what it has to hold:
 
-1. `git mv e2e/<name>.spec.ts e2e/stage/`, and make its imports `../test`, `../a11y`, `../board-routes`,
-   `../conversation`. The directory decides which suite runs it, so it leaves the simulator's at once.
-2. If it only reads pages or answers its own routes, run it: the projects and cards it names are here.
-3. If it drove the simulator (`e2e/sim.ts`), take `test` from `./stage` and stage a card:
-
-   | The simulator's | Here |
-   |---|---|
-   | `merge_human`, `merge_auto`, `repair_then_merge` | `delivers` (a merge is always a person's) |
-   | `merge_rejected` | `rejects`, or `flags` |
-   | `decision` | `decides`, and the state is `blocked` |
-   | `rate_limit` | `pauses` |
-   | `fail_hold` | `fails` (a red check) or `holds` (the agent stopped) |
-   | `prod_approval` | `delivers` on `release`, then merge it |
-   | `wedged` | `hangs`, after 36 seconds |
-   | a parked card (`simPark`) | `holds`, with `filedBy: "product role"` |
-
-4. Ask about the card the spec staged, by its number. Read the words a page should show from the
-   server and do not restate them: the simulator's sentences are not the core's.
-5. Run it three times in a row on one stage. A second run finds what the first one left behind.
-6. Change its path in `docs/PARITY.md`.
+1. Put it in `e2e/stage/`, the only directory the suite reads. Take `test` from `../test` if it only
+   reads pages or answers its own routes: the projects and cards of the synthetic world are here. Take
+   it from `./stage` if it needs a job, and stage a card.
+2. Ask about the card the spec staged, by its number. Read the words a page should show from the
+   server and do not restate them.
+3. Run it three times in a row on one stage. A second run finds what the first one left behind.
+4. If it holds a row of `docs/PARITY.md`, name it there.
 
 ## What the stage cannot reach
 

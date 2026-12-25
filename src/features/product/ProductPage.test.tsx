@@ -23,7 +23,7 @@ const room = vi.hoisted(() => ({
   refused: {} as Record<string, string>,
   project: "",
   opened: [] as string[],
-  // a read the test holds back until it says so, as the rig's board read is slow
+  // a read the test holds back until it says so, as a board's read is slow
   hold: {} as Record<string, Promise<void>>,
   presence: { state: "idle", ahead: 0 } as { state: string; ahead: number },
   reqs: [{ number: 7, title: "Export", status: "draft" }] as Record<string, unknown>[],

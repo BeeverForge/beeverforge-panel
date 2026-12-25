@@ -10,8 +10,8 @@
 # again after a wait; one that keeps being refused fails, with git's own answer above the sentence
 # that names the file.
 #
-# scripts/rig.bash and scripts/stage.bash both call it. CORE_CONSTRAINTS_WAIT (10) is the first
-# wait in seconds; the second is three times it.
+# scripts/stage.bash calls it. CORE_CONSTRAINTS_WAIT (10) is the first wait in seconds; the second is
+# three times it.
 set -euo pipefail
 
 core_repo=https://github.com/BeeverForge/beeverforge-oss
