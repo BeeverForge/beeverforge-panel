@@ -1,6 +1,12 @@
 // What a stage spec does to the core before the page is looked at: it puts a card on the board
-// and has the worker pick it up, through `/api/act/*` as the panel's own buttons do. The requests go
+// and has the worker run it, through `/api/act/*` as the panel's own buttons do. The requests go
 // through the panel's address, so the proxy to the core is part of what is exercised.
+//
+// THE STAGE HAS SIX LINES (scripts/stage.bash). `stage` and `release` are empty and pickup takes
+// their cards; the other four are the synthetic world (stage/world), full of cards that never run:
+// their pickup is off, so a spec that reads a world line finds it as the seed left it, and one that
+// needs a run there starts a card of its own by name. `test`'s `stage` does either, and leaves the
+// line as it found it.
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { test as base } from "../test";
 
@@ -22,6 +28,16 @@ export async function act(request: APIRequestContext, name: string, params: Reco
   return outcome;
 }
 
+/** A job as the engine lists it, in the fields a spec asks. */
+interface Job {
+  project: string;
+  issue: string;
+  /** Where it stands ("awaiting_your_merge", "on_hold", …). */
+  state: string;
+  /** "running" until the job has ended, whatever it waits for meanwhile. */
+  status: string;
+}
+
 export interface StagedCard {
   project: string;
   /** The card's number on the board, digits only, as the engine's jobs name it. */
@@ -31,19 +47,40 @@ export interface StagedCard {
   /** Frees the lane: a job still at the merge gate is discarded, one at the production gate is
    *  released, a running one is stopped, and any other job still holding it (parked, on hold,
    *  paused) is abandoned. A spec that failed before its card finished would otherwise hold the
-   *  project's one lane, and the next spec's card would never start. */
+   *  project's one lane, and the next spec's card would never start. Then the card is closed, so the
+   *  board has the cards it had; one that was merged stays in Done, as delivered work does. A card
+   *  already settled is left alone. */
   settle(): Promise<void>;
+}
+
+/** The lines whose cards pickup takes. On the synthetic world's a card is started by name. */
+const PICKED_UP = new Set(["stage", "release"]);
+
+/** The engine's jobs. `jobs` is null when the engine did not answer the core in time, which happens
+ *  while it is busy: that is a read to ask again, not a floor with no job. */
+async function jobs(request: APIRequestContext): Promise<Job[]> {
+  let read: Job[] | null = null;
+  await expect
+    .poll(async () => {
+      read = ((await (await request.get("/api/v1/temporal/jobs")).json()) as { jobs: Job[] | null }).jobs;
+      return read !== null;
+    }, { timeout: 30_000, message: "the engine's jobs could not be read" })
+    .toBe(true);
+  return read!;
 }
 
 /** Who the stage lets approve a production release (scripts/stage.bash). */
 export const APPROVER = { approver: "operator", password: "test-password" };
 
-/** Files a card that asks the scripted harness for `outcome`, moves it to To do and scans the
- *  project until the worker has taken it: the poller's own tick is minutes away, `scan` is the same
- *  pickup on demand. */
-export async function stageCard(
+/** Files a card that asks the scripted harness for `outcome`, and has the worker take it. Where pickup
+ *  is on, the card is moved to To do and the project scanned until it is taken: the poller's own tick
+ *  is minutes away, `scan` is the same pickup on demand. On a line of the synthetic world it is
+ *  started by name, which takes this card and no other. `filed` is handed the card as soon as it is on
+ *  the board: one the worker never took has to be settled too, or it is taken later. */
+async function stageCard(
   request: APIRequestContext,
   card: { project: string; title: string; outcome: string },
+  filed: (card: StagedCard) => void,
 ): Promise<StagedCard> {
   const body = [
     "## Objective",
@@ -51,39 +88,74 @@ export async function stageCard(
     outcomeLine(card.outcome),
     "",
     "## Acceptance criteria",
-    "- scripted/out.txt exists",
+    "- the change adds a file of the card's own",
     "- the file names the card",
   ].join("\n");
-  const filed = await act(request, "card_create", { project: card.project, title: card.title, body });
-  const issue = String(filed.data.issue).replace(/^#/, "");
-  await act(request, "card_move", { project: card.project, issue, column: "TO-DO" });
+  const created = await act(request, "card_create", { project: card.project, title: card.title, body });
+  const issue = String(created.data.issue).replace(/^#/, "");
+  const params = { project: card.project, issue };
 
-  const state = async () => {
-    const jobs = (await (await request.get("/api/v1/temporal/jobs")).json()) as { jobs: { project: string; issue: string; state: string }[] };
-    return jobs.jobs.find((job) => job.project === card.project && job.issue === issue)?.state ?? "";
-  };
-  await expect
-    .poll(async () => {
-      if (await state()) return true;
-      await act(request, "scan", { project: card.project });
-      return Boolean(await state());
-    }, { timeout: 60_000, message: `the worker never took ${card.project} #${issue}` })
-    .toBe(true);
-  const settle = async () => {
-    const now = await state();
-    if (now === "awaiting_your_merge") await act(request, "discard", { project: card.project, issue });
-    // Best effort, and never an error of its own: this runs after a spec that may already have failed.
-    // The core refuses to stop a job at the production gate: an answer is the one way out of it.
-    else if (now === "awaiting_prod_approval") await request.post(`/api/temporal/approve/${card.project}/${issue}`, { data: { ...APPROVER, version: `0.0.${issue}` } });
-    // A running job has no park to skip: it is stopped.
-    else if (now === "running") await request.post("/api/act/stop", { data: { params: { project: card.project, issue, reason: "the spec ended" } } });
-    else if (now && !ENDED.has(now)) await request.post("/api/act/skip", { data: { params: { project: card.project, issue } } });
-  };
-  return { project: card.project, issue, state, settle };
+  const job = async () => (await jobs(request)).find((one) => one.project === card.project && one.issue === issue);
+  const state = async () => (await job())?.state ?? "";
+  const staged = { ...params, state, settle: settler(request, params, job) };
+  filed(staged);
+  if (PICKED_UP.has(card.project)) {
+    await act(request, "card_move", { ...params, column: "TO-DO" });
+    await expect
+      .poll(async () => {
+        if (await state()) return true;
+        await act(request, "scan", { project: card.project });
+        return Boolean(await state());
+      }, { timeout: 60_000, message: `the worker never took ${card.project} #${issue}` })
+      .toBe(true);
+  } else {
+    // Refused while a card merged or stopped a moment ago still holds the lane, and asked again.
+    let refused = "";
+    await expect
+      .poll(async () => {
+        const said = (await (await request.post("/api/act/start", { data: { params: { ...params, durable: true } } })).json()) as Outcome;
+        refused = said.ok ? "" : said.message;
+        return refused;
+      }, { timeout: 60_000, message: `${card.project} #${issue} never started` })
+      .toBe("");
+    await expect.poll(state, { timeout: 60_000 }).not.toBe("");
+  }
+  return staged;
 }
 
-/** The states a job ends in: nothing is left holding the lane. */
-const ENDED = new Set(["merged", "skipped", "done", "failed"]);
+/** What settles a card. Never an error of its own: it runs after a spec that may already have failed.
+ *  ASKED UNTIL IT IS DONE. A read the core could not make once left a held card on its line, and the
+ *  three specs after it that needed the line failed for it. */
+function settler(request: APIRequestContext, params: { project: string; issue: string }, job: () => Promise<Job | undefined>) {
+  const { project, issue } = params;
+  const answer = (name: string, more = {}) => request.post(`/api/act/${name}`, { data: { params: { ...params, ...more } } });
+  let settled = false;
+  let answeredAt = 0;
+  /** One step: true once the job has ended and its card is closed. */
+  const step = async () => {
+    const now = await job();
+    if (now?.status !== "running") {
+      if (now?.state === "merged" || now?.state === "done") return true;
+      return (await answer("card_close", { reason: "the spec ended" })).ok();
+    }
+    // An answer takes a moment to end the job, and is given again only when it did not.
+    if (Date.now() - answeredAt < 15_000) return false;
+    answeredAt = Date.now();
+    if (now.state === "awaiting_your_merge") await answer("discard");
+    // The core refuses to stop a job at the production gate: an answer is the one way out of it.
+    else if (now.state === "awaiting_prod_approval") await request.post(`/api/temporal/approve/${project}/${issue}`, { data: { ...APPROVER, version: `0.0.${issue}` } });
+    // A running job has no park to skip: it is stopped.
+    else if (now.state === "running") await answer("stop", { reason: "the spec ended" });
+    else await answer("skip");
+    return false;
+  };
+  return async () => {
+    for (const until = Date.now() + 90_000; !settled && Date.now() < until; ) {
+      settled = await step().catch(() => false);
+      if (!settled) await new Promise((done) => setTimeout(done, 500));
+    }
+  };
+}
 
 /** `test`, with the cards a spec files on the stage settled when it ends, whatever its verdict: a
  *  card left at a gate, parked or paused holds the project's one lane, and the next spec's card
@@ -92,11 +164,7 @@ export const test = base.extend<{ stage: (card: { project: string; title: string
   // Playwright's second argument is named `provide` here: `use` reads as a React hook to the linter.
   stage: async ({ request }, provide) => {
     const filed: StagedCard[] = [];
-    await provide(async (card) => {
-      const staged = await stageCard(request, card);
-      filed.push(staged);
-      return staged;
-    });
+    await provide((card) => stageCard(request, card, (staged) => filed.push(staged)));
     for (const card of filed) await card.settle();
   },
 });
@@ -107,6 +175,7 @@ export interface InboxItem {
   kind: string;
   note?: string;
   review?: { word?: string; clause?: string };
+  options?: { key: string; label: string; consequence?: string }[];
   decision?: {
     context?: string;
     options?: { key: string; label: string; consequence?: string }[];
@@ -119,6 +188,11 @@ export interface InboxItem {
 export async function inboxItem(request: APIRequestContext, card: StagedCard): Promise<InboxItem | undefined> {
   const items = (await (await request.get("/api/v1/inbox")).json()) as InboxItem[];
   return items.find((item) => item.project === card.project && item.issue === card.issue);
+}
+
+/** What the run wrote in its journal, oldest first. */
+export async function journal(request: APIRequestContext, card: StagedCard): Promise<{ kind: string; message: string }[]> {
+  return (await request.get(`/api/jobs/${card.project}/${card.issue}/events`)).json() as Promise<{ kind: string; message: string }[]>;
 }
 
 /** The card's ask in the Needs you column. */
