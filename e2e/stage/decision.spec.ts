@@ -4,7 +4,7 @@
 // card asks for the outcome `decides`, so the real core parks it and asks the real tech-lead route
 // for its take. What is expected on the page is read from the server's own inbox.
 import { expect, type Locator } from "@playwright/test";
-import { answered, askOf, inboxItem, test, type InboxItem } from "./stage";
+import { answered, askOf, inboxItem, journal, test, type InboxItem } from "./stage";
 
 const project = "stage";
 
@@ -59,8 +59,7 @@ test("a parked decision is put with what each answer does and the tech lead's ta
 
   // And the run that got there took the person's answer: the scripted agent reports the decision the
   // core handed it, and the journal says it. The picked key is in it, and no other option's.
-  const events = (await (await request.get(`/api/jobs/${project}/${card.issue}/events`)).json()) as { kind: string; message: string }[];
-  const finished = events.filter((e) => e.kind === "note" && e.message.includes("scripted change delivered")).map((e) => e.message);
+  const finished = (await journal(request, card)).filter((e) => e.kind === "note" && e.message.includes("scripted change delivered")).map((e) => e.message);
   expect(finished, "the run after the answer delivered").toHaveLength(1);
   expect(finished[0]).toContain(`decision: DECISION ${pick.key}`);
   for (const o of sent.options!) if (o.key !== pick.key) expect(finished[0]).not.toContain(`DECISION ${o.key}`);

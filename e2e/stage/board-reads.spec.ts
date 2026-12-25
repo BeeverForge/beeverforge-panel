@@ -1,6 +1,6 @@
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
-import { boardRead, cardAnswer, cardRead, cardsIn, editBoard, heldBoard, isBoardRead, quietEngine } from "./board-routes";
+import { expect, test } from "../test";
+import { boardRead, cardAnswer, cardRead, cardsIn, editBoard, heldBoard, isBoardRead, quietEngine } from "../board-routes";
 
 // The board as a page of the panel, held here for the core's guards that read panel.html (#15,
 // #230): tests/test_the_board_is_a_page_on_the_panel.py and tests/test_the_board_keeps_your_place.py.

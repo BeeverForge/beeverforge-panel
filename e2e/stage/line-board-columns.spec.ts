@@ -8,7 +8,7 @@
 // lacks, a refusal and a project with no board are written over the row's own answer, since the
 // rig's boards are whole.
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
+import { expect, test } from "../test";
 
 interface Outcome {
   ok: boolean;

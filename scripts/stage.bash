@@ -13,7 +13,10 @@
 #   two projects, `stage` and `release`, each on a throwaway git repository, on the core's local
 #   tracker, board and forge, with `merge_policy: human`: a job stops at the merge gate until a
 #   person merges it, and one of `release` then waits for a person to approve its production;
-#   `beeverforge up`: the engine, the worker and `serve`.
+#   the four projects of the synthetic world (stage/world), set up the same way;
+#   `beeverforge up`: the engine, the worker and `serve`;
+#   the world's cards, written through the public API, with pickup off on its four lines and the
+#   cards of its Done delivered and merged (stage/world/seed.py says why).
 # The rig (scripts/rig.bash) has no worker and no engine, so its jobs never run; the stage's do.
 #
 # IT REFUSES TO START with any variable of this deployment's, of an engine's, of a forge's or of a
@@ -61,13 +64,14 @@ die() {
 }
 
 # What a command of the stage's own is given, and nothing more: the stage's HOME (the operator
-# directory, the registry and the board are resolved from it), its tools first on the PATH, and a
-# proxy or a certificate bundle the machine needs to reach a package index.
+# directory, the registry and the board are resolved from it), its tools first on the PATH, a
+# directory for temporary files (the worker leaves some of its own behind, and `down` takes them
+# with the rest), and a proxy or a certificate bundle the machine needs to reach a package index.
 # Run as: stage_run <command> [arguments]
 stage_env() {
   env_args=(
     PATH="$stage/venv/bin:$stage/bin:/usr/local/bin:/usr/bin:/bin"
-    HOME="$stage/home" LANG=C.UTF-8
+    HOME="$stage/home" TMPDIR="$stage/tmp" LANG=C.UTF-8
     GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
   )
   local name
@@ -159,12 +163,22 @@ make_the_deployment() {
     -e "s#^TEMPORAL_UI_URL=.*#TEMPORAL_UI_URL=http://127.0.0.1:$ui_port#" \
     -e "s#^BEEVERFORGE_PANEL_URL=.*#BEEVERFORGE_PANEL_URL=http://127.0.0.1:$api_port#" \
     "$env_file"
-  printf 'BEEVERFORGE_HARNESS_%s=scripted\n' EXECUTOR REVIEWER TECHLEAD PRODUCT >> "$env_file"
+  {
+    printf 'BEEVERFORGE_HARNESS_%s=scripted\n' EXECUTOR REVIEWER TECHLEAD PRODUCT
 
-  # HOW LONG A JOB MAY RUN AT NO GATE before the core calls it stuck: 36 seconds, so a spec can see
-  # one. The slowest honest pass the stage makes takes about a second. The core counts from the
-  # job's start, parks included: a spec that answers a parked job has to end within the limit.
-  printf 'BEEVERFORGE_STUCK_AFTER_HOURS=0.01\n' >> "$env_file"
+    # HOW LONG A JOB MAY RUN AT NO GATE before the core calls it stuck: 36 seconds, so a spec can see
+    # one. The slowest honest pass the stage makes takes about a second. The core counts from the
+    # job's start, parks included: a spec that answers a parked job has to end within the limit.
+    printf 'BEEVERFORGE_STUCK_AFTER_HOURS=0.01\n'
+
+    # HOW MANY JOBS WORK AT ONCE, over every project: a lane of one card for each project (the core's
+    # default), and none waiting for another project's. The core's own default is one job in all.
+    # BEEVERFORGE_STATE_DIR is left unset on purpose. With a directory it can write, the core notes the
+    # place it gives a started job and keeps the note for up to three minutes unless a later count sees
+    # the job at work (`runtime/lane_places.py`, GIVEN_FOR). The stage's jobs end in seconds, so the
+    # note outlived them and held the project's lane (measured). Unset, the running jobs are counted.
+    printf 'BEEVERFORGE_MAX_CONCURRENT_JOBS=6\n'
+  } >> "$env_file"
 
   make_a_project "$project" ''
 
@@ -177,6 +191,13 @@ make_the_deployment() {
     "    health_url: http://127.0.0.1:$api_port/api/v1/temporal/jobs" \
     "    url: http://127.0.0.1:$api_port/" \
     'prod_approvers: [operator]')"
+
+  # THE SYNTHETIC WORLD'S PROJECTS. Their requirements are committed before a card exists: the core
+  # takes a file's `accepted` only the first time it reads a product's requirements, and a card
+  # written first is such a read, of an empty repository (BeeverForge/beeverforge-oss#238).
+  local dir name
+  for name in harbour-ledger tidepool-mobile quarry-api atlas-docs; do make_a_project "$name" ''; done
+  for dir in "$here"/stage/world/requirements/*/; do commit_the_requirements "$(basename "$dir")" "$dir"; done
   # `approver add` asks for the password twice. `setsid` leaves it no terminal to ask on, so it
   # reads the two lines it is piped.
   local said
@@ -184,8 +205,9 @@ make_the_deployment() {
     die "the stage's approver was not saved: $said"
 }
 
-# A project of the stage's: a repository with one commit, then the manifest the core scaffolds, its
-# placeholder test command made one that passes, committed on `main` where the job reads it.
+# A project of the stage's: a repository with one commit, then the manifest the core scaffolds,
+# committed on `main` where the job reads it. Its placeholder test command is made one that runs the
+# tests the scripted harness writes, a `tests/*.sh` for each card (stage/harness-scripted).
 # Run as: make_a_project <name> <lines the manifest gains, or ''>
 make_a_project() {
   local name=$1 extra=$2
@@ -199,12 +221,29 @@ make_a_project() {
   git -C "$repo" add README.md
   git -C "$repo" commit -q -m "Start the $name project"
   stage_run beeverforge project init "$name" "$repo" >/dev/null
-  sed -i 's#^  test: "python -m unittest"#  test: "true"#' "$manifest"
+  # `$t` is the manifest's own: the shell that runs the check expands it.
+  # shellcheck disable=SC2016
+  sed -i 's#^  test: "python -m unittest"#  test: "for t in tests/*.sh; do test ! -f $t || sh $t || exit 1; done"#' "$manifest"
+  grep -q '^  test: "for t in tests/' "$manifest" || die "the scaffolded manifest of $name has no placeholder test command to replace"
   grep -q '^merge_policy: human$' "$manifest" || die "the scaffolded manifest of $name does not say merge_policy: human"
   if [ -n "$extra" ]; then printf '\n%s\n' "$extra" >> "$manifest"; fi
   git -C "$repo" add .beeverforge
   git -C "$repo" commit -q -m "The $name project"
   stage_run beeverforge box prove "$name"
+}
+
+# The synthetic requirements of a product, put into its context repository as a person's accepted
+# pull request lands them there. Run as: commit_the_requirements <project> <directory of .md files>
+commit_the_requirements() {
+  local name=$1 from=$2
+  local work="$stage/requirements/$name"
+  git clone -q "$stage/home/.beeverforge/context/$name-context.git" "$work"
+  mkdir -p "$work/requirements"
+  cp "$from"*.md "$work/requirements/"
+  git -C "$work" add requirements
+  git -C "$work" -c user.name=stage -c user.email=stage@stage.invalid commit -q -m "$name: the synthetic requirements"
+  git -C "$work" push -q origin HEAD
+  rm -rf "$work"
 }
 
 start() {
@@ -267,7 +306,7 @@ up() {
   for port in "$api_port" "$engine_port" "$ui_port"; do
     port_is_free "$port" || die "port $port is in use: STAGE_API_PORT, STAGE_ENGINE_PORT and STAGE_UI_PORT move the stage's three"
   done
-  mkdir -p "$stage"
+  mkdir -p "$stage/tmp"
   # A stage that fails to come up leaves nothing behind it.
   trap down_unless_up EXIT
   install_the_core
@@ -275,6 +314,7 @@ up() {
   install_the_addon
   make_the_deployment
   start
+  stage_run python -I "$here/stage/world/seed.py" "$(cat "$stage/api")"
   trap - EXIT
   printf 'STAGE_API=%s\n' "$(cat "$stage/api")"
 }

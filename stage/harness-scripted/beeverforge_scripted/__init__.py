@@ -19,18 +19,34 @@ WHAT THE CORE ASKS OF A HARNESS (read from the core at `contract/core-ref`):
   ask                the read-only primitive the sizer, the reviewer, the tech lead and the chat
                      are built on. Its `phase` says who is asking; the two that parse what comes
                      back are `size` (a fenced JSON verdict) and `review` (a JSON object).
+  converse           one turn of a continuing session, which the product role answers a person's
+                     message with (`talk.py`, where a message chooses its outcome as a card does).
   plan               optional; asked only when the project's manifest says `planner_stage: true`.
 
 THE OUTCOMES (the table `OUTCOMES`; adding one adds a row and no branch to the passes):
   delivers   sized as fit, the change is made, the review approves: the job waits at the merge gate.
+  flags      as `delivers`, and the review approves with findings a person should read first.
+  rejects    as `delivers`, and the review rejects the change over a point only a person can decide:
+             the gate is the person's all the same. (A point a pass could mend is sent back to the
+             builder by the core, which then calls that review out of date.)
   decides    the first run stops with a question and two options (a decision parked for a person);
              the run that carries the person's answer delivers. `advise` gives the tech lead's take.
   pauses     the first run hits a usage limit that lifts in an hour (`pause_reason="rate_limit"`);
              the run a person's Retry starts delivers.
   holds      the first run, and the passes the core makes to recover it, stop without finishing: the
              job is held (`on_hold`, "agent stopped"); the run a person's Retry starts delivers.
-`pauses` and `holds` behave differently the second time, so they count the card's runs in a file
-named by the card, under the worker's own HOME (the stage's): per card, shared with nothing.
+  fails      the first run's change does not pass the project's own check, and no repair mends it:
+             the job is held with the check's output; the run a person's Retry starts delivers.
+  refines    the run changes nothing and says which material the card lacks: the card goes back
+             to be refined (`needs_refinement`) and the job ends.
+`pauses`, `holds` and `fails` behave differently the second time, so they count the card's runs in a
+file named by the project and the card, under the worker's own HOME (the stage's): per card, shared
+with nothing.
+
+WHAT A CHANGE HOLDS. A file of the card's own, and a test of it that the project's check runs
+(`tests/*.sh`, declared by `make_a_project` in scripts/stage.bash). The pass names that test for
+every criterion of the card, as the core asks of a builder (`proven_by`): a criterion with no named
+test is sent back for one, and the review of the change before it reads as out of date.
 """
 
 from __future__ import annotations
@@ -47,11 +63,29 @@ from typing import Any
 
 from beeverforge.contracts import AgentRunResult
 
+from . import talk
+
 OUTCOME_LINE = re.compile(r"^\s*scripted-outcome:\s*([A-Za-z0-9_-]+)\s*$", re.MULTILINE)
 DEFAULT_OUTCOME = "delivers"
 
-#: The one file the harness writes in the working tree, and the commit it makes of it.
-CHANGED_FILE = "scripted/out.txt"
+#: Where the harness writes in the working tree: one file and one test for each card, so two cards of
+#: a project that wait at the gate together are merged one after the other with no conflict.
+CHANGED_DIR, TESTS_DIR = "scripted", "tests"
+
+#: What the test of `fails` prints before it fails: the evidence a person reads on the held card.
+FAILED_WHY = "AssertionError: the marker names no card"
+
+
+def _card_name(ticket_id: str) -> str:
+    return "card-" + re.sub(r"[^A-Za-z0-9]+", "-", ticket_id).strip("-")
+
+
+def changed_file(ticket_id: str) -> str:
+    return f"{CHANGED_DIR}/{_card_name(ticket_id)}.txt"
+
+
+def test_file(ticket_id: str) -> str:
+    return f"{TESTS_DIR}/{_card_name(ticket_id)}.sh"
 
 
 def outcome_of(text: str) -> str:
@@ -94,44 +128,89 @@ def _said(text: str, **more: Any) -> AgentRunResult:
 def _sized_fit(prompt: str) -> AgentRunResult:
     verdict = {
         "verdict": "fit", "reasons": "one small testable change", "children": [], "questions": [],
-        "touches": [CHANGED_FILE.split("/")[0] + "/"], "waits": [], "missing": [],
+        "touches": [CHANGED_DIR + "/", TESTS_DIR + "/"], "waits": [], "missing": [],
         "plan": [
-            {"criterion": n, "reads": [], "changes": [], "creates": [CHANGED_FILE],
-             "check": "manual-verify", "notes": ""}
+            {"criterion": n, "reads": [], "changes": [], "creates": [CHANGED_DIR + "/", TESTS_DIR + "/"],
+             "check": "gate:test", "notes": ""}
             for n in range(1, len(criteria_of(prompt)) + 1)
         ],
     }
     return _said("Sized.\n```json\n" + json.dumps(verdict) + "\n```")
 
 
-def _reviewed_approved(prompt: str) -> AgentRunResult:
+def _reviewed(prompt: str, *, decision: str, score: int, summary: str, findings: list[dict],
+              unmet: int = 0) -> AgentRunResult:
+    """A review's verdict on every criterion of the card, the first `unmet` of them not met. One that
+    is met cites the gate that ran (`gate:test`), which the core confirms against the gates of the
+    run. One that is not is a decision of a person's and names no file: the core sends back to the
+    builder whatever a pass could open (`review/settles.py`)."""
     verdict = {
-        "decision": "approved", "score": 95, "findings": [], "summary": "scripted approval",
+        "decision": decision, "score": score, "findings": findings, "summary": summary,
         "acceptance": [
-            {"criterion": c, "status": "passed", "evidence": CHANGED_FILE, "would_verify": None,
-             "settled_by": None}
-            for c in criteria_of(prompt)
+            {"criterion": c, "status": "failed" if at < unmet else "passed",
+             "evidence": UNDECIDED if at < unmet else "gate:test", "would_verify": None,
+             "settled_by": "decision" if at < unmet else None}
+            for at, c in enumerate(criteria_of(prompt))
         ],
     }
     return _said(json.dumps(verdict))
 
 
-def _delivered(run: "Run", note: str = "") -> AgentRunResult:
-    # One file, written and committed inside the box, as a person's own commit would be. The
-    # platform publishes the branch and opens the pull request itself.
-    directory, _, _name = CHANGED_FILE.rpartition("/")
-    line = f"scripted change for {run.ticket_id}" + (f" ({note})" if note else "")
-    script = (
-        f"mkdir -p {directory} && echo {shlex.quote(line)} > {CHANGED_FILE} "
-        f"&& git add -A {directory} "
+#: Why `rejects` finds a criterion not met: words, and no file a pass could open.
+UNDECIDED = "Nobody said what a marker that belongs to no card should do, and the change guesses."
+
+
+def _reviewed_approved(prompt: str) -> AgentRunResult:
+    return _reviewed(prompt, decision="approved", score=95, summary="scripted approval", findings=[])
+
+
+#: What the reviewer of `flags` and `rejects` finds: every severity the core reads, a place with a
+#: line, one without and one with none. The core rejects a change for a `high` or `critical`
+#: finding it must mend itself (`in_scope`), so an approval's one is of another change.
+_LOW = {"severity": "low", "description": "A helper repeats a formatter that is already there; it could be reused.",
+        "file": f"{CHANGED_DIR}/marker.py", "line": 12}
+_MEDIUM = {"severity": "medium", "description": "An error of the store is swallowed and only logged at debug."}
+_HIGH = {"severity": "high", "description": "The new path has no test for the empty case.",
+         "file": "tests/test_marker.py"}
+_CRITICAL = {"severity": "critical", "description": "Every customer's rows are written to one shared file.",
+             "file": f"{CHANGED_DIR}/marker.py", "line": 88}
+
+
+def _reviewed_with_flags(prompt: str) -> AgentRunResult:
+    return _reviewed(prompt, decision="approved_with_findings", score=78,
+                     summary="The change does what the card asks, and leaves things to look at.",
+                     findings=[_LOW, _MEDIUM, {**_HIGH, "in_scope": False}])
+
+
+def _reviewed_rejected(prompt: str) -> AgentRunResult:
+    return _reviewed(prompt, decision="rejected", score=42, unmet=1,
+                     summary="The change works for the main path and misses a case the card names.",
+                     findings=[_CRITICAL, _HIGH, _MEDIUM])
+
+
+def _committed(run: "Run", *, change: str, test: str, said: str) -> AgentRunResult:
+    """Write the card's file and its test, commit both, and name the test for every criterion."""
+    changed, tested = changed_file(run.ticket_id), test_file(run.ticket_id)
+    # Committed inside the box, as a person's own commit would be. The platform publishes the
+    # branch and opens the pull request itself.
+    code, out = run.sandbox.run(workspace=run.workspace, timeout=60, command=(
+        f"mkdir -p {CHANGED_DIR} {TESTS_DIR} && echo {shlex.quote(change)} > {changed} "
+        f"&& printf '%s\\n' {shlex.quote(test)} > {tested} && git add {changed} {tested} "
         f"&& git -c user.name=scripted -c user.email=scripted@stage.invalid "
-        f"commit -q -m 'scripted: {run.ticket_id}'"
-    )
-    code, out = run.sandbox.run(workspace=run.workspace, command=script, timeout=60)
+        f"commit -q --allow-empty -m 'scripted: {run.ticket_id}'"))
     if code != 0:
         return AgentRunResult(ok=False, summary=f"the scripted change could not be committed: {out}",
                               raw_output=out, model="scripted", harness="scripted")
-    return _said("scripted change delivered" + (f" ({note})" if note else ""), actions=[f"Write {CHANGED_FILE}"])
+    named = {str(n): tested for n in range(1, len(run.context.ticket.acceptance_criteria) + 1)}
+    return _said(f"{said}\n```json\n{json.dumps({'proven_by': named})}\n```",
+                 actions=[f"Write {changed}", f"Write {tested}"])
+
+
+def _delivered(run: "Run", note: str = "") -> AgentRunResult:
+    aside = f" ({note})" if note else ""
+    return _committed(run, change=f"scripted change for {run.ticket_id}{aside}",
+                      test=f"grep -q 'scripted change' {changed_file(run.ticket_id)}",
+                      said=f"scripted change delivered{aside}")
 
 
 class Run:
@@ -145,25 +224,35 @@ class Run:
         self.ticket_id = context.ticket.id
 
 
-def _attempts_file(ticket_id: str) -> Path:
+def card_of(sandbox: Any, workspace: Any, context: Any) -> str:
+    """The card, with the project it is of: every project numbers its cards from 1, and nothing the
+    core hands a pass names the project. The repository the working tree belongs to does."""
+    code, out = sandbox.run(workspace=workspace, timeout=60,
+                            command="git rev-parse --path-format=absolute --git-common-dir")
+    # The box of the core's conformance check answers nothing: its one probe card is of no project.
+    of = Path(out.strip()).parent.name if code == 0 and out.strip() else ""
+    return f"{of}#{context.ticket.id.lstrip('#')}"
+
+
+def _attempts_file(card: str) -> Path:
     # PER CARD AND NOT SHARED WITH ANYTHING ELSE: the worker's own HOME is the stage's, and the file
-    # is named by the card, so two cards (or a test) never read each other's count.
+    # is named by the project and the card, so two cards (or a test) never read each other's count.
     base = Path(os.environ.get("SCRIPTED_STATE_DIR") or Path.home() / ".scripted-harness")
     base.mkdir(parents=True, exist_ok=True)
-    return base / re.sub(r"[^A-Za-z0-9_.-]+", "_", ticket_id)
+    return base / re.sub(r"[^A-Za-z0-9_.-]+", "_", card)
 
 
-def count_attempt(ticket_id: str) -> int:
+def count_attempt(card: str) -> int:
     """This card's run number, counting the call being made. Only `execute` begins a run: what the
     core calls afterwards inside the run (`repair`, the recovery ladder) belongs to the same one."""
-    path = _attempts_file(ticket_id)
+    path = _attempts_file(card)
     n = int(path.read_text() or 0) + 1 if path.exists() else 1
     path.write_text(str(n))
     return n
 
 
-def attempts_so_far(ticket_id: str) -> int:
-    path = _attempts_file(ticket_id)
+def attempts_so_far(card: str) -> int:
+    path = _attempts_file(card)
     return int(path.read_text() or 0) if path.exists() else 0
 
 
@@ -177,7 +266,11 @@ def _decides(run: Run) -> AgentRunResult:
         return _delivered(run, note=f"decision: {run.context.decision}")
     asked = {
         "stage": "execute", "question": "Which colour should the marker be?",
-        "context": "The card does not say which colour the marker file names.",
+        # Longer than the panel shows unfolded, as a real agent's background is.
+        "context": "The card does not say which colour the marker file names. The two markers already "
+                   "in the repository name one each, and neither says why. The guide asks for one "
+                   "colour a project, without saying which. Changing it later means writing every "
+                   "marker again, so I stopped before writing the first one of this card.",
         "options": [
             {"key": "A", "label": "red", "consequence": "the marker names red"},
             {"key": "B", "label": "blue", "consequence": "the marker names blue", "recommended": True},
@@ -216,6 +309,27 @@ def _holds_once(run: Run) -> AgentRunResult:
                           model="scripted", harness="scripted")
 
 
+def _fails_the_check_once(run: Run) -> AgentRunResult:
+    """The test the first run adds fails, and the repairs the core asks for leave it failing: the job
+    is held with the check's output as its evidence. A run a person's Retry starts delivers."""
+    if run.attempt > 1:
+        return _delivered(run)
+    test = test_file(run.ticket_id)
+    return _committed(run, change=f"scripted change for {run.ticket_id} that fails its test",
+                      test=f"echo {shlex.quote(f'FAILED {test} - {FAILED_WHY}')}; exit 1",
+                      said="scripted change that fails its test")
+
+
+def _refines(run: Run) -> AgentRunResult:
+    """The run changes nothing and says, in the block the core reads (`missing_material`), what the
+    card lacks: the job ends and the card goes back to be refined."""
+    lacking = {"missing_material": {
+        "needed": "the list of colours the marker may name",
+        "looked": ["README.md", CHANGED_DIR + "/"],
+        "unblocks": "the card naming the colours, or a document that does"}}
+    return _said("The card names a list nobody filed.\n```json\n" + json.dumps(lacking) + "\n```")
+
+
 #: Longer than any spec waits, and ended long before it lifts: by the core when the job is stopped.
 HANG_SECONDS = 1700
 
@@ -241,12 +355,20 @@ class Outcome:
 
 OUTCOMES: dict[str, Outcome] = {
     "delivers": Outcome(size=_sized_fit, review=_reviewed_approved, execute=_delivered),
+    # at the merge gate, with a review that has findings
+    "flags": Outcome(review=_reviewed_with_flags),
+    # at the merge gate, with a review that rejects the change
+    "rejects": Outcome(review=_reviewed_rejected),
     # parked for a person's decision, then delivered once it is answered
     "decides": Outcome(execute=_decides),
     # paused on a usage limit, then delivered once a person retries it
     "pauses": Outcome(execute=_pauses_once),
     # held after a failed pass, then delivered once a person retries it
     "holds": Outcome(execute=_holds_once),
+    # held on the project's own check, then delivered once a person retries it
+    "fails": Outcome(execute=_fails_the_check_once),
+    # ended with nothing changed: the card goes back to be refined
+    "refines": Outcome(execute=_refines),
     # a pass that never ends: the job is stuck until a person stops it
     "hangs": Outcome(execute=_hangs),
 }
@@ -278,7 +400,7 @@ def _unknown(name: str) -> AgentRunResult:
     )
 
 
-class ScriptedHarness:
+class ScriptedHarness(talk.Talks):
     name = "scripted"
     display_name = "Scripted (no model)"
 
@@ -288,7 +410,8 @@ class ScriptedHarness:
         outcome = _outcome(name)
         if outcome is None:
             return _unknown(name)
-        return (outcome.execute or _delivered)(Run(sandbox, workspace, context, count_attempt(t.id)))
+        card = card_of(sandbox, workspace, context)
+        return (outcome.execute or _delivered)(Run(sandbox, workspace, context, count_attempt(card)))
 
     def repair(self, *, sandbox: Any, workspace: Any, context: Any, failure_log: str,
                instruction: str = "") -> AgentRunResult:
@@ -299,7 +422,8 @@ class ScriptedHarness:
         outcome = _outcome(name)
         if outcome is None:
             return _unknown(name)
-        return (outcome.execute or _delivered)(Run(sandbox, workspace, context, attempts_so_far(t.id)))
+        card = card_of(sandbox, workspace, context)
+        return (outcome.execute or _delivered)(Run(sandbox, workspace, context, attempts_so_far(card)))
 
     def ask(self, *, sandbox: Any, workspace: Any, prompt: str, phase: str = "ask",
             system: str = "") -> AgentRunResult:

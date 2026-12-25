@@ -12,7 +12,7 @@
 #   rig.bash install   make the venv and install the core into it (once, and after core-ref moves)
 #   rig.bash serve     serve the API in the foreground on $PANEL_RIG_PORT (8788)
 #   rig.bash repos     make the dummy git repositories and print the directory they are in
-#   rig.bash requirements   commit sim/requirements/<project>/ into each product's context repository
+#   rig.bash requirements   commit stage/world/requirements/<project>/ into each product's context repository
 #   rig.bash stop      stop the API the rig serves
 #   rig.bash reset     stop it and delete everything the rig wrote
 set -euo pipefail
@@ -113,10 +113,10 @@ case ${1:-serve} in
     printf '%s\n' "$rig/repos"
     ;;
   requirements)
-    # The synthetic requirements of sim/requirements/<project>/, committed into each product's
+    # The synthetic requirements of stage/world/requirements/<project>/, committed into each product's
     # context repository the way a person's accepted pull request lands them there.
     rig_env
-    for dir in "$here"/sim/requirements/*/; do
+    for dir in "$here"/stage/world/requirements/*/; do
       project=$(basename "$dir")
       bare="$rig/home/.beeverforge/context/$project-context.git"
       [ -d "$bare" ] || { printf '%s: no context repository yet — run the seed first\n' "$project" >&2; continue; }

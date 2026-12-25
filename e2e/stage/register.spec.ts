@@ -1,10 +1,8 @@
 // BeeverForge/beeverforge-panel#63. The New production line form against the real core: every
 // reading is the core's `/api/v1/address`, and a registration is answered by its `POST /api/projects`.
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
-import { seriousViolations } from "./a11y";
-
-const SIM = process.env.SIM_URL ?? "http://127.0.0.1:8790";
+import { expect, test } from "../test";
+import { seriousViolations } from "../a11y";
 
 async function openForm(page: Page) {
   await page.goto("/");
@@ -39,8 +37,8 @@ test("the server reads each address, and a refusal is said before Register can b
   await expect(said).toHaveText(/^Read as github: on a host/);
 });
 
-// The rig runs no engine, so the project's rounds cannot be scheduled: the core registers it and
-// says which step is left. The project is removed again, whatever the test came to.
+// No repository is at the path given, so the core registers the project and says which step is left.
+// The project is removed again, whatever the test came to.
 test("a project registered but not set up says so in the server's words", async ({ page }) => {
   const name = "panel-e2e-registered";
   try {
@@ -55,10 +53,6 @@ test("a project registered but not set up says so in the server's words", async 
     await expect(toast).toContainText(`beeverforge project init ${name}`);
     await expect(page.getByRole("region", { name: "Production lines" }).getByRole("link", { name, exact: true })).toBeVisible();
   } finally {
-    await fetch(`${SIM}/api/act/project_remove`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ params: { project: name } }),
-    });
+    await page.request.post("/api/act/project_remove", { data: { params: { project: name } } });
   }
 });

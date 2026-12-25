@@ -1,6 +1,6 @@
-import { expect, test } from "./test";
-import { seriousViolations } from "./a11y";
-import { simStage } from "./sim";
+import { expect } from "../test";
+import { seriousViolations } from "../a11y";
+import { test } from "./stage";
 
 const pages = [
   { name: "floor", url: "/", ready: "Production lines", role: "region" },
@@ -17,11 +17,15 @@ const pages = [
 
 for (const theme of ["dark", "light"] as const) {
   for (const target of pages) {
-    test(`${target.name} has no serious accessibility violations in ${theme}`, async ({ page }) => {
+    test(`${target.name} has no serious accessibility violations in ${theme}`, async ({ page, stage }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       if (theme === "light") await page.addInitScript(() => localStorage.setItem("bf_theme", "light"));
       if ("kept" in target) await page.addInitScript((kept) => Object.entries(kept).forEach(([k, v]) => localStorage.setItem(k, v)), target.kept);
-      if (target.name === "line") await simStage("tidepool-mobile", "merge_human");
+      // A card at its merge gate, so the line has a station lit and an ask on its page.
+      if (target.name === "line") {
+        const card = await stage({ project: "tidepool-mobile", title: `At the gate ${Date.now()}`, outcome: "flags" });
+        await expect.poll(async () => card.state(), { timeout: 60_000 }).toBe("awaiting_your_merge");
+      }
       await page.goto(target.url);
       if (target.role === "text") {
         await expect(page.getByText(target.ready)).toBeVisible();
