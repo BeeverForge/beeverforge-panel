@@ -60,8 +60,10 @@ as the core's ADR-0059 D8 decided.
 The **stage** is the other backend, and the one the simulator is to give way to: a real core, a real
 engine and a worker whose agent calls no model, started from an empty environment by
 `bash scripts/stage.bash up` (Linux, or WSL). `npm run e2e:stage` runs the specs under `e2e/stage/`
-against it, and CI's `stage` job does the same through the panel's image. [stage/README.md](stage/README.md)
-says what it starts and how a card chooses its outcome.
+against it, and CI's `stage` job does the same through the panel's image; the required `check` waits
+for it. **A new browser test goes in `e2e/stage/`**, unless it needs a state the stage cannot reach.
+[stage/README.md](stage/README.md) says what it starts, how a card chooses its outcome, which states
+it cannot reach, and how to move a spec from the simulator.
 
 `npm run dev:live` serves the panel in front of a real deployment instead of the simulator: the
 address is `PANEL_API` in `.env.live` (`http://127.0.0.1:8787`), and the environment's `PANEL_API`
@@ -95,8 +97,9 @@ with a rig in a temporary directory, and stops everything it started when it end
 `playwright test`, so `bash scripts/box-e2e.bash e2e/nav.spec.ts` runs one spec. It is how the
 factory's box runs the browser suite.
 
-CI runs the platform and browser checks on Linux and Windows. On Linux it also runs ShellCheck
-for the rig and the image's settings script, and checks that `rig:install` moves a venv holding an
+CI runs the platform and browser checks on Linux; Windows is switched off in its matrices
+([Checks](docs/DEVELOPMENT.md#checks)). It also runs ShellCheck
+for the rig, the stage and the image's settings script, and checks that `rig:install` moves a venv holding an
 earlier core. Run `npm run lint:sh` when ShellCheck is available, and
 `bash scripts/rig-install-check.bash` (in WSL on Windows) after changing how the rig installs.
 After changing `docker/`, `index.html`, `public/` or the router's addresses, run

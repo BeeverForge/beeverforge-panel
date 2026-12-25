@@ -15,7 +15,7 @@ pull request.
 npm run setup           # npm ci, then only the reviewed install scripts
 npm run rig:install     # once: a venv with the core at contract/core-ref, for the rig
 npm run rig:serve       # terminal 1 — the API on :8788, with a registry of its own
-npm run rig:seed        # once — 4 synthetic projects, 25 cards, 7 requirements
+npm run rig:seed        # once — 4 synthetic projects, 24 cards, 11 requirements
 npm start               # terminal 2 — the factory simulator on :8790 and the panel on :5173
 ```
 
@@ -44,14 +44,20 @@ included, so the browser talks to one origin as it does through [the image](IMAG
 | piece | what it is | where |
 |---|---|---|
 | the rig | the core's own API, served with a registry, board, journal, metrics store and `HOME` of its own under `~/.panel-rig`. No worker and no engine run, and the engine address is a closed port, so nothing registered there is ever picked up by a real agent or spends a harness token | `scripts/rig.bash` |
-| the seed | writes the synthetic projects and cards through the public API, and commits the synthetic requirements into each product's context repository | `scripts/seed.ts`, `sim/fixtures.ts`, `sim/requirements/` |
+| the seed | writes the synthetic projects and cards through the public API, and commits the synthetic requirements into each product's context repository | `scripts/seed.ts`, `stage/world/` |
 | the factory simulator | a reverse proxy in front of the rig that answers, itself, every route only an engine and a worker could answer — the jobs and their streams, their logs, the floor's verdict, what needs a person, the tech lead, spend, the tasks that went badly, previews and the product role's replies — and passes everything else through. It picks cards up from the real TO-DO column and walks each one through the real stations with scripted outcomes | `sim/` |
+| the stage | the core's API, a real engine and a real worker whose agent calls no model, with the same synthetic projects and cards on it. It needs none of the pieces above, and nothing on it is simulated | `scripts/stage.bash`, [`stage/`](../stage/README.md) |
 
 Everything in the seed is invented: no customer, no real code.
 
-The test bed is tooling for now, as the core's ADR-0059 D8 decided: once the browser tests run
-against the real API and a real engine in CI ([#22](https://github.com/BeeverForge/beeverforge-panel/issues/22)),
-the rig, the seed and the simulator are removed with `panel.html`
+The browser tests are moving from the simulator to the stage
+([#22](https://github.com/BeeverForge/beeverforge-panel/issues/22)), and there are two suites
+meanwhile. The directory a spec is in says which one runs it: the specs of `e2e/stage/` run on the
+stage, the others of `e2e/` on the simulator, and none on both.
+[stage/README.md](../stage/README.md#moving-a-spec-here) says how to move one.
+
+The test bed is tooling for now, as the core's ADR-0059 D8 decided: once every browser test runs
+against the real API and a real engine, the rig, its seed and the simulator are removed with `panel.html`
 ([#21](https://github.com/BeeverForge/beeverforge-panel/issues/21)). Until then they are how the
 panel is worked on and tested, and `scripts/compare.mjs`, which needs both pages, goes with them.
 
@@ -99,21 +105,28 @@ where the board holds them.
 ## Checks
 
 CI runs installation, typecheck, lint, unit tests, the production build, the dependency policy
-(install scripts, advisories and every package's licence) and the Playwright suite on both Linux and
-Windows for each pull request. On Windows, the browser and panel run natively and the core API runs
-in WSL. Shellcheck runs on Linux. On Linux it also builds
-the [image](IMAGE.md), tests a container of it and runs the Playwright suite through it. The
-required `check` passes only if both platforms, both browser runs and the image succeed. Each browser
-run is cut into four parts that run side by side, each with a simulator of its own; to run one here,
-`node scripts/ci-e2e.mjs --shard=1/4`. The initial
-JavaScript budget includes the entry and all its static imports, separately gzipped: 165 KiB maximum
+(install scripts, advisories and every package's licence) on Linux for each pull request, and
+Shellcheck. Windows is switched off in the matrices of `platform` and `e2e`, not removed: their
+Windows steps are kept, and adding `windows-latest` back to the list runs them again, with the
+browser and the panel native and the core API in WSL.
+
+The browser tests run in three jobs. `e2e` runs the simulator's suite against the production build,
+and `image` builds the [image](IMAGE.md), tests a container of it and runs the same suite through it.
+`stage` runs the specs of `e2e/stage/` through the image, on the [stage](../stage/README.md). `e2e`
+and `image` are cut into four parts that run side by side, each with a simulator of its own, and
+`stage` into two, each with a stage of its own; to run one here,
+`node scripts/ci-e2e.mjs --shard=1/4` or `node scripts/ci-stage.mjs --shard=1/2` (Linux, or WSL).
+The required `check` passes only if `platform`, `e2e`, `image` and `stage` all succeed, in every
+part. The initial JavaScript budget includes the entry and all its static imports, separately gzipped: 165 KiB maximum
 (147.5 KiB at `bbe5b20`).
 
 ```bash
 npm run typecheck && npm run lint
 npm test                # unit: the stream merge, a job's place on the line, no copied words
-npm run e2e             # end to end against the simulator: the live floor, answering, the board,
-                        # the product room, axe accessibility, phone widths (needs `npm start`)
+npm run e2e             # end to end against the simulator: the live floor, the product room, phone
+                        # widths (needs `npm start`)
+npm run e2e:stage       # end to end on the stage: a job from its card to its merge, every answer a
+                        # person gives, the board, axe accessibility (Linux, or WSL; starts the stage)
 npm run test:image      # needs Docker: builds the image and asks a container of it
 npm run build           # the production bundle in dist/, with its THIRD-PARTY-NOTICES
 npm run budget          # check the initial JavaScript after building
