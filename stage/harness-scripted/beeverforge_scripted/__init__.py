@@ -266,7 +266,11 @@ def _decides(run: Run) -> AgentRunResult:
         return _delivered(run, note=f"decision: {run.context.decision}")
     asked = {
         "stage": "execute", "question": "Which colour should the marker be?",
-        "context": "The card does not say which colour the marker file names.",
+        # Longer than the panel shows unfolded, as a real agent's background is.
+        "context": "The card does not say which colour the marker file names. The two markers already "
+                   "in the repository name one each, and neither says why. The guide asks for one "
+                   "colour a project, without saying which. Changing it later means writing every "
+                   "marker again, so I stopped before writing the first one of this card.",
         "options": [
             {"key": "A", "label": "red", "consequence": "the marker names red"},
             {"key": "B", "label": "blue", "consequence": "the marker names blue", "recommended": True},
