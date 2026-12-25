@@ -6688,7 +6688,7 @@ export interface operations {
                     "application/json": components["schemas"]["TasksRead"];
                 };
             };
-            /** @description a filter was not a valid value: `since` or `until` not ISO-8601 or in the wrong order, an unknown `reason`, `min_repairs`, `min_cost` or `limit` out of range, or a cursor this read did not give */
+            /** @description a filter was not a valid value: `since` or `until` not ISO-8601 or in the wrong order, an unknown `reason`, `min_repairs`, `min_cost` or `limit` out of range, or a cursor that is not one of this read's (one past the end is an empty page) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6747,7 +6747,7 @@ export interface operations {
                     "application/json": components["schemas"]["TaskRead"];
                 };
             };
-            /** @description a filter was not a valid value: `since` or `until` not ISO-8601 or in the wrong order, an unknown `reason`, `min_repairs`, `min_cost` or `limit` out of range, or a cursor this read did not give */
+            /** @description not a card's reference */
             400: {
                 headers: {
                     [name: string]: unknown;
