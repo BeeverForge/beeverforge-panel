@@ -56,6 +56,8 @@ function requirementOf(what: string): Record<string, unknown> {
 }
 
 interface Conversation {
+  /** Its name on the wire: every frame of a conversation says which it is of. */
+  key: string;
   turns: Turn[];
   staged: Staged | null;
   /** What the turn under way has told so far: a page that joins in the middle of it is handed it. */
@@ -86,7 +88,7 @@ export class ProductRoom {
   private conversation(key: string): Conversation {
     let c = this.conversations.get(key);
     if (!c) {
-      c = { turns: [], staged: null, under: null, title: "", sockets: new Set() };
+      c = { key, turns: [], staged: null, under: null, title: "", sockets: new Set() };
       this.conversations.set(key, c);
     }
     return c;
@@ -163,7 +165,7 @@ export class ProductRoom {
   }
 
   private broadcast(c: Conversation, frame: Record<string, unknown>) {
-    const text = JSON.stringify(frame);
+    const text = JSON.stringify({ conversation: c.key, ...frame });
     for (const ws of c.sockets) if (ws.readyState === ws.OPEN) ws.send(text);
   }
 
@@ -215,7 +217,7 @@ export class ProductRoom {
     let current: Conversation | null = null;
     let project = "";
     let conversation = "";
-    const send = (frame: Record<string, unknown>) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(frame));
+    const send = (frame: Record<string, unknown>) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(current ? { conversation: current.key, ...frame } : frame));
     send({ kind: "hello" });
     ws.on("close", () => current?.sockets.delete(ws));
     ws.on("message", (raw) => {

@@ -85,7 +85,7 @@ export interface paths {
          * @description Is the factory working? — the platform's answer, for anybody who asks (#144).
          *
          *     A THIN MAPPING ONTO A NEUTRAL MODULE, deliberately. The nine-rung ladder that produces this
-         *     lived in `panel.html`'s JavaScript, so it was a capability of one screen: a Slack bot asked the
+         *     lived in the default front end's JavaScript, so it was a capability of one screen: a Slack bot asked the
          *     same question would have had to re-implement it, and the two would have drifted exactly as the
          *     five computations inside the panel already had (#141). This route derives nothing — every word
          *     it returns was decided by `beeverforge.floor`.
@@ -119,7 +119,7 @@ export interface paths {
          * @description Is the factory working? — the platform's answer, for anybody who asks (#144).
          *
          *     A THIN MAPPING ONTO A NEUTRAL MODULE, deliberately. The nine-rung ladder that produces this
-         *     lived in `panel.html`'s JavaScript, so it was a capability of one screen: a Slack bot asked the
+         *     lived in the default front end's JavaScript, so it was a capability of one screen: a Slack bot asked the
          *     same question would have had to re-implement it, and the two would have drifted exactly as the
          *     five computations inside the panel already had (#141). This route derives nothing — every word
          *     it returns was decided by `beeverforge.floor`.
@@ -152,7 +152,7 @@ export interface paths {
          * @description Is the factory working? — the platform's answer, for anybody who asks (#144).
          *
          *     A THIN MAPPING ONTO A NEUTRAL MODULE, deliberately. The nine-rung ladder that produces this
-         *     lived in `panel.html`'s JavaScript, so it was a capability of one screen: a Slack bot asked the
+         *     lived in the default front end's JavaScript, so it was a capability of one screen: a Slack bot asked the
          *     same question would have had to re-implement it, and the two would have drifted exactly as the
          *     five computations inside the panel already had (#141). This route derives nothing — every word
          *     it returns was decided by `beeverforge.floor`.
@@ -186,7 +186,7 @@ export interface paths {
          * @description Is the factory working? — the platform's answer, for anybody who asks (#144).
          *
          *     A THIN MAPPING ONTO A NEUTRAL MODULE, deliberately. The nine-rung ladder that produces this
-         *     lived in `panel.html`'s JavaScript, so it was a capability of one screen: a Slack bot asked the
+         *     lived in the default front end's JavaScript, so it was a capability of one screen: a Slack bot asked the
          *     same question would have had to re-implement it, and the two would have drifted exactly as the
          *     five computations inside the panel already had (#141). This route derives nothing — every word
          *     it returns was decided by `beeverforge.floor`.
@@ -313,6 +313,29 @@ export interface paths {
          *     while the row reads it.
          */
         post: operations["import_memory_api_projects__name__memory_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/card/{project}/{issue}/requester": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Card Requester Read
+         * @description Who asked for one card, from the record the core kept when it opened it — never from the
+         *     card's text, which anybody who can edit the card can change. A card with no record answers
+         *     `recorded: false` with the three fields null: it was opened by hand, or before the record
+         *     existed.
+         */
+        get: operations["card_requester_read_api_v1_card__project___issue__requester_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -689,6 +712,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cards/{project}/{ref}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Card Comments
+         * @description One page of a card's thread, oldest first — the separate read the card answer's
+         *     `comments_count` points at. `cursor` is the `next_cursor` of the page before; an unknown
+         *     cursor or a limit outside 1..200 is a 400. The card's reference is cleaned as the action layer
+         *     cleans it, so this and an action on the card name one card.
+         */
+        get: operations["card_comments_api_v1_cards__project___ref__comments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cards/{project}/{ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Card Read
+         * @description One card, without its board — the read a drawer, a page that names who asked for a card and
+         *     a check before an action on it use. It answers what the board's drawer reads (the card's
+         *     `ref`, `readable`, `state`, `title`, `body`, `opened_by_product` and controls), carries only
+         *     the count of its comments (`comments_count`, never the thread inline) and works on a project
+         *     that runs on tickets alone: the tracker is read whether or not the project has a board.
+         */
+        get: operations["card_read_api_v1_cards__project___ref__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/loops/{project}": {
         parameters: {
             query?: never;
@@ -943,8 +1013,7 @@ export interface paths {
          *
          *     AND THE PROJECT'S AUTONOMY (#85), under `autonomy`, its sentences in the project's language —
          *     a block of this route rather than a route of its own: what it measures is the operator's, like
-         *     the spend beside it, and this route is already withheld from the product role whole
-         *     (`product/model.py`, `EXCLUDED`).
+         *     the spend beside it.
          */
         get: operations["cost_metrics_api_v1_metrics_get"];
         put?: never;
@@ -972,10 +1041,60 @@ export interface paths {
          *
          *     AND THE PROJECT'S AUTONOMY (#85), under `autonomy`, its sentences in the project's language —
          *     a block of this route rather than a route of its own: what it measures is the operator's, like
-         *     the spend beside it, and this route is already withheld from the product role whole
-         *     (`product/model.py`, `EXCLUDED`).
+         *     the spend beside it.
          */
         get: operations["cost_metrics_api_metrics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{project}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Problem Tasks
+         * @description The project's tasks that went badly in a time window, newest first: those with a repair
+         *     pass, a park, resumption or adjustment, or a review that judged nothing, each with why.
+         *
+         *     `since` and `until` are inclusive ISO-8601 bounds (the last 30 days when not named).
+         *     `reason` keeps one of `repair`, `intervention`, `inconclusive_review` or `cost`;
+         *     `min_repairs=2` keeps repeated repair; cost puts a task on the list only against `min_cost`,
+         *     in US dollars. `limit` is 1 to 200 (default 50) and `cursor` the `next_cursor` of the page
+         *     before. A number nothing recorded is `null`, never zero, and `not_recorded` counts the tasks
+         *     of the window it is so for. A floor read, like `/api/metrics`.
+         */
+        get: operations["problem_tasks_api_v1_tasks__project__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{project}/{ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Problem Task
+         * @description One task's records: why it is on the list, its attempts, parks, reviews with the criteria
+         *     each recorded, gate results and pull request. `ref` is the card's, as `/api/v1/cards/` and
+         *     the job journal read take it. The reviews and gates come from the job journal (`journal`:
+         *     `read`, `absent` or `unreadable`). Nothing here is read from the current configuration.
+         */
+        get: operations["problem_task_api_v1_tasks__project___ref__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1038,7 +1157,7 @@ export interface paths {
          * @description Info for the prod-approval dialog: current version + suggested bumps + approvers.
          *
          *     Read-only, and deliberately NOT an action (C-23): it does nothing, it only fetches what a
-         *     form needs to populate itself with. `_forge_and_manifest` and `_env_prod_approvers` are
+         *     form needs to populate itself with. `_its_forge_and_manifest` and `_env_prod_approvers` are
          *     imported from the action layer's catalog rather than duplicated here — they are the same
          *     lookups `approve_prod` and `promote` use to decide who may release, and a second copy is
          *     exactly the drift moving those two actions was meant to end.
@@ -1065,7 +1184,7 @@ export interface paths {
          * @description Info for the prod-approval dialog: current version + suggested bumps + approvers.
          *
          *     Read-only, and deliberately NOT an action (C-23): it does nothing, it only fetches what a
-         *     form needs to populate itself with. `_forge_and_manifest` and `_env_prod_approvers` are
+         *     form needs to populate itself with. `_its_forge_and_manifest` and `_env_prod_approvers` are
          *     imported from the action layer's catalog rather than duplicated here — they are the same
          *     lookups `approve_prod` and `promote` use to decide who may release, and a second copy is
          *     exactly the drift moving those two actions was meant to end.
@@ -1248,6 +1367,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Events Stream
+         * @description What the four streams push, on one typed, resumable stream.
+         *
+         *     Each frame is the envelope of `docs/reference/events.schema.json` (`kind`, `id`, `at`,
+         *     `project`, `product`, `data`), sent as an unnamed server-sent event with `id: <n>`; a client
+         *     that reconnects with `Last-Event-ID: <n>` (or `?cursor=<n>`) gets every event after it, in
+         *     order, none lost and none repeated. Without an id it starts at the next event. `?product=<key>`
+         *     narrows to one product's events, its projects' floor, jobs and logs among them, and
+         *     `?card=<project>/<ref>` to one card's run. No other stream has to be open. The existing four
+         *     streams keep working.
+         */
+        get: operations["events_stream_api_v1_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/scan": {
         parameters: {
             query?: never;
@@ -1349,11 +1496,11 @@ export interface paths {
          * Temporal Act
          * @description Single-line strict (ADR-0010): the operator's (or a bot's — same API) decision on a
          *     PARKED job — 'resume' (re-run / retry a rate-limit now / proceed with a chosen option) or
-         *     'skip' (free the floor). `choice` is the DecisionRequest option key when the park asked a
+         *     'skip' (set the card aside). `choice` is the DecisionRequest option key when the park asked a
          *     question.
          *
          *     A MAPPING NOW, not an implementation (C-23). It keeps its URL and its response shape because
-         *     `panel.html` and ADR-0010 both name them, and it forwards to the same `resume`/`skip` rows the
+         *     the default front end and ADR-0010 both name them, and it forwards to the same `resume`/`skip` rows the
          *     Slack bot and `beeverforge act` reach. That is the whole point: this route and the Slack verb used to
          *     be two independent pieces of code for one decision, and the panel's `choice` — the key of the
          *     option the job actually offered — existed on this side only.
@@ -1474,6 +1621,46 @@ export interface paths {
          *     size}`, or `{ok: false, message}` with the sentence the person is shown.
          */
         post: operations["product_attachment_upload_api_product__project__attachments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/product/handoff/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Product Handoff Check
+         * @description The dry run: the .zip as the body, the verdict and its findings back. Keeps nothing.
+         */
+        post: operations["product_handoff_check_api_product_handoff_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/product/{project}/handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Product Handoff Submit
+         * @description The .zip as the body, into this product's import inbox; answers the reference.
+         */
+        post: operations["product_handoff_submit_api_product__project__handoff_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1801,6 +1988,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/may": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What A Caller May Do
+         * @description `GET /api/v1/may?project=<p>[&card=<ref>]` — what this caller may do, from the one admission
+         *     function `perform` asks (#1172, #1174).
+         *
+         *     `roles` names every role the caller holds on that project, from every grant source; `actions`
+         *     maps every catalogued row to its decision, the reason and the policy's own sentence. Without
+         *     `project`, only the rows that name no project answer, from the deployment-wide grants. A grant
+         *     source the policy cannot read refuses the whole read with 503, never a partial answer.
+         */
+        get: operations["what_a_caller_may_do_api_v1_may_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/whoami": {
         parameters: {
             query?: never;
@@ -1852,6 +2065,65 @@ export interface paths {
          *     panel token. It is not the same as `[]`, and a front end must not read it as "no areas".
          */
         get: operations["whoami_api_whoami_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit Read
+         * @description The durable audit records: who asked the factory to do what, allowed or refused.
+         *
+         *     The same filters and bound as `beeverforge audit` (`observability/audit.py::records`): `actor`
+         *     matches an actor id or display, `action` one action, `project` one project, `outcome` is `ok`,
+         *     `refused` or a refusal code or reason, `since` and `until` are inclusive ISO-8601 bounds, and
+         *     `limit` is 1 to 1000 (default 100), the newest matching records in chronological order. A
+         *     malformed filter is a 400 in one sentence; a store that was named and cannot be read is a 503.
+         *     The route is a read of the floor: a credential scoped to another area is refused by the gate.
+         *     It takes the `operator` role held deployment-wide, which `admin` implies (ADR-0057 D3).
+         *     A confined credential reads the records of its projects only.
+         */
+        get: operations["audit_read_api_v1_audit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit Read
+         * @deprecated
+         * @description The durable audit records: who asked the factory to do what, allowed or refused.
+         *
+         *     The same filters and bound as `beeverforge audit` (`observability/audit.py::records`): `actor`
+         *     matches an actor id or display, `action` one action, `project` one project, `outcome` is `ok`,
+         *     `refused` or a refusal code or reason, `since` and `until` are inclusive ISO-8601 bounds, and
+         *     `limit` is 1 to 1000 (default 100), the newest matching records in chronological order. A
+         *     malformed filter is a 400 in one sentence; a store that was named and cannot be read is a 503.
+         *     The route is a read of the floor: a credential scoped to another area is refused by the gate.
+         *     It takes the `operator` role held deployment-wide, which `admin` implies (ADR-0057 D3).
+         *     A confined credential reads the records of its projects only.
+         */
+        get: operations["audit_read_api_audit_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2424,6 +2696,8 @@ export interface paths {
          * Deployment Version
          * @description Which version this deployment runs: the package, the image, the kind of address the engine
          *     is reached at, and every add-on installed, with its distribution, version, axis and kind.
+         *     `reads` lists the typed reads this core serves, so a front end asks a new read only when it is
+         *     listed.
          */
         get: operations["deployment_version_api_v1_version_get"];
         put?: never;
@@ -2554,6 +2828,8 @@ export interface components {
             optional?: string[] | null;
             /** Needs Admin */
             needs_admin?: boolean | null;
+            /** Role */
+            role?: string | null;
             /** Installation */
             installation?: boolean | null;
             /** Params */
@@ -2625,6 +2901,62 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * AuditRead
+         * @description `/api/v1/audit` — audit records by actor, action, project, outcome and period, the same
+         *     filters and bound as `beeverforge audit`; `confined_to` when confined.
+         */
+        AuditRead: components["schemas"]["AuditRecordRow"][] | ({
+            /** Confined To */
+            confined_to: string[];
+            /** Items */
+            items: components["schemas"]["AuditRecordRow"][];
+        } & {
+            [key: string]: unknown;
+        });
+        /**
+         * AuditRecordRow
+         * @description One durable audit record of a call to an action (`observability/audit.py`): who asked,
+         *     through which identity provider and transport, the action and its redacted parameters, the
+         *     outcome (`ok`, `code`, `reason`), the correlation id, the deployment, the project and its
+         *     product when there is one, and the time.
+         */
+        AuditRecordRow: {
+            /** Ts */
+            ts?: string | null;
+            /** Actor Id */
+            actor_id?: string | null;
+            /** Actor Display */
+            actor_display?: string | null;
+            /** Actor Label */
+            actor_label?: string | null;
+            /** Identity Provider */
+            identity_provider?: string | null;
+            /** Via */
+            via?: string | null;
+            /** Action */
+            action?: string | null;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            } | null;
+            /** Ok */
+            ok?: boolean | null;
+            /** Code */
+            code?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Correlation Id */
+            correlation_id?: string | null;
+            /** Deployment */
+            deployment?: string | null;
+            /** Project */
+            project?: string | null;
+            /** Product */
+            product?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * BoardCard
          * @description One card of a board read.
          *
@@ -2633,6 +2965,11 @@ export interface components {
          *     else the labelled line an older card carries. `null` means the text names nobody, never an
          *     empty string. `requester_read` is `false` when there was no text to read them from, so who asked
          *     cannot be told, which is not the same as nobody.
+         *
+         *     `requirement` is the number of the requirement the card says it carries out, read by
+         *     `_cited_requirement` from the card's own `## Source` section (or, for a defect, its heading).
+         *     `null` when the card cites none, or when its text cannot be parsed (which is logged and never
+         *     fails the read).
          *
          *     THESE ARE THE CARD'S OWN TEXT: anybody who can write the card can change them. A rule about who
          *     may do what holds them no higher than the card's body.
@@ -2654,12 +2991,24 @@ export interface components {
             requester_forge?: string | null;
             /** Requester Read */
             requester_read?: boolean | null;
+            /** Requirement */
+            requirement?: number | null;
             /** Areas */
             areas?: string[] | null;
             /** Areas Source */
             areas_source?: string | null;
             /** Areas Said */
             areas_said?: string | null;
+            /** Parent */
+            parent?: string | null;
+            /** Children */
+            children?: string[] | null;
+            /** Depends On */
+            depends_on?: string[] | null;
+            /** Children More */
+            children_more?: boolean | null;
+            /** Relations Read */
+            relations_read?: boolean | null;
         } & {
             [key: string]: unknown;
         };
@@ -2672,7 +3021,8 @@ export interface components {
          *     project maps to no stage. `pickup_column` is the column work is picked up from, which a
          *     misconfigured board may not have. `backlog_column` is the column of a card nobody queued, and
          *     `None` on a board that has none. All three are `None` wherever `columns` is. `why` is the
-         *     sentence of a board that was read and has no columns (#689), where `columns` is `None`.
+         *     sentence of a board that was read and has no columns (#689), where `columns` is `None`, or of
+         *     one that was read in part, where they are there.
          */
         BoardRead: {
             /** Project */
@@ -2719,12 +3069,15 @@ export interface components {
         };
         /**
          * BudgetRead
-         * @description `/api/budget` — one row per credential, and the one row a single sentence renders.
+         * @description `/api/budget` — one row per credential, and the one row a single sentence renders;
+         *     `confined_to` when the caller is confined.
          */
         BudgetRead: {
             summary?: components["schemas"]["BudgetRow"] | null;
             /** Rows */
             rows?: components["schemas"]["BudgetRow"][] | null;
+            /** Confined To */
+            confined_to?: string[] | null;
         } & {
             [key: string]: unknown;
         };
@@ -2771,6 +3124,27 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * CardCommentsRead
+         * @description `/api/v1/cards/{project}/{ref}/comments` — one page of a card's thread. `comments` is `null`
+         *     when the thread could not be read and `[]` when nobody has commented; `total` counts the whole
+         *     thread (also `null` when unreadable); `next_cursor` is the `cursor` of the page after this one,
+         *     `""` at the end.
+         */
+        CardCommentsRead: {
+            /** Ref */
+            ref?: string | null;
+            /** Readable */
+            readable?: boolean | null;
+            /** Comments */
+            comments?: components["schemas"]["CardComment"][] | null;
+            /** Total */
+            total?: number | null;
+            /** Next Cursor */
+            next_cursor?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * CardDetail
          * @description The card a person opened: `readable: false` when it could not be read, and `comments: None`
          *     when its thread could not be, which is not `[]`.
@@ -2790,6 +3164,43 @@ export interface components {
             state?: string | null;
             /** Opened By Product */
             opened_by_product?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CardRead
+         * @description `/api/v1/cards/{project}/{ref}` — one card's detail, as the board's drawer reads it, and no
+         *     part of the board around it: no columns, no other card. `readable: false` when the tracker did
+         *     not answer the card; `comments_count` is how many comments it has, `null` when the thread could
+         *     not be read, and the comments themselves are paged by `CardCommentsRead`.
+         */
+        CardRead: {
+            /** Ref */
+            ref?: string | null;
+            /** Readable */
+            readable?: boolean | null;
+            /** State */
+            state?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Body */
+            body?: string | null;
+            /** Opened By Product */
+            opened_by_product?: string | null;
+            /** Started */
+            started?: boolean | null;
+            /** Finished */
+            finished?: boolean | null;
+            /** Removes */
+            removes?: boolean | null;
+            /** Open */
+            open?: boolean | null;
+            /** Words */
+            words?: {
+                [key: string]: unknown;
+            } | null;
+            /** Comments Count */
+            comments_count?: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -2933,12 +3344,26 @@ export interface components {
          * CoordinatorMessagesRead
          * @description `/api/coordinator/messages` — the coordinators' recent narrated updates.
          */
-        CoordinatorMessagesRead: components["schemas"]["CoordinatorMessage"][];
+        CoordinatorMessagesRead: components["schemas"]["CoordinatorMessage"][] | ({
+            /** Confined To */
+            confined_to: string[];
+            /** Items */
+            items: components["schemas"]["CoordinatorMessage"][];
+        } & {
+            [key: string]: unknown;
+        });
         /**
          * DecisionsRead
          * @description `/api/decisions` — every job parked on a person's decision, with its question and options.
          */
-        DecisionsRead: components["schemas"]["ParkedDecision"][];
+        DecisionsRead: components["schemas"]["ParkedDecision"][] | ({
+            /** Confined To */
+            confined_to: string[];
+            /** Items */
+            items: components["schemas"]["ParkedDecision"][];
+        } & {
+            [key: string]: unknown;
+        });
         /** DeployWord */
         DeployWord: {
             /** Key */
@@ -3060,6 +3485,8 @@ export interface components {
             intake?: {
                 [key: string]: unknown;
             } | null;
+            /** Confined To */
+            confined_to?: string[] | null;
         } & {
             [key: string]: unknown;
         };
@@ -3112,6 +3539,8 @@ export interface components {
             } | null;
             /** Ok */
             ok?: boolean | null;
+            /** Confined To */
+            confined_to?: string[] | null;
         } & {
             [key: string]: unknown;
         };
@@ -3286,7 +3715,14 @@ export interface components {
          * InboxRead
          * @description `/api/inbox` — what needs a person right now, in one shape for every channel.
          */
-        InboxRead: components["schemas"]["InboxItem"][];
+        InboxRead: components["schemas"]["InboxItem"][] | ({
+            /** Confined To */
+            confined_to: string[];
+            /** Items */
+            items: components["schemas"]["InboxItem"][];
+        } & {
+            [key: string]: unknown;
+        });
         /**
          * JobDetailRead
          * @description `/api/jobs/{project}/{issue}/detail` — one job's briefing, or `connected: false` and why.
@@ -3327,7 +3763,14 @@ export interface components {
          * JournalJobs
          * @description The local jobs, the most recently updated first.
          */
-        JournalJobs: components["schemas"]["JournalJob"][];
+        JournalJobs: components["schemas"]["JournalJob"][] | ({
+            /** Confined To */
+            confined_to: string[];
+            /** Items */
+            items: components["schemas"]["JournalJob"][];
+        } & {
+            [key: string]: unknown;
+        });
         /**
          * LoopsRead
          * @description `/api/loops/{project}` — everything the agents are still waiting on.
@@ -3337,6 +3780,48 @@ export interface components {
             project?: string | null;
             /** Waiting */
             waiting?: components["schemas"]["WaitingLoop"][] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * MayAction
+         * @description One catalogued row's decision for this caller on this project or card.
+         */
+        MayAction: {
+            /** Allowed */
+            allowed?: boolean | null;
+            /** Reason */
+            reason?: string | null;
+            /** Why */
+            why?: string | null;
+            /** Reads */
+            reads?: boolean | null;
+            /** Per Card */
+            per_card?: boolean | null;
+            /** Per Param */
+            per_param?: string | null;
+            /** Step Up */
+            step_up?: boolean | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * MayRead
+         * @description `/api/v1/may` — what this caller may do on a project, or on one card of it. `card` is null
+         *     for the project's answer; `roles` is every role the caller holds there, from every grant
+         *     source; `actions` maps every catalogued row its decision.
+         */
+        MayRead: {
+            /** Project */
+            project?: string | null;
+            /** Card */
+            card?: string | null;
+            /** Roles */
+            roles?: string[] | null;
+            /** Actions */
+            actions?: {
+                [key: string]: components["schemas"]["MayAction"];
+            } | null;
         } & {
             [key: string]: unknown;
         };
@@ -3411,6 +3896,8 @@ export interface components {
             readiness?: {
                 [key: string]: unknown;
             } | null;
+            /** Confined To */
+            confined_to?: string[] | null;
         } & {
             [key: string]: unknown;
         };
@@ -3474,6 +3961,20 @@ export interface components {
             board_owner?: string | null;
             /** Board Number */
             board_number?: string | null;
+            /** Options */
+            options?: string[] | null;
+        };
+        /**
+         * NoSuchProjectRead
+         * @description The 404 of `GET /api/v1/may` for a project this caller may not see.
+         */
+        NoSuchProjectRead: {
+            /** Detail */
+            detail?: string | null;
+            /** Code */
+            code?: string | null;
+        } & {
+            [key: string]: unknown;
         };
         /** Option */
         Option: {
@@ -3690,7 +4191,14 @@ export interface components {
          * ProductProjectsRead
          * @description `/api/product/projects` — the projects that have a product role, by name and nothing else.
          */
-        ProductProjectsRead: components["schemas"]["ProductProject"][];
+        ProductProjectsRead: components["schemas"]["ProductProject"][] | ({
+            /** Confined To */
+            confined_to: string[];
+            /** Items */
+            items: components["schemas"]["ProductProject"][];
+        } & {
+            [key: string]: unknown;
+        });
         /**
          * ProductSearchHit
          * @description One item a search of the product's published knowledge found. `kind` is `requirement`,
@@ -3747,8 +4255,9 @@ export interface components {
          * ProjectRow
          * @description One project this deployment runs: the kind of each axis, its board, whether pickup is on,
          *     the labels it picks up first (`pickup_priority`, empty for board order) and its box's verdict
-         *     (`box_prove.health`). `board` is the tracker's board option as the registry holds it, a number
-         *     or a name.
+         *     (`box_prove.health`), whose `image_in_effect`, `digest_in_effect` (empty when only a tag is
+         *     known) and `image_said` name the image the next job runs. `board` is the tracker's board option
+         *     as the registry holds it, a number or a name.
          */
         ProjectRow: {
             /** Name */
@@ -3780,9 +4289,16 @@ export interface components {
         };
         /**
          * ProjectsRead
-         * @description `/api/projects` — the projects this deployment runs.
+         * @description `/api/projects` — the projects this deployment runs; `confined_to` when confined.
          */
-        ProjectsRead: components["schemas"]["ProjectRow"][];
+        ProjectsRead: components["schemas"]["ProjectRow"][] | ({
+            /** Confined To */
+            confined_to: string[];
+            /** Items */
+            items: components["schemas"]["ProjectRow"][];
+        } & {
+            [key: string]: unknown;
+        });
         /** PromoteBody */
         PromoteBody: {
             /** Version */
@@ -3811,7 +4327,8 @@ export interface components {
         /**
          * PromoteRead
          * @description `/api/promote/{project}/{issue}` — what the production approval asks: the latest tag, the
-         *     suggested bumps of it, who may approve, and the prefix a release tag carries.
+         *     suggested bumps of it, who may approve, the prefix a release tag carries, and the step-up
+         *     window the dialog shows.
          */
         PromoteRead: {
             /** Latest Tag */
@@ -3824,6 +4341,10 @@ export interface components {
             approvers?: unknown[] | null;
             /** Tag Prefix */
             tag_prefix?: string | null;
+            /** Step Up Seconds */
+            step_up_seconds?: number | null;
+            /** Step Up Problem */
+            step_up_problem?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -3862,6 +4383,32 @@ export interface components {
         Refusal: {
             /** Detail */
             detail?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * RequesterRecordRead
+         * @description `/api/v1/card/{project}/{issue}/requester` — the record the core kept when it opened a card:
+         *     the card's reference, the requester's identity as the core knows it, the conversation the
+         *     request came from and when. `recorded` is `false` for a card the core did not open (opened by
+         *     hand, or before this record existed), and the three fields are `null` then — which is not the
+         *     same as nobody having asked.
+         */
+        RequesterRecordRead: {
+            /** Project */
+            project?: string | null;
+            /** Issue */
+            issue?: string | null;
+            /** Card */
+            card?: string | null;
+            /** Recorded */
+            recorded?: boolean | null;
+            /** Requester */
+            requester?: string | null;
+            /** Conversation */
+            conversation?: string | null;
+            /** At */
+            at?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -4395,6 +4942,191 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * TaskCriteria
+         * @description The criteria one review attempt recorded: `recorded` is false when it recorded none.
+         */
+        TaskCriteria: {
+            /** Recorded */
+            recorded?: boolean | null;
+            /** Id */
+            id?: string | null;
+            /** Version */
+            version?: string | null;
+            /** Hash */
+            hash?: string | null;
+            /** Source */
+            source?: string | null;
+            /** Said */
+            said?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TaskRead
+         * @description `/api/v1/tasks/{project}/{ref}` — one task's records. `acceptance` (the result per
+         *     criterion) is `null`: no record holds it. `journal` is `read`, `absent` or `unreadable`, and
+         *     the reviews and gates come from it; a `*_total` is `null` when its source was not there.
+         */
+        TaskRead: {
+            /** Ref */
+            ref?: string | null;
+            /** Title */
+            title?: string | null;
+            /** State */
+            state?: string | null;
+            /** Pr Url */
+            pr_url?: string | null;
+            /** Repairs */
+            repairs?: number | null;
+            /** Interventions */
+            interventions?: number | null;
+            /** Inconclusive Reviews */
+            inconclusive_reviews?: number | null;
+            /** Cost Usd */
+            cost_usd?: number | null;
+            /** Unpriced Passes */
+            unpriced_passes?: number | null;
+            /** Last Recorded */
+            last_recorded?: string | null;
+            /** Why */
+            why?: components["schemas"]["TaskReason"][] | null;
+            /** Project */
+            project?: string | null;
+            /** Store */
+            store?: string | null;
+            /** Journal */
+            journal?: string | null;
+            /** Acceptance */
+            acceptance?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Reviews */
+            reviews?: components["schemas"]["TaskReview"][] | null;
+            /** Reviews Total */
+            reviews_total?: number | null;
+            /** Gates */
+            gates?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Gates Total */
+            gates_total?: number | null;
+            /** Parks */
+            parks?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Parks Total */
+            parks_total?: number | null;
+            /** Attempts */
+            attempts?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Attempts Total */
+            attempts_total?: number | null;
+            /** Said */
+            said?: {
+                [key: string]: string;
+            } | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** TaskReason */
+        TaskReason: {
+            /** Reason */
+            reason?: string | null;
+            /** Said */
+            said?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** TaskReview */
+        TaskReview: {
+            /** Ts */
+            ts?: string | null;
+            /** Verdict */
+            verdict?: string | null;
+            /** Inconclusive */
+            inconclusive?: boolean | null;
+            /** Findings Count */
+            findings_count?: number | null;
+            /** Findings */
+            findings?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Cost Usd */
+            cost_usd?: number | null;
+            criteria?: components["schemas"]["TaskCriteria"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TaskRow
+         * @description One card that went badly, and why. A number is `null` when nothing recorded it, never zero:
+         *     `repairs` counts repair passes, `interventions` parks, resumptions and adjustments,
+         *     `inconclusive_reviews` reviews that judged nothing, `cost_usd` the priced passes.
+         */
+        TaskRow: {
+            /** Ref */
+            ref?: string | null;
+            /** Title */
+            title?: string | null;
+            /** State */
+            state?: string | null;
+            /** Pr Url */
+            pr_url?: string | null;
+            /** Repairs */
+            repairs?: number | null;
+            /** Interventions */
+            interventions?: number | null;
+            /** Inconclusive Reviews */
+            inconclusive_reviews?: number | null;
+            /** Cost Usd */
+            cost_usd?: number | null;
+            /** Unpriced Passes */
+            unpriced_passes?: number | null;
+            /** Last Recorded */
+            last_recorded?: string | null;
+            /** Why */
+            why?: components["schemas"]["TaskReason"][] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TasksRead
+         * @description `/api/v1/tasks/{project}` — one page of the tasks that went badly in a window
+         *     (`observability/task_problems.py`). `total` counts the listed tasks, `in_window` every card
+         *     with something recorded in the window, `not_recorded` how many of those lack each number,
+         *     `next_cursor` the next page (`""` at the end), `store` is `none` where no metrics store is
+         *     kept.
+         */
+        TasksRead: {
+            /** Project */
+            project?: string | null;
+            /** Since */
+            since?: string | null;
+            /** Until */
+            until?: string | null;
+            /** Tasks */
+            tasks?: components["schemas"]["TaskRow"][] | null;
+            /** Total */
+            total?: number | null;
+            /** In Window */
+            in_window?: number | null;
+            /** Not Recorded */
+            not_recorded?: {
+                [key: string]: number;
+            } | null;
+            /** Next Cursor */
+            next_cursor?: string | null;
+            /** Store */
+            store?: string | null;
+            /** Said */
+            said?: {
+                [key: string]: string;
+            } | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * TemporalActRefusal
          * @description The action's sentence, as rendered by FastAPI's HTTPException handler.
          */
@@ -4459,6 +5191,8 @@ export interface components {
          * VersionRead
          * @description `/api/v1/version` — which version this deployment runs, and what is installed into it.
          *     `image` is null outside an image; `address_kind` is null on an install with no engine client.
+         *     `reads` lists the typed reads this core serves — an older client ignores it, and a client
+         *     against a core without it keeps its own behaviour.
          */
         VersionRead: {
             /** Version */
@@ -4467,6 +5201,8 @@ export interface components {
             engine?: components["schemas"]["EngineAddressRead"] | null;
             /** Addons */
             addons?: components["schemas"]["AddonRow"][] | null;
+            /** Reads */
+            reads?: string[] | null;
         } & {
             [key: string]: unknown;
         };
@@ -4530,6 +5266,7 @@ export interface components {
         /**
          * WhoamiRead
          * @description `/api/whoami`. `scopes: None` is unscoped — not `[]`, which is no area at all.
+         *     `projects: None` is unconfined — not `[]`, which reaches no project.
          */
         WhoamiRead: {
             /** Id */
@@ -4540,6 +5277,10 @@ export interface components {
             known?: boolean | null;
             /** Scopes */
             scopes?: string[] | null;
+            /** Roles */
+            roles?: string[] | null;
+            /** Projects */
+            projects?: string[] | null;
             /** Logout */
             logout?: string | null;
         } & {
@@ -4965,6 +5706,56 @@ export interface operations {
             };
         };
     };
+    card_requester_read_api_v1_card__project___issue__requester_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequesterRecordRead"];
+                };
+            };
+            /** @description No project of that name is registered. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The requester record could not be read. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
     read_address_api_v1_address_get: {
         parameters: {
             query?: {
@@ -5253,6 +6044,15 @@ export interface operations {
                     "application/json": components["schemas"]["BoardRead"];
                 };
             };
+            /** @description no project of that name in this deployment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -5287,6 +6087,118 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BoardRead"];
+                };
+            };
+            /** @description no project of that name in this deployment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    card_comments_api_v1_cards__project___ref__comments_get: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project: string;
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardCommentsRead"];
+                };
+            };
+            /** @description the reference is not a ticket reference, or a cursor or limit this read did not give */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description no project of that name in this deployment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    card_read_api_v1_cards__project___ref__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardRead"];
+                };
+            };
+            /** @description the reference is not a ticket reference, or a cursor or limit this read did not give */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description no project of that name in this deployment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
                 };
             };
             /** @description Validation Error */
@@ -5748,6 +6660,131 @@ export interface operations {
             };
         };
     };
+    problem_tasks_api_v1_tasks__project__get: {
+        parameters: {
+            query?: {
+                since?: string;
+                until?: string;
+                reason?: string;
+                min_repairs?: number;
+                min_cost?: number | null;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TasksRead"];
+                };
+            };
+            /** @description a filter was not a valid value: `since` or `until` not ISO-8601 or in the wrong order, an unknown `reason`, `min_repairs`, `min_cost` or `limit` out of range, or a cursor this read did not give */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description no project of that name in this deployment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description the deployment's metrics store could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    problem_task_api_v1_tasks__project___ref__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskRead"];
+                };
+            };
+            /** @description a filter was not a valid value: `since` or `until` not ISO-8601 or in the wrong order, an unknown `reason`, `min_repairs`, `min_cost` or `limit` out of range, or a cursor this read did not give */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description no project of that name, or nothing recorded about that card */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description the deployment's metrics store could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
     job_events_api_jobs__project___issue__events_get: {
         parameters: {
             query?: never;
@@ -6093,6 +7130,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    events_stream_api_v1_events_get: {
+        parameters: {
+            query?: {
+                product?: string;
+                card?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -6495,6 +7565,15 @@ export interface operations {
                     "application/json": components["schemas"]["AttachmentLimitsRead"];
                 };
             };
+            /** @description no project of that name in this deployment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -6526,6 +7605,15 @@ export interface operations {
                     "application/json": components["schemas"]["AttachmentLimitsRead"];
                 };
             };
+            /** @description no project of that name in this deployment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -6541,6 +7629,70 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    product_handoff_check_api_product_handoff_check_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    product_handoff_submit_api_product__project__handoff_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string;
+            };
             path: {
                 project: string;
             };
@@ -6732,6 +7884,15 @@ export interface operations {
                     "application/json": components["schemas"]["DocumentsRead"];
                 };
             };
+            /** @description no project of that name in this deployment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -6761,6 +7922,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentsRead"];
+                };
+            };
+            /** @description no project of that name in this deployment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
                 };
             };
             /** @description Validation Error */
@@ -6882,6 +8052,65 @@ export interface operations {
             };
         };
     };
+    what_a_caller_may_do_api_v1_may_get: {
+        parameters: {
+            query?: {
+                project?: string;
+                card?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MayRead"];
+                };
+            };
+            /** @description The card reference is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoSuchProjectRead"];
+                };
+            };
+            /** @description No such project or card. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoSuchProjectRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description A grant source or the board could not be read. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoSuchProjectRead"];
+                };
+            };
+        };
+    };
     whoami_api_v1_whoami_get: {
         parameters: {
             query?: never;
@@ -6918,6 +8147,134 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WhoamiRead"];
+                };
+            };
+        };
+    };
+    audit_read_api_v1_audit_get: {
+        parameters: {
+            query?: {
+                actor?: string | null;
+                action?: string | null;
+                project?: string | null;
+                outcome?: string | null;
+                since?: string | null;
+                until?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditRead"];
+                };
+            };
+            /** @description a filter was not a valid value — `since` or `until` not ISO-8601, an unknown `outcome`, or `limit` outside 1 to 1000 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description the credential does not reach the floor, or does not hold the operator role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description the deployment's metrics store could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    audit_read_api_audit_get: {
+        parameters: {
+            query?: {
+                actor?: string | null;
+                action?: string | null;
+                project?: string | null;
+                outcome?: string | null;
+                since?: string | null;
+                until?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditRead"];
+                };
+            };
+            /** @description a filter was not a valid value — `since` or `until` not ISO-8601, an unknown `outcome`, or `limit` outside 1 to 1000 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description the credential does not reach the floor, or does not hold the operator role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description the deployment's metrics store could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
                 };
             };
         };

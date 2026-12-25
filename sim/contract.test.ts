@@ -98,9 +98,9 @@ describe("simulator views against the pinned contract", () => {
 
   it("maps the floor's project and the product's key out of legacy frames", () => {
     expect(() => contract.event("update", { kind: "update", project: "example", projects: [], chat: null })).not.toThrow();
-    expect(() => contract.event("history", { kind: "history", product: "example", turns: [], staged: null, earlier: "" })).not.toThrow();
-    expect(() => contract.event("history", { kind: "history", turns: [], staged: null, earlier: "" })).toThrow();
-    expect(() => contract.event("history", { kind: "earlier", product: "example", turns: [], staged: null, earlier: "" })).toThrow();
+    expect(() => contract.event("history", { kind: "history", product: "example", conversation: "c", turns: [], staged: null, earlier: "" })).not.toThrow();
+    expect(() => contract.event("history", { kind: "history", conversation: "c", turns: [], staged: null, earlier: "" })).toThrow();
+    expect(() => contract.event("history", { kind: "earlier", product: "example", conversation: "c", turns: [], staged: null, earlier: "" })).toThrow();
   });
 
   it("preserves a log row's kind and a message acknowledgement's id", () => {
@@ -111,7 +111,7 @@ describe("simulator views against the pinned contract", () => {
 
   it("requires the typed-answer sentence on a proposal confirmation", () => {
     const frame = {
-      kind: "reply", product: "example", seq: 1, id: "reply-1", text: "Confirm?",
+      kind: "reply", product: "example", conversation: "c", seq: 1, id: "reply-1", text: "Confirm?",
       type: "answer", in_reply_to: "message-1", options: { token: "t", approve: "Yes", reject: "No" }, final: true,
       proposal: null, batch: null, took_s: null, filed: [], performed: [],
     };

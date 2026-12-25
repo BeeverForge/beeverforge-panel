@@ -30,6 +30,12 @@ const FILES = {
   "product/addressing.py": "beeverforge/product/addressing.py",
 };
 
+// The guards of `panel.html` left the core with its tests (core 3fa4c123, "a far smaller test
+// suite"), and the panel's checks still read them. Their copies are pinned to the last commit this
+// repository pulled that had them, so a newer core can be pulled and the rules stay the core's.
+const RETIRED_FROM = "b860aed7d43707003ddcfc70122331f9c2787025";
+const retired = (path) => path.startsWith("tests/");
+
 const here = dirname(fileURLToPath(import.meta.url));
 const contract = resolve(here, "../contract");
 const ref = process.argv[2] ?? "main";
@@ -52,12 +58,13 @@ if (!/^[0-9a-f]{40}$/.test(commit)) {
 }
 
 for (const [name, path] of Object.entries(FILES)) {
+  const at = retired(path) ? RETIRED_FROM : commit;
   const body = Buffer.from(
-    await (await get(`https://raw.githubusercontent.com/${CORE}/${commit}/${path}`, "*/*")).arrayBuffer(),
+    await (await get(`https://raw.githubusercontent.com/${CORE}/${at}/${path}`, "*/*")).arrayBuffer(),
   );
   await mkdir(dirname(resolve(contract, name)), { recursive: true });
   await writeFile(resolve(contract, name), body);
-  console.log(`contract/${name} <- ${path} at ${commit.slice(0, 12)}`);
+  console.log(`contract/${name} <- ${path} at ${at.slice(0, 12)}`);
 }
 await writeFile(resolve(contract, "core-ref"), `${commit}\n`);
 console.log(`contract/core-ref = ${commit}`);

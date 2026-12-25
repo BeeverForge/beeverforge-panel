@@ -1,7 +1,9 @@
 # The core's API contract, as this panel reads it
 
 The panel is built against one commit of the core, [BeeverForge/beeverforge-oss](https://github.com/BeeverForge/beeverforge-oss),
-named in `core-ref`. The files here are that commit's own, copied byte for byte:
+named in `core-ref`. The files here are that commit's own, copied byte for byte, except the guards
+of `panel.html` in `names/test_*.py`: the core removed them with its old tests, so they stay as at
+`b860aed7`, the last commit pulled here that had them (`scripts/pull-contract.mjs`).
 
 | file | in the core |
 |---|---|
