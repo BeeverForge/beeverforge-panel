@@ -108,7 +108,8 @@ install_the_core() {
   stage_run "$python" -m venv "$stage/venv"
   stage_run pip install -q --upgrade pip
   # The core's own constraints at the same commit, as the rig has them.
-  stage_run pip install -q -c "https://raw.githubusercontent.com/BeeverForge/beeverforge-oss/$core_ref/constraints.txt" \
+  stage_run bash "$here/scripts/core-constraints.bash" "$core_ref" "$stage/core-constraints.txt"
+  stage_run pip install -q -c "$stage/core-constraints.txt" \
     "beeverforge[runtime] @ git+$core_repo@$core_ref" "$telemetry_bound"
   # Two commits of the core can declare one version, and pip then keeps the one the venv holds.
   stage_run pip install -q --force-reinstall --no-deps "beeverforge @ git+$core_repo@$core_ref"

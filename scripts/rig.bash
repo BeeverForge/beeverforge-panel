@@ -86,7 +86,8 @@ case ${1:-serve} in
     if [ -n "${BEEVERFORGE_CORE:-}" ]; then
       "$venv/bin/pip" install -q -c "$BEEVERFORGE_CORE/constraints.txt" -e "${BEEVERFORGE_CORE}[runtime]" "$telemetry_bound"
     else
-      "$venv/bin/pip" install -q -c "https://raw.githubusercontent.com/BeeverForge/beeverforge-oss/$core_ref/constraints.txt" \
+      bash "$here/scripts/core-constraints.bash" "$core_ref" "$venv/core-constraints.txt"
+      "$venv/bin/pip" install -q -c "$venv/core-constraints.txt" \
         "beeverforge[runtime] @ git+$core_repo@$core_ref" "$telemetry_bound"
       # Two commits of the core can declare one version, and pip then keeps the core the venv
       # already holds, though it installs what the new one depends on. Replace the core alone.
