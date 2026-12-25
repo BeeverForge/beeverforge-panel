@@ -14,7 +14,7 @@ pinned=$(tr -d '[:space:]' < "$here/contract/core-ref")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/scripts" "$work/contract"
-cp "$here/scripts/rig.bash" "$work/scripts/"
+cp "$here/scripts/rig.bash" "$here/scripts/core-constraints.bash" "$work/scripts/"
 export PANEL_VENV="$work/venv" PANEL_RIG="$work/rig"
 unset BEEVERFORGE_CORE
 
