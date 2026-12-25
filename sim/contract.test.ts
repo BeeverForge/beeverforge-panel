@@ -8,6 +8,7 @@ import WebSocket from "ws";
 import { Contract } from "./contract.ts";
 import { Factory } from "./factory.ts";
 import { ProductRoom } from "./product.ts";
+import { taskDetail, taskList } from "./tasks.ts";
 import type { Outcome } from "./types.ts";
 import { decisions, engineFrame, floor, inbox, jobDetail, journalJobs, metrics } from "./views.ts";
 
@@ -46,6 +47,14 @@ describe("simulator views against the pinned contract", () => {
     ["/api/v1/temporal/jobs", () => engineFrame(factory)],
   ])("validates %s", (path, view) => {
     expect(() => contract.response("GET", path, 200, view())).not.toThrow();
+  });
+
+  // #19: the tasks that went badly, the list and each kind of task it holds.
+  it("validates the tasks' list and every task's detail", () => {
+    const list = taskList("example", [], new URLSearchParams({ since: "2000-01-01T00:00:00Z" }));
+    expect(() => contract.response("GET", "/api/v1/tasks/{project}", 200, list)).not.toThrow();
+    expect(list.tasks).toHaveLength(4);
+    for (const { ref } of list.tasks) expect(() => contract.response("GET", "/api/v1/tasks/{project}/{ref}", 200, taskDetail("example", [], ref)), ref).not.toThrow();
   });
 
   // Core #605: every run says whether it is board work or the product role's, and the totals and

@@ -106,6 +106,15 @@ describe("the list", () => {
     expect(screen.queryByRole("button", { name: "Show more tasks" })).toBeNull();
   });
 
+  it("says the next page could not be read, and keeps the tasks already listed", async () => {
+    server.answer = (path) => (path.includes("cursor=1") ? new Refusal(503, { detail: "the store is busy" }) : { ...LIST, total: 2, next_cursor: "1" });
+    await open("/p/acme/costs/tasks");
+    fireEvent.click(await screen.findByRole("button", { name: "Show more tasks" }));
+    await waitFor(() => expect(document.body.textContent).toContain("The next tasks could not be read — the store is busy"));
+    expect(screen.getByRole("link", { name: "#7 Export the week" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show more tasks" })).toBeTruthy();
+  });
+
   it.each([
     ["a store that would not answer", new Refusal(503, { detail: "could not read the metrics store" }), "The store could not be read, so tasks are unknown. could not read the metrics store"],
     ["an older core", new Refusal(404, { detail: "Not Found" }), "This server is older than the panel: it does not list tasks."],
@@ -132,6 +141,12 @@ describe("the way in from the costs", () => {
     expect((await screen.findByRole("link", { name: "Tasks that went badly" })).getAttribute("href")).toBe("/p/acme/costs/tasks");
   });
 
+  it("stays when the store would not answer, so the page can say so", async () => {
+    server.answer = () => new Refusal(503, { detail: "could not read the metrics store" });
+    await open("/p/acme/costs");
+    expect(await screen.findByRole("link", { name: "Tasks that went badly" })).toBeTruthy();
+  });
+
   it("is not offered by a core without it", async () => {
     server.answer = () => new Refusal(404, { detail: "Not Found" });
     await open("/p/acme/costs");
@@ -156,6 +171,16 @@ const TASK = {
 };
 
 describe("one task", () => {
+  it.each([
+    ["a card nothing is recorded about", new Refusal(404, { detail: "nothing is recorded about card 7" }), "Task records could not be read — nothing is recorded about card 7"],
+    ["a store that would not answer", new Refusal(503, { detail: "could not read the metrics store" }), "The store could not be read, so task records are unknown. could not read the metrics store"],
+  ])("says %s in its own words", async (_what, error, said) => {
+    server.answer = () => error;
+    await open("/p/acme/costs/tasks/7");
+    await waitFor(() => expect(document.body.textContent).toContain(said));
+    expect(screen.queryByRole("region", { name: "Attempts" })).toBeNull();
+  });
+
   it("draws each review with its findings and the criteria that attempt recorded, and the links", async () => {
     server.answer = () => TASK;
     await open("/p/acme/costs/tasks/7");
