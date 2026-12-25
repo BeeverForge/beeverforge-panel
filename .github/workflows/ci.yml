@@ -221,8 +221,14 @@ jobs:
   # each for a cause found in a test: twice the at-rest count (#481), once a version typed before the
   # core's suggestion was read (e2e/stage/release.spec.ts). It still installs the core from GitHub,
   # downloads the engine's CLI and waits on a real engine's timers, so read its log before the panel.
+  #
+  # IN TWO PARTS, as `e2e` is in four: each has a stage of its own, and its specs run one at a time.
   stage:
-    name: stage
+    name: stage (${{ matrix.part }}/2)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -251,12 +257,12 @@ jobs:
       # the specs and stops everything, whatever the verdict.
       - name: Exercise the panel on the stage
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        run: node scripts/ci-stage.mjs
+        run: node scripts/ci-stage.mjs --shard=${{ matrix.part }}/2
       - name: Retain browser failure artifacts
         if: ${{ failure() }}
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-stage
+          name: playwright-stage-${{ matrix.part }}
           path: test-results/
           if-no-files-found: ignore
 

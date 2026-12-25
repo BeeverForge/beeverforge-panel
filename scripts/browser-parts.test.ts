@@ -6,6 +6,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import simulator from "../playwright.config";
+import stage from "../playwright.stage.config";
 
 interface Step {
   name?: string;
@@ -22,9 +24,11 @@ interface Job {
   steps: Step[];
 }
 
-const SUITE = "node scripts/ci-e2e.mjs";
+/** What runs each of the two suites: the simulator's, and the stage's (#22). */
+const SUITE = /^node scripts\/ci-(?:e2e|stage)\.mjs\b/;
+const runsASuite = (step: Step) => SUITE.test(step.run?.trim() ?? "");
 const jobs = (parse(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8")) as { jobs: Record<string, Job> }).jobs;
-const browser = Object.entries(jobs).filter(([, job]) => job.steps.some((step) => step.run?.includes(SUITE)));
+const browser = Object.entries(jobs).filter(([, job]) => job.steps.some(runsASuite));
 
 // `check` is the one context the ruleset requires, so a job it does not wait for, or waits for and
 // does not test, can fail on a pull request that merges. Its own command is run here, on results
@@ -59,16 +63,25 @@ describe("the required check", () => {
   });
 });
 
-describe("the browser suite's parts", () => {
-  it("are e2e's and image's, and `check` waits for both", () => {
-    expect(browser.map(([name]) => name)).toEqual(["e2e", "image"]);
-    expect(jobs.check!.needs).toEqual(expect.arrayContaining(["e2e", "image"]));
+// A spec moves from the simulator to the stage by moving to e2e/stage/ (#22): where its file is says
+// which suite runs it, so none runs in both and none in neither.
+describe("the two browser suites", () => {
+  it("are told apart by the directory a spec is in", () => {
+    expect([simulator.testDir, simulator.testIgnore, simulator.testMatch]).toEqual(["e2e", "stage/**", undefined]);
+    expect([stage.testDir, stage.testIgnore, stage.testMatch]).toEqual(["e2e/stage", undefined, undefined]);
+  });
+});
+
+describe("the browser suites' parts", () => {
+  it("are e2e's, image's and stage's, and `check` waits for each", () => {
+    expect(browser.map(([name]) => name)).toEqual(["e2e", "image", "stage"]);
+    expect(jobs.check!.needs).toEqual(expect.arrayContaining(["e2e", "image", "stage"]));
   });
 
   it.each(browser)("%s runs every part the suite is cut into, once each", (_name, job) => {
-    const runs = job.steps.filter((step) => step.run?.includes(SUITE));
+    const runs = job.steps.filter(runsASuite);
     expect(runs).toHaveLength(1);
-    const cut = /^node scripts\/ci-e2e\.mjs --shard=\$\{\{ matrix\.part \}\}\/(\d+)$/.exec(runs[0]!.run!.trim());
+    const cut = /^node scripts\/ci-(?:e2e|stage)\.mjs --shard=\$\{\{ matrix\.part \}\}\/(\d+)$/.exec(runs[0]!.run!.trim());
     expect(cut, `the step runs one part of a stated number: ${runs[0]!.run}`).not.toBeNull();
     expect(job.strategy?.matrix?.part).toEqual(Array.from({ length: Number(cut![1]) }, (_, i) => i + 1));
   });
