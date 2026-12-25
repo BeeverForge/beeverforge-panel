@@ -1,6 +1,6 @@
 import { expect, test } from "./test";
 import { seriousViolations } from "./a11y";
-import { LONG_TITLE, PROJECTS } from "../sim/fixtures";
+import { LONG_TITLE, WORLD } from "../stage/world/world";
 import { simLive, simSpeed, simStage } from "./sim";
 
 test("the floor shows every line, and its sentence is the server's", async ({ page }) => {
@@ -154,7 +154,7 @@ for (const width of [930, 1100, 1200, 1300, 375]) {
 // starts each one's wait anew and leaves atlas-docs's the oldest; for a strip one line before it does.
 // Holding the lines is nearly all the time this takes, and the widths ask nothing new of them, so they
 // are held once and each width opens the floor afresh (#485).
-const OTHERS = PROJECTS.map((p) => p.name).filter((n) => n !== "atlas-docs");
+const OTHERS = WORLD.map((p) => p.name).filter((n) => n !== "atlas-docs");
 const ASKS = [
   { ask: "plate", order: ["atlas-docs", ...OTHERS], name: "needs you first:" },
   { ask: "strip", order: ["harbour-ledger", "atlas-docs"], name: "needs you:" },

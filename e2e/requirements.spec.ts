@@ -1,5 +1,5 @@
 // BeeverForge/beeverforge-panel#224. A product's requirements on a page of their own, read by the
-// core's own `product_requirements` from the files `sim/requirements/<project>/` committed into each
+// core's own `product_requirements` from the files `stage/world/requirements/<project>/` committed into each
 // product's context repository: harbour-ledger holds accepted, proposed and observed requirements,
 // one replaced and one dropped with a reason, and two cards on its board that execute requirements;
 // tidepool-mobile holds one dropped with no reason; quarry-api holds none.

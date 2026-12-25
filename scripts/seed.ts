@@ -1,4 +1,4 @@
-// Fills the rig with the synthetic projects and cards of sim/fixtures.ts, through the public API
+// Fills the rig with the synthetic projects and cards of stage/world/, through the public API
 // only — the same calls a person makes from the panel.
 //
 //   npm run rig:seed            (the rig must be serving: npm run rig:serve)
@@ -8,7 +8,7 @@
 import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PROJECTS, cardBody } from "../sim/fixtures.ts";
+import { WORLD } from "../stage/world/world.ts";
 
 const target = process.env.PANEL_TARGET ?? "http://127.0.0.1:8788";
 const here = dirname(fileURLToPath(import.meta.url));
@@ -49,7 +49,7 @@ function repoDirectory(): string {
 const repos = repoDirectory();
 console.log(`repositories in ${repos}`);
 
-for (const project of PROJECTS) {
+for (const project of WORLD) {
   const init = await act("project_init", {
     project: project.name,
     repo_path: `${repos}/${project.name}`,
@@ -65,33 +65,34 @@ const reqs = spawnSync(process.execPath, [resolve(here, "rig.mjs"), "requirement
 process.stdout.write(reqs.stdout);
 if (reqs.status !== 0) throw new Error(`the requirements could not be committed: ${reqs.stderr}`);
 
-for (const project of PROJECTS) {
+for (const project of WORLD) {
   console.log(`${project.name}:`);
   const board = await read<{ cards: { ref: string; title: string }[] | null }>(
     `/api/v1/board/${encodeURIComponent(project.name)}`,
   );
   const known = new Set((board.cards ?? []).map((c) => c.title));
 
+  // A person may only put a card in Backlog or TO-DO, and nothing here delivers one: a card of the
+  // world's Done is written to Backlog, and the simulator shows it delivered.
   for (const card of project.cards) {
     if (known.has(card.title)) continue;
     const created = await act("card_create", {
       project: project.name,
       title: card.title,
-      body: cardBody(card),
-      column: card.column,
+      body: card.body.join("\n"),
+      column: card.column === "Done" ? "Backlog" : card.column,
     });
     const issue = String(created.data?.issue ?? created.data?.ref ?? "").replace(/^#/, "");
     if (card.comment && issue) {
       await act("card_comment", { project: project.name, issue, message: card.comment });
     }
-    const where = card.shipped ? "shipped" : card.column;
-    console.log(`  ${where.padEnd(8)} #${issue.padEnd(3)} ${card.title}`);
+    console.log(`  ${card.column.padEnd(8)} #${issue.padEnd(3)} ${card.title}`);
   }
 
   const res = await fetch(`${target}/api/projects/${encodeURIComponent(project.name)}/enabled`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ enabled: project.pickup }),
+    body: JSON.stringify({ enabled: true }),
   });
   if (!res.ok) throw new Error(`pickup for ${project.name} answered ${res.status}`);
 }
