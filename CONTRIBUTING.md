@@ -44,7 +44,7 @@ npm run rig:install
 npm run rig:serve       # terminal 1
 npm run rig:seed        # once, after the rig is serving
 npm start               # terminal 2
-npm run e2e             # terminal 3
+npm run e2e             # terminal 3; no spec is left there, `npm run e2e:stage` runs them all
 ```
 
 On Windows the rig runs the core API in WSL; Node, the panel and the browser run on Windows.
