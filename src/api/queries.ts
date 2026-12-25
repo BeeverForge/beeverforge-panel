@@ -1,7 +1,7 @@
 // Every read the panel makes, as a query: one key per thing the server knows, so a stream frame
 // can write the same entry a fetch would have filled. Reads use the versioned `/api/v1/` paths the
 // contract says a front end of its own builds on.
-import { queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { mergeEngineFrame } from "../live/engineFrame";
 import { act } from "./actions";
 import { get, seg } from "./http";
@@ -23,6 +23,8 @@ import type {
   ProductProject,
   ProjectRow,
   PromoteRead,
+  TaskRead,
+  TasksRead,
   WhoamiRead,
 } from "./types";
 
@@ -54,7 +56,26 @@ async function withinTime<T>(signal: AbortSignal, ms: number, read: (signal: Abo
   }
 }
 
+/** What the task list is narrowed by, as the server's parameters name it. */
+export interface TaskFilters {
+  reason?: string;
+  min_repairs?: number;
+  min_cost?: number;
+  since?: string;
+  until?: string;
+}
+
+/** A page after the first: the server's cursor, and the window the first page was read in, so a
+ *  window left open ("until now") does not move between pages and shift the cursor. */
+interface TaskPage {
+  cursor: string;
+  since?: string;
+  until?: string;
+}
+
 export const keys = {
+  tasks: (project: string, filters: TaskFilters) => ["tasks", project, filters] as const,
+  task: (project: string, ref: string) => ["task", project, ref] as const,
   vocabulary: ["vocabulary"] as const,
   whoami: ["whoami"] as const,
   projects: ["projects"] as const,
@@ -80,7 +101,7 @@ export const keys = {
 
 /** The keys of the reads the core keeps for the floor (`app._scope_of_path`). A product credential
  *  reads a board too, but not with `pr`, which is a pull request's code. */
-const FLOOR_KEYS = new Set<unknown>(["projects", "engine", "floor", "inbox", "coordinator", "budget", "cockpit", "journal", "job", "job-events", "messages", "metrics", "promote"]);
+const FLOOR_KEYS = new Set<unknown>(["projects", "engine", "floor", "inbox", "coordinator", "budget", "cockpit", "journal", "job", "job-events", "messages", "metrics", "promote", "tasks", "task"]);
 
 /** Whether a cached read is the floor's: what it holds is not shown to a credential refused the
  *  floor, even one read before the credential under the page changed (#247). */
@@ -183,6 +204,21 @@ export const q = {
       queryFn: ({ signal }) => get<MetricsRead>(`/api/v1/metrics${project ? `?project=${seg(project)}` : ""}`, signal),
       staleTime: 30_000,
     }),
+  tasks: (project: string, filters: TaskFilters = {}) =>
+    infiniteQueryOptions({
+      queryKey: keys.tasks(project, filters),
+      initialPageParam: { cursor: "" } as TaskPage,
+      queryFn: ({ pageParam, signal }) => {
+        const search = new URLSearchParams();
+        for (const [name, value] of Object.entries({ ...filters, ...pageParam })) if (value) search.set(name, String(value));
+        const tail = search.size ? `?${search}` : "";
+        return get<TasksRead>(`/api/v1/tasks/${seg(project)}${tail}`, signal);
+      },
+      getNextPageParam: (last): TaskPage | undefined => (last.next_cursor ? { cursor: last.next_cursor, since: last.since ?? undefined, until: last.until ?? undefined } : undefined),
+      staleTime: 30_000,
+    }),
+  task: (project: string, ref: string) =>
+    queryOptions({ queryKey: keys.task(project, ref), queryFn: ({ signal }) => get<TaskRead>(`/api/v1/tasks/${seg(project)}/${seg(ref)}`, signal), staleTime: 30_000 }),
   promote: (project: string, issue: string) =>
     queryOptions({ queryKey: keys.promote(project, issue), queryFn: ({ signal }) => get<PromoteRead>(`/api/v1/promote/${seg(project)}/${seg(issue)}`, signal) }),
   preview: (project: string, unit: string) =>

@@ -8,6 +8,7 @@ const pages = [
   { name: "board", url: "/p/harbour-ledger/board", ready: "Backlog", role: "region" },
   { name: "logs", url: "/logs", ready: "Find a run", role: "searchbox" },
   { name: "costs", url: "/p/quarry-api/costs", ready: "Filters", role: "group" },
+  { name: "tasks that went badly", url: "/p/quarry-api/costs/tasks", ready: "Filter the tasks", role: "form" },
   { name: "product room", url: "/p/harbour-ledger/product", ready: "Project room", role: "button" },
   // The view left open is opened again (#225): the room with its panel beside the conversation.
   { name: "product room with a view open", url: "/p/harbour-ledger/product", ready: "Finance can download the week's reconciled lines", role: "text", kept: { "bf.prod.panel": "reqs" } },

@@ -45,7 +45,7 @@ included, so the browser talks to one origin as it does through [the image](IMAG
 |---|---|---|
 | the rig | the core's own API, served with a registry, board, journal, metrics store and `HOME` of its own under `~/.panel-rig`. No worker and no engine run, and the engine address is a closed port, so nothing registered there is ever picked up by a real agent or spends a harness token | `scripts/rig.bash` |
 | the seed | writes the synthetic projects and cards through the public API, and commits the synthetic requirements into each product's context repository | `scripts/seed.ts`, `sim/fixtures.ts`, `sim/requirements/` |
-| the factory simulator | a reverse proxy in front of the rig that answers, itself, every route only an engine and a worker could answer — the jobs and their streams, their logs, the floor's verdict, what needs a person, the tech lead, spend, previews and the product role's replies — and passes everything else through. It picks cards up from the real TO-DO column and walks each one through the real stations with scripted outcomes | `sim/` |
+| the factory simulator | a reverse proxy in front of the rig that answers, itself, every route only an engine and a worker could answer — the jobs and their streams, their logs, the floor's verdict, what needs a person, the tech lead, spend, the tasks that went badly, previews and the product role's replies — and passes everything else through. It picks cards up from the real TO-DO column and walks each one through the real stations with scripted outcomes | `sim/` |
 
 Everything in the seed is invented: no customer, no real code.
 
@@ -89,6 +89,7 @@ where the board holds them.
 | `src/features/line/` | one line in depth: the live station strip, its log, the tech lead, how it runs, its runs |
 | `src/features/board/` | the board, the card drawer, the card form with pickup's live verdict, pull requests, previews |
 | `src/features/logs/`, `costs/`, `product/` | every run's log; spend, autonomy and the knowledge-map A/B; the product owner's room |
+| `src/features/tasks/` | the tasks that went badly in a window and one task's records, reached from the line's costs; offered only where the server answers `/api/v1/tasks/` |
 | `src/features/requirements/` | a product's requirements on a page of their own: what is valid today, filtered and counted, their history; one opened to its text, decisions, open questions and cards |
 | `src/features/answer/` | every answer a person gives the floor, drawn the same wherever it is asked |
 | `src/styles/tokens.css` | the design tokens, both themes |

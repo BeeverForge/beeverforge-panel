@@ -59,6 +59,12 @@ const reads = [
   ["/api/v1/preview/example/1", "/api/v1/preview/{project}/{unit}"],
 ];
 
+// Reads the core serves under `/api/v1/` only, with no deprecated alias.
+const versionedOnly = [
+  ["/api/v1/tasks/example", "/api/v1/tasks/{project}"],
+  ["/api/v1/tasks/example/1", "/api/v1/tasks/{project}/{ref}"],
+];
+
 /** Every route `sim/server.ts` registers, as "METHOD path" with the path as the contract names it. */
 function registered() {
   const file = ts.createSourceFile("sim/server.ts", readFileSync("sim/server.ts", "utf8"), ts.ScriptTarget.Latest, true);
@@ -218,7 +224,7 @@ describe("simulator transport against the pinned contract", () => {
   });
 
   it("requires a contract test for every versioned read the simulator registers", () => {
-    expect(registered().reads.sort()).toEqual(reads.map(([, path]) => path!).sort());
+    expect(registered().reads.sort()).toEqual([...reads, ...versionedOnly].map(([, path]) => path!).sort());
   });
 
   it("registers every route in sim/server.ts, where the inventory reads them", () => {
@@ -234,6 +240,24 @@ describe("simulator transport against the pinned contract", () => {
     const response = await fetch(base + url);
     expect(response.status).toBe(200);
     contract.response("GET", path, response.status, await response.json());
+  });
+
+  it.each(versionedOnly)("validates the actual response from %s", async (url, path) => {
+    const response = await fetch(base + url);
+    expect(response.status).toBe(200);
+    contract.response("GET", path!, response.status, await response.json());
+  });
+
+  it("refuses the task reads as the core does: a filter, a card and a project it does not hold", async () => {
+    for (const [url, path, status] of [
+      ["/api/v1/tasks/example?reason=cost", "/api/v1/tasks/{project}", 400],
+      ["/api/v1/tasks/nowhere", "/api/v1/tasks/{project}", 404],
+      ["/api/v1/tasks/example/999999", "/api/v1/tasks/{project}/{ref}", 404],
+    ] as const) {
+      const response = await fetch(base + url);
+      expect(response.status, url).toBe(status);
+      contract.response("GET", path, status, await response.json());
+    }
   });
 
   it("validates actual engine and job-log SSE frames", async () => {

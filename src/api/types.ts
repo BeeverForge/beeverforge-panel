@@ -18,6 +18,46 @@ export type SuggestionResult = Schemas["SuggestionResult"];
 export type PreviewActionResult = Schemas["PreviewActionResult"];
 export type ProductProject = Schemas["ProductProject"];
 
+/** `/api/v1/tasks/{project}` and `/{ref}` (`observability/task_problems.py`). A number nothing
+ *  recorded is `null`, never zero. */
+export type TasksRead = Schemas["TasksRead"];
+export type TaskRow = Schemas["TaskRow"];
+export type TaskRead = Schemas["TaskRead"];
+export type TaskReview = Schemas["TaskReview"];
+export type TaskCriteria = Schemas["TaskCriteria"];
+
+/** The dicts of a task's detail, which the contract leaves open. */
+export interface TaskAttempt {
+  ts?: N<string>;
+  state?: N<string>;
+  repair_passes?: N<number>;
+  review_rounds?: N<number>;
+  recoveries?: N<number>;
+  total_cost_usd?: N<number>;
+  wall_s?: N<number>;
+}
+export interface TaskPark {
+  ts?: N<string>;
+  by?: N<string>;
+  note?: N<string>;
+  cause?: N<string>;
+}
+export interface TaskGate {
+  ts?: N<string>;
+  result?: N<string>;
+  command?: N<string>;
+  exit_code?: N<number>;
+}
+/** `contracts.review.Finding`, as the journal keeps it. */
+export interface TaskFinding {
+  severity?: N<string>;
+  description?: N<string>;
+  file?: N<string>;
+  line?: N<number>;
+  criterion?: N<string>;
+  in_scope?: N<boolean>;
+}
+
 /** `box_prove.health` */
 export interface BoxHealth {
   state?: string;
