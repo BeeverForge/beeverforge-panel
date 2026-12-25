@@ -1,5 +1,5 @@
-import { expect, test } from "./test";
-import { seriousViolations } from "./a11y";
+import { expect, test } from "../test";
+import { seriousViolations } from "../a11y";
 
 test("a new card gets pickup's verdict while it is written, and lands in Backlog", async ({ page }) => {
   await page.goto("/p/atlas-docs/board?create=true");

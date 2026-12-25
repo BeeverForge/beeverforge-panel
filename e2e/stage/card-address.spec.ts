@@ -1,6 +1,6 @@
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
-import { cardAnswer, cardIn, cardRead, cardsIn, editBoard, literally, prRead, quietEngine } from "./board-routes";
+import { expect, test } from "../test";
+import { cardAnswer, cardIn, cardRead, cardsIn, editBoard, literally, prRead, quietEngine } from "../board-routes";
 
 // The core's tests/test_a_card_keeps_its_address.py, held here (#15, #230). The address names the
 // card or pull request that is open, so a reload, Back, Forward and a link someone kept land on it,

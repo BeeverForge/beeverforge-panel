@@ -1,6 +1,6 @@
 import { type Locator, type Page } from "@playwright/test";
-import { expect, test } from "./test";
-import { cardsIn, editBoard, literally, quietEngine } from "./board-routes";
+import { expect, test } from "../test";
+import { cardsIn, editBoard, literally, quietEngine } from "../board-routes";
 
 // How a board's columns are read and drawn, held here for the core's guards that read panel.html
 // (#15, #230). A column is known by the stage key the server gives it, never by its name; what it
@@ -18,7 +18,7 @@ async function stageMeanings(page: Page): Promise<Map<string, string>> {
 test("every column the platform makes is drawn with what its stage means, read by its key", async ({ page }) => {
   const meaning = await stageMeanings(page);
   const read = (await (await page.request.get("/api/v1/board/harbour-ledger")).json()) as { columns: string[]; column_keys: string[] };
-  // The rig's board is the one `project init` makes, so it has a column for every stage there is.
+  // The board is the one `project init` makes, so it has a column for every stage there is.
   expect([...read.column_keys].sort()).toEqual([...meaning.keys()].sort());
   await page.goto("/p/harbour-ledger/board");
   for (const [i, name] of read.columns.entries()) {
