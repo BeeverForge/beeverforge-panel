@@ -159,8 +159,9 @@ for (const width of [930, 1100, 1200, 1300, 375]) {
 test("a held line's plate, and another's strip, carry the whole title at every width", async ({ page, request, stage }) => {
   const held = [await stage({ project: "atlas-docs", title: LONG, outcome: "delivers" }), await stage({ project: "harbour-ledger", title: LONG, outcome: "delivers" })];
   for (const card of held) await expect.poll(async () => card.state(), { timeout: 60_000 }).toBe("awaiting_your_merge");
-  const asked = ((await (await request.get("/api/v1/inbox")).json()) as InboxItem[]).filter((item) => item.kind !== "rate_limit").map((item) => `${item.project} #${item.issue}`);
-  expect([...asked].sort(), "the two cards are all that asks").toEqual(held.map((card) => `${card.project} #${card.issue}`).sort());
+  const asked = ((await (await request.get("/api/v1/inbox")).json()) as InboxItem[]).filter((item) => item.kind !== "rate_limit").map(({ project, issue }) => ({ project, issue }));
+  expect(asked, "the two cards are all that asks").toHaveLength(2);
+  expect(asked).toEqual(expect.arrayContaining(held.map(({ project, issue }) => ({ project, issue }))));
   const cabinet = page.getByRole("region", { name: "Production lines" });
   for (const width of [930, 1200, 1300, 375]) {
     for (const [ask, name, of] of [
@@ -170,7 +171,9 @@ test("a held line's plate, and another's strip, carry the whole title at every w
       await test.step(`the ${ask} at ${width}px`, async () => {
         await page.setViewportSize({ width, height: 900 });
         await page.goto("/");
-        const shown = cabinet.getByRole("article", { name: new RegExp(`^#${of.split("#")[1]} ${name} .*${LONG.slice(0, 30)}`) });
+        // Looked for in its own line's row: each line numbers its cards, and the two can have one number.
+        const row = cabinet.locator(":scope > div").filter({ has: page.getByRole("link", { name: of.project, exact: true }) });
+        const shown = row.getByRole("article", { name: new RegExp(`^#${of.issue} ${name} .*${LONG.slice(0, 30)}`) });
         await expect(shown).toBeVisible();
         await expectWhole(page, shown);
         await noSidewaysScroll(page);
