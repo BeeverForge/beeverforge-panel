@@ -9,6 +9,7 @@ import { LineLayout } from "./LineLayout";
 import { BoardLanding, CostsLanding } from "./LineLanding";
 import { LinkLanding } from "./LinkLanding";
 import { requirementsSearch } from "../features/requirements/requirements";
+import { tasksSearch } from "../features/tasks/search";
 
 const root = createRootRoute({ component: Shell, notFoundComponent: NotFound });
 
@@ -65,6 +66,20 @@ const lineCosts = createRoute({
   path: "costs",
   staticData: { outlivesItsLine: true },
   component: lazyRouteComponent(() => import("../features/costs/CostsPage"), "CostsPage"),
+});
+// UNDER THE COSTS' ADDRESS, so the top bar marks the page the numbers were read on: the tasks
+// behind them (#19).
+const lineTasks = createRoute({
+  getParentRoute: () => line,
+  path: "costs/tasks",
+  validateSearch: tasksSearch,
+  component: lazyRouteComponent(() => import("../features/tasks/TasksPage"), "TasksPage"),
+});
+const lineTask = createRoute({
+  getParentRoute: () => line,
+  path: "costs/tasks/$ref",
+  validateSearch: tasksSearch,
+  component: lazyRouteComponent(() => import("../features/tasks/TaskPage"), "TaskPage"),
 });
 /** The card a link opened the room on, and whether it asked to walk into its preview (#248). */
 type ProductSearch = { card?: string; preview?: boolean };
@@ -135,7 +150,7 @@ const oldProduct = createRoute({
 
 export const routeTree = root.addChildren([
   floor,
-  line.addChildren([lineHome, projectBoard, oldCard, oldPr, oldPreview, lineLogs, lineRun, lineCosts, lineProduct, lineRequirements]),
+  line.addChildren([lineHome, projectBoard, oldCard, oldPr, oldPreview, lineLogs, lineRun, lineCosts, lineTasks, lineTask, lineProduct, lineRequirements]),
   board,
   logs,
   oldLogs,

@@ -6,9 +6,9 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-# A core before the pinned one that declares the same version (0.3.16.dev0): the commit that
-# declared it (core #1446). Name another when the pin moves to a version this one does not declare.
-earlier=45af5fc7bb489406d122e50bc8302596692fcb77
+# A core before the pinned one that declares the same version (0.3.17.dev0): the commit that
+# declared it (core #1544). Name another when the pin moves to a version this one does not declare.
+earlier=35a01414a26ced2a087afde274f8db06299c5f2b
 pinned=$(tr -d '[:space:]' < "$here/contract/core-ref")
 
 work=$(mktemp -d)

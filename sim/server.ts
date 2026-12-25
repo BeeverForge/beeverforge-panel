@@ -15,6 +15,7 @@ import { PREVIEW_VERBS, Previews, type PreviewVerb } from "./previews.ts";
 import { ProductRoom } from "./product.ts";
 import { PARKED_UNREAD, Parks } from "./parks.ts";
 import { readDone } from "./done.ts";
+import { taskDetail, taskList } from "./tasks.ts";
 import type { Outcome } from "./types.ts";
 import { traceIncoming, traceOutgoing } from "../scripts/whoami-trace.ts";
 
@@ -127,6 +128,26 @@ read("messages/{project}", (_q, res, m) => {
     pending: (factory.pending.get(p) ?? []).map((q) => ({ token: q.token, text: q.text, ts: q.ts, options: q.options, answer: { method: "POST", url: `/api/messages/${p}/answer` } })),
     suggestion: factory.suggestion.get(p) ?? null,
   });
+});
+
+// The tasks that went badly (#19): versioned reads only, as the core serves them.
+const cardsOf = (project: string) => {
+  if (!factory.projects?.some((p) => p.name === project)) throw new Refused(404, `no project named ${project}`);
+  return (factory.boards.get(project) ?? []).map((c) => ({ ref: String(c.ref), title: c.title ?? "" }));
+};
+on("GET", "/api/v1/tasks/{project}", (_q, res, m, url) => {
+  try {
+    send(res, 200, taskList(dec(m[1]), cardsOf(dec(m[1])), url.searchParams));
+  } catch (e) {
+    raise(res, e);
+  }
+});
+on("GET", "/api/v1/tasks/{project}/{ref}", (_q, res, m) => {
+  try {
+    send(res, 200, taskDetail(dec(m[1]), cardsOf(dec(m[1])), dec(m[2])));
+  } catch (e) {
+    raise(res, e);
+  }
 });
 
 // The projects are the rig's; the simulator only answers for the boxes, which it runs.

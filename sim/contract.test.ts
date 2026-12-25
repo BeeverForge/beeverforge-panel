@@ -8,6 +8,7 @@ import WebSocket from "ws";
 import { Contract } from "./contract.ts";
 import { Factory } from "./factory.ts";
 import { ProductRoom } from "./product.ts";
+import { taskDetail, taskList } from "./tasks.ts";
 import type { Outcome } from "./types.ts";
 import { decisions, engineFrame, floor, inbox, jobDetail, journalJobs, metrics } from "./views.ts";
 
@@ -46,6 +47,14 @@ describe("simulator views against the pinned contract", () => {
     ["/api/v1/temporal/jobs", () => engineFrame(factory)],
   ])("validates %s", (path, view) => {
     expect(() => contract.response("GET", path, 200, view())).not.toThrow();
+  });
+
+  // #19: the tasks that went badly, the list and each kind of task it holds.
+  it("validates the tasks' list and every task's detail", () => {
+    const list = taskList("example", [], new URLSearchParams({ since: "2000-01-01T00:00:00Z" }));
+    expect(() => contract.response("GET", "/api/v1/tasks/{project}", 200, list)).not.toThrow();
+    expect(list.tasks).toHaveLength(4);
+    for (const { ref } of list.tasks) expect(() => contract.response("GET", "/api/v1/tasks/{project}/{ref}", 200, taskDetail("example", [], ref)), ref).not.toThrow();
   });
 
   // Core #605: every run says whether it is board work or the product role's, and the totals and
@@ -98,9 +107,9 @@ describe("simulator views against the pinned contract", () => {
 
   it("maps the floor's project and the product's key out of legacy frames", () => {
     expect(() => contract.event("update", { kind: "update", project: "example", projects: [], chat: null })).not.toThrow();
-    expect(() => contract.event("history", { kind: "history", product: "example", turns: [], staged: null, earlier: "" })).not.toThrow();
-    expect(() => contract.event("history", { kind: "history", turns: [], staged: null, earlier: "" })).toThrow();
-    expect(() => contract.event("history", { kind: "earlier", product: "example", turns: [], staged: null, earlier: "" })).toThrow();
+    expect(() => contract.event("history", { kind: "history", product: "example", conversation: "c", turns: [], staged: null, earlier: "" })).not.toThrow();
+    expect(() => contract.event("history", { kind: "history", conversation: "c", turns: [], staged: null, earlier: "" })).toThrow();
+    expect(() => contract.event("history", { kind: "earlier", product: "example", conversation: "c", turns: [], staged: null, earlier: "" })).toThrow();
   });
 
   it("preserves a log row's kind and a message acknowledgement's id", () => {
@@ -111,7 +120,7 @@ describe("simulator views against the pinned contract", () => {
 
   it("requires the typed-answer sentence on a proposal confirmation", () => {
     const frame = {
-      kind: "reply", product: "example", seq: 1, id: "reply-1", text: "Confirm?",
+      kind: "reply", product: "example", conversation: "c", seq: 1, id: "reply-1", text: "Confirm?",
       type: "answer", in_reply_to: "message-1", options: { token: "t", approve: "Yes", reject: "No" }, final: true,
       proposal: null, batch: null, took_s: null, filed: [], performed: [],
     };

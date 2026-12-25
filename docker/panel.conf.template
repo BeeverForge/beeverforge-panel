@@ -94,11 +94,11 @@ server {
     location ~ ^/product/[^/]+/?$ {
         include panel/page.conf;
     }
-    location ~ ^/p/[^/]+(?:/board|/costs|/product(?:/requirements)?|/logs(?:/[^/]+)?|/pr/[^/]+)?/?$ {
+    location ~ ^/p/[^/]+(?:/board|/costs(?:/tasks)?|/product(?:/requirements)?|/logs(?:/[^/]+)?|/pr/[^/]+)?/?$ {
         include panel/page.conf;
     }
-    # A card's reference may hold slashes.
-    location ~ ^/p/[^/]+/(?:card|preview)/ {
+    # A card's reference may hold slashes, and a task is named by it.
+    location ~ ^/p/[^/]+/(?:card|preview|costs/tasks)/ {
         include panel/page.conf;
     }
 

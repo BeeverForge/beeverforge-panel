@@ -10,6 +10,7 @@ import { useProjects } from "../../live/useLiveQueries";
 import { duration, money } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { TechLeadDoor } from "../line/TechLeadDoor";
+import { TasksDoor } from "../tasks/TasksDoor";
 import { ArmBars, Bars, DayChart } from "./Charts";
 import s from "./costs.module.css";
 
@@ -91,6 +92,7 @@ export function CostsPage() {
       <header className={s.head}>
         <div className={s.headRow}>
           <h1>Costs</h1>
+          <TasksDoor project={project} />
           <TechLeadDoor project={project} />
         </div>
         {!!removed.length && (
