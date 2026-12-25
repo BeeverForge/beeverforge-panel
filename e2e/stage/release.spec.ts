@@ -27,6 +27,9 @@ test("a merged change waits for a production approval, and a person releases it 
   const dialog = page.getByRole("dialog");
   // The release tags the stage's repository, and a tag is made once: a version of the card's own.
   const version = `1.2.${card.issue}`;
+  // The core's suggestion first: until it is read the field is empty, and one that lands while the
+  // version is being typed leaves both in the field ("0.0.11.2.1"), which no button is named after.
+  await expect(dialog.getByRole("radio", { name: /^patch/ })).toBeChecked();
   await dialog.getByLabel("Version to release").fill(version);
   await dialog.getByLabel("Approver login").fill(APPROVER.approver);
   const answer = () => page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === `/api/temporal/approve/${project}/${card.issue}`);

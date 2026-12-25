@@ -34,7 +34,7 @@ label says how soon ([CONTRIBUTING.md](../CONTRIBUTING.md#issues-and-their-prior
   is answered, a held job is retried from the top, a paused job is retried at once, a stuck job is
   stopped, a production release is approved with a password, and a floor at rest asks about two
   requests a minute. Its forge and tracker are the core's local ones, on a throwaway repository, and
-  no model is called; and it does not yet block a merge
+  no model is called. A pull request does not merge unless it passes
   ([#22](https://github.com/BeeverForge/beeverforge-panel/issues/22)).
 - **On the test bed, the product role's replies are the simulator's**, a few fixed patterns; a real deployment's
   come from its worker. Requirements, documents, the system map and the agenda are the rig's own.
