@@ -215,11 +215,12 @@ jobs:
   # stage/harness-scripted). Nothing in this job is simulated, and the specs it runs are the ones
   # under e2e/stage/. Linux only: the stage and the image are.
   #
-  # NOT YET REQUIRED BY `check`. The job installs the core from GitHub, downloads the engine's CLI and
-  # waits on a real engine's timers, so a failure of it may be the network's or the engine's and not
-  # the panel's. It is listed on a pull request and reviewed, but does not block a merge until it has
-  # been green on every pull request and every push to `main` for two weeks; then `check` adds it to
-  # `needs` and to its test below, in the pull request that records the history it relied on.
+  # REQUIRED BY `check` since 25 December 2026. It arrived on 19 December and was to block a merge
+  # after two weeks green; the maintainer waived the rest of the wait, because the simulator is to go
+  # (#21) and this is then the only browser suite. By then 175 runs of it had passed and 3 had failed,
+  # each for a cause found in a test: twice the at-rest count (#481), once a version typed before the
+  # core's suggestion was read (e2e/stage/release.spec.ts). It still installs the core from GitHub,
+  # downloads the engine's CLI and waits on a real engine's timers, so read its log before the panel.
   stage:
     name: stage
     runs-on: ubuntu-latest
@@ -259,17 +260,18 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
 
-  # Keep the ruleset's required context stable. A failed, skipped or cancelled platform, E2E or
-  # image run must never make this required check green.
+  # Keep the ruleset's required context stable. A failed, skipped or cancelled platform, E2E, image
+  # or stage run must never make this required check green (scripts/browser-parts.test.ts runs it).
   check:
     name: check
     if: ${{ always() }}
-    needs: [platform, e2e, image]
+    needs: [platform, e2e, image, stage]
     runs-on: ubuntu-latest
     steps:
-      - name: Require both platforms, both browser runs and the image
+      - name: Require the platform checks, both browser runs, the image and the stage
         env:
           PLATFORM_RESULT: ${{ needs.platform.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
           IMAGE_RESULT: ${{ needs.image.result }}
-        run: test "$PLATFORM_RESULT" = success && test "$E2E_RESULT" = success && test "$IMAGE_RESULT" = success
+          STAGE_RESULT: ${{ needs.stage.result }}
+        run: test "$PLATFORM_RESULT" = success && test "$E2E_RESULT" = success && test "$IMAGE_RESULT" = success && test "$STAGE_RESULT" = success

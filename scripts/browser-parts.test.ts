@@ -12,6 +12,7 @@ interface Step {
   if?: string;
   uses?: string;
   run?: string;
+  env?: Record<string, string>;
   with?: Record<string, unknown>;
 }
 interface Job {
@@ -23,6 +24,34 @@ interface Job {
 const SUITE = "node scripts/ci-e2e.mjs";
 const jobs = (parse(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8")) as { jobs: Record<string, Job> }).jobs;
 const browser = Object.entries(jobs).filter(([, job]) => job.steps.some((step) => step.run?.includes(SUITE)));
+
+// `check` is the one context the ruleset requires, so a job it does not wait for, or waits for and
+// does not test, can fail on a pull request that merges. Its own command is run here, on results
+// made up for it, with `test` read as the shell reads it: every clause has to hold.
+describe("the required check", () => {
+  const { needs, steps } = jobs.check!;
+  const step = steps[0]!;
+  const passes = (results: Record<string, string>) =>
+    step.run!.split("&&").every((clause) => {
+      const [, name, wanted] = /^test "\$(\w+)" = (\w+)$/.exec(clause.trim()) ?? [];
+      const job = /^\$\{\{ needs\.(\w+)\.result \}\}$/.exec(step.env?.[name!] ?? "")?.[1];
+      expect(job, `the clause tests one job's result: ${clause.trim()}`).toBeTruthy();
+      return results[job!] === wanted;
+    });
+  const green = Object.fromEntries(needs!.map((job) => [job, "success"]));
+
+  it("waits for every other job of the workflow", () => {
+    expect([...needs!].sort()).toEqual(Object.keys(jobs).filter((name) => name !== "check").sort());
+  });
+
+  it("is green when every job is", () => {
+    expect(passes(green)).toBe(true);
+  });
+
+  it.each(needs!.flatMap((job) => ["failure", "cancelled", "skipped"].map((result) => [job, result])))("is red when %s is %s", (job, result) => {
+    expect(passes({ ...green, [job]: result })).toBe(false);
+  });
+});
 
 describe("the browser suite's parts", () => {
   it("are e2e's and image's, and `check` waits for both", () => {
