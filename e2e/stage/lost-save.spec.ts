@@ -1,15 +1,15 @@
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
-import { boardRead, literally, type BoardRead } from "./board-routes";
+import { expect, test } from "../test";
+import { boardRead, literally, type BoardRead } from "../board-routes";
 
 // BeeverForge/beeverforge-panel#285, carrying the core's guard
 // tests/test_an_unconfirmed_create_offers_new_matching_cards.py. A create whose answer is lost may
 // have landed: the draft stays, the board is read again, and only the cards that were not on it when
 // the draft was opened are offered, as possibly not the person's. A board that cannot be read again
-// says nothing about matches. The write is lost by aborting it on the wire; the rig never made it.
+// says nothing about matches. The write is lost by aborting it on the wire; the core never made it.
 const PROJECT = "atlas-docs";
 
-/** The board as the rig reads it, with a card of `title` that appears once the create was sent, and
+/** The board as the core reads it, with a card of `title` that appears once the create was sent, and
  *  a read that fails instead when `unreadable` says so. */
 async function lostCreate(page: Page, { unreadable, holdRetry = false }: { unreadable: boolean; holdRetry?: boolean }) {
   const first = ((await (await page.request.get(`/api/v1/board/${PROJECT}`)).json()) as BoardRead).cards![0]!;

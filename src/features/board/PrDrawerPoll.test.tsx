@@ -20,7 +20,7 @@ vi.mock("../../api/http", async (original) => {
         server.prReads += 1;
         const body = server.body;
         if (server.slow && server.prReads > 1) await server.slow;
-        return { board: true, pr: { ref: "#12", state: "open", readable: true, body, diff: "", events: [], refused: "", can_merge_here: false } };
+        return { board: true, pr: { ref: "12", state: "open", readable: true, body, diff: "", events: [], refused: "", can_merge_here: false } };
       }
       return { board: true, columns: ["To Do"], column_keys: ["backlog"], backlog_column: "To Do", cards: [], poll_seconds: server.poll };
     },

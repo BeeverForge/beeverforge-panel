@@ -1,10 +1,10 @@
-import { expect, test } from "./test";
+import { expect, test } from "../test";
 
 // BeeverForge/beeverforge-panel#91 (row C64). The preview link a card's comment carries,
 // `/p/<project>/preview/<card>`, followed by someone who reads the floor: it walks into the preview
 // when it runs, in this tab and once, and when it does not, the card is open and says why.
 // The reads are rewritten to say what a running or a failed preview says; a real one needs a
-// container runtime the rig does not run.
+// container runtime the stage does not name.
 const PROJECT = "atlas-docs";
 
 async function firstCard(page: import("@playwright/test").Page) {

@@ -102,6 +102,11 @@ verdict: the job is discarded, released, stopped or skipped, and the card is clo
 as the seed left it. It has to be: a line has one lane, and a card left at a gate would keep the
 next spec's card from starting. A card that was merged stays in Done.
 
+Tests that only read one card share it: `stagedForAll(card, state)`, called in their `describe`, stages it
+before the first of them, waits for the state and settles it after the last. `filedBy: "product role"`
+opens the card as the product role does for a person who asked, which the core requires before the
+product room may narrow what a stopped card must meet.
+
 `e2e/stage/stage.ts` also has `act` (a row of the catalogue), `inboxItem` (what the server says it
 needs from a person), `journal` (what the run wrote), `askOf` (the card's ask on the page) and
 `answered` (press an answer; returns what was sent and what the core said).
@@ -122,6 +127,7 @@ needs from a person), `journal` (what the run wrote), `askOf` (the card's ask on
    | `fail_hold` | `fails` (a red check) or `holds` (the agent stopped) |
    | `prod_approval` | `delivers` on `release`, then merge it |
    | `wedged` | `hangs`, after 36 seconds |
+   | a parked card (`simPark`) | `holds`, with `filedBy: "product role"` |
 
 4. Ask about the card the spec staged, by its number. Read the words a page should show from the
    server and do not restate them: the simulator's sentences are not the core's.
@@ -136,6 +142,8 @@ the core sends, and says so.
 - **Review comments on the forge** (the gate's "Address comments"): the local forge keeps none.
 - **A yes to a proposed requirement**: the core writes one only for a person it can name as an
   approver of the product, and the stage's panel is open, so whoever asks is nobody.
+- **A preview**: one runs in Docker, and this deployment names no runtime for them.
+- **A comment with a person's name on it**: the panel is open, so the core has no name to write.
 - **Anything old**: a card delivered before the board's two-week window, a cost of last month. The
   stage is minutes old and the core dates its own records.
 - **Money**: no model is called, so every run costs $0.00.

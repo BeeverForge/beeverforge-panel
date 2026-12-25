@@ -47,7 +47,7 @@ vi.mock("../../api/actions", async (original) => {
 });
 
 const READ_FINE: PullRequest = {
-  ref: "#12",
+  ref: "12",
   state: "open",
   readable: true,
   body: "Closes #7 — export the report\n\n**Review:** rejected (score 58).",
@@ -74,6 +74,14 @@ beforeEach(() => {
   server.merges = 0;
 });
 afterEach(cleanup);
+
+describe("its name", () => {
+  // The core answers `ref` as it was asked, without a `#` (`app._pr_detail`).
+  it("is the number with its #", async () => {
+    await open(READ_FINE);
+    expect(screen.getByRole("dialog", { name: "Pull request #12" })).toBeTruthy();
+  });
+});
 
 describe("the reviews", () => {
   it("show each verdict, what it said with its lines, and exactly when", async () => {

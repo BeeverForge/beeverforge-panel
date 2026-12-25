@@ -23,7 +23,7 @@ vi.mock("../../api/http", async (original) => {
     get: async (path: string) => {
       const url = new URL(path, "http://panel.invalid");
       if (url.pathname === "/api/v1/board/acme") {
-        if (url.searchParams.get("pr")) return { board: true, pr: { ref: "#12", state: "open", body: "b", diff: "", events: [], refused: "" } };
+        if (url.searchParams.get("pr")) return { board: true, pr: { ref: "12", state: "open", body: "b", diff: "", events: [], refused: "" } };
         if (url.searchParams.get("card")) return { board: true, card: { ref: "#7", readable: true, title: "T", body: "", state: "open", open: true, comments: [], words: {} } };
         return { board: true, columns: ["To Do"], column_keys: ["backlog"], backlog_column: "To Do", cards: [] };
       }

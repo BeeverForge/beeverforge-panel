@@ -4,9 +4,9 @@
 // one replaced and one dropped with a reason, and two cards on its board that execute requirements;
 // tidepool-mobile holds one dropped with no reason; quarry-api holds none.
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
-import { seriousViolations } from "./a11y";
-import { productView } from "./conversation";
+import { expect, test } from "../test";
+import { seriousViolations } from "../a11y";
+import { productView } from "../conversation";
 
 const PAGE = (project: string, query = "") => `/p/${project}/product/requirements${query}`;
 

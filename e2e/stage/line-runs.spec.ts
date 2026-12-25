@@ -1,9 +1,9 @@
 // BeeverForge/beeverforge-panel#259 (part of #82). "How this line runs" says what the line runs on
 // as the server gives it: the project row's tracker, forge and board, and the cockpit's auth route,
 // the credential that pays and the box image, with "unknown" or "the deployment's default" where
-// the server left one empty. The rig is a deployment with no cloud, so it has no region, and none
-// is drawn. Against the simulator, which passes both reads through from the rig.
-import { expect, test } from "./test";
+// the server left one empty. The stage is a deployment with no cloud, so it has no region, and
+// none is drawn.
+import { expect, test } from "../test";
 
 interface Row {
   name: string;
@@ -33,7 +33,7 @@ test("a line's page says what it runs on, as the server gives it, and no region 
   await expect(said("Paid with")).toHaveText(cockpit.auth_credential || "unknown");
   await expect(said("Box image")).toHaveText(cockpit.box_image || "the deployment's default");
 
-  // The rig runs in no cloud: the server sends no region, and the page draws none of anybody's.
+  // The stage runs in no cloud: the server sends no region, and the page draws none of anybody's.
   expect(cockpit.region ?? "").toBe("");
   await expect(panel.locator("dt", { hasText: /^Region$/ })).toHaveCount(0);
 });
