@@ -30,8 +30,10 @@ export function PrDrawer({ project, pr, onClose, readOnly = false }: { project: 
   const writes = useBoardWrites(project);
   const now = useNow();
   const p = read.data?.pr;
+  // The core answers `ref` as it was asked, so without a `#`: the name is the address's own number.
+  const name = `#${pr.replace(/^#/, "")}`;
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={`Pull request ${p?.ref ?? `#${pr}`}`} width={720} tools={<AskTheProduct about={`pull request ${p?.ref ?? `#${pr}`}`} />}>
+    <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={`Pull request ${name}`} width={720} tools={<AskTheProduct about={`pull request ${name}`} />}>
       <RereadNote read={read} what="pull request" />
       {scope.productOnly ? (
         <Note icon="alert">This credential is for the product area, and a pull request is the floor's: it can be read with a floor credential, or the administrator's.</Note>

@@ -1,4 +1,4 @@
-import { expect, test } from "./test";
+import { expect, test } from "../test";
 
 // BeeverForge/beeverforge-panel#263. The tech lead's narration, as the core's
 // `coordinator_messages` lists it: by project, then id, each project numbering its own from 1. The

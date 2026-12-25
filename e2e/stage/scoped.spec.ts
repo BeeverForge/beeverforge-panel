@@ -1,11 +1,11 @@
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
-import { isFloorRoute, isProductRoute } from "../src/testing/floorRoute";
-import { productView } from "./conversation";
+import { expect, test } from "../test";
+import { isFloorRoute, isProductRoute } from "../../src/testing/floorRoute";
+import { productView } from "../conversation";
 
 // BeeverForge/beeverforge-panel#247. A credential for the product area alone is asked nothing the
 // core keeps for the floor, in a real browser: every request and socket the page opens is
-// recorded and read against the core's gate. The rig's own credential is unscoped, so `whoami` is
+// recorded and read against the core's gate. The stage's own credential is unscoped, so `whoami` is
 // answered as a product credential's, and late: a page that asked before knowing would be caught.
 const as = (page: Page, scopes: string[]) =>
   page.route("**/api/v1/whoami", async (route) => {

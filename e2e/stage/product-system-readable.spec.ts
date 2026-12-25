@@ -3,11 +3,11 @@
 // test_the_system_tab_says_what_the_role_can_read_with_dates_or_none and
 // test_the_system_tab_says_why_a_dated_item_could_not_be_read.
 // The System tab says what the product role can read, from `product_status`'s `readable`, above the
-// map. The rig's core answers the status; the answer's `readable` is written into the core's shape
-// where a test needs a state the rig does not hold (a dated item with a reason).
+// map. The stage's core answers the status; the answer's `readable` is written into the core's shape
+// where a test needs a state the stage does not hold (a dated item with a reason).
 import { type Page, type Route } from "@playwright/test";
-import { expect, test } from "./test";
-import { type Frame, productView } from "./conversation";
+import { expect, test } from "../test";
+import { type Frame, productView } from "../conversation";
 
 const PRODUCT = "harbour-ledger";
 
@@ -42,9 +42,9 @@ test("the System tab says what the role can read, each with its date or none, an
 });
 
 // THE CORE'S OWN ANSWER, NOT A WRITTEN ONE: the other tests put `readable` into the status in the shape
-// the panel expects; this one reads what the rig's core sends, so a shape the core does not send, or
+// the panel expects; this one reads what the stage's core sends, so a shape the core does not send, or
 // nests elsewhere, is red here and not "could not be read" on every deployment.
-test("the rig's own answer is drawn: its three items, none of them the fallback", async ({ page }) => {
+test("the core's own answer is drawn: its three items, none of them the fallback", async ({ page }) => {
   await page.goto(`/p/${PRODUCT}/product`);
   const tab = await productView(page, "System");
   const heading = tab.getByRole("heading", { name: "What the role can read" });

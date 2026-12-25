@@ -53,6 +53,19 @@ export interface StagedCard {
   settle(): Promise<void>;
 }
 
+/** What a spec asks for: a card of `project` whose text asks the scripted harness for `outcome`. */
+interface CardToStage {
+  project: string;
+  title: string;
+  outcome: string;
+  /** Files it as the product role opens the card a person asked it for, and not on the board. The core
+   *  lets the product room narrow what a stopped card must meet only on such a card. */
+  filedBy?: "product role";
+}
+
+/** What `test` hands a spec as `stage`. */
+export type Stage = (card: CardToStage) => Promise<StagedCard>;
+
 /** The lines whose cards pickup takes. On the synthetic world's a card is started by name. */
 const PICKED_UP = new Set(["stage", "release"]);
 
@@ -77,11 +90,7 @@ export const APPROVER = { approver: "operator", password: "test-password" };
  *  is minutes away, `scan` is the same pickup on demand. On a line of the synthetic world it is
  *  started by name, which takes this card and no other. `filed` is handed the card as soon as it is on
  *  the board: one the worker never took has to be settled too, or it is taken later. */
-async function stageCard(
-  request: APIRequestContext,
-  card: { project: string; title: string; outcome: string },
-  filed: (card: StagedCard) => void,
-): Promise<StagedCard> {
+async function stageCard(request: APIRequestContext, card: CardToStage, filed: (card: StagedCard) => void): Promise<StagedCard> {
   const body = [
     "## Objective",
     "Add a marker file that shows the scripted harness ran.",
@@ -91,8 +100,9 @@ async function stageCard(
     "- the change adds a file of the card's own",
     "- the file names the card",
   ].join("\n");
-  const created = await act(request, "card_create", { project: card.project, title: card.title, body });
-  const issue = String(created.data.issue).replace(/^#/, "");
+  const text = { project: card.project, title: card.title, body };
+  const created = card.filedBy === "product role" ? await act(request, "product_file_ticket", { ...text, yes: true }) : await act(request, "card_create", text);
+  const issue = String(created.data.issue ?? created.data.ref).replace(/^#/, "");
   const params = { project: card.project, issue };
 
   const job = async () => (await jobs(request)).find((one) => one.project === card.project && one.issue === issue);
@@ -160,7 +170,7 @@ function settler(request: APIRequestContext, params: { project: string; issue: s
 /** `test`, with the cards a spec files on the stage settled when it ends, whatever its verdict: a
  *  card left at a gate, parked or paused holds the project's one lane, and the next spec's card
  *  would never start. */
-export const test = base.extend<{ stage: (card: { project: string; title: string; outcome: string }) => Promise<StagedCard> }>({
+export const test = base.extend<{ stage: Stage }>({
   // Playwright's second argument is named `provide` here: `use` reads as a React hook to the linter.
   stage: async ({ request }, provide) => {
     const filed: StagedCard[] = [];
@@ -168,6 +178,25 @@ export const test = base.extend<{ stage: (card: { project: string; title: string
     for (const card of filed) await card.settle();
   },
 });
+
+/** One card for every test of a `describe` that only reads it: staged before the first, waited for until
+ *  it stands at `state`, and settled after the last. Called in the `describe`; what it returns gives
+ *  the card inside a test. A card a test answers is staged by that test. */
+export function stagedForAll(card: CardToStage, state: string): () => StagedCard {
+  let request: APIRequestContext | undefined;
+  let staged: StagedCard | undefined;
+  test.beforeAll(async ({ playwright, baseURL }) => {
+    // Of its own: the `request` of a hook ends with the hook, and the tests ask for the card's state.
+    request = await playwright.request.newContext({ baseURL });
+    await stageCard(request, card, (filed) => (staged = filed));
+    await expect.poll(async () => staged!.state(), { timeout: 60_000 }).toBe(state);
+  });
+  test.afterAll(async () => {
+    await staged?.settle();
+    await request?.dispose();
+  });
+  return () => staged!;
+}
 
 export interface InboxItem {
   project: string;
@@ -190,9 +219,23 @@ export async function inboxItem(request: APIRequestContext, card: StagedCard): P
   return items.find((item) => item.project === card.project && item.issue === card.issue);
 }
 
+/** What a review found, as the core sends it. */
+export interface Finding {
+  severity: string;
+  description: string;
+  file?: string;
+  line?: number;
+}
+
+interface JournalLine {
+  kind: string;
+  message: string;
+  data?: { detail?: Finding[] };
+}
+
 /** What the run wrote in its journal, oldest first. */
-export async function journal(request: APIRequestContext, card: StagedCard): Promise<{ kind: string; message: string }[]> {
-  return (await request.get(`/api/jobs/${card.project}/${card.issue}/events`)).json() as Promise<{ kind: string; message: string }[]>;
+export async function journal(request: APIRequestContext, card: StagedCard): Promise<JournalLine[]> {
+  return (await request.get(`/api/jobs/${card.project}/${card.issue}/events`)).json() as Promise<JournalLine[]>;
 }
 
 /** The card's ask in the Needs you column. */

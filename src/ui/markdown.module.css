@@ -29,6 +29,10 @@
       opacity: 0;
     }
   }
+  /* Inside a sentence, colour alone does not tell a link from the words beside it (#518). */
+  .md a {
+    text-decoration: underline;
+  }
   .md h1,
   .md h2,
   .md h3 {

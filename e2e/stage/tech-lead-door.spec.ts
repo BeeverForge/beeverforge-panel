@@ -1,13 +1,13 @@
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
-import { seriousViolations } from "./a11y";
+import { expect, test } from "../test";
+import { seriousViolations } from "../a11y";
 
 // BeeverForge/beeverforge-panel#264. The tech lead from a line's board and costs: a button that
 // says how many of its questions wait on a person, and opens the conversation beside the page.
 const PROJECT = "harbour-ledger";
 
 /** The conversation as the test serves it: two questions waiting. The floor socket's conversation
- *  frames are held back, so nothing the simulator says on its own replaces it. */
+ *  frames are held back, so nothing the tech lead says on its own replaces it. */
 async function twoWaiting(page: Page) {
   await page.routeWebSocket(/\/api\/stream/, (ws) => {
     const server = ws.connectToServer();

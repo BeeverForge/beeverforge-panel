@@ -1,14 +1,14 @@
 import { readFileSync } from "node:fs";
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
-import { seriousViolations } from "./a11y";
+import { expect, test } from "../test";
+import { seriousViolations } from "../a11y";
 
 // BeeverForge/beeverforge-panel#207. A line's runs list draws each run on two lines: its number, title,
 // state and duration, then when it ended and the engine's workflow id. A sixth cell on the five
 // columns that were there wrapped the duration and the time onto rows of their own (a row of 127px
 // for an id of 56 characters), and jsdom cannot see that, so the layout is measured here, in the
 // browser, in the widths the panel is used in. Every answer of the server is given by the test, so
-// what is measured is the page's own layout and not what a simulator happens to hold.
+// what is measured is the page's own layout and not what the stage happens to hold.
 const PROJECT = "atlas-docs";
 
 const vocabulary = { ...JSON.parse(readFileSync("contract/vocabulary.json", "utf8")), brand: "Acme Factory" };

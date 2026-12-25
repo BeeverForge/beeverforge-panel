@@ -259,7 +259,7 @@ function MapBody({ project }: { project: string }) {
 /** One kind of thing the role reads, as `product_status` answers it under `data.readable`: the core's
  *  `beeverforge/product/readable.py::what_the_role_reads` (`{documents, bundle, concepts, sources}`),
  *  read at `contract/core-ref`. Act results are untyped in the contract, so this shape is held by the
- *  browser test that reads the rig's own answer (`e2e/product-system-readable.spec.ts`). */
+ *  browser test that reads the rig's own answer (`e2e/stage/product-system-readable.spec.ts`). */
 interface Reads {
   count?: number | null;
   /** The day it was last read; none when it never was. */

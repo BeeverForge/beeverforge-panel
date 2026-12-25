@@ -1,11 +1,11 @@
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
+import { expect, test } from "../test";
 
 // The tech lead's conversation, asked from a line's page in a browser.
 const PROJECT = "atlas-docs";
 
 /** The floor's socket, with the conversation's frames held back: the lines go on, but nothing the
- *  simulator says on its own replaces the conversation this test reads. */
+ *  tech lead says on its own replaces the conversation this test reads. */
 async function quietConversation(page: Page) {
   await page.routeWebSocket(/\/api\/stream/, (ws) => {
     const server = ws.connectToServer();
