@@ -1,7 +1,7 @@
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
-import { seriousViolations } from "./a11y";
-import { WHOAMI_TRACE_HEADER, traceWhoami } from "../scripts/whoami-trace";
+import { expect, test } from "../test";
+import { seriousViolations } from "../a11y";
+import { WHOAMI_TRACE_HEADER, traceWhoami } from "../../scripts/whoami-trace";
 
 // BeeverForge/beeverforge-panel#49. The top bar inside a line, and the floor's without page links.
 // A product's requirements are a page of the line beside its room (#225, decision 7).
@@ -127,7 +127,7 @@ for (const width of [320, 375, 768, 899, 900, 1024, 1100, 1101, 1440]) {
   });
 }
 
-// The rig has no login page, so signing out is said by the read the page makes of who it is.
+// The stage has no login page, so signing out is said by the read the page makes of who it is.
 for (const width of [320, 700, 768, 1024, 1101, 1440]) {
   test(`signing out is named at ${width}px, on the floor and in a line`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
@@ -199,7 +199,7 @@ for (const theme of ["dark", "light"] as const) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     if (theme === "light") await page.addInitScript(() => localStorage.setItem("bf_theme", "light"));
     // The line on screen needs somebody: its coral word on the selected row is the hardest to
-    // read, and the simulator draws it only some of the time.
+    // read, and no line of the stage needs anybody while this runs.
     await page.route("**/api/v1/floor", async (route) => {
       const response = await route.fetch();
       const floor = (await response.json()) as { per_project: Record<string, object> };

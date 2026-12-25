@@ -130,6 +130,8 @@
   /* ── loading: shapes that match what will land ─────────────────────────────────────────── */
   .sk {
     display: block;
+    /* A width in pixels is a guess at what will land, and a phone may be narrower than it (#514). */
+    max-width: 100%;
     border-radius: var(--r-1);
     background: linear-gradient(90deg, var(--raised) 0%, color-mix(in srgb, var(--raised) 60%, var(--slot)) 50%, var(--raised) 100%);
     background-size: 220% 100%;

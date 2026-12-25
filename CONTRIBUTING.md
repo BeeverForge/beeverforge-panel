@@ -94,7 +94,7 @@ core come from the same commit. [contract/README.md](contract/README.md) lists t
 
 On Linux, `bash scripts/box-e2e.bash` does all of the above in one command, as CI's `e2e` job does,
 with a rig in a temporary directory, and stops everything it started when it ends. Arguments go to
-`playwright test`, so `bash scripts/box-e2e.bash e2e/nav.spec.ts` runs one spec. It is how the
+`playwright test`, so `bash scripts/box-e2e.bash e2e/<name>.spec.ts` runs one spec. It is how the
 factory's box runs the browser suite.
 
 CI runs the platform and browser checks on Linux; Windows is switched off in its matrices

@@ -1,9 +1,9 @@
 import { type Locator, type Page } from "@playwright/test";
-import { expect, test } from "./test";
-import { seriousViolations } from "./a11y";
+import { expect, test } from "../test";
+import { seriousViolations } from "../a11y";
 
 // BeeverForge/beeverforge-panel#81. The floor and a line's page say why nothing moves and how to fix
-// it. The simulator's verdict is that of a healthy floor, so each answer here is the server's own,
+// it. The stage's verdict is that of a healthy floor, so each answer here is the server's own,
 // read through, with the parts a test needs written over it: the command, the poller's facts, the
 // causes the headline demoted, the trackers' budget, and two halves running different builds.
 const LINE = "atlas-docs";
@@ -27,7 +27,7 @@ async function over(page: Page, path: string, extra: Record<string, unknown>) {
   });
 }
 
-/** The job list as read, not streamed: a test's list is not replaced by the simulator's frames. */
+/** The job list as read, not streamed: a test's list is not replaced by the server's frames. */
 const noStream = (page: Page) => page.route("**/api/temporal/stream*", (route) => route.abort());
 
 test("the floor gives the command, the poller's facts, what else is true and the trackers' budget", async ({ page }) => {
@@ -63,7 +63,7 @@ test("the floor gives the command, the poller's facts, what else is true and the
 });
 
 /** Holds until `what`, and everything drawn in it, sits inside the window's width. Measured until it
- *  holds, as e2e/floor.spec.ts measures a card: a box still settling reads as too wide, and one that
+ *  holds, as e2e/stage/floor.spec.ts measures a card: a box still settling reads as too wide, and one that
  *  really is never passes. Only `what` is measured: the cabinet below fits a phone by its own tests,
  *  and whatever card an earlier test left on it is not this one's to answer for. */
 async function fitsTheWidth(page: Page, what: Locator) {

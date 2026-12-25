@@ -1,6 +1,6 @@
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
-import { simLive, simSpeed, simStage } from "./sim";
+import { expect } from "../test";
+import { test } from "./stage";
 
 // BeeverForge/beeverforge-panel#14: the promises the core's guards held `panel.html` to about its
 // streams, signing in, the surface a credential is given, and the frame every page shares, held here
@@ -8,7 +8,7 @@ import { simLive, simSpeed, simStage } from "./sim";
 
 const banner = (page: Page) => page.getByRole("banner");
 
-/** `/api/v1/whoami` answered as a credential scoped to `scopes`, the rest of the rig's answer kept. */
+/** `/api/v1/whoami` answered as a credential scoped to `scopes`, the rest of the core's answer kept. */
 async function asWho(page: Page, who: Record<string, unknown>) {
   await page.route("**/api/v1/whoami", async (route) => {
     const response = await route.fetch();
@@ -124,32 +124,26 @@ test("a dialog opened from the keyboard is named, holds the focus, and gives it 
 
 // The core's tests/test_project_controls_work_with_the_keyboard.py: each line has a native link named
 // by it and a named native switch, and a live update leaves the focus where the person put it.
-test("each line has a link and a pickup switch by its name, and a live update keeps the focus", async ({ page }) => {
-  const speed = await simSpeed();
-  try {
-    await page.goto("/");
-    const cabinet = page.getByRole("region", { name: "Production lines" });
-    const projects = (await (await page.request.get("/api/v1/projects")).json()) as { name: string }[];
-    expect(projects.length).toBeGreaterThan(1);
-    for (const { name } of projects) {
-      await expect(cabinet.getByRole("link", { name, exact: true })).toHaveAttribute("href", `/p/${encodeURIComponent(name)}`);
-      await expect(cabinet.getByRole("switch", { name: `Pickup for ${name}`, exact: true })).toHaveJSProperty("tagName", "BUTTON");
-    }
-    const pickup = cabinet.getByRole("switch", { name: "Pickup for harbour-ledger", exact: true });
-    await pickup.focus();
-    await simSpeed(20);
-    await simStage("atlas-docs", "merge_human");
-    // The staged line moves through its stations: the floor is redrawn under the focused switch.
-    await expect.poll(async () => (await simLive()).find((j) => j.project === "atlas-docs")?.state, { timeout: 30_000 }).toBe("awaiting_your_merge");
-    await expect(cabinet.getByRole("article", { name: /needs you/ }).first()).toBeVisible();
-    await expect(pickup).toBeFocused();
-  } finally {
-    await simSpeed(speed);
+test("each line has a link and a pickup switch by its name, and a live update keeps the focus", async ({ page, stage }) => {
+  await page.goto("/");
+  const cabinet = page.getByRole("region", { name: "Production lines" });
+  const projects = (await (await page.request.get("/api/v1/projects")).json()) as { name: string }[];
+  expect(projects.length).toBeGreaterThan(1);
+  for (const { name } of projects) {
+    await expect(cabinet.getByRole("link", { name, exact: true })).toHaveAttribute("href", `/p/${encodeURIComponent(name)}`);
+    await expect(cabinet.getByRole("switch", { name: `Pickup for ${name}`, exact: true })).toHaveJSProperty("tagName", "BUTTON");
   }
+  const pickup = cabinet.getByRole("switch", { name: "Pickup for harbour-ledger", exact: true });
+  await pickup.focus();
+  // The card moves through its stations: the floor is redrawn under the focused switch.
+  const card = await stage({ project: "atlas-docs", title: `Under the focus ${Date.now()}`, outcome: "delivers" });
+  await expect.poll(async () => card.state(), { timeout: 60_000 }).toBe("awaiting_your_merge");
+  await expect(cabinet.getByRole("article", { name: new RegExp(`^#${card.issue} needs you`) })).toBeVisible();
+  await expect(pickup).toBeFocused();
 });
 
 // The core's tests/test_the_panel_fits_a_phone.py measures 320, 360, 375, 390 and 414: the floor's
-// own suite holds 320, 375 and 414 (e2e/floor.spec.ts, e2e/nav.spec.ts); these are the other two.
+// own suite holds 320, 375 and 414 (e2e/stage/floor.spec.ts, e2e/stage/nav.spec.ts); these are the other two.
 for (const width of [360, 390]) {
   test(`the floor and its bar fit a ${width}px phone`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });

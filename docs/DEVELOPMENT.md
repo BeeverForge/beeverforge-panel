@@ -123,10 +123,11 @@ part. The initial JavaScript budget includes the entry and all its static import
 ```bash
 npm run typecheck && npm run lint
 npm test                # unit: the stream merge, a job's place on the line, no copied words
-npm run e2e             # end to end against the simulator: the live floor, the product room, phone
-                        # widths (needs `npm start`)
+npm run e2e             # end to end against the simulator: the product room, a line's page (needs
+                        # `npm start`)
 npm run e2e:stage       # end to end on the stage: a job from its card to its merge, every answer a
-                        # person gives, the board, axe accessibility (Linux, or WSL; starts the stage)
+                        # person gives, the floor, the board, phone widths, axe accessibility (Linux,
+                        # or WSL; starts the stage)
 npm run test:image      # needs Docker: builds the image and asks a container of it
 npm run build           # the production bundle in dist/, with its THIRD-PARTY-NOTICES
 npm run budget          # check the initial JavaScript after building
@@ -135,8 +136,9 @@ npm run audit:policy    # no high or critical advisory without a reviewed except
 npm run licences        # every package's licence is compatible with Apache-2.0 (scripts/licence-reviews.json)
 ```
 
-`PANEL_IMAGE=<tag> node scripts/ci-e2e.mjs` runs the whole browser suite through an image, with the
-simulator as its core.
+`PANEL_IMAGE=<tag> node scripts/ci-e2e.mjs` runs the simulator's suite through an image, and
+`PANEL_IMAGE=<tag> node scripts/ci-stage.mjs` the stage's. `e2e/stage/image.spec.ts`, which holds the
+image's Content-Security-Policy in a browser, runs only with it.
 
 ## The README's pictures
 
