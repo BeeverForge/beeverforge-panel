@@ -50,7 +50,7 @@ describe("the page", () => {
     expect(answer.text).toContain(PAGE);
   });
 
-  it.each(["/costs?project=acme", "/p/acme/board?card=12&preview=1", "/p/my%20project", "/board/", "/p/acme/"])("is served at %s", async (path) => {
+  it.each(["/costs?project=acme", "/p/acme/board?card=12&preview=1", "/p/my%20project", "/board/", "/p/acme/", "/p/acme/costs/tasks/acme%2Fweb%231"])("is served at %s", async (path) => {
     expect((await ask(port, path)).text).toContain(PAGE);
   });
 
