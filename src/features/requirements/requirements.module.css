@@ -38,7 +38,7 @@
     gap: 8px;
   }
 
-  /* Search and filter fields sit on the cabinet with a hairline (DESIGN.md, Inputs / Fields). */
+  /* Search and filter fields sit on the cabinet with the Field Edge (DESIGN.md, Inputs / Fields). */
   .filters {
     display: flex;
     flex-wrap: wrap;
