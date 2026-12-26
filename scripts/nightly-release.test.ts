@@ -21,6 +21,7 @@ import {
   PLAN_JOB,
   PLAN_STEP,
   REVIEW,
+  REVIEW_APP,
   SCOPE,
   Stop,
   TRIGGER_VARIABLE,
@@ -54,7 +55,6 @@ import {
   wentPast,
   type CheckRun,
   type Commit,
-  type CommitStatus,
   type Run,
 } from "./nightly-release.ts";
 
@@ -512,38 +512,57 @@ const ran = (name: string, id: number, conclusion: string | null = "success", st
   started_at: started,
   details_url: `https://github.com/${REPO}/actions/runs/${id * 100}/job/${id}`,
 });
-const reviewed = (state: string, created = "2026-07-10T02:00:00Z", id = 1): CommitStatus => ({ id, context: REVIEW, state, created_at: created });
+/** The review's check, as the BVL's App writes it: `null` while it goes on. */
+const reviewed = (conclusion: string | null, started = "2026-07-10T02:00:00Z", id = 90, app = REVIEW_APP): CheckRun => ({
+  id, name: REVIEW, status: conclusion === null ? "in_progress" : "completed", conclusion, started_at: started,
+  details_url: `https://bvl.example.invalid/reviews/${id}`, app: { slug: app },
+});
 const everything = () => [ran("platform (ubuntu-latest)", 1), ran("e2e (windows-latest)", 2), ran("image", 3), ...EXPECTED.map((name, i) => ran(name, 10 + i))];
 
 describe("a release's pull request's checks", () => {
   it("are green when every check passed and the review did", () => {
-    expect(checks(everything(), [reviewed("success")])).toEqual({ state: "green", names: [], failed: [] });
+    expect(checks([...everything(), reviewed("success")])).toEqual({ state: "green", names: [], failed: [] });
   });
 
   it("wait for the expected check to exist, and for every run to finish", () => {
-    expect(checks([ran("platform (ubuntu-latest)", 1)], [reviewed("success")])).toMatchObject({ state: "waiting", names: [...EXPECTED] });
-    expect(checks([...everything(), ran("e2e (ubuntu-latest)", 4, null, "2026-07-10T01:20:00Z", "in_progress")], [])).toMatchObject({ state: "waiting", names: ["e2e (ubuntu-latest)"] });
+    expect(checks([ran("platform (ubuntu-latest)", 1), reviewed("success")])).toMatchObject({ state: "waiting", names: [...EXPECTED] });
+    expect(checks([...everything(), ran("e2e (ubuntu-latest)", 4, null, "2026-07-10T01:20:00Z", "in_progress")])).toMatchObject({ state: "waiting", names: ["e2e (ubuntu-latest)"] });
   });
 
   it("wait for the review once every check passed", () => {
-    expect(checks(everything(), [])).toMatchObject({ state: "waiting", names: [REVIEW] });
-    expect(checks(everything(), [reviewed("pending")])).toMatchObject({ state: "waiting", names: [REVIEW] });
+    expect(checks(everything())).toMatchObject({ state: "waiting", names: [REVIEW] });
+    expect(checks([...everything(), reviewed(null)])).toMatchObject({ state: "waiting", names: [REVIEW] });
+  });
+
+  it("wait for the review that replaced a cancelled one", () => {
+    const replaced = reviewed("cancelled", "2026-07-10T02:00:00Z", 90);
+    expect(checks([...everything(), replaced])).toMatchObject({ state: "waiting", names: [REVIEW] });
+    expect(checks([...everything(), replaced, reviewed("success", "2026-07-10T02:05:00Z", 91)]).state).toBe("green");
+  });
+
+  it("take the review from the BVL's App alone, whoever else names a check like it", () => {
+    expect(checks([...everything(), reviewed("success", "2026-07-10T02:00:00Z", 90, "github-actions")])).toMatchObject({ state: "waiting", names: [REVIEW] });
+    expect(checks([...everything(), reviewed("failure"), reviewed("success", "2026-07-10T03:00:00Z", 91, "github-actions")])).toMatchObject({ state: "refused", names: [REVIEW] });
+    expect(checks([...everything(), reviewed("success"), reviewed("failure", "2026-07-10T03:00:00Z", 91, "github-actions")]).state).toBe("green");
   });
 
   it("are refused at once when the review did not pass, even while checks run", () => {
-    expect(checks([ran("image", 3, null, "x", "in_progress")], [reviewed("failure")])).toMatchObject({ state: "refused", names: [REVIEW] });
-    // the latest status is the one read
-    expect(checks(everything(), [reviewed("failure", "2026-07-10T02:00:00Z", 1), reviewed("success", "2026-07-10T03:00:00Z", 2)]).state).toBe("green");
+    // changes requested, inconclusive or unfinished, and the two that read nothing
+    for (const conclusion of ["failure", "action_required", "skipped", "neutral"]) {
+      expect(checks([ran("image", 3, null, "x", "in_progress"), reviewed(conclusion)]), conclusion).toMatchObject({ state: "refused", names: [REVIEW], failed: [] });
+    }
+    // the latest review is the one read
+    expect(checks([...everything(), reviewed("failure", "2026-07-10T02:00:00Z", 90), reviewed("success", "2026-07-10T03:00:00Z", 91)]).state).toBe("green");
   });
 
   it("are red only when nothing is running, naming the failed runs", () => {
-    const runs = [...everything(), ran("e2e (ubuntu-latest)", 4, "failure"), ran("image", 5, "cancelled", "2026-07-10T01:30:00Z")];
-    expect(checks(runs, [reviewed("success")])).toEqual({ state: "red", names: ["e2e (ubuntu-latest)", "image"], failed: [4, 5] });
+    const runs = [...everything(), ran("e2e (ubuntu-latest)", 4, "failure"), ran("image", 5, "cancelled", "2026-07-10T01:30:00Z"), reviewed("success")];
+    expect(checks(runs)).toEqual({ state: "red", names: ["e2e (ubuntu-latest)", "image"], failed: [4, 5] });
   });
 
   it("read the latest run of a name: a failed check run again and passed is green", () => {
-    const runs = [...everything(), ran("e2e (ubuntu-latest)", 4, "failure"), ran("e2e (ubuntu-latest)", 6, "success", "2026-07-10T01:50:00Z")];
-    expect(checks(runs, [reviewed("success")]).state).toBe("green");
+    const runs = [...everything(), ran("e2e (ubuntu-latest)", 4, "failure"), ran("e2e (ubuntu-latest)", 6, "success", "2026-07-10T01:50:00Z"), reviewed("success")];
+    expect(checks(runs).state).toBe("green");
   });
 
   it("say what they contain, close the scope issue and nothing else", () => {
@@ -562,34 +581,32 @@ describe("waiting for the checks", () => {
     let now = 0;
     return { sleep: (seconds: number) => void sleeps.push((now += seconds)), clock: () => now, timeout: 100, poll: 10 };
   };
-  /** Each round of the wait reads the head's check runs once and its statuses once; the last round
-   *  is answered for ever after. */
-  const answers = (...rounds: [CheckRun[], CommitStatus[]][]) => {
-    const read = { runs: 0, statuses: 0 };
-    const round = (which: keyof typeof read) => rounds[Math.min(read[which]++, rounds.length - 1)]!;
+  /** Each round of the wait reads the head's check runs once; the last round is answered for ever
+   *  after. */
+  const answers = (...rounds: CheckRun[][]) => {
+    let read = 0;
     return scripted([
-      [/check-runs/, () => json({ check_runs: round("runs")[0] })],
-      [/statuses/, () => json(round("statuses")[1])],
+      [/check-runs/, () => json({ check_runs: rounds[Math.min(read++, rounds.length - 1)]! })],
       ["gh run rerun", ""],
     ]);
   };
 
   it("ends when everything is green", () => {
     const sleeps: number[] = [];
-    const { run } = answers([everything(), []], [everything(), [reviewed("success")]]);
+    const { run } = answers(everything(), [...everything(), reviewed("success")]);
     waitGreen(7, "abc", { repo: REPO, run, ...timing(sleeps) });
     expect(sleeps).toEqual([10]);
   });
 
   it("stops when the review did not pass", () => {
-    const { run } = answers([everything(), [reviewed("failure")]]);
+    const { run } = answers([...everything(), reviewed("failure")]);
     expect(() => waitGreen(7, "abc", { repo: REPO, run, ...timing([]) })).toThrow(/review of #7 did not pass/);
   });
 
   it("runs a failed check again once, and passes when it passes then", () => {
     const failed = [...everything(), ran("e2e (windows-latest)", 4, "failure")];
     const again = [...failed, ran("e2e (windows-latest)", 8, "success", "2026-07-10T02:10:00Z")];
-    const { run, lines } = answers([failed, [reviewed("success")]], [again, [reviewed("success")]]);
+    const { run, lines } = answers([...failed, reviewed("success")], [...again, reviewed("success")]);
     waitGreen(7, "abc", { repo: REPO, run, ...timing([]) });
     expect(lines().filter((line) => line.startsWith("gh run rerun"))).toEqual([`gh run rerun 400 --repo ${REPO} --failed`]);
   });
@@ -597,21 +614,20 @@ describe("waiting for the checks", () => {
   it("stops when a check fails again after its rerun", () => {
     const failed = [...everything(), ran("e2e (windows-latest)", 4, "failure")];
     const twice = [...failed, ran("e2e (windows-latest)", 8, "failure", "2026-07-10T02:10:00Z")];
-    const { run, lines } = answers([failed, [reviewed("success")]], [twice, [reviewed("success")]]);
+    const { run, lines } = answers([...failed, reviewed("success")], [...twice, reviewed("success")]);
     expect(() => waitGreen(7, "abc", { repo: REPO, run, ...timing([]) })).toThrow(/failed again after one rerun: e2e \(windows-latest\)/);
     expect(lines().filter((line) => line.startsWith("gh run rerun"))).toHaveLength(1);
   });
 
   it("stops at its deadline, naming what it still waited for", () => {
-    const { run } = answers([everything(), []]);
-    expect(() => waitGreen(7, "abc", { repo: REPO, run, ...timing([]) })).toThrow(/within 100 seconds; still waited for: opus\/semantic-review/);
+    const { run } = answers(everything());
+    expect(() => waitGreen(7, "abc", { repo: REPO, run, ...timing([]) })).toThrow(/within 100 seconds; still waited for: BVL review/);
   });
 });
 
 describe("merging", () => {
   const green = [
-    [/check-runs/, json({ check_runs: everything() })],
-    [/statuses/, json([reviewed("success")])],
+    [/check-runs/, json({ check_runs: [...everything(), reviewed("success")] })],
   ] as [RegExp, string][];
 
   it("merges the head by squash, titled as the pull request, when main is where it was built", () => {
@@ -638,7 +654,7 @@ describe("merging", () => {
   });
 
   it("merges nothing that is not green any more", () => {
-    const { run } = scripted([[/check-runs/, json({ check_runs: everything() })], [/statuses/, json([reviewed("failure")])]]);
+    const { run } = scripted([[/check-runs/, json({ check_runs: [...everything(), reviewed("failure")] })]]);
     expect(() => merge(7, "head1", { repo: REPO, run })).toThrow(/not green at head1 any more/);
   });
 });

@@ -157,6 +157,8 @@ holds the plan, and the label says how soon.
 During the [one-week pilot](docs/RELEASING.md#seven-day-semver-simulation-477) Opus adds
 a release assessment to its existing PR review. The review verdict stays separate.
 Only a passing review on the merged PR head counts. A label cannot select a release.
+The Opus review is off ([Semantic review](#semantic-review)), so a pull request merged since has no
+assessment, and the simulation asks a maintainer for one.
 
 To correct the simulation, a repository maintainer with the maintain or admin role can
 leave a single-line PR comment. The simulation reads comments when it runs. Use `/semver <full PR head SHA>
@@ -176,27 +178,31 @@ Name each new runtime dependency and why the panel needs it in the template's **
 dependencies** section. CI checks this. Explain any unrun tests or outstanding manual or
 live-service validation in the pull request.
 
-## Opus semantic review
+## Semantic review
 
-The Opus workflow reviews eligible pull requests once CI has finished on their head, with CI's
-result for that head (the run, its conclusion and each job's) as evidence, and posts its findings
-and an `opus/semantic-review` commit status. It reviews open, non-draft pull requests from branches in
-this repository, excluding Dependabot; it does not review forks. A draft made ready for review
-starts a CI run, and the review follows it like any other; a CI run that was cancelled is not
-reviewed. No workflow here uses `pull_request_target`: GitHub blocks it in a public repository, and
-a blocked run ends in `startup_failure` with no job and no log (#353). The nightly release's own pull
-requests are checked by their contents instead, without the model ([docs/RELEASING.md](docs/RELEASING.md)).
-A maintainer can request another
-review with `gh workflow run opus-semantic-review.yml -R BeeverForge/beeverforge-panel -f pr=NUMBER`.
-The review requires a linked issue authored by a repository writer or the BeeverForge factory app,
-or a linked issue with a maintainer's scope-confirming comment; otherwise a pass is inconclusive.
+The BeeverForge Verification Lab (BVL) reviews every pull request that is not a draft, once CI's
+`check` has passed on its head. It reads the change against what was agreed, and leaves one comment
+with its findings and the check `BVL review` on the commit. Each push is reviewed again. While
+`check` is running or red, the review waits.
 
-Repository administrators must configure the Actions secret `CLAUDE_CODE_OAUTH_TOKEN` before
-using the workflow. Once the workflow reaches `main`, `opus/semantic-review` is required on both
-`main` and `release/*`, alongside the existing `check` requirement. The semantic review replaces
-required human approvals: the rulesets require zero approvals, and a person presses merge.
-The workflow does not publish a status for fork or Dependabot pull requests, so requiring that
-status blocks them; this is a known limitation, as in OSS.
+What was agreed is a linked issue, or a comment on it, by somebody who can write to this repository
+or by the BeeverForge factory app. Without one, the pull request's own description counts when its
+author can write here, so say in it what the change has to do.
+
+`check` and `BVL review` are required on `main` and on `release/*`, and the rulesets take
+`BVL review` from the BVL's GitHub App (`bvl-beeverforge`) alone. Only a pass lets a merge through:
+changes requested, an inconclusive review and one that could not finish do not. The review replaces
+required human approvals: the rulesets require zero approvals, and a person presses merge. The
+nightly release's own pull requests are reviewed like any other
+([docs/RELEASING.md](docs/RELEASING.md)).
+
+A maintainer asks for another review in the BVL, on the repository's page, with **Review again**.
+What the review checks is edited there too, with versions.
+
+**The Opus review is off.** Its workflow, `.github/workflows/opus-semantic-review.yml`, is kept
+disabled so that the panel can go back to it: enable the workflow, require `opus/semantic-review` in
+both rulesets in place of `BVL review`, and revert the change that made the nightly release wait for
+`BVL review`.
 
 ## Licensing
 

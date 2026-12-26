@@ -50,8 +50,8 @@
 #
 # WHY A TOKEN IS ASKED FOR JUST BEFORE EACH USE. The App's token lasts one hour, and a pull
 # request's checks here can last longer: CI runs the browser suite on Windows, and the review
-# starts when CI ends. So a token is made just before a pull request is opened and just before it
-# is merged, and the wait between them reads with the workflow's own token.
+# starts when CI's `check` passed. So a token is made just before a pull request is opened and just
+# before it is merged, and the wait between them reads with the workflow's own token.
 #
 # WHY NINE RUNS A NIGHT (the core's #906). GitHub's scheduler starts a run late when it is busy, or
 # never. So the workflow asks for a run at minute 17 of every hour from 01:00 to 09:00 UTC, off the
@@ -335,10 +335,9 @@ jobs:
     permissions:
       contents: read
       issues: write
-      # The wait reads the head's checks and statuses, and runs a failed check again once.
+      # The wait reads the head's checks, the review's among them, and runs a failed one again once.
       actions: write
       checks: read
-      statuses: read
       pull-requests: read
     outputs:
       sha: ${{ steps.merge-again.outputs.sha || steps.merge.outputs.sha }}
@@ -547,7 +546,6 @@ jobs:
       issues: write
       actions: write
       checks: read
-      statuses: read
       pull-requests: read
     env:
       VERSION: ${{ needs.plan.outputs.version }}
