@@ -2,7 +2,7 @@
 // A path that names no browser spec stops scripts/box-e2e.bash, the command of the factory's box:
 // Playwright alone would leave it out beside one that does, and pass (BeeverForge/beeverforge-panel#21).
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,5 +54,19 @@ describe.skipIf(process.platform === "win32")("box-e2e.bash", () => {
     ["options alone", ["--shard=1/2", "--grep", "a card"]],
   ])("runs with %s", (_, args) => {
     expect(box(...args).stdout).toContain(REACHED);
+  });
+
+  // The script's own `bash` is the stage's `down`, and this one fails.
+  it("cleans up, and ends with the run's own verdict, when the stage does not stop cleanly", () => {
+    const failing = join(bin, "failing");
+    const tmp = join(bin, "tmp");
+    for (const made of [failing, tmp]) mkdirSync(made);
+    writeFileSync(join(failing, "bash"), "#!/bin/sh\nexit 7\n");
+    chmodSync(join(failing, "bash"), 0o755);
+    const run = spawnSync("/bin/bash", ["scripts/box-e2e.bash"], { cwd: root, encoding: "utf8", env: { PATH: `${failing}:${bin}:${process.env.PATH}`, HOME: bin, TMPDIR: tmp, STAGE_PANEL_PORT: "1" } });
+    expect(run.stdout).toContain(REACHED);
+    expect(run.stderr).toContain("the stage did not stop cleanly");
+    expect(run.status).toBe(99);
+    expect(readdirSync(tmp)).toEqual([]);
   });
 });

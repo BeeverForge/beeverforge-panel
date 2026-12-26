@@ -32,12 +32,13 @@ done
 work=$(mktemp -d "${TMPDIR:-/tmp}/panel-stage-e2e.XXXXXX")
 export STAGE_DIR="$work/stage"
 
+# Every step runs whatever the one before it did, and none changes the verdict the script ends with.
 stop_all() {
-  bash scripts/stage.bash down
+  bash scripts/stage.bash down || echo "box-e2e.bash: the stage did not stop cleanly" >&2
   # This run's preview alone, by its port (scripts/ci-stage.mjs): another may stand in front of a
   # stage somebody keeps up. The brackets keep pkill from matching its own command line.
   pkill -f "[v]ite.js preview .*--port ${STAGE_PANEL_PORT:-14173} " || true
-  rm -rf "$work"
+  rm -rf "$work" || echo "box-e2e.bash: $work is left behind" >&2
 }
 trap stop_all EXIT
 

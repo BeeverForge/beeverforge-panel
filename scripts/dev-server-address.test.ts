@@ -3,17 +3,33 @@
 // and what asks for it by default asks that address. Vite's own default host is `localhost`, which
 // on Windows 11 with Node 24 is `::1` alone: the dev server answered there and `127.0.0.1:5173`,
 // which the documents name and capture.mjs asks, was refused.
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { request } from "node:http";
 import { createServer as listen, type AddressInfo } from "node:net";
-import { resolve } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { createServer, resolveConfig } from "vite";
 
 const root = resolve(import.meta.dirname, "..");
 const configFile = resolve(root, "vite.config.ts");
 
-afterEach(() => vi.unstubAllEnvs());
+const nowhere = mkdtempSync(join(tmpdir(), "panel-no-env-"));
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+afterAll(() => rmSync(nowhere, { recursive: true, force: true }));
+
+/** The config as a machine that moves nothing reads it. A developer's own PANEL_PORT and PANEL_API may
+ *  be in the environment, or in a .env.local where the config looks for one: the directory it runs in. */
+const unmoved = () => {
+  vi.stubEnv("PANEL_PORT", undefined);
+  vi.stubEnv("PANEL_API", undefined);
+  vi.spyOn(process, "cwd").mockReturnValue(nowhere);
+  return resolveConfig({ root, configFile }, "serve");
+};
 
 /** A port nothing listens on, so a dev server of a developer's own, on 5173, is not in the way. */
 const freePort = () =>
@@ -50,9 +66,7 @@ describe("the dev server `npm run dev` runs", () => {
   });
 
   it("is asked, by default, at the address it binds", async () => {
-    // A developer's own PANEL_PORT moves the default; the test reads the unmoved one.
-    vi.stubEnv("PANEL_PORT", undefined);
-    const bound = await resolveConfig({ configFile }, "serve");
+    const bound = await unmoved();
     expect(bound.server.host).toBe("127.0.0.1");
     const at = `http://${bound.server.host}:${bound.server.port}`;
 
@@ -62,8 +76,7 @@ describe("the dev server `npm run dev` runs", () => {
   });
 
   it("passes the API's routes to where the stage listens, when nothing names another", async () => {
-    vi.stubEnv("PANEL_API", undefined);
-    const { server } = await resolveConfig({ configFile }, "serve");
+    const { server } = await unmoved();
     const port = /^api_port=\$\{STAGE_API_PORT:-(\d+)\}$/m.exec(readFileSync(resolve(root, "scripts/stage.bash"), "utf8"))?.[1];
     expect(port, "stage.bash says its default port on one line").toBeTruthy();
     for (const route of ["/api", "/auth", "/healthz", "/readyz"]) expect(server.proxy?.[route], route).toMatchObject({ target: `http://127.0.0.1:${port}` });

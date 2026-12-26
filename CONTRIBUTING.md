@@ -96,7 +96,9 @@ core come from the same commit. [contract/README.md](contract/README.md) lists t
 On Linux, `bash scripts/box-e2e.bash` builds the panel and runs the browser suite in one command, on a
 stage in a temporary directory, and stops everything it started when it ends. Arguments go to
 `playwright test`, so `bash scripts/box-e2e.bash e2e/stage/<name>.spec.ts` runs one spec, and a path that
-names no spec is refused. It is how the factory's box runs the browser suite.
+names no spec is refused. It is how the factory's box runs the browser suite. By CI's times the whole
+suite takes 24 to 30 minutes on one machine: a gate that runs it needs a limit above that, or names a
+few specs.
 
 CI runs the platform and browser checks on Linux; Windows is switched off in its matrix
 ([Checks](docs/DEVELOPMENT.md#checks)). It also runs ShellCheck
