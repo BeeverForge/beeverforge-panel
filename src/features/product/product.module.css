@@ -146,6 +146,28 @@
     color: var(--text-2);
     cursor: pointer;
   }
+  /* No pointer to hover with: a tap opens the conversation, so its two actions always stand beside it. */
+  @media (hover: none) {
+    .convActs {
+      top: 0;
+      bottom: 0;
+      right: 0;
+      display: flex;
+      align-items: center;
+      gap: 0;
+    }
+    .convActs button {
+      width: 44px;
+      height: 44px;
+      background: none;
+    }
+    .convRow:has(.convActs) .conv {
+      padding-right: 92px;
+    }
+    .rename ~ .convActs {
+      display: none;
+    }
+  }
   .rename {
     width: 100%;
     height: 34px;

@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { DndContext, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { q } from "../../api/queries";
 import type { BoardCard, ColumnWindow } from "../../api/types";
 import { useReadOnly } from "../../api/useReadOnly";
@@ -62,7 +62,12 @@ export function BoardPage() {
       return { project, labels: typeof next === "function" ? next(cur) : next };
     });
   useEffect(() => rememberLabels(project, chosen), [project, chosen]);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  // A finger that moves at once is scrolling the board: a touch lifts a card only after it is held on
+  // it, so a swipe that starts on a card never moves the card to another column.
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
+  );
   const now = useNow();
 
   const columns = board.data?.columns ?? null;

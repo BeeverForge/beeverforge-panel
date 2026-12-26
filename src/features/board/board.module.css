@@ -160,7 +160,10 @@
     font-stretch: var(--stock);
     text-align: left;
     cursor: grab;
-    touch-action: none;
+    /* The finger scrolls until a hold lifts the card (the board's touch sensor); a hold selects no text. */
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-touch-callout: none;
   }
   .card[data-dragging] .cardBtn {
     cursor: grabbing;

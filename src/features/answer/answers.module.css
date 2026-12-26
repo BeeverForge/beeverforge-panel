@@ -62,7 +62,7 @@
     flex: none;
     max-width: 100%;
     height: auto;
-    min-height: 26px;
+    min-height: var(--btn-sm);
     padding-block: 4px;
     white-space: normal;
     text-align: left;
@@ -83,7 +83,7 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    height: 26px;
+    height: var(--btn-sm);
     font-size: var(--t-12);
     font-weight: 600;
   }

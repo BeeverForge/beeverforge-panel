@@ -565,6 +565,32 @@
     color: var(--text-3);
   }
 
+  /* A finger needs more room than the print does. What is pressed on a row grows over the blank around
+     it, and only as far as the next thing that is pressed: a tap on a line's name never turns its
+     pickup off. */
+  @media (pointer: coarse) {
+    .name {
+      padding-block: 13px 7px;
+      margin-block: -13px -7px;
+    }
+    .labelFoot {
+      row-gap: 14px;
+    }
+    .pickup,
+    .projEngine {
+      padding-block: 7px;
+      margin-block: -7px;
+    }
+    .cardEngine {
+      padding-block: 13px;
+      margin-block: -13px;
+    }
+    .cardNo {
+      padding: 14px 16px;
+      margin: -14px -16px;
+    }
+  }
+
   /* ── the narrow cabinet: one strip per line ──────────────────────────────────────────── */
   /* Folds where a station's slot (this box less the 172px line column, over the 8 stations) would
      fall under about 140px, too narrow to read a title beside its station. */
@@ -593,6 +619,12 @@
     .labelFoot {
       margin: 0 0 0 auto;
       padding: 0;
+    }
+    /* The switch may stand right under the name: room for a finger between the two. */
+    @media (pointer: coarse) {
+      .label {
+        row-gap: 14px;
+      }
     }
     /* Folded, the line's sentence has the line's width, under its name and switch, over the pips. */
     .clause {
@@ -671,7 +703,7 @@
     .strip > div:last-child button {
       max-width: 100%;
       height: auto;
-      min-height: 26px;
+      min-height: var(--btn-sm);
       padding-block: 4px;
       white-space: normal;
       text-align: left;

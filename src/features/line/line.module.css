@@ -106,17 +106,22 @@
   }
   .liveHead {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 12px;
+    gap: 8px 12px;
   }
+  /* Where the title would be left under 200px, the actions go under it. */
   .liveTitle {
     display: flex;
+    flex: 1 1 200px;
     align-items: baseline;
     gap: 10px;
     min-width: 0;
   }
   .liveTitle h2 {
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-size: var(--t-18);
     font-weight: 600;
     letter-spacing: -0.01em;
@@ -374,7 +379,7 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    height: 26px;
+    height: var(--btn-sm);
     padding: 0 10px;
     border: 1px solid var(--rule-strong);
     border-radius: var(--r-pill);

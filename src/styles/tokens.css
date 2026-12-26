@@ -77,6 +77,10 @@
     --r-2: 5px;
     --r-3: 6px;
     --r-pill: 999px;
+    /* How tall a button is, and a small one; a finger needs both larger (below). */
+    --btn: 30px;
+    --btn-sm: 26px;
+    --btn-icon: 32px;
 
     --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
     --dur-1: 140ms;
@@ -89,6 +93,14 @@
     --line-col: 172px;
 
     color-scheme: dark;
+  }
+
+  @media (pointer: coarse) {
+    :root {
+      --btn: 44px;
+      --btn-sm: 44px;
+      --btn-icon: 44px;
+    }
   }
 
   :root[data-theme="light"] {

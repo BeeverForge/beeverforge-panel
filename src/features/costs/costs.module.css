@@ -124,6 +124,9 @@
   .chart {
     margin: 0;
   }
+  .plot {
+    position: relative;
+  }
   .chart svg {
     width: 100%;
     height: auto;
@@ -135,8 +138,39 @@
   }
   .axis {
     fill: var(--text-3);
-    font-size: 10px;
+    font-size: var(--t-11);
     font-family: var(--font);
+  }
+  /* The slider over the days: only its focus ring is drawn. Its box is the plot's, inside the axes
+     (PAD in Charts.tsx), and its thumb a pixel wide, so a press lands on the day under it. */
+  .days {
+    position: absolute;
+    top: 0;
+    left: 40px;
+    width: calc(100% - 48px);
+    height: calc(100% - 22px);
+    margin: 0;
+    appearance: none;
+    background: transparent;
+    cursor: crosshair;
+    touch-action: pan-y;
+  }
+  .days::-webkit-slider-runnable-track {
+    height: 100%;
+  }
+  .days::-webkit-slider-thumb {
+    appearance: none;
+    width: 1px;
+    height: 100%;
+  }
+  .days::-moz-range-track {
+    background: transparent;
+  }
+  .days::-moz-range-thumb {
+    width: 1px;
+    height: 100%;
+    border: 0;
+    background: transparent;
   }
   .area {
     fill: color-mix(in srgb, var(--text-2) 14%, transparent);
