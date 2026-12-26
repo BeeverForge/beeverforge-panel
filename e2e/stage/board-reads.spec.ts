@@ -60,7 +60,7 @@ test.describe("what a read says", () => {
 });
 
 // The board is answered from memory after its first read, so the count is the page's cadence alone:
-// on a busy runner the rig took two seconds a read, and the page asks a whole interval after each
+// on a busy runner the core took two seconds a read, and the page asks a whole interval after each
 // answer.
 test.describe("how often the board is read", () => {
   test("as often as its row says", async ({ page }) => {
@@ -91,7 +91,7 @@ test.describe("how often the board is read", () => {
 });
 
 test("every write a person makes on the board is a catalogued action, through /api/act/", async ({ page }) => {
-  // Every write is answered here, so nothing on the rig's board changes and no card reaches pickup.
+  // Every write is answered here, so nothing on the stage's board changes and no card reaches pickup.
   const writes: string[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
@@ -385,7 +385,7 @@ test("a board whose credential could not be read says so, offers no write contro
   await page.getByRole("button", { name: "Read again" }).click();
   await reread;
   expect(moves).toEqual([]);
-  // Asked again, the rig's own (unscoped) credential answers and the board follows it as today.
+  // Asked again, the stage's own (unscoped) credential answers and the board follows it as today.
   failing = false;
   await page.getByRole("button", { name: "Read who you are again" }).click();
   await expect(page.getByRole("button", { name: "New card" })).toBeVisible();

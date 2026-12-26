@@ -1,5 +1,6 @@
 // Captures the review screenshots at exactly their viewport's width (scrollbars hidden, so a
-// full-page image is never cut by the scrollbar's width). Needs the panel running (npm start).
+// full-page image is never cut by the scrollbar's width). Needs the panel running in front of the
+// stage (bash scripts/stage.bash up, then npm run dev), whose lines it names.
 //
 //   node scripts/capture.mjs [out-dir] [only-files-containing]
 import { chromium } from "playwright";

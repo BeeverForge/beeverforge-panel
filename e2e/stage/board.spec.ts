@@ -33,7 +33,7 @@ test("a card moves to the queue from the keyboard, and back", async ({ page }) =
   await expect(backlog.locator(`[data-card="${ref}"]`)).toBeVisible();
 });
 
-// BeeverForge/beeverforge-panel#34. The rig's boards keep the platform's names, so the read is
+// BeeverForge/beeverforge-panel#34. The stage's boards keep the platform's names, so the read is
 // renamed on its way to the browser as a Jira project's would arrive: the names change, the stages
 // the server gave stay. The card_create is answered here, because no board holds these names.
 test("a board that renamed its columns keeps its stages, and a new card is offered its two columns", async ({ page }) => {
@@ -84,7 +84,7 @@ test("the board has no serious accessibility violation", async ({ page }) => {
   expect(await seriousViolations(page)).toEqual([]);
 });
 
-// BeeverForge/beeverforge-panel#71. A card the seed commented on, read from the rig's tracker.
+// BeeverForge/beeverforge-panel#71. A card the seed commented on, read from the stage's tracker.
 test("a card's thread says who wrote each comment and when, and that a comment cannot be taken back", async ({ page }) => {
   await page.goto("/p/harbour-ledger/board");
   await page.getByRole("button", { name: /Flag duplicate supplier invoices/ }).click();
@@ -159,7 +159,7 @@ test("a real dialog opened from the drawer, and the palette, give focus back by 
 });
 
 test("only the needs_action column is drawn in the alarm tone; Needs Review is not", async ({ page }) => {
-  // The rig's board may hold no card in these columns, so one card is placed in each.
+  // The stage's board may hold no card in these columns, so one card is placed in each.
   await page.route("**/api/v1/board/atlas-docs", async (route) => {
     const response = await route.fetch();
     const board = (await response.json()) as { cards: { ref: string; column: string }[] };

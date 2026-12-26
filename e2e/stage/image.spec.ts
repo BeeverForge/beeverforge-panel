@@ -142,11 +142,20 @@ test("a card whose line changes animates under the policy", async ({ page, reque
   await expect.poll(async () => card.state(), { timeout: 60_000 }).toBe("paused");
   await watch(page);
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Production lines" }).getByRole("article", { name: new RegExp(`^#${card.issue} `) }).getByText(/retries by itself/)).toBeVisible();
+  const paused = page.getByRole("region", { name: "Production lines" }).getByRole("article", { name: new RegExp(`^#${card.issue} `) }).getByText(/retries by itself/);
+  await expect(paused.first()).toBeVisible();
+  const leaving = async () => (await inserted(page)).filter((style) => style.css.includes("data-motion-pop-id"));
+  // It waits until the line stands alone and nothing has left for a second, because the floor draws the
+  // line again for each line of the card's log that comes in as the page opens, several at once.
+  let before = -1;
+  await expect.poll(async () => {
+    const last = before;
+    before = (await leaving()).length;
+    return before === last && (await paused.count()) === 1;
+  }, { intervals: [1000] }).toBe(true);
   const retry = await request.post(`/api/temporal/act/${project}/${card.issue}`, { data: { action: "resume" } });
   expect(retry.ok(), await retry.text()).toBe(true);
-  const leaving = async () => (await inserted(page)).filter((style) => style.css.includes("data-motion-pop-id"));
-  await expect.poll(async () => (await leaving()).length, { timeout: 45_000 }).toBeGreaterThan(0);
+  await expect.poll(async () => (await leaving()).length, { timeout: 45_000 }).toBeGreaterThan(before);
   await expect.poll(async () => card.state(), { timeout: 60_000 }).toBe("awaiting_your_merge");
   expect((await leaving()).filter((style) => !style.nonce || !style.applied)).toEqual([]);
   expect(await refused(page)).toEqual([]);

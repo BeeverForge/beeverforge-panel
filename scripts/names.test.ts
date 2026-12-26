@@ -97,7 +97,7 @@ describe("a chat vendor (test_the_core_names_no_vendor.py)", () => {
     ["a phrase", "src/x.ts", `log("posted to MS Teams");`, "MS Teams"],
     ["an argument", "src/x.ts", `function f(whatsappToken = "") { return 1; }`, "whatsappToken"],
     ["a screen's text", "src/x.tsx", `const A = () => <p>Talk to us on Telegram</p>;`, "Telegram"],
-    ["a pattern", "sim/x.ts", `const via = /mattermost/i;`, "/mattermost/i"],
+    ["a pattern", "src/x.ts", `const via = /mattermost/i;`, "/mattermost/i"],
     ["a document", "docs/x.md", `Answer in the Slack thread.`, "Slack"],
     ["a workflow", ".github/workflows/x.yml", `channel: slack # the chat`, "slack"],
     ["the page", "index.html", `<p>Rocket Chat</p>`, "Rocket Chat"],
@@ -247,9 +247,9 @@ describe("a heading (test_the_panel_names_no_vendor.py)", () => {
 });
 
 describe("a route (test_public_core_names_no_forge.py)", () => {
-  it("is refused when it names a vendor, in the panel and in the simulator", () => {
+  it("is refused when it names a vendor, in the source and in the build", () => {
     expect(by("vendor-route", "src/api/x.ts", `get("/api/github/ratelimit")`)).toEqual(["/api/github/ratelimit"]);
-    expect(by("vendor-route", "sim/x.ts", "route(`/api/v1/jira/${key}`)")).toEqual(["/api/v1/jira/"]);
+    expect(by("vendor-route", "dist/assets/x.js", "get(`/api/v1/jira/${key}`)")).toEqual(["/api/v1/jira/"]);
     expect(by("vendor-route", "src/api/x.ts", `get("/api/v1/budget")`)).toEqual([]);
   });
 });
@@ -279,8 +279,7 @@ describe("what is read", () => {
     for (const path of [
       "src/main.tsx",
       "src/features/costs/CostsPage.tsx",
-      "sim/server.ts",
-      "scripts/rig.bash",
+      "scripts/stage.bash",
       "scripts/pull-contract.mjs",
       "docs/PARITY.md",
       "README.md",
@@ -320,9 +319,9 @@ describe("what is read", () => {
 
 describe("what is allowed", () => {
   it("is exact: another name in an allowed file is held like any other", () => {
-    const rig = readFileSync("scripts/rig.bash", "utf8");
-    expect(held(findings("scripts/rig.bash", rig, names))).toEqual([]);
-    const more = held(findings("scripts/rig.bash", `${rig}\necho "$OPENFACTORY_HOME"\n`, names));
+    const stage = readFileSync("scripts/stage.bash", "utf8");
+    expect(held(findings("scripts/stage.bash", stage, names))).toEqual([]);
+    const more = held(findings("scripts/stage.bash", `${stage}\necho "$OPENFACTORY_HOME"\n`, names));
     expect(more.map((f) => f.name)).toEqual(["OPENFACTORY_HOME"]);
   });
 
@@ -333,7 +332,6 @@ describe("what is allowed", () => {
   it("is stale once the core stops reading the name", () => {
     const { stale } = check({ names: { ...names, removals: new Set() } });
     expect(stale).toEqual([
-      "the core no longer reads OPENFACTORY_* (openfactory-environment is gone from its register): stop saying it in scripts/rig.bash",
       "the core no longer reads OPENFACTORY_* (openfactory-environment is gone from its register): stop saying it in scripts/stage.bash",
     ]);
   });

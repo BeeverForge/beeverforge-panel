@@ -5,7 +5,7 @@ import { cardAnswer, cardIn, cardRead, cardsIn, editBoard, literally, prRead, qu
 // The core's tests/test_a_card_keeps_its_address.py, held here (#15, #230). The address names the
 // card or pull request that is open, so a reload, Back, Forward and a link someone kept land on it,
 // and nothing but the address opens one: a read that answers late cannot bring back a card the
-// person has left. Backlog cards are used because the simulator never moves them.
+// person has left. Backlog cards are used because nothing moves them.
 const project = "harbour-ledger";
 const board = `/p/${project}/board`;
 
@@ -66,7 +66,7 @@ test("a preview link keeps asking for the preview until another card is opened, 
 });
 
 test("a card reference is written into the address encoded, and a reload reads the same card", async ({ page }) => {
-  // A tracker's key can carry a slash; the rig's cannot, so the board is given one.
+  // A tracker's key can carry a slash; the stage's cannot, so the board is given one.
   const ref = "PROJ/7";
   await editBoard(page, project, (read) => ({ ...read, cards: [...(read.cards ?? []), { ref, column: read.backlog_column ?? "Backlog", title: "A reference with a slash", labels: [] }] }));
   const asked: string[] = [];

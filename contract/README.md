@@ -19,16 +19,15 @@ The panel reads the words from the running server, never from this copy. The cop
 word list, so they are the core's, never retyped here. `e2e/stage/product-chat.spec.ts` reads the role's
 handles out of `product/addressing.py`.
 
-`src/api/generated/` is generated from them (`npm run gen:types`), and the rig installs the core at
-the same commit (`npm run rig:install`), so the types, the rig and the contract always come from
-one version of the core.
+`src/api/generated/` is generated from them (`npm run gen:types`), and the [stage](../stage/README.md)
+installs the core at the same commit, so the types, the stage and the contract always come from one
+version of the core.
 
 To move to a newer core:
 
 ```bash
 npm run contract:pull -- <commit, tag or branch of the core>   # rewrites the files and core-ref
 npm run gen:types
-npm run rig:install     # the rig's core, at the new core-ref
 npm run typecheck
 ```
 

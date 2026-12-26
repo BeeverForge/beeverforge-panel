@@ -37,8 +37,8 @@ const runners = (job: Job) => [job["runs-on"]].flat().flatMap((label) => (label 
 const installers = jobs.filter(({ job }) => runners(job).some((label) => label.startsWith("ubuntu")) && (job.steps ?? []).some(installsDependencies));
 
 describe("the workflows", () => {
-  it("install Chromium's system dependencies on Linux in e2e, image and stage, the jobs the next test reads", () => {
-    expect(installers.map(({ at }) => at)).toEqual(["ci.yml: e2e", "ci.yml: image", "ci.yml: stage"]);
+  it("install Chromium's system dependencies on Linux in stage alone, the job the next test reads", () => {
+    expect(installers.map(({ at }) => at)).toEqual(["ci.yml: stage"]);
   });
 
   it("have apt read Ubuntu's archive only first, and never install past a failure to", () => {
@@ -49,9 +49,8 @@ describe("the workflows", () => {
       expect(narrow, `${at}: a step runs ${NARROWS}`).toBeGreaterThanOrEqual(0);
       expect(narrow, `${at}: before Chromium's install`).toBeLessThan(install);
       for (const step of [steps[narrow]!, steps[install]!]) expect(step["continue-on-error"], `${at}: ${step.name}`).toBeUndefined();
-      // If it were skipped on Linux, `e2e` would install Chromium from every source again, and `image`
-      // would skip Chromium's install and the browser suite and pass. So its `if` may wait for Linux,
-      // or for earlier steps to succeed, and for nothing else.
+      // If it were skipped, `stage` would skip Chromium's install and the browser suite, and pass. So its
+      // `if` may wait for Linux, or for earlier steps to succeed, and for nothing else.
       const gate: unknown = steps[narrow]!.if;
       if (gate !== undefined) {
         expect(gate, `${at}: the narrowing step's if`).toMatch(/^\$\{\{ (runner\.os == 'Linux'|!cancelled\(\)( && steps\.[\w-]+\.outcome == 'success')+) \}\}$/);

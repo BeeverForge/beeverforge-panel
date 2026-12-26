@@ -1,7 +1,7 @@
 // BeeverForge/beeverforge-panel#464. A floor with one card held at the merge gate and nothing running
 // asks about two requests a minute. Only a real core shows it: every 10 s its engine stream sends a
-// frame in which nothing but the poller's clocks moved, and the simulator's clocks never move at
-// rest. Each such frame asked four reads again, 25 requests a minute, with every stream live.
+// frame in which nothing but the poller's clocks moved. Each such frame asked four reads again, 25
+// requests a minute, with every stream live.
 import { expect } from "@playwright/test";
 import { askOf, test } from "./stage";
 

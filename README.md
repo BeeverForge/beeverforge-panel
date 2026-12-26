@@ -214,24 +214,19 @@ Running the image by hand, its settings and what it serves are in [docs/IMAGE.md
 
 ## Try it with a pretend factory
 
-Want to click around first? The repository comes with four invented projects and a simulator that plays the factory. No agent runs and no token is spent.
+Want to click around first? The repository comes with a stage: a real BeeverForge core and its engine on your machine, four invented projects, and an agent that follows a script. No model is called and no token is spent.
 
-You need Node 24, npm 11.17 or later, and Python 3.12 or later. On Windows, the API runs inside WSL.
+You need Linux, or Windows with WSL, and Node 24, npm 11.17 or later, Python 3.12 or later, Git and curl. On Windows, the stage runs inside WSL and the panel beside it.
 
 ```bash
 git clone https://github.com/BeeverForge/beeverforge-panel.git
 cd beeverforge-panel
 npm run setup
-npm run rig:install     # once: the core's API, in an environment of its own
-npm run rig:serve       # leave it running, and open a second terminal
+bash scripts/stage.bash up      # a minute or more; on Windows: wsl bash scripts/stage.bash up
+npm run dev                     # the panel, in front of it
 ```
 
-```bash
-npm run rig:seed        # once: the invented projects and their cards
-npm start               # the simulator and the panel
-```
-
-Open <http://127.0.0.1:5173/> and wait a few seconds: a line will need you soon enough.
+Open <http://127.0.0.1:5173/>. Nothing moves until you give it work: on the board of the line `stage`, create a card in the queue with `scripted-outcome: decides` on a line of its own in the objective, then press **Pick up the next card now** on the line's page. A few seconds later it needs you. [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#the-stage) has the other outcomes. `bash scripts/stage.bash down` stops everything and deletes it.
 
 ## Where it stands
 
@@ -251,7 +246,7 @@ What is proven, what is not, and how it measures against the classic page: [docs
 |---|---|
 | [beeverforge-oss](https://github.com/BeeverForge/beeverforge-oss#readme) | install the factory and give it a first card |
 | [docs/IMAGE.md](docs/IMAGE.md) | deploy the panel: its settings, its routes and its security policy |
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | run it from source, drive the simulator, run the checks |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | run it from source, put cards on the stage, run the checks |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | understand how it stays live, and what it takes from the core |
 | [docs/STATUS.md](docs/STATUS.md) | know its limits before you depend on it |
 | [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md) | see who it is for, and why it looks the way it does |
