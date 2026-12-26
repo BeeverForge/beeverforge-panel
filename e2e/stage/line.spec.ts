@@ -28,6 +28,8 @@ test.describe("a line at its merge gate after the review rejected it", () => {
 
     const drawer = page.getByRole("dialog", { name: /^Pull request #\d+$/ });
     for (const name of ["Description", "Reviews", "The change"]) await expect(drawer.getByRole("heading", { name })).toBeVisible();
+    // The core's description names the card's address, so the check below measures a link inside a text (#518).
+    await expect(drawer.getByRole("heading", { name: "Description" }).locator("xpath=..").getByRole("link").first()).toBeVisible();
     const reviews = drawer.getByRole("heading", { name: "Reviews" }).locator("xpath=..").locator("ol > li");
     // The verdict is the forge's own word. The stage's review is advisory: the core records it as a comment.
     await expect(reviews.locator("b")).toHaveText(recorded.map((e) => e.event.replaceAll("-", " ")));

@@ -1,12 +1,11 @@
 // @vitest-environment node
-// CI cuts the browser suite into parts, each on a runner of its own (BeeverForge/beeverforge-panel#485).
-// A part the matrix does not list runs nowhere, and nothing turns red for it: Playwright is asked for
-// the parts there are, each passes, and `check` with them. So the parts listed are held here to the
-// number the suite is cut into, in the workflow as it is parsed.
-import { readFileSync } from "node:fs";
+// CI cuts the browser suite into parts, each on a runner of its own (BeeverForge/beeverforge-panel#485),
+// and each part names the specs it runs. A spec no part names runs nowhere, and nothing turns red for
+// it: every part passes, and `check` with them. So the parts' lists are held here to the specs there
+// are, in the workflow as it is parsed.
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import simulator from "../playwright.config";
 import stage from "../playwright.stage.config";
 
 interface Step {
@@ -18,17 +17,23 @@ interface Step {
   with?: Record<string, unknown>;
 }
 interface Job {
+  name?: string;
   if?: string;
-  strategy?: { "fail-fast"?: boolean; matrix?: { part?: number[] } };
+  strategy?: { "fail-fast"?: boolean; matrix?: { include?: { part: number; specs: string }[] } };
   needs?: string[];
   steps: Step[];
 }
 
-/** What runs each of the two suites: the simulator's, and the stage's (#22). */
-const SUITE = /^node scripts\/ci-(?:e2e|stage)\.mjs\b/;
+/** What runs the browser suite, on the stage (#22). */
+const SUITE = /^node scripts\/ci-stage\.mjs\b/;
 const runsASuite = (step: Step) => SUITE.test(step.run?.trim() ?? "");
 const jobs = (parse(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8")) as { jobs: Record<string, Job> }).jobs;
 const browser = Object.entries(jobs).filter(([, job]) => job.steps.some(runsASuite));
+
+/** Every browser spec of the repository, by its path. */
+const specs = readdirSync(new URL("../e2e/", import.meta.url), { recursive: true, encoding: "utf8" })
+  .map((path) => `e2e/${path.replaceAll("\\", "/")}`)
+  .filter((path) => /\.(?:spec|test)\.[cm]?[jt]sx?$/.test(path));
 
 // `check` is the one context the ruleset requires, so a job it does not wait for, or waits for and
 // does not test, can fail on a pull request that merges. Its own command is run here, on results
@@ -63,27 +68,46 @@ describe("the required check", () => {
   });
 });
 
-// A spec moves from the simulator to the stage by moving to e2e/stage/ (#22): where its file is says
-// which suite runs it, so none runs in both and none in neither.
-describe("the two browser suites", () => {
-  it("are told apart by the directory a spec is in", () => {
-    expect([simulator.testDir, simulator.testIgnore, simulator.testMatch]).toEqual(["e2e", "stage/**", undefined]);
+// The suite is the specs of e2e/stage/ and no others (#21): one left anywhere else under e2e/ runs
+// nowhere, and nothing turns red for it.
+describe("the browser suite", () => {
+  it("is every spec under e2e/, once", () => {
     expect([stage.testDir, stage.testIgnore, stage.testMatch]).toEqual(["e2e/stage", undefined, undefined]);
+    expect(specs.length).toBeGreaterThan(0);
+    expect(specs.filter((path) => !path.startsWith("e2e/stage/"))).toEqual([]);
   });
 });
 
-describe("the browser suites' parts", () => {
-  it("are e2e's, image's and stage's, and `check` waits for each", () => {
-    expect(browser.map(([name]) => name)).toEqual(["e2e", "image", "stage"]);
-    expect(jobs.check!.needs).toEqual(expect.arrayContaining(["e2e", "image", "stage"]));
+// The image is asked for its routing and headers by tests of its own, in Docker, which `npm test`
+// leaves out: this step is the only thing that runs them.
+describe("the image's own tests", () => {
+  it("run once, in every run of the workflow", () => {
+    const steps = Object.values(jobs).flatMap((job) => job.steps.map((step) => ({ job, step })));
+    const runs = steps.filter(({ step }) => step.run?.trim() === "npm run test:image");
+    expect(runs).toHaveLength(1);
+    expect([runs[0]!.step.if, runs[0]!.job.if, runs[0]!.job.strategy]).toEqual([undefined, undefined, undefined]);
+  });
+});
+
+describe("the browser suite's parts", () => {
+  it("are `stage`'s, and `check` waits for them", () => {
+    expect(browser.map(([name]) => name)).toEqual(["stage"]);
+    expect(jobs.check!.needs).toContain("stage");
   });
 
-  it.each(browser)("%s runs every part the suite is cut into, once each", (_name, job) => {
-    const runs = job.steps.filter(runsASuite);
-    expect(runs).toHaveLength(1);
-    const cut = /^node scripts\/ci-(?:e2e|stage)\.mjs --shard=\$\{\{ matrix\.part \}\}\/(\d+)$/.exec(runs[0]!.run!.trim());
-    expect(cut, `the step runs one part of a stated number: ${runs[0]!.run}`).not.toBeNull();
-    expect(job.strategy?.matrix?.part).toEqual(Array.from({ length: Number(cut![1]) }, (_, i) => i + 1));
+  it.each(browser)("%s runs what each part names, and numbers the parts", (_name, job) => {
+    expect(job.steps.filter(runsASuite).map((step) => step.run!.trim())).toEqual(["node scripts/ci-stage.mjs ${{ matrix.specs }}"]);
+    const parts = job.strategy!.matrix!.include!;
+    expect(parts.map(({ part }) => part)).toEqual(parts.map((_, i) => i + 1));
+    expect(job.name).toBe("stage (${{ matrix.part }}/" + parts.length + ")");
+  });
+
+  // The whole path of each, as Playwright matches a part of one: `board.spec.ts` alone would run any
+  // spec whose name ends so.
+  it.each(browser)("%s names every spec in one part, once", (_name, job) => {
+    const named = job.strategy!.matrix!.include!.map((part) => part.specs.split(/\s+/).filter(Boolean));
+    expect(named.filter((part) => part.length === 0), "a part that names none would run them all").toEqual([]);
+    expect(named.flat().sort()).toEqual(specs.filter((path) => path.startsWith("e2e/stage/")).sort());
   });
 
   it.each(browser)("%s lets every part finish, and keeps each one's failures under a name of its own", (_name, job) => {
@@ -93,10 +117,8 @@ describe("the browser suites' parts", () => {
     expect(kept[0]!.with?.name).toContain("${{ matrix.part }}");
   });
 
-  // A step left to one part is skipped, not failed, when that part is no longer listed.
-  it.each(browser)("%s leaves a step to one part only if that part is listed", (_name, job) => {
-    for (const step of job.steps) {
-      for (const [, part] of (step.if ?? "").matchAll(/matrix\.part == (\d+)/g)) expect(job.strategy?.matrix?.part, step.name).toContain(Number(part));
-    }
+  // A step left to one part would be skipped, not failed, once that part is no longer listed.
+  it.each(browser)("%s leaves no step to some of the parts", (_name, job) => {
+    expect(job.steps.filter((step) => step.if?.includes("matrix.")).map((step) => step.name)).toEqual([]);
   });
 });

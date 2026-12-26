@@ -60,7 +60,7 @@ The control model is inverted: interactive AI coding asks a person to approve ev
 
 ## Evidence on Hand
 
-- Synthetic projects and cards for the stage, the rig and the simulator (`stage/world/`), labelled synthetic; no customer data.
+- Synthetic projects and cards for the stage (`stage/world/`), labelled synthetic; no customer data.
 - No testimonials, metrics, or customer names exist for this panel; none may be invented.
 
 ## Product Principles

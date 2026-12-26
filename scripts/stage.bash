@@ -17,7 +17,6 @@
 #   `beeverforge up`: the engine, the worker and `serve`;
 #   the world's cards, written through the public API, with pickup off on its four lines and the
 #   cards of its Done delivered and merged (stage/world/seed.py says why).
-# The rig (scripts/rig.bash) has no worker and no engine, so its jobs never run; the stage's do.
 #
 # IT REFUSES TO START with any variable of this deployment's, of an engine's, of a forge's or of a
 # model provider's in the caller's environment, because one of them would reach a real deployment
@@ -28,14 +27,14 @@
 # STAGE_CORE_REF names another commit of the core than contract/core-ref (a full commit hash).
 # STAGE_DIR (default ${TMPDIR:-/tmp}/panel-stage) is everything it owns; STAGE_API_PORT (18787),
 # STAGE_ENGINE_PORT (17233) and STAGE_UI_PORT (18233) move the three listeners, none of them a port
-# the panel, its rig or a core deployment uses by default. STAGE_PYTHON names the interpreter
+# the panel or a core deployment uses by default. STAGE_PYTHON names the interpreter
 # (python3, 3.12 or later).
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 core_repo=https://github.com/BeeverForge/beeverforge-oss
-# The core the panel is built against: contract/core-ref, or STAGE_CORE_REF. STAGE_CORE_REF tries another commit of it, as the rig's
-# BEEVERFORGE_CORE does: how a core that has not been pulled in yet is tried against the stage.
+# The core the panel is built against: contract/core-ref, or STAGE_CORE_REF, which is how a core that
+# has not been pulled in yet is tried against the stage.
 if [ -n "${STAGE_CORE_REF:-}" ]; then core_ref=$STAGE_CORE_REF; core_source="STAGE_CORE_REF"
 else core_ref=$(tr -d '[:space:]' < "$here/contract/core-ref"); core_source="contract/core-ref"; fi
 
@@ -52,10 +51,10 @@ temporal_version=1.11.0
 temporal_sha256_amd64=aa4f18975ef08c367052549568e06f94038a6c3755c4581fa1556f5eb62fa24f
 temporal_sha256_arm64=5d95ec183531597b140f330c6b0ad8be711936fec8e83cc0b4334f4a454f7bd3
 
-# AN UPPER BOUND THE CORE DOES NOT SET YET (BeeverForge/beeverforge-oss#925), as the rig has it:
+# AN UPPER BOUND THE CORE DOES NOT SET YET (BeeverForge/beeverforge-oss#925):
 # opentelemetry-api 1.46.0 made `get_logger`'s arguments keyword-only, and the core's pinned
-# fastapi passes them by position, so every route answers 500. Remove with the rig's, once
-# contract/core-ref names a core that bounds it.
+# fastapi passes them by position, so every route answers 500. Remove once contract/core-ref names a
+# core that bounds it.
 telemetry_bound='opentelemetry-api<1.46'
 
 die() {
@@ -111,7 +110,7 @@ install_the_core() {
     die "$python is older than Python 3.12, which the core needs (STAGE_PYTHON names another)"
   stage_run "$python" -m venv "$stage/venv"
   stage_run pip install -q --upgrade pip
-  # The core's own constraints at the same commit, as the rig has them.
+  # The core's own constraints at the same commit.
   stage_run bash "$here/scripts/core-constraints.bash" "$core_ref" "$stage/core-constraints.txt"
   stage_run pip install -q -c "$stage/core-constraints.txt" \
     "beeverforge[runtime] @ git+$core_repo@$core_ref" "$telemetry_bound"

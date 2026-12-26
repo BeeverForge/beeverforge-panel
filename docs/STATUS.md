@@ -36,17 +36,16 @@ label says how soon ([CONTRIBUTING.md](../CONTRIBUTING.md#issues-and-their-prior
   requests a minute. Its forge and tracker are the core's local ones, on a throwaway repository, and
   no model is called. A pull request does not merge unless it passes
   ([#22](https://github.com/BeeverForge/beeverforge-panel/issues/22)).
-- **On the test bed, the product role's replies are the simulator's**, a few fixed patterns; a real deployment's
-  come from its worker. Requirements, documents, the system map and the agenda are the rig's own.
+- **On the stage, what the agent says is scripted**, the product role's replies and the tech lead's
+  included: a few fixed sentences. A real deployment's come from a model.
 
 ## Beside the core's page
 
-Until the core's `panel.html` is retired ([#21](https://github.com/BeeverForge/beeverforge-panel/issues/21)),
-the test bed serves both on one live floor: the core's page through the simulator at
-<http://127.0.0.1:8790/>, as the rig's core (`contract/core-ref`) serves it, and this panel at
-<http://127.0.0.1:5173/>. With `npm start` running, `node scripts/compare.mjs` watches each page
-for 60 s after it settles, the floor and then a line's page, and reports the API requests it made
-and axe's serious and critical findings.
+The two pages were measured on one live floor, which a simulator played. A script watched each page for
+60 s after it settled, the floor and then a line's page, and counted the API requests it made and axe's
+serious and critical findings. The simulator and the script are gone
+([#21](https://github.com/BeeverForge/beeverforge-panel/issues/21)), so these are the last figures of
+their kind.
 
 Measured on 11 December 2026, this panel at `bbe5b20` and the core's page at `a855d238`, in two
 runs: a quiet floor (three lines waiting on a person, the fourth with nothing to pick up), and a
@@ -64,5 +63,5 @@ working one (two lines moving through their stations, the other two waiting):
 
 In November axe found serious problems on both of the core's pages, mostly colour contrast, which
 BeeverForge/beeverforge-oss#583 has fixed since; this run found none. Phones are the browser
-suite's (`e2e/`): it asks the floor, a line's pages, the board and the product room at widths from
+suite's (`e2e/stage/`): it asks the floor, a line's pages, the board and the product room at widths from
 320 to 414 px, and holds that the floor fits them without scrolling sideways.

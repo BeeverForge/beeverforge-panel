@@ -2,8 +2,8 @@
 // a real engine and a worker whose agent calls no model (scripts/stage.bash), with nothing
 // simulated. Linux only: the stage is, as the image is.
 //
-// PANEL_IMAGE=<tag> serves the panel from that image, as ci-e2e.mjs does, so the suite meets the
-// panel as a deployment serves it; without it the production build is served by Vite's preview. The
+// PANEL_IMAGE=<tag> serves the panel from that image, so the suite meets the panel as a deployment
+// serves it; without it the production build is served by Vite's preview. The
 // stage is started from an empty environment and stopped when this ends, whatever the verdict.
 import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";

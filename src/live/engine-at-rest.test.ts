@@ -2,7 +2,7 @@
 // BeeverForge/beeverforge-panel#464. A deployment's engine stream sends a frame every 10 s in which
 // only the poller's clocks moved, and each one asked the floor, what needs you, the runs and the
 // narration again: 25 requests a minute with nothing happening. The frames here have the shape the
-// core sends (`view.intake`, `view._cadence`), clocks and all; the simulator's never move at rest.
+// core sends (`view.intake`, `view._cadence`), clocks and all.
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { q } from "../api/queries";

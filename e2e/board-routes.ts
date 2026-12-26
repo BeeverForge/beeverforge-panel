@@ -46,7 +46,7 @@ export async function quietEngine(page: Page) {
   await page.route("**/api/temporal/stream", (route) => route.abort());
 }
 
-/** The board as the rig reads it, changed by `edit` on its way to the page. */
+/** The board as the core reads it, changed by `edit` on its way to the page. */
 export async function editBoard(page: Page, project: string, edit: (board: BoardRead) => BoardRead) {
   await page.route(boardRead(project), async (route) => {
     const response = await route.fetch();
@@ -54,9 +54,9 @@ export async function editBoard(page: Page, project: string, edit: (board: Board
   });
 }
 
-/** The board as the rig read it the first time, changed by `edit`, then answered from memory: a test
- *  of how often the page asks must not wait on how long the rig takes to answer. The page asks again
- *  a whole interval after each answer, so a rig that takes two seconds turns a 1 s row into 3 s. */
+/** The board as the core read it the first time, changed by `edit`, then answered from memory: a test
+ *  of how often the page asks must not wait on how long the core takes to answer. The page asks again
+ *  a whole interval after each answer, so a core that takes two seconds turns a 1 s row into 3 s. */
 export async function heldBoard(page: Page, project: string, edit: (board: BoardRead) => BoardRead) {
   let held: BoardRead | undefined;
   await page.route(boardRead(project), async (route) => {
@@ -65,7 +65,7 @@ export async function heldBoard(page: Page, project: string, edit: (board: Board
   });
 }
 
-/** A card the rig does not hold, answered as the server answers a card nobody has started. */
+/** A card the stage does not hold, answered as the server answers a card nobody has started. */
 export function cardAnswer(ref: string, card: Record<string, unknown> = {}): BoardRead {
   return {
     card: { ref, readable: true, title: `Card ${ref}`, body: "## Objective\n\nA card the test made.", comments: [], state: "open", open: true, started: false, finished: false, removes: true, words: {}, ...card },
