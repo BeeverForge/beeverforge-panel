@@ -95,19 +95,28 @@
   .dot[data-tone="clock"] {
     background: var(--clock);
   }
+  /* A ring in the dot's own colour, by transform and opacity alone: it runs all day on every page, and
+     those two are drawn without the page being styled again on each frame. */
   .dot[data-pulse="true"] {
-    box-shadow: 0 0 0 0 currentColor;
+    position: relative;
+  }
+  .dot[data-pulse="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: inherit;
     animation: breathe 2.4s var(--ease-out) infinite;
   }
   @keyframes breathe {
     0% {
-      box-shadow: 0 0 0 0 color-mix(in srgb, var(--run) 55%, transparent);
+      opacity: 0.55;
+      transform: scale(1);
     }
-    70% {
-      box-shadow: 0 0 0 6px transparent;
-    }
+    70%,
     100% {
-      box-shadow: 0 0 0 0 transparent;
+      opacity: 0;
+      transform: scale(2.7);
     }
   }
   .chip {
