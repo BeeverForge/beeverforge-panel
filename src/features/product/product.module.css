@@ -435,11 +435,11 @@
     margin: 0 24px 18px;
     padding: 10px 12px 8px;
     border: 1px solid var(--field-edge);
-    border-radius: 12px;
+    border-radius: var(--r-3);
     background: var(--cabinet);
   }
   .composer:focus-within {
-    border-color: var(--text-3);
+    border-color: var(--text-2);
   }
   .composer textarea {
     width: 100%;

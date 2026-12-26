@@ -187,6 +187,8 @@
     position: relative;
     width: 32px;
     height: 18px;
+    /* A button's own padding would push the thumb past the end of its track. */
+    padding: 0;
     border-radius: var(--r-pill);
     border: 1px solid var(--field-edge);
     background: var(--raised);
