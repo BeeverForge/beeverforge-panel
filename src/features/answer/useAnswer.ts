@@ -1,6 +1,6 @@
 // Every answer a person gives the floor, in one place: what it sends, what the card shows while it
 // travels, and the server's own sentence when it lands or is refused.
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../api/actions";
 import { keys, q } from "../../api/queries";
 import type { ProjectRow } from "../../api/types";
@@ -67,6 +67,22 @@ export function useAnswer() {
   };
 }
 
+/**
+ * Reads the floor after a write, until an answer is one that knows of it. The first may not be: the core
+ * gives floor reads that arrive together one read of the projects (`_projects_read` in its
+ * `floor/reading.py`), so it can be answered from one that began before the write. That one is over by
+ * the time the first is answered, so the second cannot join it.
+ *
+ * A read already on its way is dropped first. While a page has read nothing yet, the query library hands
+ * that same read back instead of making a new one (#519).
+ */
+async function readFloorAfterWrite(client: QueryClient) {
+  const floor = { queryKey: ["floor"] };
+  await client.cancelQueries(floor);
+  await client.invalidateQueries(floor);
+  await client.invalidateQueries(floor);
+}
+
 export function usePickup() {
   const client = useQueryClient();
   return useMutation({
@@ -92,7 +108,7 @@ export function usePickup() {
     },
     onSettled: () => {
       void client.invalidateQueries({ queryKey: keys.projects });
-      void client.invalidateQueries({ queryKey: ["floor"] });
+      void readFloorAfterWrite(client);
     },
   });
 }

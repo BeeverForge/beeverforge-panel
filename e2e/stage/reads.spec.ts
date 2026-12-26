@@ -155,8 +155,7 @@ test("a line whose pickup is switched off says what the server says of it, and s
     const sentence = page.locator("main header p").first();
     const pickup = page.getByRole("switch", { name: `Pickup for ${project}` });
     await expect(pickup).toBeChecked();
-    // The sentence is read before the switch is pressed, as a person would: one pressed while that
-    // first read is on its way is answered from before it (#519).
+    // The sentence is read before the switch is pressed, as a person would, so it is seen to change.
     await expect(sentence).toHaveText(/will be picked up/);
     await pickup.click();
     await expect(pickup).not.toBeChecked();
