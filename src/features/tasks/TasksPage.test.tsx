@@ -181,6 +181,16 @@ describe("one task", () => {
     expect(screen.queryByRole("region", { name: "Attempts" })).toBeNull();
   });
 
+  it("puts its table in a named box the keyboard can reach and scroll", async () => {
+    const attempt = { ts: null, state: "merged", repair_passes: 1, review_rounds: 2, recoveries: 0, wall_s: 60, total_cost_usd: 1 };
+    server.answer = () => ({ ...TASK, attempts: [attempt], attempts_total: 1 });
+    await open("/p/acme/costs/tasks/7");
+    const table = await screen.findByRole("table");
+    expect(screen.getAllByRole("table")).toEqual([table]);
+    expect(screen.getByRole("region", { name: "Attempts table" }).contains(table)).toBe(true);
+    expect(screen.getByRole("region", { name: "Attempts table" }).tabIndex).toBe(0);
+  });
+
   it("draws each review with its findings and the criteria that attempt recorded, and the links", async () => {
     server.answer = () => TASK;
     await open("/p/acme/costs/tasks/7");

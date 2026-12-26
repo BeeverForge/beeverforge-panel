@@ -77,7 +77,7 @@
   .engineOff:hover {
     background: none;
   }
-  /* A finger's room: the way to every run, and a run by its title, are 44px tall. */
+  /* A finger's room: a run by its title and its engine link are 44px tall, the way to every run over 32px. */
   @media (pointer: coarse) {
     .more {
       padding-block: 8px;

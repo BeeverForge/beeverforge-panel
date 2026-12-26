@@ -212,6 +212,18 @@ describe("the knowledge-map A/B", () => {
     ]);
   });
 
+  // On a narrow screen a table is wider than its box, and the arrow keys scroll only what has the focus.
+  it("puts each table of the page in a named box the keyboard can reach and scroll", async () => {
+    seed();
+    server.runs.push({ ticket: "_product_answer_", date: "2026-05-01", model: "m", harness: "h", kind: "product", role: "product_answer", cost_usd: 0.04, input_tokens: 1000, output_tokens: 500 });
+    await open();
+    expect(screen.getAllByRole("table").map((table) => [table.parentElement!.getAttribute("role"), table.parentElement!.getAttribute("aria-label"), table.parentElement!.tabIndex]).sort()).toEqual([
+      ["region", "Knowledge map table", 0],
+      ["region", "Product spend table", 0],
+      ["region", "Tasks table", 0],
+    ]);
+  });
+
   it("says the difference on medians for tokens, cost, time and turns, with both counts, lower or higher", async () => {
     seed();
     await open();

@@ -578,12 +578,15 @@
       margin-block: -13px -7px;
     }
     .labelFoot {
-      row-gap: 14px;
+      row-gap: 16px;
     }
-    .pickup,
-    .projEngine {
+    .pickup {
       padding-block: 7px;
       margin-block: -7px;
+    }
+    .projEngine {
+      padding-block: 9px;
+      margin-block: -9px;
     }
     .cardEngine {
       padding-block: 13px;
@@ -627,7 +630,7 @@
     /* The switch may stand right under the name: room for a finger between the two. */
     @media (pointer: coarse) {
       .label {
-        row-gap: 14px;
+        row-gap: 16px;
       }
     }
     /* Folded, the line's sentence has the line's width, under its name and switch, over the pips. */

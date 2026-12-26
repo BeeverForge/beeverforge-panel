@@ -146,6 +146,7 @@ jobs:
           - part: 1
             specs: >-
               e2e/stage/nav.spec.ts
+              e2e/stage/touch.spec.ts
           - part: 2
             specs: >-
               e2e/stage/at-rest.spec.ts
