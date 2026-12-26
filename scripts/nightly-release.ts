@@ -795,6 +795,9 @@ const DID: Record<string, string> = { A: "adds", C: "copies", D: "removes", M: "
 /** The version one of the release's own pull requests declares, and one sentence for each thing it
  *  holds that `open` does not write: none when it holds exactly that (#349).
  *
+ *  KEPT, AND NOT IN USE: only the Opus review's workflow calls it, and that is disabled. The BVL
+ *  reviews these pull requests as it does any other (CONTRIBUTING.md, "Semantic review").
+ *
  *  READ FROM ITS COMMITS, NOT FROM WHAT IT SAYS. The review used to ask the model whether such a
  *  pull request held what #218 lists, and the model's answer depends on things the pull request
  *  does not: on 2026-12-13 it was "inconclusive" for #328 because CI had not finished on the head,

@@ -543,6 +543,7 @@ describe("a release's pull request's checks", () => {
   it("take the review from the BVL's App alone, whoever else names a check like it", () => {
     expect(checks([...everything(), reviewed("success", "2026-07-10T02:00:00Z", 90, "github-actions")])).toMatchObject({ state: "waiting", names: [REVIEW] });
     expect(checks([...everything(), reviewed("failure"), reviewed("success", "2026-07-10T03:00:00Z", 91, "github-actions")])).toMatchObject({ state: "refused", names: [REVIEW] });
+    expect(checks([...everything(), reviewed("success"), reviewed("failure", "2026-07-10T03:00:00Z", 91, "github-actions")]).state).toBe("green");
   });
 
   it("are refused at once when the review did not pass, even while checks run", () => {
