@@ -177,7 +177,9 @@ export function CostsPage() {
             {!sorted.length ? (
               <p className={s.none}>No task matches these filters.</p>
             ) : (
-              <div className={s.tableWrap}>
+              // Focusable so a keyboard can scroll the columns a narrow screen hides.
+              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+              <div className={s.tableWrap} role="region" aria-label="Tasks table" tabIndex={0}>
                 <table className={s.table}>
                   <thead>
                     <tr>
@@ -284,7 +286,9 @@ function ProductBlock({ calls, labels: L, server }: { calls: MetricsRun[]; label
         <Figure k={L.product_tokens ?? ""} v={tok(tokens)} />
         <Figure k={L.product_avg ?? ""} v={money(cost / n)} />
       </dl>
-      <div className={s.tableWrap}>
+      {/* Focusable so a keyboard can scroll the columns a narrow screen hides. */}
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+      <div className={s.tableWrap} role="region" aria-label="Product spend table" tabIndex={0}>
         <table className={s.table}>
           <thead>
             <tr>
@@ -430,7 +434,9 @@ function KnowledgeAB({ tasks }: { tasks: MetricsTask[] }) {
         <ArmBars title="Median tokens per task" rows={bars((a) => a.tok, tok)} />
         <ArmBars title="Median cost per task" rows={bars((a) => a.cost, money)} />
       </div>
-      <div className={s.tableWrap}>
+      {/* Focusable so a keyboard can scroll the columns a narrow screen hides. */}
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+      <div className={s.tableWrap} role="region" aria-label="Knowledge map table" tabIndex={0}>
         <table className={s.table}>
           <thead>
             <tr>

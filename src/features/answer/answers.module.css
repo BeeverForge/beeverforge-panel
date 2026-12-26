@@ -62,7 +62,7 @@
     flex: none;
     max-width: 100%;
     height: auto;
-    min-height: 26px;
+    min-height: var(--btn-sm);
     padding-block: 4px;
     white-space: normal;
     text-align: left;
@@ -83,7 +83,7 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    height: 26px;
+    height: var(--btn-sm);
     font-size: var(--t-12);
     font-weight: 600;
   }
@@ -114,7 +114,7 @@
     width: 100%;
     padding: 8px 10px;
     background: var(--ground);
-    border: 1px solid var(--rule-strong);
+    border: 1px solid var(--field-edge);
     border-radius: var(--r-2);
     color: var(--text);
     font-size: var(--t-13);
@@ -164,7 +164,7 @@
     flex-direction: column;
     gap: 2px;
     padding: 8px 10px;
-    border: 1px solid var(--rule-strong);
+    border: 1px solid var(--field-edge);
     border-radius: var(--r-2);
     cursor: pointer;
     font-size: var(--t-12);
@@ -179,9 +179,10 @@
     color: var(--text);
     font-size: var(--t-14);
   }
+  /* Chosen is the text colour, as the switch is: gold is kept for a card that is moving. */
   .seg[data-on="true"] {
-    border-color: var(--run);
-    background: var(--run-wash);
+    border-color: var(--text);
+    background: color-mix(in srgb, var(--text) 9%, transparent);
   }
   .seg:focus-within {
     outline: 2px solid var(--focus);

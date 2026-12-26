@@ -13,7 +13,7 @@ import { WORDS } from "../../testing/words";
 import { FloorPage } from "./FloorPage";
 
 const DEADLINE = "the engine did not answer the job list within 3s (BEEVERFORGE_ENGINE_DEADLINE)";
-const server = vi.hoisted(() => ({ jobs: [] as unknown[] | null, projectsFail: false }));
+const server = vi.hoisted(() => ({ jobs: [] as unknown[] | null, projectsFail: false, inbox: null as Promise<void> | null }));
 
 vi.mock("../../api/http", async (original) => {
   const http = await original<typeof import("../../api/http")>();
@@ -25,6 +25,7 @@ vi.mock("../../api/http", async (original) => {
         return [{ name: "acme", enabled: true }];
       }
       if (path === "/api/v1/temporal/jobs") return server.jobs === null ? { connected: false, jobs: null, error: DEADLINE } : { connected: true, jobs: server.jobs };
+      if (path.includes("/inbox") && server.inbox) await server.inbox;
       if (path.startsWith("/api/factory/")) return {};
       if (path.startsWith("/api/v1/floor")) return { word: "Armed", clause: "nothing is running", level: "ok", per_project: {} };
       return [];
@@ -53,6 +54,7 @@ const askAgain = () => act(async () => void (await client.refetchQueries({ query
 beforeEach(() => {
   server.jobs = [];
   server.projectsFail = false;
+  server.inbox = null;
   window.scrollTo = () => {};
   window.ResizeObserver ??= class {
     observe() {}
@@ -92,6 +94,33 @@ describe("the floor's job list", () => {
     server.jobs = [];
     await askAgain();
     await waitFor(() => expect(screen.queryByText(/could not be read just now/)).toBeNull());
+  });
+});
+
+// A row drawn idle and then again as an ask pushed everything under it down the page.
+describe("the floor as it opens", () => {
+  const line = () => screen.queryByRole("link", { name: "acme" });
+  const finished = () => screen.queryByRole("heading", { name: "Recently finished" });
+
+  it("draws its lines once, when what shapes them is read", async () => {
+    let answer = () => {};
+    server.inbox = new Promise((r) => (answer = r));
+    open();
+    await waitFor(() => expect(client.getQueryData(keys.engine)).toBeDefined());
+    expect(line()).toBeNull();
+    expect(finished()).toBeNull();
+    await act(async () => answer());
+    await waitFor(() => expect(line()).toBeTruthy());
+    expect(finished()).toBeTruthy();
+  });
+
+  it("waits a second at most for a read that does not answer", async () => {
+    server.inbox = new Promise(() => {});
+    open();
+    await waitFor(() => expect(client.getQueryData(keys.engine)).toBeDefined());
+    expect(line()).toBeNull();
+    await waitFor(() => expect(line()).toBeTruthy(), { timeout: 3000 });
+    expect(finished()).toBeTruthy();
   });
 });
 

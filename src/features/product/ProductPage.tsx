@@ -611,7 +611,7 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
 }
 
 /** The conversation, as the room draws it and as the dock (#96) mounts it: the same component, so the
- *  dock is no second implementation. In the dock it is a region of a dialog, not the page's main. */
+ *  dock is no second implementation. In the dock it is part of a dialog, not a region of the page. */
 export function Conversation({
   draftKey,
   project,
@@ -810,10 +810,12 @@ export function Conversation({
   const link = useLive((st) => st.product);
   const productEnded = useLive((st) => st.productEnded);
 
-  const Root = dock ? "div" : "main";
+  // Inside the shell's main, so a region of it and not a second one.
+  const Root = dock ? "div" : "section";
   return (
     <Root
       className={s.chat}
+      aria-label={dock ? undefined : "Conversation"}
       data-dropping={dropping || undefined}
       data-covered={covered || undefined}
       inert={inert}

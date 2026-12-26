@@ -481,11 +481,11 @@ describe("the report of the board", () => {
       fitTo(390);
       open("report-phone");
       fireEvent.click(cardsSwitch());
-      expect(screen.getByRole("main").hasAttribute("data-covered")).toBe(true);
+      expect(screen.getByRole("region", { name: "Conversation" }).hasAttribute("data-covered")).toBe(true);
       fireEvent.click(await screen.findByRole("button", { name: "Triage the board" }));
       await waitFor(() => expect(room.notes).toEqual([{ text: "Two cards wait for triage.", label: "Triage" }]));
       await waitFor(() => expect(cardsSheet()).toBeNull());
-      expect(screen.getByRole("main").hasAttribute("data-covered")).toBe(false);
+      expect(screen.getByRole("region", { name: "Conversation" }).hasAttribute("data-covered")).toBe(false);
       await waitFor(() => expect(document.activeElement).toBe(cardsSwitch()));
     });
 

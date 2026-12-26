@@ -11,6 +11,7 @@ colors:
   rule: "#2f2f37"
   slot: "#3d3d46"
   rule-strong: "#4a4a53"
+  field-edge: "#75747e"
   text: "#faf9f6"
   text-2: "#b6b5af"
   text-3: "#8e8d95"
@@ -306,6 +307,7 @@ A near-neutral ink and cream kit with four state colours that each mean one thin
 - **Cabinet Ink** (#1f1f24): the cabinet, panels, Needs you items, board columns, requirement cards.
 - **Raised Ink** (#26262c): overlays (dialogs, drawers, palette, toasts), chat messages, switch track.
 - **Hairline** (#2f2f37), **Slot Edge** (#3d3d46), **Strong Rule** (#4a4a53): cabinet dividers and container borders; empty-slot and dashed idle outlines; button and overlay borders.
+- **Field Edge** (#75747e): the edge of a text field, a select, a segment and the switch. It holds 3:1 on Night Floor, Cabinet Ink and Raised Ink, because the edge is what says a field is there; a button's outline does not need to, its label says it.
 - **Cream Print** (#faf9f6), **Warm Grey** (#b6b5af), **Muted Pewter** (#8e8d95), **Faint Pewter** (#84838b): text on ink, from primary to the faintest legible (log times, n/a dashes).
 - **Card Stock** (#faf9f6), **Black Print** (#1f1f24), **Stock Grey** (#4b4942), **Stock Faint** (#68665e): the card's paper and its print, from title to card number and cost.
 - **Idle Pewter** (#6b6a72): the dot for idle or stopped.
@@ -349,9 +351,9 @@ A near-neutral ink and cream kit with four state colours that each mean one thin
 
 A fixed shell, then a two-column floor. The top bar is 56px, sticky, on Night Floor with a hairline beneath, and there is only one. Outside a line it holds the mark and name, then on the right the live-link pill, Sign out, the theme button and a 280px Find field with its shortcut: no page links, because the floor is the list of lines. Inside a line the same bar holds the mark with “Floor” beside it (the way back, named; not for a product credential, which has no floor), the line picker, and the line's pages (Line, Board, Logs, Costs, Product, Requirements), then the same right-hand side with a 200px Find, 130px below 1280px so the line's name shows whole. Under it, on the floor, the floor's verdict (18px top, 24px sides) carries the server's sentence at display size (68ch) with its command, the poller's facts and the pickup action beneath it; the census strip; and freshness pushed to the right. Below them, across the full width, come the factory's own demoted causes in full and then, under a hairline, the lines that the line-bound causes name (see The Floor's Verdict).
 
-The floor grid is the cabinet in a flexible column and a 340px Needs you column, 22px apart, inside a 24px page gutter. The cabinet's grid is a 172px line column plus eight equal station columns. A row holding a card is at least 148px tall, an idle row 64px, the head 34px; every pigeonhole pads its content by 6px. A held line adds a second grid row under its stations for the plate or strip. Recently finished runs list below the cabinet as ruled rows, number, title, when, state and a right-aligned cost.
+The floor grid is the cabinet in a flexible column and a 340px Needs you column, 22px apart, inside a 24px page gutter. The cabinet's grid is a 172px line column plus eight equal station columns. A row holding a card is at least 148px tall, an idle row 64px, the head 34px; every pigeonhole pads its content by 6px. A held line adds a second grid row under its stations for the plate or strip. The rows, and what is under them, are laid out once, when the projects, the jobs, the asks and the verdict have been read (or after a second), so nothing moves under a pointer as the floor opens. Recently finished runs list below the cabinet as ruled rows, number, title, when, state and a right-aligned cost.
 
-The line page reuses the same flexible-plus-340px grid: the live station panel and runs on the left, Tech lead and How this line runs on the right. The board scrolls horizontally through columns at least 178px wide with 10px gaps.
+The line page reuses the same flexible-plus-340px grid: the live station panel and runs on the left, Tech lead and How this line runs on the right. The board scrolls horizontally through columns at least 178px wide with 10px gaps. A mouse picks a card up as it moves; a finger that moves at once is scrolling, and picks a card up only after holding it for a quarter of a second.
 
 The product room is one conversation in focus, filling the screen under the top bar. Its conversations sit on a 264px rail to the left, which the person can hide, and which stays hidden once hidden. The product's five views (For you, Requirements, Cards, Documents, System) share one panel to the right: closed until asked for, one view at a time, 440px wide by default and resized by its edge from 320 to 720px, never leaving the conversation less than 420px. The width, and the view left open, are kept for the next visit. Three columns are on screen only when the person opens the third, and only from 1280px. A product's requirements also have a page of their own, at full width, beside the room in the top bar.
 
@@ -363,14 +365,15 @@ Responsive changes:
 - **1280px:** below it the product room's rail is a drawer over the conversation, opened from the conversation's head, with a scrim; the panel still sits beside the conversation.
 - **1180px:** floor and line grids stack to one column; Needs you moves above the cabinet. The floor's census strip moves under the sentence, freshness stays at the right.
 - **1100px:** the top bar's Find text becomes screen-reader-only; its icon remains. A line's bar moves the theme and Sign out under More, with The floor, each by name, and drops the word beside the mark; a line's pages keep their names, and down to 900px drop their icons, so the six fit beside the line's name.
-- **900px:** the cabinet folds to one strip per line. The station head hides, empty and passed cells hide, the line's stations show as a row of 16×6px pips (green passed, gold here, red held, outlined ahead), the plate or strip runs full width without its notch, and a held card's own slot hides because the pips already say where it is. Below 900px a line's bar lists its pages under the current page's name and shrinks the live pill to its dot while the page is live, or for the first two seconds of connecting; anything else says so in words on a row of its own.
-- **760px:** line pages go single column; the station strip scrolls. In the product room the rail and the panel become sheets over the conversation, each with a way back, and the conversation keeps its draft behind them. What a view's sheet sends to the conversation (an Ask, a report of the board) closes the sheet, so it is seen. A view left open is not opened again on a phone, where it would cover the conversation.
+- **1300px of cabinet:** below it the cabinet folds to one strip per line. The fold follows the cabinet's own width and not the window's, because Needs you takes 340px of a wide one: below 1300px a station's slot falls under about 140px, too narrow to read a title beside its station (#31). With Needs you beside it, that is a window under about 1710px, so a laptop shows the strips and a wide monitor the station columns. The station head hides, empty and passed cells hide, the line's stations show as a row of 16×6px pips (green passed, gold here, red held, outlined ahead), the plate or strip runs full width without its notch, and a held card's own slot hides because the pips already say where it is.
+- **900px:** a line's bar lists its pages under the current page's name and shrinks the live pill to its dot while the page is live, or for the first two seconds of connecting; anything else says so in words on a row of its own.
+- **760px:** line pages go single column; the station strip scrolls, and opens on the station the card is at. In the product room the rail and the panel become sheets over the conversation, each with a way back, and the conversation keeps its draft behind them. What a view's sheet sends to the conversation (an Ask, a report of the board) closes the sheet, so it is seen. A view left open is not opened again on a phone, where it would cover the conversation.
 - **700px:** the top bar compacts to a 12px gutter, the brand name hides and Find becomes a 36px icon button; on the floor, where there is signing out to name, it moves under More with the theme; board columns snap at 82vw. Usable from 320px.
 - **420px:** a line's bar hides the live dot while the page is live, and its chevron, so the line's name keeps its room; the button that lists its pages shows the current one by its word, except Requirements, the longest, which its icon stands for (its word stays the button's name). At 360px the picker drops its dot too.
 
 ## Elevation & Depth
 
-The world is flat. Depth comes from the ink ladder (Night Floor behind, Cabinet Ink for fields, Raised Ink for overlays) and from hairline rules, not from shadows. Card stock carries only a one-pixel printed edge under it, the thickness of the card, not a lift. A real shadow appears only when something has left the field: the red plate turned over above its row, an overlay above the page, a board card being dragged, the jump-to-newest pill floating over a log's feed or the product conversation. When the plate holds focus the rest of the cabinet steps back (other rows to 42% opacity and 60% saturation) instead of the plate gaining a glow.
+The world is flat. Depth comes from the ink ladder (Night Floor behind, Cabinet Ink for fields, Raised Ink for overlays) and from hairline rules, not from shadows. Card stock carries only a one-pixel printed edge under it, the thickness of the card, not a lift. A real shadow appears only when something has left the field: the red plate turned over above its row, an overlay above the page, a board card being dragged, the jump-to-newest pill floating over a log's feed or the product conversation. When the plate holds focus the rest of the cabinet steps back (other rows to 35% saturation, their card stock to 80% brightness, their text at full strength so it can still be read and answered) instead of the plate gaining a glow.
 
 ### Shadow Vocabulary
 - **Card edge** (`box-shadow: 0 1px 0 rgb(0 0 0 / 0.25)`): under kanban cards and ask strips; the paper's edge.
@@ -399,7 +402,7 @@ The recurring silhouette is the printed card: cream stock with a solid band acro
 
 ### Buttons
 Compact, typographic and colourless: the decision is filled in the text colour, everything else is an outline or bare text.
-- **Shape:** gently squared (5px), 30px tall, 11px side padding; small size 26px with 9px padding; icon-only 32px square. 12px semibold label, 14px icon at a 6px gap.
+- **Shape:** gently squared (5px), 30px tall, 11px side padding; small size 26px with 9px padding; icon-only 32px square. 12px semibold label, 14px icon at a 6px gap. Under a finger (`pointer: coarse`) all three are 44px tall, and a link or a switch set in a row takes at least 32px, over the blank around it and never over another control.
 - **Primary (decides):** filled in the text colour with ground-coloured text (cream fill on dark, ink fill on light).
 - **Plain (redirects):** transparent with a Strong Rule outline and text-coloured label.
 - **Quiet (ends or dismisses):** no border, Warm Grey label that brightens to the text colour on hover.
@@ -420,7 +423,7 @@ Compact, typographic and colourless: the decision is filled in the text colour, 
 - **Internal Padding:** 12–14px for panels and items, 7–10px for card stock.
 
 ### Inputs / Fields
-- **Style:** Night Floor fill (sitting back from the panel), one-pixel Strong Rule border, 5px corner, 8×10px padding, 13px text. Labels sit above at 12px semibold Warm Grey. Search and filter fields use Cabinet Ink with a Hairline border.
+- **Style:** Night Floor fill (sitting back from the panel), one-pixel Field Edge border, 5px corner, 8×10px padding, 13px text. Labels sit above at 12px semibold Warm Grey. Search and filter fields use Cabinet Ink with the same border. A chosen segment takes a text-coloured border over the 9% wash.
 - **Focus:** the border gives way to a 2px Link Blue outline.
 - **Error / Disabled:** refusals print as the server's sentence beneath; disabled controls fade.
 
@@ -447,7 +450,7 @@ Cream stock with a 5px Kanban Gold band, sitting in the slot of the station it i
 The oldest ask's answer surface. It opens beneath the stations in its line's own row, spanning the eight station columns, so every tick and the held card stay in view; a 14×8px notch on its top edge points at the held card's slot. Reversed-Plate Red with cream text, 3px corner, 10×14px padding, Lift shadow. Top line at 12px: the kind of ask in bold, the card number and title, then held-at and waited-for in Plate Blush on the right. Then the question at title size (15px semibold, 62ch), the review verdict if any, and the answer row. It arrives by turning over from 70° on a spring. While it holds focus the rest of the cabinet steps back.
 
 ### The Ask Strip (signature)
-Every ask that is not the oldest. One 44px line on cream stock with a 3px plate-red band, the same notch, the card-edge shadow, set narrow. The kind of ask in bold plate red, the question (or the review's warning, in plate red) truncated to one line, the wait in Stock Faint, then the answers in stock-coloured buttons. Under 900px it wraps to two lines.
+Every ask that is not the oldest. One 44px line on cream stock with a 3px plate-red band, the same notch, the card-edge shadow, set narrow. The kind of ask in bold plate red, the question (or the review's warning, in plate red) truncated to one line, the wait in Stock Faint, then the answers in stock-coloured buttons. In a folded cabinet it carries the card's title and wraps, the answers on a line of their own.
 
 ### Station Marks
 One mark per station state at every size. In the cabinet: green tick, faint slot, the card itself. In small: 16×6px pips. On the line page, eight equal station cells: passed cells show the tick on a Hairline outline, the current station is cream stock with a 4px gold band and a gold mark that beats, a held station fills plate red with a cream ring mark, stations ahead fade to 55%.
@@ -478,7 +481,7 @@ The way to the product role from a project's other pages: its line, board, logs 
 - **Never:** a second conversation to maintain. Whatever the room draws, the dock draws, and a change to the thread is one change.
 
 ### Switch
-32×18px pill on Raised Ink with a Strong Rule outline and a 12px thumb. Checked fills with the text colour and the thumb turns ground-coloured, sliding 14px over 220ms. Never gold.
+32×18px pill on Raised Ink with a Field Edge outline and a 12px thumb. Checked fills with the text colour and the thumb turns ground-coloured, sliding 14px over 220ms. Never gold.
 
 ### Overlays, Notes and Loading
 - **Dialogs and drawers:** Raised Ink, Strong Rule border, Pop shadow; dialogs 460px wide with a 10px corner, rising 10px into place; drawers 560px from the right with a single left border. Scrim at 62% ink. 220ms.

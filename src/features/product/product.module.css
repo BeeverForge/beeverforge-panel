@@ -146,6 +146,28 @@
     color: var(--text-2);
     cursor: pointer;
   }
+  /* No pointer to hover with: a tap opens the conversation, so its two actions always stand beside it. */
+  @media (hover: none) {
+    .convActs {
+      top: 0;
+      bottom: 0;
+      right: 0;
+      display: flex;
+      align-items: center;
+      gap: 0;
+    }
+    .convActs button {
+      width: 44px;
+      height: 44px;
+      background: none;
+    }
+    .convRow:has(.convActs) .conv {
+      padding-right: 92px;
+    }
+    .rename ~ .convActs {
+      display: none;
+    }
+  }
   .rename {
     width: 100%;
     height: 34px;
@@ -412,12 +434,12 @@
   .composer {
     margin: 0 24px 18px;
     padding: 10px 12px 8px;
-    border: 1px solid var(--rule-strong);
-    border-radius: 12px;
+    border: 1px solid var(--field-edge);
+    border-radius: var(--r-3);
     background: var(--cabinet);
   }
   .composer:focus-within {
-    border-color: var(--text-3);
+    border-color: var(--text-2);
   }
   .composer textarea {
     width: 100%;
@@ -901,7 +923,7 @@
   .findBox {
     height: 30px;
     padding: 0 10px;
-    border: 1px solid var(--rule);
+    border: 1px solid var(--field-edge);
     border-radius: var(--r-2);
     background: var(--cabinet);
     color: var(--text);
@@ -1008,7 +1030,7 @@
   .cardInput {
     align-self: stretch;
     padding: 8px 10px;
-    border: 1px solid var(--rule-strong);
+    border: 1px solid var(--field-edge);
     border-radius: var(--r-2);
     background: var(--ground);
     color: var(--text);

@@ -77,6 +77,20 @@
   .engineOff:hover {
     background: none;
   }
+  /* A finger's room: a run by its title and its engine link are 44px tall, the way to every run over 32px. */
+  @media (pointer: coarse) {
+    .more {
+      padding-block: 8px;
+      margin-block: -8px;
+    }
+    .title a {
+      display: inline-block;
+      padding-block: 13px;
+    }
+    .engine {
+      height: 44px;
+    }
+  }
   @media (max-width: 700px) {
     .row {
       grid-template-columns: 40px minmax(0, 1fr) 64px 26px;

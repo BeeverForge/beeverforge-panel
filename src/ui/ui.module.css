@@ -5,7 +5,7 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    height: 30px;
+    height: var(--btn);
     padding: 0 11px;
     border-radius: var(--r-2);
     border: 1px solid var(--rule-strong);
@@ -49,11 +49,11 @@
     color: var(--text);
   }
   .sm {
-    height: 26px;
+    height: var(--btn-sm);
     padding: 0 9px;
   }
   .icon {
-    width: 32px;
+    width: var(--btn-icon);
     padding: 0;
   }
   .busy {
@@ -95,19 +95,28 @@
   .dot[data-tone="clock"] {
     background: var(--clock);
   }
+  /* A ring in the dot's own colour, by transform and opacity alone: it runs all day on every page, and
+     those two are drawn without the page being styled again on each frame. */
   .dot[data-pulse="true"] {
-    box-shadow: 0 0 0 0 currentColor;
+    position: relative;
+  }
+  .dot[data-pulse="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: inherit;
     animation: breathe 2.4s var(--ease-out) infinite;
   }
   @keyframes breathe {
     0% {
-      box-shadow: 0 0 0 0 color-mix(in srgb, var(--run) 55%, transparent);
+      opacity: 0.55;
+      transform: scale(1);
     }
-    70% {
-      box-shadow: 0 0 0 6px transparent;
-    }
+    70%,
     100% {
-      box-shadow: 0 0 0 0 transparent;
+      opacity: 0;
+      transform: scale(2.7);
     }
   }
   .chip {
@@ -164,6 +173,10 @@
     background: var(--alarm-wash);
     color: var(--text);
   }
+  /* A link inside a sentence is told from it by more than its colour. */
+  .note a {
+    text-decoration: underline;
+  }
   .note svg {
     flex: none;
     margin-top: 1px;
@@ -174,8 +187,10 @@
     position: relative;
     width: 32px;
     height: 18px;
+    /* A button's own padding would push the thumb past the end of its track. */
+    padding: 0;
     border-radius: var(--r-pill);
-    border: 1px solid var(--rule-strong);
+    border: 1px solid var(--field-edge);
     background: var(--raised);
     cursor: pointer;
     flex: none;

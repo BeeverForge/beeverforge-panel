@@ -297,6 +297,7 @@ export function CardForm({
           <span className={f.label}>Title</span>
           <input
             className={f.input}
+            data-opens-here=""
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Export the week's reconciled lines"

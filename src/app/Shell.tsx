@@ -24,6 +24,7 @@ import { AlsoCauses, CensusStrip, Command, commandBeside, FactoryCauses, Meta, M
 const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ default: m.CommandPalette })));
 import type { FloorRead } from "../api/types";
 import { AskingAgain } from "./AskingAgain";
+import { useLandingFocus, usePageTitle } from "./arrival";
 import { Narration } from "./Narration";
 import { dockReadsProducts, fillsTheScreen, isBoardAddress, isProductAddress, sessionChanged, isProductRoom, productDockOffered, roomLine } from "./lines";
 import { LineBar } from "./LineBar";
@@ -108,6 +109,8 @@ export function Shell() {
   // has the new address and still draws the page it leaves: sent from the floor to the product
   // room, the floor drew once more and asked for everything it shows (#247).
   const shown = useRouterState({ select: (st) => st.matches.at(-1)?.pathname ?? st.location.pathname });
+  usePageTitle(path, brand);
+  useLandingFocus(shown);
   // The line page states its own line's verdict in its header; the bar is the whole floor's.
   const onFloor = path === "/" && scope.floor;
   const who = me.data ? String(me.data.display ?? me.data.id ?? "") : "";

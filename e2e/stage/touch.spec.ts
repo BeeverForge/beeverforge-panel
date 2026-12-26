@@ -1,0 +1,162 @@
+import type { Locator, Page } from "@playwright/test";
+import { expect } from "../test";
+import { test } from "./stage";
+
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+const cabinet = (page: Page) => page.getByRole("region", { name: "Production lines" });
+const box = async (at: Locator) => (await at.boundingBox())!;
+
+/** What of these a finger would miss: shorter than `least`, or printed under another control's area. */
+const missed = (at: Locator, least: number) =>
+  at.evaluateAll((all, least) => {
+    const out: string[] = [];
+    for (const el of all as HTMLElement[]) {
+      const said = el.getAttribute("aria-label") ?? el.textContent!.trim();
+      el.scrollIntoView({ block: "center" });
+      const r = el.getBoundingClientRect();
+      if (!r.width) continue;
+      if (r.height < least - 0.5) out.push(`"${said}" is ${r.height.toFixed(1)}px tall`);
+      const css = getComputedStyle(el);
+      const top = r.top + parseFloat(css.paddingTop) + 1;
+      const bottom = r.bottom - parseFloat(css.paddingBottom) - 1;
+      for (const y of [top, (top + bottom) / 2, bottom]) {
+        const hit = document.elementFromPoint(r.left + r.width / 2, y)?.closest("a, button, label");
+        if (hit && hit !== el && !el.contains(hit) && !hit.contains(el)) out.push(`"${said}" is under "${hit.getAttribute("aria-label") ?? hit.textContent!.trim()}"`);
+      }
+    }
+    return [...new Set(out)];
+  }, least);
+
+test.describe("under a finger, on a phone", () => {
+  test.use(PHONE);
+
+  test("a button is 44px tall, and a link or a switch in a row at least 32px and under nothing else", async ({ page, stage }) => {
+    const card = await stage({ project: "tidepool-mobile", title: `By finger ${Date.now()}`, outcome: "flags" });
+    await expect.poll(async () => card.state(), { timeout: 60_000 }).toBe("awaiting_your_merge");
+    await page.goto("/");
+    const plate = cabinet(page).getByRole("button", { name: "Discard" }).first();
+    await expect(plate).toBeVisible();
+    const buttons = page.getByRole("main").getByRole("button");
+    const inRows = page.getByRole("main").locator("a[href], label:has([role=switch])");
+    expect(await buttons.count()).toBeGreaterThan(4);
+    expect(await inRows.count()).toBeGreaterThan(6);
+    for (const width of [390, 320, 820]) {
+      await page.setViewportSize({ width, height: 844 });
+      // The plate turns over as it opens, and is foreshortened until it lies flat.
+      await expect.poll(() => missed(buttons, 44), `${width}px`).toEqual([]);
+      expect(await missed(inRows, 32), `${width}px`).toEqual([]);
+    }
+  });
+
+  test("a conversation is renamed and deleted with a tap", async ({ page }) => {
+    const said = `By finger ${Date.now()}`;
+    const conversations = page.getByRole("button", { name: "Show the conversations" });
+    await page.goto("/p/harbour-ledger/product");
+    await conversations.tap();
+    await page.getByRole("button", { name: "New conversation", exact: true }).tap();
+    const message = page.getByLabel(/^Message /);
+    await message.fill(said);
+    await message.press("Enter");
+    await expect(page.locator('[data-who="me"]').filter({ hasText: said })).not.toContainText("sending…");
+    await page.reload();
+    await conversations.tap();
+    const row = page.getByRole("button", { name: new RegExp(`^${said}`) }).locator("..");
+    for (const name of ["Rename", "Delete"]) {
+      const button = row.getByRole("button", { name, exact: true });
+      await expect(button).toBeVisible();
+      const at = await box(button);
+      expect([at.width, at.height], name).toEqual([44, 44]);
+    }
+    const asked: string[] = [];
+    page.on("dialog", (d) => void (asked.push(d.message()), d.dismiss()));
+    await row.getByRole("button", { name: "Delete", exact: true }).tap();
+    await expect.poll(() => asked.length).toBe(1);
+    await row.getByRole("button", { name: "Rename", exact: true }).tap();
+    await expect(page.getByLabel("Conversation name")).toHaveValue(said);
+  });
+
+  test("the spend chart's print keeps its size", async ({ page }) => {
+    await page.goto("/p/quarry-api/costs");
+    const chart = page.getByRole("img", { name: /^Spend per day/ });
+    await expect(chart).toBeVisible();
+    const print = await chart.evaluate((svg: SVGSVGElement) => [...svg.querySelectorAll("text")].map((t) => parseFloat(getComputedStyle(t).fontSize) * svg.getScreenCTM()!.a));
+    expect(print.length).toBeGreaterThan(2);
+    for (const size of print) expect(size).toBeCloseTo(11, 0);
+  });
+
+  test("a line opens on the station its card is at", async ({ page, stage }) => {
+    const card = await stage({ project: "tidepool-mobile", title: `Where it is ${Date.now()}`, outcome: "flags" });
+    await expect.poll(async () => card.state(), { timeout: 60_000 }).toBe("awaiting_your_merge");
+    await page.goto("/p/tidepool-mobile");
+    const strip = page.getByRole("list", { name: "Stations" });
+    const here = strip.locator('[aria-current="step"]');
+    await expect(here).toBeInViewport({ ratio: 1 });
+    expect(await strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  });
+});
+
+test.describe("on the narrowest phone", () => {
+  test.use({ ...PHONE, viewport: { width: 320, height: 800 } });
+
+  test("a card's title that starts with a long word stays clear of its buttons", async ({ page, stage }) => {
+    const card = await stage({ project: "tidepool-mobile", title: `Internationalisation ${Date.now()}`, outcome: "flags" });
+    await expect.poll(async () => card.state(), { timeout: 60_000 }).toBe("awaiting_your_merge");
+    await page.goto("/p/tidepool-mobile");
+    const title = page.getByRole("heading", { level: 2, name: /^Internationalisation/ });
+    await expect(title).toBeVisible();
+    const print = await title.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return [...range.getClientRects()].map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }));
+    });
+    const button = await box(page.getByRole("button", { name: "Run details" }));
+    const engine = await box(page.getByRole("main").locator("section").filter({ has: title }).getByText("Engine").first());
+    for (const b of [button, engine]) for (const line of print) expect(line.right <= b.x || line.left >= b.x + b.width || line.bottom <= b.y + 1 || line.top >= b.y + b.height - 1, "the title runs under a button").toBe(true);
+  });
+});
+
+test.describe("with the keyboard, on a small window", () => {
+  test.use({ viewport: { width: 1280, height: 720 } });
+
+  test("going back up the floor, what has the focus is never under the top bar", async ({ page }) => {
+    await page.goto("/");
+    await expect(cabinet(page).getByRole("link", { name: "harbour-ledger", exact: true })).toBeVisible();
+    const last = page.getByRole("main").locator("a[href], button:not(:disabled)").last();
+    await last.focus();
+    const under: string[] = [];
+    let stops = 0;
+    for (; stops < 150; stops++) {
+      const at = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement;
+        const bar = document.querySelector("header")!;
+        return { out: !el.closest("main"), said: el.getAttribute("aria-label") ?? el.textContent!.trim(), top: el.getBoundingClientRect().top, bar: bar.getBoundingClientRect().bottom };
+      });
+      if (at.out) break;
+      if (at.top < at.bar) under.push(at.said);
+      await page.keyboard.press("Shift+Tab");
+    }
+    expect(stops).toBeGreaterThan(10);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);
+    expect(under).toEqual([]);
+  });
+});
+
+test("the pickup switch keeps its thumb inside its track, on and off", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const gaps = (on: string) =>
+    cabinet(page).locator(`[role=switch][data-state=${on}]`).first().evaluate((track) => {
+      const [t, b] = [track.getBoundingClientRect(), track.firstElementChild!.getBoundingClientRect()];
+      return Math.min(b.left - t.left, t.right - b.right, b.top - t.top, t.bottom - b.bottom);
+    });
+  expect(await gaps("checked")).toBeGreaterThanOrEqual(1);
+  expect(await gaps("unchecked")).toBeGreaterThanOrEqual(1);
+});
+
+test("an address of no page says so in a heading, with a way back that reads as a link", async ({ page }) => {
+  // One the image hands to the panel, as it does everything under a card, and the panel has no page for. An
+  // address the image does not know is the core's to answer.
+  await page.goto("/p/harbour-ledger/card/1/nowhere");
+  await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to the floor" })).toHaveCSS("text-decoration-line", "underline");
+});

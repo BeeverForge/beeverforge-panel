@@ -87,4 +87,11 @@
   .item > div:last-child {
     margin-top: 8px;
   }
+  /* A finger's room, over the blank around the name. */
+  @media (pointer: coarse) {
+    .who {
+      padding-block: 13px;
+      margin-block: -13px;
+    }
+  }
 }

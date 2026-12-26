@@ -13,6 +13,7 @@
       "rule": { "role": "neutral", "displayName": "Hairline", "canonical": "#2f2f37", "lightTheme": "#d3d2cc", "tonalRamp": ["#0b0b0d", "#232329", "#3f3f47", "#5d5d66", "#7c7c86", "#9d9da7", "#c6c6cd", "#eeeef0"] },
       "slot": { "role": "neutral", "displayName": "Slot Edge", "canonical": "#3d3d46", "lightTheme": "#bdbcb5", "tonalRamp": ["#0b0b0d", "#232329", "#3f3f48", "#5c5d66", "#7c7c86", "#9d9da8", "#c6c6ce", "#eeeef0"] },
       "rule-strong": { "role": "neutral", "displayName": "Strong Rule", "canonical": "#4a4a53", "lightTheme": "#a8a7a0", "tonalRamp": ["#0b0b0d", "#232329", "#3f3f47", "#5d5d66", "#7c7c86", "#9d9da8", "#c6c6ce", "#eeeef0"] },
+      "field-edge": { "role": "neutral", "displayName": "Field Edge", "canonical": "#75747e", "lightTheme": "#82817a", "tonalRamp": ["#0b0b0d", "#232329", "#3f3f47", "#5d5d66", "#7c7c86", "#9d9da8", "#c6c6ce", "#eeeef0"] },
       "text": { "role": "neutral", "displayName": "Cream Print", "canonical": "#faf9f6", "lightTheme": "#1f1f24", "tonalRamp": ["#0b0b0a", "#242422", "#40403d", "#5e5d5b", "#7e7d7a", "#9f9e9b", "#c8c7c5", "#eeeeee"] },
       "text-2": { "role": "neutral", "displayName": "Warm Grey", "canonical": "#b6b5af", "lightTheme": "#45444b", "tonalRamp": ["#0b0b0a", "#252421", "#41403b", "#5f5e58", "#7e7d78", "#9f9f99", "#c8c7c3", "#efeeed"] },
       "text-3": { "role": "neutral", "displayName": "Muted Pewter", "canonical": "#8e8d95", "lightTheme": "#64636b", "tonalRamp": ["#0b0b0d", "#242328", "#403f46", "#5d5c64", "#7d7c84", "#9e9da5", "#c7c6cc", "#eeeef0"] },
@@ -67,18 +68,20 @@
       { "name": "caret", "value": "opacity 1 to 0, 1s steps(1) infinite", "purpose": "The caret after the last word of an answer still being written." },
       { "name": "typing-dots", "value": "translateY(-4px) at 30%, 1.2s ease-in-out infinite, each dot 0.15s after the last", "purpose": "The three dots beside what the role is doing, before its first word." },
       { "name": "shimmer", "value": "background-position sweep, 1.4s linear infinite", "purpose": "Loading skeletons; the only gradient in the system." },
-      { "name": "answer-focus", "value": "opacity 0.42, saturate(0.6) over dur-2", "purpose": "Every other cabinet row steps back while the plate holds focus." },
+      { "name": "answer-focus", "value": "saturate(0.35), its card stock brightness(0.8), over dur-2", "purpose": "Every other cabinet row steps back while the plate holds focus." },
       { "name": "reduced-motion", "value": "prefers-reduced-motion: reduce", "purpose": "Card travel, plate turn, blink, caret, typing dots and shimmer stop; transitions collapse to 0.01ms." }
     ],
     "breakpoints": [
       { "name": "room-rail", "value": "1280px" },
       { "name": "stack", "value": "1180px" },
       { "name": "topbar-icons", "value": "1100px" },
-      { "name": "cabinet-fold", "value": "900px" },
+      { "name": "cabinet-fold", "value": "1300px of the cabinet's own width, about a 1710px window" },
+      { "name": "line-pages-menu", "value": "900px" },
       { "name": "single-column", "value": "760px" },
       { "name": "compact", "value": "700px" },
       { "name": "line-bar", "value": "420px" },
-      { "name": "minimum", "value": "320px" }
+      { "name": "minimum", "value": "320px" },
+      { "name": "touch-targets", "value": "pointer: coarse; buttons 44px tall, a link or a switch in a row at least 32px" }
     ]
   },
   "components": [
@@ -128,7 +131,7 @@
       "refersTo": "input",
       "description": "A dialog field sitting back on the ground colour, label above.",
       "html": "<label class='ds-field'><span class='ds-field-label'>What should change</span><input class='ds-input' placeholder='Say what to adjust' /></label>",
-      "css": ".ds-field { display: block; width: 320px; font-family: var(--font, 'Archivo Variable', Archivo, ui-sans-serif, system-ui, sans-serif); } .ds-field-label { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--text-2, #b6b5af); } .ds-input { width: 100%; padding: 8px 10px; background: var(--ground, #151518); border: 1px solid var(--rule-strong, #4a4a53); border-radius: var(--r-2, 5px); color: var(--text, #faf9f6); font: inherit; font-size: 13px; } .ds-input::placeholder { color: var(--text-3, #8e8d95); } .ds-input:hover { border-color: var(--text-3, #8e8d95); } .ds-input:focus, .ds-input:focus-visible { outline: 2px solid var(--focus, #72b6ff); outline-offset: 0; border-color: transparent; }"
+      "css": ".ds-field { display: block; width: 320px; font-family: var(--font, 'Archivo Variable', Archivo, ui-sans-serif, system-ui, sans-serif); } .ds-field-label { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--text-2, #b6b5af); } .ds-input { width: 100%; padding: 8px 10px; background: var(--ground, #151518); border: 1px solid var(--field-edge, #75747e); border-radius: var(--r-2, 5px); color: var(--text, #faf9f6); font: inherit; font-size: 13px; } .ds-input::placeholder { color: var(--text-3, #8e8d95); } .ds-input:hover { border-color: var(--text-3, #8e8d95); } .ds-input:focus, .ds-input:focus-visible { outline: 2px solid var(--focus, #72b6ff); outline-offset: 0; border-color: transparent; }"
     },
     {
       "name": "Top Bar Navigation",
@@ -144,7 +147,7 @@
       "refersTo": "switch",
       "description": "On is the text colour, never gold: gold is kept for a card that is moving.",
       "html": "<label class='ds-pickup'><button class='ds-switch' role='switch' aria-checked='true' data-state='checked'><span class='ds-switch-thumb'></span></button><span>Pickup on</span></label> <label class='ds-pickup'><button class='ds-switch' role='switch' aria-checked='false' data-state='unchecked'><span class='ds-switch-thumb'></span></button><span>Pickup off</span></label>",
-      "css": ".ds-pickup { display: inline-flex; align-items: center; gap: 8px; margin-right: 16px; color: var(--text-3, #8e8d95); font-family: var(--font, 'Archivo Variable', Archivo, ui-sans-serif, system-ui, sans-serif); font-size: 11px; cursor: pointer; } .ds-switch { position: relative; width: 32px; height: 18px; padding: 0; border-radius: 999px; border: 1px solid var(--rule-strong, #4a4a53); background: var(--raised, #26262c); cursor: pointer; transition: background 140ms, border-color 140ms; } .ds-switch:hover { border-color: var(--text-3, #8e8d95); } .ds-switch[data-state='checked'] { background: var(--text, #faf9f6); border-color: var(--text, #faf9f6); } .ds-switch-thumb { display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--text, #faf9f6); transform: translateX(2px); transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-switch[data-state='checked'] .ds-switch-thumb { transform: translateX(16px); background: var(--ground, #151518); } .ds-switch:focus-visible { outline: 2px solid var(--focus, #72b6ff); outline-offset: 2px; }"
+      "css": ".ds-pickup { display: inline-flex; align-items: center; gap: 8px; margin-right: 16px; color: var(--text-3, #8e8d95); font-family: var(--font, 'Archivo Variable', Archivo, ui-sans-serif, system-ui, sans-serif); font-size: 11px; cursor: pointer; } .ds-switch { position: relative; width: 32px; height: 18px; padding: 0; border-radius: 999px; border: 1px solid var(--field-edge, #75747e); background: var(--raised, #26262c); cursor: pointer; transition: background 140ms, border-color 140ms; } .ds-switch:hover { border-color: var(--text-3, #8e8d95); } .ds-switch[data-state='checked'] { background: var(--text, #faf9f6); border-color: var(--text, #faf9f6); } .ds-switch-thumb { display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--text, #faf9f6); transform: translateX(2px); transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-switch[data-state='checked'] .ds-switch-thumb { transform: translateX(16px); background: var(--ground, #151518); } .ds-switch:focus-visible { outline: 2px solid var(--focus, #72b6ff); outline-offset: 2px; }"
     },
     {
       "name": "Kanban Card",
@@ -244,5 +247,5 @@
       "Don't load fonts or icons from another host; Archivo Variable and the icon set are bundled."
     ]
   },
-  "designMdFingerprint": { "algorithm": "sha256", "normalization": "lf-v1", "digest": "3f96d92d6a66027ea2b1bb27b65d28b6a1234d2be4f7177b6ea3ccd090bd0218" }
+  "designMdFingerprint": { "algorithm": "sha256", "normalization": "lf-v1", "digest": "f4280d304fd7386812f01c3bc850dc967c3bdf7cf51eed475b18400f837e176e" }
 }

@@ -39,7 +39,7 @@
   .find {
     height: 32px;
     padding: 0 10px;
-    border: 1px solid var(--rule);
+    border: 1px solid var(--field-edge);
     border-radius: var(--r-2);
     background: var(--cabinet);
     color: var(--text);
