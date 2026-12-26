@@ -186,8 +186,8 @@ test("at 1440px the conversations, the conversation and an opened view stand sid
   await expect(page.getByRole("complementary", { name: "Requirements", exact: true })).toHaveCount(0);
   const requirements = await productView(page, "Requirements");
   await expect(box).toBeVisible();
-  // The conversation is the page's inner landmark, inside the shell's own.
-  const conversation = page.getByRole("main").last();
+  // The conversation is a region of the page, inside the shell's main.
+  const conversation = page.getByRole("region", { name: "Conversation", exact: true });
   const [left, middle, right] = await Promise.all([rail.boundingBox(), conversation.boundingBox(), requirements.boundingBox()]);
   expect(left!.x + left!.width).toBeLessThanOrEqual(middle!.x + 1);
   expect(middle!.x + middle!.width).toBeLessThanOrEqual(right!.x + 1);

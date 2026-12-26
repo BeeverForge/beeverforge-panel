@@ -38,6 +38,8 @@
     text-rendering: optimizeLegibility;
     font-variant-numeric: tabular-nums;
     scrollbar-color: var(--slot) transparent;
+    /* What the keyboard moves to is scrolled clear of the top bar, which stays over the page. */
+    scroll-padding-top: calc(var(--topbar) + 8px);
   }
   body {
     min-height: 100dvh;
@@ -51,6 +53,11 @@
     outline: 2px solid var(--focus);
     outline-offset: 2px;
     border-radius: var(--r-1);
+  }
+  /* A heading holds focus only for the page just opened to be read from it (arrival.ts): nothing in it
+     is pressed, so it draws no ring. */
+  h1:focus {
+    outline: none;
   }
   a {
     color: var(--link);

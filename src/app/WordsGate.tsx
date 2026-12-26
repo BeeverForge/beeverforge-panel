@@ -1,5 +1,5 @@
 // Nothing is drawn until the server's words are read: the panel keeps no copy to fall back to.
-import { useEffect, useState, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Refusal } from "../api/http";
 import { q } from "../api/queries";
@@ -20,7 +20,8 @@ export function WordsGate({ children }: { children: ReactNode }) {
     },
   });
   const brand = read.data?.brand;
-  useEffect(() => {
+  // Before the page's own title (`usePageTitle`), which is set in an effect and puts the page first.
+  useLayoutEffect(() => {
     if (brand) document.title = brand;
   }, [brand]);
 

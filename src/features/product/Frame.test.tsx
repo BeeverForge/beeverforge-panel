@@ -67,7 +67,7 @@ function open(card?: string) {
 const view = (name: string | RegExp) => within(screen.getByRole("navigation", { name: "The product" })).getByRole("button", { name: typeof name === "string" ? new RegExp(`^${name}( \\d|$)`) : name });
 const panel = () => screen.queryByRole("complementary", { name: /^(For you|Requirements|Cards|Documents|System)$/ });
 const handle = () => screen.getByRole("separator", { name: "Resize the panel" });
-const conversation = () => screen.getByRole("main");
+const conversation = () => screen.getByRole("region", { name: "Conversation" });
 
 const matchMedia = window.matchMedia;
 const clientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");

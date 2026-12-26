@@ -34,8 +34,13 @@ export function Dialog({ open, onOpenChange, title, description, children, varia
           className={variant === "drawer" ? s.drawer : s.dialog}
           data-fill={fill || undefined}
           style={width && !fill ? { width: `min(${width}px, calc(100vw - 24px))` } : undefined}
-          onOpenAutoFocus={() => {
+          onOpenAutoFocus={(e) => {
             opener.current = rememberOpener();
+            // A form opens on the field it is for, marked `data-opens-here`; else Radix takes the first control.
+            const first = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>("[data-opens-here]");
+            if (!first) return;
+            e.preventDefault();
+            first.focus();
           }}
           onCloseAutoFocus={(e) => {
             const back = opener.current;

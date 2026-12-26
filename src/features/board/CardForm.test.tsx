@@ -101,6 +101,11 @@ afterEach(() => {
   client.clear();
 });
 
+it("opens on the title, which is what is written first", async () => {
+  open();
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Title")));
+});
+
 describe("opening a card and saving it unchanged", () => {
   it.each(Object.entries(CARDS))(
     "sends the body it had: %s",

@@ -159,7 +159,7 @@ describe("a file on its way", () => {
 describe("dropping and pasting", () => {
   it("shows the conversation takes files while they are held over it", async () => {
     open({ session: "s1" });
-    const chat = (await screen.findByLabelText(/^Message /)).closest("main")!;
+    const chat = (await screen.findByLabelText(/^Message /)).closest("section")!;
     fireEvent.dragOver(chat, { dataTransfer: { types: ["Files"], files: [] } });
     expect(chat.getAttribute("data-dropping")).toBe("true");
     fireEvent.drop(chat, { dataTransfer: { types: ["Files"], files: [file("dropped.txt")] } });

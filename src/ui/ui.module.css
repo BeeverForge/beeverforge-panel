@@ -164,6 +164,10 @@
     background: var(--alarm-wash);
     color: var(--text);
   }
+  /* A link inside a sentence is told from it by more than its colour. */
+  .note a {
+    text-decoration: underline;
+  }
   .note svg {
     flex: none;
     margin-top: 1px;
