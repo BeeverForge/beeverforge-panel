@@ -117,6 +117,7 @@ What a run does:
 1. **It plans.**
    - Nothing merged since the last release but the release's own pull requests: the run ends
      green and says so. A candidate declared on `main`: it waits for the final.
+     [Releases frozen](#freezing-releases): it ends green and says so.
    - `main` declares a final version that has no tag, which a release stopped after its version
      pull request merged leaves: it stops, and says so ([By hand](#by-hand) finishes it).
    - Otherwise the version is the next patch of the last final tag, and `main`'s CI has to be
@@ -162,6 +163,46 @@ stays open.
 **It does not lock `main`.** A pull request that merges after the version pull request is not in
 that night's release. Which release the core's compose file names stays the core's maintainers'
 decision.
+
+## Freezing releases
+
+**One switch stops every release, whoever starts it**: the tag ruleset `release freeze`, which
+forbids creating a `v*` tag and which nobody bypasses, admins included. It is kept disabled, and
+then it changes nothing. Switching off the workflow `nightly release` is not a freeze: it stops the
+night alone, and a release manager who does not know still tags by hand.
+
+**To freeze, or to lift it**, an admin changes the ruleset in Settings → Rules → Rulesets, or with
+`active` to freeze and `disabled` to lift:
+
+```bash
+id=$(gh api "repos/BeeverForge/beeverforge-panel/rulesets?targets=tag" \
+  --jq '.[] | select(.name == "release freeze") | .id')
+gh api -X PUT "repos/BeeverForge/beeverforge-panel/rulesets/$id" -f enforcement=active
+```
+
+Tell the release managers when you do: by hand, all they would see is GitHub refusing the tag. The
+core has a ruleset of the same name, and each repository is frozen on its own.
+
+**While releases are frozen:**
+
+- **A run ends green and releases nothing**, whoever started it, and says why. It has taken its
+  night: a freeze lifted in the morning releases nothing by itself that day, and the next night
+  releases what `main` carries then. To release before it, start the workflow by hand.
+- **A release already on its way stops** just before its version pull request opens, or just before
+  it merges. A pull request that is open stays open, and the next run takes it up again.
+- **A tag pushed by hand is refused**, a candidate's too.
+
+`scripts/nightly-release.ts` reads the ruleset before it writes anything. When it cannot read it,
+or finds none of that name, the release stops and says so: neither is read as "not frozen".
+
+**What a freeze does not stop:** a tag that was pushed before it, which `release.yml` goes on to
+publish; and an admin who disables it. It stops a release made by mistake, or without knowing.
+
+**Enabled between the merge of a version pull request and its tag**, it leaves `main` declaring a
+final version that has no tag. Every night then fails on that version, frozen or not, and says so in
+the issue `The nightly release did not start` without naming the freeze. Lift it, then finish that
+release [by hand](#by-hand) from step 3: until it is lifted the tag is refused. Or revert the
+version pull request, and the nights end green again.
 
 ## By hand
 
@@ -229,10 +270,13 @@ the two builds can differ. The `arm64` image is not tested.
 
 ## One-time setup (done once, by an admin)
 
-- **Two tag rulesets on `v*`:**
+- **Three tag rulesets on `v*`:**
   - `release tag creation` forbids creating a tag, and lets three actors through: the admin role,
     the team `release-managers`, and the release App.
   - `release tags are frozen` forbids updating and deleting one, with no bypass at all.
+  - `release freeze` forbids creating one, with no bypass at all, and is kept **disabled**: enabled,
+    it stops every release ([Freezing releases](#freezing-releases)). Keep its name: the nightly
+    release finds it by name, and stops when there is none.
 - **The release App**, `beeverforge-release`, installed on this repository as well as on the core's
   (an organisation owner installs it). It is the actor the nightly workflow writes as, with
   `contents: write`, `pull requests: write`, `actions: write`, and `checks` and `commit statuses`
