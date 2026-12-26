@@ -1,8 +1,8 @@
 // The panel as its image serves it (BeeverForge/beeverforge-panel#8): the Content-Security-Policy
 // is in force in a real browser, and the production build holds under it.
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
-import { simSpeed, simStage } from "./sim";
+import { expect } from "../test";
+import { test } from "./stage";
 
 test.skip(!process.env.PANEL_IMAGE, "runs against the panel's image: PANEL_IMAGE names it");
 
@@ -134,19 +134,20 @@ test("a dialog holds the page still behind it, under the policy", async ({ page 
   expect(await refused(page)).toEqual([]);
 });
 
-test("a card whose line changes animates under the policy", async ({ page }) => {
-  const speed = await simSpeed();
-  try {
-    await simSpeed(1);
-    await simStage("atlas-docs", "merge_human");
-    await watch(page);
-    await page.goto("/");
-    // The layout animation writes a rule for the line that is leaving, each time one does.
-    const leaving = async () => (await inserted(page)).filter((style) => style.css.includes("data-motion-pop-id"));
-    await expect.poll(async () => (await leaving()).length, { timeout: 45_000 }).toBeGreaterThan(0);
-    expect((await leaving()).filter((style) => !style.nonce || !style.applied)).toEqual([]);
-    expect(await refused(page)).toEqual([]);
-  } finally {
-    await simSpeed(speed);
-  }
+// The card is paused while the page opens, so its line is on the page until the Retry changes it: the
+// layout animation writes a rule for a line that leaves, and none for one the page never drew.
+test("a card whose line changes animates under the policy", async ({ page, request, stage }) => {
+  const project = "atlas-docs";
+  const card = await stage({ project, title: `Animated ${Date.now()}`, outcome: "pauses" });
+  await expect.poll(async () => card.state(), { timeout: 60_000 }).toBe("paused");
+  await watch(page);
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Production lines" }).getByRole("article", { name: new RegExp(`^#${card.issue} `) }).getByText(/retries by itself/)).toBeVisible();
+  const retry = await request.post(`/api/temporal/act/${project}/${card.issue}`, { data: { action: "resume" } });
+  expect(retry.ok(), await retry.text()).toBe(true);
+  const leaving = async () => (await inserted(page)).filter((style) => style.css.includes("data-motion-pop-id"));
+  await expect.poll(async () => (await leaving()).length, { timeout: 45_000 }).toBeGreaterThan(0);
+  await expect.poll(async () => card.state(), { timeout: 60_000 }).toBe("awaiting_your_merge");
+  expect((await leaving()).filter((style) => !style.nonce || !style.applied)).toEqual([]);
+  expect(await refused(page)).toEqual([]);
 });

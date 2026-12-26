@@ -50,11 +50,11 @@ included, so the browser talks to one origin as it does through [the image](IMAG
 
 Everything in the seed is invented: no customer, no real code.
 
-The browser tests are moving from the simulator to the stage
-([#22](https://github.com/BeeverForge/beeverforge-panel/issues/22)), and there are two suites
-meanwhile. The directory a spec is in says which one runs it: the specs of `e2e/stage/` run on the
-stage, the others of `e2e/` on the simulator, and none on both.
-[stage/README.md](../stage/README.md#moving-a-spec-here) says how to move one.
+The browser tests have moved from the simulator to the stage
+([#22](https://github.com/BeeverForge/beeverforge-panel/issues/22)). The directory a spec is in says
+which suite runs it: the specs of `e2e/stage/` run on the stage, and any other of `e2e/` on the
+simulator. None is left there: until that suite is removed, CI's `e2e` and `image` jobs start
+everything it needs and run no browser test.
 
 The test bed is tooling for now, as the core's ADR-0059 D8 decided: once every browser test runs
 against the real API and a real engine, the rig, its seed and the simulator are removed with `panel.html`
@@ -123,10 +123,11 @@ part. The initial JavaScript budget includes the entry and all its static import
 ```bash
 npm run typecheck && npm run lint
 npm test                # unit: the stream merge, a job's place on the line, no copied words
-npm run e2e             # end to end against the simulator: the live floor, the product room, phone
-                        # widths (needs `npm start`)
+npm run e2e             # end to end against the simulator: no spec is left there, so Playwright
+                        # answers "No tests found"
 npm run e2e:stage       # end to end on the stage: a job from its card to its merge, every answer a
-                        # person gives, the board, axe accessibility (Linux, or WSL; starts the stage)
+                        # person gives, the floor, the board, phone widths, axe accessibility (Linux,
+                        # or WSL; starts the stage)
 npm run test:image      # needs Docker: builds the image and asks a container of it
 npm run build           # the production bundle in dist/, with its THIRD-PARTY-NOTICES
 npm run budget          # check the initial JavaScript after building
@@ -135,8 +136,9 @@ npm run audit:policy    # no high or critical advisory without a reviewed except
 npm run licences        # every package's licence is compatible with Apache-2.0 (scripts/licence-reviews.json)
 ```
 
-`PANEL_IMAGE=<tag> node scripts/ci-e2e.mjs` runs the whole browser suite through an image, with the
-simulator as its core.
+`PANEL_IMAGE=<tag> node scripts/ci-e2e.mjs` runs the simulator's suite through an image, and
+`PANEL_IMAGE=<tag> node scripts/ci-stage.mjs` the stage's. `e2e/stage/image.spec.ts`, which holds the
+image's Content-Security-Policy in a browser, runs only with it.
 
 ## The README's pictures
 

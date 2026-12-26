@@ -5,6 +5,7 @@
 // PANEL_IMAGE=<tag> serves the panel from that image instead of Vite's preview, with the simulator
 // as its core, so the suite meets the panel as a deployment serves it.
 import { spawn, spawnSync } from "node:child_process";
+import { readdirSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 
 const node = process.execPath;
@@ -77,7 +78,11 @@ try {
   // Through the panel to its core: the page alone would answer before the core could be reached.
   await ready(image ? "panel image" : "production panel", `${env.PANEL_URL}/api/v1/projects`, panel);
   // Any argument this script was given goes to `playwright test`: specs, a reporter, a filter.
-  await run("Playwright", ["node_modules/@playwright/test/cli.js", "test", ...process.argv.slice(2)]);
+  // Every spec has moved to e2e/stage/ (#22), and Playwright fails a suite with no test. An empty one
+  // passes until the suite goes with the simulator (#21); with a spec in e2e/, a run that matches none fails.
+  const empty = !readdirSync("e2e").some((file) => file.endsWith(".spec.ts"));
+  if (empty) console.log("No spec is left on the simulator: this run starts everything and tests nothing.");
+  await run("Playwright", ["node_modules/@playwright/test/cli.js", "test", ...(empty ? ["--pass-with-no-tests"] : []), ...process.argv.slice(2)]);
 } catch (error) {
   console.error(error);
   process.exitCode = 1;

@@ -1,5 +1,5 @@
 import { type Page } from "@playwright/test";
-import { expect, test } from "./test";
+import { expect, test } from "../test";
 
 // BeeverForge/beeverforge-panel#14: what the core's guards held the floor's header in `panel.html` to,
 // held here against the running panel: what needs a person is on the page, the floor is one statement
@@ -61,7 +61,7 @@ test("a cause behind the floor's verdict is said under it, in the server's words
 // The core's tests/test_the_two_halves_agree_on_which_code_they_run.py, its banner: a proven split is
 // said on every view, naming the half that differs even when the page has never heard of its role,
 // and any other answer says nothing. Each half's build time and the commands that fix it are held by
-// src/app/FloorBar.test.tsx and e2e/verdict.spec.ts (#81).
+// src/app/FloorBar.test.tsx and e2e/stage/verdict.spec.ts (#81).
 test("a split build is said on every view, naming the other half", async ({ page }) => {
   await engineSays(page, { connected: true, jobs: [], build: { agree: false, stamp: "a1b2c3d", others: { "ledger-sync": { stamp: "e4f5a6b" } } } });
   for (const path of ["/", "/p/harbour-ledger/board", "/p/harbour-ledger/logs"]) {

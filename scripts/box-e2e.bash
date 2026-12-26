@@ -5,7 +5,7 @@
 # so a second run in the same container starts cleanly.
 #
 #   bash scripts/box-e2e.bash                     the whole suite
-#   bash scripts/box-e2e.bash e2e/nav.spec.ts     only the specs given (any `playwright test` argument)
+#   bash scripts/box-e2e.bash e2e/<name>.spec.ts  only the specs given (any `playwright test` argument)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 

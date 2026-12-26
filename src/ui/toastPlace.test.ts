@@ -1,6 +1,6 @@
 // BeeverForge/beeverforge-panel#286. Where the toasts stand beside the panel's own overlays, at the
 // widths a person opens the panel at. The overlays' columns are the ones dialog.module.css,
-// palette.module.css and Drop.tsx lay out; e2e/toasts.spec.ts reads the same thing in a browser.
+// palette.module.css and Drop.tsx lay out; e2e/stage/toasts.spec.ts reads the same thing in a browser.
 import { describe, expect, it } from "vitest";
 import { EDGE, GAP, placeToasts, type Span } from "./toastPlace";
 
