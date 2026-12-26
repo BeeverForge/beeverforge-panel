@@ -56,9 +56,10 @@ or writes a version. The release does not wait for the comparison or for Teams.
    before deciding whether to implement enforcement. No change to core is part of this test.
 
 Missing, conflicting, stale or uncertain evidence calls for review, including PRs reviewed
-before activation. Otherwise the highest impact wins. Stable versions increment major for
-breaking changes, minor for new compatible capabilities and patch for fixes. During 0.x,
-compatible changes increment patch unless a maintainer marks a feature as a milestone.
+before activation and PRs merged since the Opus review was switched off. Otherwise the highest
+impact wins. Stable versions increment major for breaking changes, minor for new compatible
+capabilities and patch for fixes. During 0.x, compatible changes increment patch unless a
+maintainer marks a feature as a milestone.
 A milestone or breaking change increments minor. A breaking change always simulates a
 release-manager approval. The pilot never proposes 1.0.0. Only internal changes suggest
 skipping publication. An active candidate still holds the release.
@@ -126,14 +127,10 @@ What a run does:
 2. **The version pull request**, `The package declares x.y.z`, from `version/x.y.z` to `main`, as
    the release App: `package.json` and `package-lock.json`, the version alone. Its description
    names [#218](https://github.com/BeeverForge/beeverforge-panel/issues/218), what a release's pull
-   request may contain, with a closing word. **The review checks it against #218 by its contents,
-   without the model** (#349): `scripts/nightly-release.ts own` reads its commits, and anything
-   but the version, written as `declare` writes it, is "changes requested", naming each file.
-   Asked of the model, that review stopped two nights on a pull request the release had written
-   itself: on 2026-12-13 it was "inconclusive" for #328 because CI had not finished on the head,
-   and on 2026-12-15 the model could not be reached for #347. The development version's pull
-   request is checked the same way. It merges when every check of its head passed and the review
-   passed, and never otherwise:
+   request may contain, with a closing word. **The BVL reviews it against #218 as it does any pull
+   request** ([Semantic review](../CONTRIBUTING.md#semantic-review)), and so it does the development
+   version's. It merges when every check of its head passed and the review passed, and never
+   otherwise:
    - a check that fails is run again once, and a second failure stops the release;
    - the review not passing stops the release;
    - `main` moving while it is checked stops the merge, so the commit tagged is the tree every
@@ -147,9 +144,9 @@ What a run does:
 Every result is written in the release's tracking issue, `Release x.y.z`.
 
 **Why three steps for each pull request.** The App's token lasts one hour, and a pull request's
-checks here can last longer: CI runs the browser suite on Windows, and the review starts when CI
-ends. So an App token is made just before the pull request is opened and just before it is
-merged, and the wait between them reads with the workflow's own token. Neither of those two can be
+checks here can last longer: CI runs the browser suite on Windows, and the review starts when CI's
+`check` passed. So an App token is made just before the pull request is opened and just before it
+is merged, and the wait between them reads with the workflow's own token. Neither of those two can be
 the workflow's own token: a pull request it opens starts no CI, and a merge it makes starts no CI
 on `main`, which the next night's plan would then find missing.
 
@@ -241,9 +238,10 @@ the two builds can differ. The `arm64` image is not tested.
   `contents: write`, `pull requests: write`, `actions: write`, and `checks` and `commit statuses`
   read. It is a bypass actor of `release tag creation` and of no other ruleset: its pull requests
   merge under `main`'s rules like anybody's.
-  The review knows its bot by name: `RELEASE_APP` in `.github/workflows/opus-semantic-review.yml`
-  is `beeverforge-release[bot]`, and a pull request of that bot from a `version/…` branch into
-  `main` is checked by its contents (#349).
+- **The BVL's App**, `bvl-beeverforge`, installed on this repository by an organisation owner, with
+  its reviewer in **Gate** mode and the check named `BVL review`: `REVIEW` and `REVIEW_APP` in
+  `scripts/nightly-release.ts` are those two names, and the release waits for that check from that
+  App alone.
 - **The environment `release`**, deployed from `main` only, holds the App's id as the variable
   `RELEASE_APP_ID` and its private key as the secret `RELEASE_APP_PRIVATE_KEY`. A workflow on
   another branch cannot read the key.

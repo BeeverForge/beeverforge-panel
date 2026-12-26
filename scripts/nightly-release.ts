@@ -25,10 +25,10 @@
 //
 // WHY `open`, `wait` AND `merge` ARE THREE COMMANDS where the core has one. The release App's token
 // lasts one hour, and a pull request's checks here can last longer: CI runs the browser suite on
-// Windows, and the Opus review starts when CI ends. So the workflow waits with its own token, and
-// makes an App token just before opening and just before merging. Neither can be the workflow's own
-// token: a pull request it opens starts no CI, and a merge it makes starts no CI on `main`, which
-// the next night's plan then finds missing.
+// Windows, and the review starts when CI's `check` passed. So the workflow waits with its own
+// token, and makes an App token just before opening and just before merging. Neither can be the
+// workflow's own token: a pull request it opens starts no CI, and a merge it makes starts no CI on
+// `main`, which the next night's plan then finds missing.
 //
 // A COMMAND THAT STOPS SAYS WHY TWICE: as an error in the run's log, and as the step's output
 // `stopped`, which the workflow writes in an issue. A red run alone says that a night did not
@@ -71,8 +71,10 @@ export const PLAN_STEP = "is there a release, and which";
 export const CI_WORKFLOW = "ci.yml";
 export const RELEASE_WORKFLOW = "release.yml";
 
-/** The status `main`'s ruleset requires, which `.github/workflows/opus-semantic-review.yml` writes. */
-export const REVIEW = "opus/semantic-review";
+/** The check `main`'s ruleset requires from the BeeverForge Verification Lab (BVL), and the GitHub App
+ *  that writes it: a check of that name from anybody else is not the review. */
+export const REVIEW = "BVL review";
+export const REVIEW_APP = "bvl-beeverforge";
 /** The check a release's pull request waits for BY NAME, so it is not called green before CI has
  *  started: `ci.yml`'s `check`, which passes only when every job of CI did. */
 export const EXPECTED: readonly string[] = ["check"];
@@ -495,12 +497,7 @@ export interface CheckRun {
   conclusion?: string | null;
   started_at?: string | null;
   details_url?: string | null;
-}
-export interface CommitStatus {
-  id?: number;
-  context?: string;
-  state?: string;
-  created_at?: string;
+  app?: { slug?: string } | null;
 }
 export interface Checks {
   state: "waiting" | "green" | "red" | "refused";
@@ -511,7 +508,7 @@ export interface Checks {
 const later = (a: { started_at?: string | null; id: number }, b: { started_at?: string | null; id: number }) =>
   (a.started_at ?? "") > (b.started_at ?? "") || ((a.started_at ?? "") === (b.started_at ?? "") && a.id > b.id);
 
-/** Whether a release's pull request may merge, from its head's check runs and statuses.
+/** Whether a release's pull request may merge, from its head's check runs.
  *
  *  MORE THAN THE RULESET ASKS. `main` requires `check` and the review; a release also waits for
  *  every other check of its head, and for `EXPECTED` to exist before anything is called green.
@@ -519,26 +516,30 @@ const later = (a: { started_at?: string | null; id: number }, b: { started_at?: 
  *  THE LATEST RUN OF A NAME IS THE ONE READ: a check run again is listed twice.
  *
  *  `red` IS SAID ONLY WHEN NOTHING IS RUNNING, because a run still going cannot be run again, and
- *  `refused` at once: the review reads a head once. It publishes `failure` for changes requested,
- *  for an inconclusive review and for one that could not finish, and the release stops on each. */
-export function checks(checkRuns: CheckRun[], statuses: CommitStatus[]): Checks {
+ *  `refused` at once: the review reads a head once. It ends as `failure` for changes requested and as
+ *  `action_required` for an inconclusive review and for one that could not finish, and the release
+ *  stops on each. `cancelled` is a review that a newer one of the same head replaced, so it is waited
+ *  for. ONLY `success` IS A PASS: a review that was skipped, or that only comments, read nothing that
+ *  lets a release through. */
+export function checks(checkRuns: CheckRun[]): Checks {
   const latest = new Map<string, CheckRun>();
+  let review: CheckRun | undefined;
   for (const run of checkRuns) {
+    if (run.name === REVIEW) {
+      if (run.app?.slug === REVIEW_APP && (!review || later(run, review))) review = run;
+      continue;
+    }
     const held = latest.get(run.name);
     if (!held || later(run, held)) latest.set(run.name, run);
   }
-  const reviews = statuses
-    .filter((status) => status.context === REVIEW)
-    .map((status) => ({ ...status, started_at: status.created_at ?? "", id: status.id ?? 0 }))
-    .sort((a, b) => (later(a, b) ? 1 : later(b, a) ? -1 : 0));
-  const review = reviews.at(-1)?.state ?? "";
-  if (review === "failure" || review === "error") return { state: "refused", names: [REVIEW], failed: [] };
+  const verdict = review?.status === "completed" ? (review.conclusion ?? "") : "";
+  if (verdict && verdict !== "success" && verdict !== "cancelled") return { state: "refused", names: [REVIEW], failed: [] };
   const unfinished = [...latest].filter(([, run]) => run.status !== "completed").map(([name]) => name).sort();
   unfinished.push(...EXPECTED.filter((name) => !latest.has(name)));
   if (unfinished.length) return { state: "waiting", names: unfinished, failed: [] };
   const red = [...latest].filter(([, run]) => !PASSED.includes(run.conclusion ?? ""));
   if (red.length) return { state: "red", names: red.map(([name]) => name).sort(), failed: red.map(([, run]) => run.id).sort((a, b) => a - b) };
-  if (review !== "success") return { state: "waiting", names: [REVIEW], failed: [] };
+  if (verdict !== "success") return { state: "waiting", names: [REVIEW], failed: [] };
   return { state: "green", names: [], failed: [] };
 }
 
@@ -730,8 +731,7 @@ export function open(
 
 function headChecks(run: Run, repo: string, head: string): { runs: CheckRun[]; seen: Checks } {
   const runs = api<{ check_runs: CheckRun[] }>(run, `repos/${repo}/commits/${head}/check-runs?per_page=100`).check_runs;
-  const statuses = api<CommitStatus[]>(run, `repos/${repo}/commits/${head}/statuses?per_page=100`);
-  return { runs, seen: checks(runs, statuses) };
+  return { runs, seen: checks(runs) };
 }
 
 /** Wait until every check of a release's pull request passed and the review did. Read with the
