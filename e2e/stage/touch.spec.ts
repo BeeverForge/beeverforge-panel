@@ -154,7 +154,9 @@ test("the pickup switch keeps its thumb inside its track, on and off", async ({ 
 });
 
 test("an address of no page says so in a heading, with a way back that reads as a link", async ({ page }) => {
-  await page.goto("/nowhere");
+  // One the image hands to the panel, as it does everything under a card, and the panel has no page for. An
+  // address the image does not know is the core's to answer.
+  await page.goto("/p/harbour-ledger/card/1/nowhere");
   await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to the floor" })).toHaveCSS("text-decoration-line", "underline");
 });
