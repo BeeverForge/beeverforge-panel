@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import {
@@ -14,6 +15,7 @@ import {
   CRONS,
   ENVIRONMENT,
   EXPECTED,
+  FREEZE,
   MANAGERS,
   MOVED,
   Moved,
@@ -34,6 +36,7 @@ import {
   commandWith,
   declare,
   due,
+  frozen,
   go,
   lastFinal,
   main,
@@ -50,6 +53,7 @@ import {
   published,
   rerunGo,
   tonight,
+  unlessFrozen,
   verdict,
   waitGreen,
   wentPast,
@@ -80,6 +84,16 @@ function scripted(rules: [string | RegExp, string | Error | ((command: string[])
 
 const at = (iso: string) => new Date(iso);
 const json = (value: unknown) => JSON.stringify(value);
+
+/** The tag rulesets as GitHub lists them. `null`: `release freeze` is not among them. */
+const rulesets = (enforcement: string | null, name = FREEZE) =>
+  json([
+    ...(enforcement === null ? [] : [{ name, target: "tag", enforcement }]),
+    { name: "release tag creation", target: "tag", enforcement: "active" },
+    { name: "release tags are frozen", target: "tag", enforcement: "active" },
+  ]);
+const RULESETS = `gh api repos/${REPO}/rulesets?targets=tag&per_page=100`;
+const thawed: [string, string] = [RULESETS, rulesets("disabled")];
 
 const folders: string[] = [];
 afterEach(() => {
@@ -459,6 +473,45 @@ describe("the plan", () => {
   });
 });
 
+describe("the freeze", () => {
+  const asked = (answer: string | Error) => frozen({ repo: REPO, run: scripted([[RULESETS, answer]]).run });
+  const found = plan("0.1.1", ["v0.1.1"], [{ sha: "a1", author: "Ana", subject: "The floor (#300)" }]);
+
+  it("is on while the ruleset is enabled, and only then", () => {
+    expect(asked(rulesets("active"))).toContain("releases are frozen: the ruleset `release freeze` is enabled");
+    // the two other tag rulesets are always enabled, and freeze nothing
+    expect(asked(rulesets("disabled"))).toBe("");
+    expect(asked(rulesets("evaluate"))).toBe("");
+  });
+
+  it.each([
+    [rulesets(null), /no tag ruleset `release freeze`/],
+    [rulesets("active", "Release freeze (old)"), /no tag ruleset `release freeze`/],
+    [rulesets("paused"), /is `paused`, which this script does not know/],
+    [json([{ name: FREEZE, target: "tag" }]), /is `nothing`, which this script does not know/],
+    ["not json", /could not be read/],
+    [json({ message: "Not Found" }), /could not be read/],
+    ["null", /could not be read/],
+    [new Stop("`gh api` failed in 4 tries: unexpected EOF"), /could not be read .*unexpected EOF/],
+  ])("stops the release on what it does not know, never reading it as off: %s", (answer, why) => {
+    expect(() => asked(answer)).toThrow(Stop);
+    expect(() => asked(answer)).toThrow(why);
+  });
+
+  it("makes a run release nothing, and say why, without failing it", () => {
+    const held = unlessFrozen(found, { repo: REPO, run: scripted([[RULESETS, rulesets("active")]]).run });
+    expect(held).toEqual({ release: false, reason: expect.stringContaining("releases are frozen"), version: "", previous: "v0.1.1", tag: "" });
+  });
+
+  it("changes nothing while it is off, and is not asked when there is nothing to release", () => {
+    expect(unlessFrozen(found, { repo: REPO, run: scripted([thawed]).run })).toEqual(found);
+    const quiet = plan("0.1.2-dev.0", ["v0.1.1"], []);
+    const { run, calls } = scripted([]);
+    expect(unlessFrozen(quiet, { repo: REPO, run })).toEqual(quiet);
+    expect(calls).toEqual([]);
+  });
+});
+
 // ── the version ──────────────────────────────────────────────────────────────────────────────────
 
 describe("the version", () => {
@@ -630,9 +683,19 @@ describe("merging", () => {
     [/check-runs/, json({ check_runs: [...everything(), reviewed("success")] })],
   ] as [RegExp, string][];
 
+  it.each([
+    [rulesets("active"), /releases are frozen.*#7 is not merged/],
+    [rulesets(null), /no tag ruleset/],
+  ])("merges nothing when releases were frozen while a version that is tagged next was checked", (answer, why) => {
+    const { run, lines } = scripted([...green, [RULESETS, answer]]);
+    expect(() => merge(7, "head1", { repo: REPO, base: "base1", run })).toThrow(why);
+    expect(lines().some((line) => line.includes("/merge"))).toBe(false);
+  });
+
   it("merges the head by squash, titled as the pull request, when main is where it was built", () => {
     const { run, calls } = scripted([
       ...green,
+      thawed,
       [`gh api repos/${REPO}/git/ref/heads/main`, json({ object: { sha: "base1" } })],
       [`gh api repos/${REPO}/pulls/7/merge`, json({ sha: "merged1" })],
       [`gh api repos/${REPO}/pulls/7`, json({ title: "The package declares 0.1.1" })],
@@ -642,15 +705,15 @@ describe("merging", () => {
   });
 
   it("merges nothing when main moved under a version that is tagged next", () => {
-    const { run, lines } = scripted([...green, [`gh api repos/${REPO}/git/ref/heads/main`, json({ object: { sha: "base2" } })]]);
+    const { run, lines } = scripted([...green, thawed, [`gh api repos/${REPO}/git/ref/heads/main`, json({ object: { sha: "base2" } })]]);
     expect(() => merge(7, "head1", { repo: REPO, base: "base1", run })).toThrow(Moved);
     expect(lines().some((line) => line.includes("/merge"))).toBe(false);
   });
 
-  it("does not ask where main is for a development version", () => {
+  it("does not ask where main is for a development version, nor whether releases are frozen", () => {
     const { run, lines } = scripted([...green, [`gh api repos/${REPO}/pulls/7/merge`, json({ sha: "merged1" })], [`gh api repos/${REPO}/pulls/7`, json({ title: "t" })]]);
     merge(7, "head1", { repo: REPO, run });
-    expect(lines().some((line) => line.includes("heads/main"))).toBe(false);
+    expect(lines().some((line) => line.includes("heads/main") || line.includes("rulesets"))).toBe(false);
   });
 
   it("merges nothing that is not green any more", () => {
@@ -660,8 +723,9 @@ describe("merging", () => {
 });
 
 describe("opening", () => {
-  const git = (root: string, declared: string) =>
+  const git = (root: string, declared: string, freeze: string = rulesets("disabled")) =>
     scripted([
+      [RULESETS, freeze],
       ["gh api /users/beeverforge-release[bot]", json({ id: 99 })],
       ["git rev-parse origin/main", "base1\n"],
       ["git rev-parse HEAD", "head1\n"],
@@ -690,6 +754,7 @@ describe("opening", () => {
   it("brings a pull request a stopped run left up to date", () => {
     const root = folder();
     const { run, lines } = scripted([
+      thawed,
       ["git rev-parse origin/main", "base1\n"],
       ["git rev-parse HEAD", "head2\n"],
       ["git checkout", () => (packageAt(root, "0.1.0"), "")],
@@ -699,6 +764,19 @@ describe("opening", () => {
     ]);
     expect(open("0.1.1", { repo: REPO, root, run }).number).toBe(12);
     expect(lines().some((line) => line.startsWith(`gh api repos/${REPO}/pulls -f`))).toBe(false);
+  });
+
+  it("opens nothing when releases were frozen since the plan, and touches no branch", () => {
+    const { run, lines } = git(folder(), "0.1.0", rulesets("active"));
+    expect(() => open("0.1.1", { repo: REPO, run })).toThrow(/releases are frozen.*pull request of 0\.1\.1 is not opened/);
+    expect(lines()).toEqual([RULESETS]);
+  });
+
+  it("opens the next development version while releases are frozen: its release is out already", () => {
+    const root = folder();
+    const { run, lines } = git(root, "0.1.1", rulesets("active"));
+    expect(open("0.1.2-dev.0", { repo: REPO, root, run }).number).toBe(12);
+    expect(lines()).not.toContain(RULESETS);
   });
 
   it("opens nothing when main declares that version already", () => {
@@ -798,6 +876,24 @@ describe("the command line", () => {
 
   it("asks GitHub nothing without a repository", () => {
     expect(main(["ci", "abc"], {})).toBe(1);
+  });
+
+  // `gh` and `git` are shell scripts here, which Windows does not run.
+  it.skipIf(process.platform === "win32").each([
+    ["active", 0, /^release=false\nversion=\ntag=\nprevious=v0\.1\.0\nreason=releases are frozen/],
+    ["disabled", 0, /^release=true\nversion=0\.1\.1\ntag=v0\.1\.1\n/],
+    [null, 1, /^$/],
+  ])("plans with the freeze as GitHub says it: %s", (enforcement, code, printed) => {
+    const root = folder();
+    packageAt(root, "0.1.1-dev.0");
+    const answer = join(root, "rulesets.json");
+    writeFileSync(answer, rulesets(enforcement));
+    writeFileSync(join(root, "gh"), `#!/bin/sh\n[ "gh $*" = "${RULESETS}" ] && exec cat "${answer}"\nexit 64\n`, { mode: 0o755 });
+    writeFileSync(join(root, "git"), `#!/bin/sh\nif [ "$1" = tag ]; then echo v0.1.0; else printf 'a1\\tAna\\tThe floor (#1)\\n'; fi\n`, { mode: 0o755 });
+    const script = fileURLToPath(new URL("./nightly-release.ts", import.meta.url));
+    const done = spawnSync(process.execPath, [script, "plan"], { cwd: root, encoding: "utf8", env: { ...process.env, PATH: `${root}:${process.env.PATH}`, GITHUB_REPOSITORY: REPO, GITHUB_OUTPUT: "" } });
+    expect(done.status, done.stderr).toBe(code);
+    expect(done.stdout).toMatch(printed);
   });
 
   it("knows no command it does not list", () => {

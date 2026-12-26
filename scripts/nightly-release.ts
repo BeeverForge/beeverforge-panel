@@ -6,7 +6,8 @@
 // one `run` a test replaces:
 //
 //   due        does this run take tonight: the night's first after 02:00 in Lisbon, or a person's
-//   plan       is there a release, which version, and since which release
+//   plan       is there a release, which version, and since which release: none while the ruleset
+//              `release freeze` is on
 //   go         whose go the run has: the night's, an admin's, or a release manager's to wait for
 //   rerun      a job that writes has a go decided in this attempt of the run
 //   ci         `main`'s CI is green on the commit the release starts from
@@ -89,6 +90,9 @@ export const MOVED = 3;
 export const ENVIRONMENT = "release";
 export const BY_HAND = "release-by-hand";
 export const MANAGERS = "release-managers";
+
+/** The tag ruleset that stops every release while it is enabled, whoever starts it. */
+export const FREEZE = "release freeze";
 
 /** The issue that says what a release's own pull requests may contain. Each names it with a closing
  *  word, because that is how the review finds the scope it reads a pull request against, and nobody
@@ -442,6 +446,51 @@ export function plan(declared: string, tags: string[], merged: Commit[]): Plan {
   return { release: true, reason, version, previous, tag: `v${version}` };
 }
 
+/** Why nothing may be released now, or "": the tag ruleset `FREEZE` is enabled.
+ *
+ *  THE RULESET IS WHAT STOPS A RELEASE, this only reads it: enabled, it refuses every `v*` tag, the
+ *  release App's too, and nobody bypasses it. A night that did not ask would merge its version pull
+ *  request and fail at the tag, and `main` would declare a final version that has no tag.
+ *
+ *  WHAT IS NOT KNOWN IS NEVER "NOT FROZEN": rulesets that cannot be read, none of that name (it was
+ *  renamed or deleted, and a renamed one still refuses the tag), or an enforcement this does not
+ *  know, stops the release. Any token can read them: the repository is public. */
+export function frozen({ repo, run = command }: { repo: string; run?: Run }): string {
+  const setup = `so nothing says whether releases are frozen, and nothing is released (docs/RELEASING.md, "Freezing releases")`;
+  let rulesets: { name?: string; target?: string; enforcement?: string }[];
+  try {
+    rulesets = JSON.parse(run(["gh", "api", `repos/${repo}/rulesets?targets=tag&per_page=100`]));
+  } catch (error) {
+    throw new Stop(`the repository's rulesets could not be read (${said(error)}), ${setup}`);
+  }
+  if (!Array.isArray(rulesets)) throw new Stop(`the repository's rulesets could not be read (GitHub's answer is not a list), ${setup}`);
+  const found = rulesets.filter((one) => one?.name === FREEZE && one.target === "tag").map((one) => one.enforcement ?? "nothing");
+  if (!found.length) throw new Stop(`the repository has no tag ruleset \`${FREEZE}\`, ${setup}`);
+  if (found.includes("active")) {
+    return `releases are frozen: the ruleset \`${FREEZE}\` is enabled, and refuses every release tag until an admin disables it (docs/RELEASING.md, "Freezing releases")`;
+  }
+  // `evaluate` only reports what the ruleset would have refused: it refuses nothing.
+  const unknown = found.filter((one) => one !== "disabled" && one !== "evaluate");
+  if (unknown.length) throw new Stop(`the ruleset \`${FREEZE}\` is \`${unknown.join(", ")}\`, which this script does not know, ${setup}`);
+  return "";
+}
+
+/** The plan, unless releases are frozen. Asked only when there is something to release.
+ *
+ *  A FROZEN RUN ENDS GREEN, as one with nothing to release does: somebody decided it. Its plan step
+ *  ran, so it took its night: lifting the freeze in the morning releases nothing by itself that day,
+ *  and the next night does not name this one as missed. */
+export function unlessFrozen(found: Plan, { repo, run = command }: { repo: string; run?: Run }): Plan {
+  const why = found.release ? frozen({ repo, run }) : "";
+  return why ? { release: false, reason: why, version: "", previous: found.previous, tag: "" } : found;
+}
+
+/** Stops a release that was frozen after its plan, before `what` writes anything more. */
+function stopIfFrozen(what: string, repo: string, run: Run): void {
+  const why = frozen({ repo, run });
+  if (why) throw new Stop(`${why}. ${what}, and nothing was tagged: once it is lifted, start the release again`);
+}
+
 /** The version `main` declares after `version` is tagged from it: the next night's patch, as a
  *  development version, so a build of `main` never claims to be a release it is not. */
 export function nextDevelopment(version: string): string {
@@ -701,6 +750,9 @@ export function open(
 ): { number: number; head: string; base: string } {
   const branch = `version/${version}`;
   const title = `The package declares ${version}`;
+  // A FREEZE PUT ON SINCE THE PLAN, while the release waited for its go. Asked for a final alone: a
+  // development version follows a release that is out already.
+  if (FINAL.test(version)) stopIfFrozen(`The version pull request of ${version} is not opened`, repo, run);
   if (author) {
     const bot = `${author}[bot]`;
     run(["git", "config", "user.name", bot]);
@@ -767,11 +819,15 @@ export function waitGreen(number: number, head: string, { repo, run = command, s
  *  `base` is the `main` the pull request was built on, given for a version that is tagged next.
  *  When `main` moved, nothing merges: the merge commit would hold changes no check ran on, and the
  *  tag would go on it. The workflow builds the pull request again from `main`, once. A development
- *  version is not tagged, so `main` may move under it. */
+ *  version is not tagged, so `main` may move under it.
+ *
+ *  NOR WHEN RELEASES WERE FROZEN WHILE THE CHECKS RAN, for a version that is tagged next: the tag
+ *  would be refused after the merge. */
 export function merge(number: number, head: string, { repo, base = "", run = command }: { repo: string; base?: string; run?: Run }): string {
   const { seen } = headChecks(run, repo, head);
   if (seen.state !== "green") throw new Stop(`#${number} is not green at ${head} any more (${seen.state}: ${seen.names.join(", ")}), so it is not merged`);
   if (base) {
+    stopIfFrozen(`#${number} is not merged`, repo, run);
     const now = api<{ object: { sha: string } }>(run, `repos/${repo}/git/ref/heads/main`).object.sha;
     if (now !== base) throw new Moved(`main moved from ${base} to ${now} while #${number} was checked: it is not merged`);
   }
@@ -891,7 +947,8 @@ export const COMMANDS: readonly string[] = ["due", "plan", "go", "rerun", "ci", 
 const USAGE = `usage: node scripts/nightly-release.ts <command>
   due --event <e> --attempt <n> --actor <login> --trigger <login> [--schedule <cron>] --run <id>
                                        does this run take tonight
-  plan                                 what tonight releases, as key=value lines
+  plan                                 what tonight releases, as key=value lines: nothing while
+                                       releases are frozen
   go --event <e> --attempt <n> --actor <login> --trigger <login>
   rerun --attempt <n> --given <n> --actor <login>   a job that writes has a go decided in this attempt
   ci <sha>                             main's CI is green on a commit
@@ -914,7 +971,7 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): numb
     return 2;
   }
   try {
-    if (["due", "go", "rerun", "ci", "open", "wait", "merge", "published"].includes(name) && !repo) {
+    if (["due", "plan", "go", "rerun", "ci", "open", "wait", "merge", "published"].includes(name) && !repo) {
       throw new Stop("GITHUB_REPOSITORY is not set, so there is no repository to ask");
     }
     switch (name) {
@@ -932,7 +989,7 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): numb
         const tags = command(["git", "tag", "--list", "v*"]).split(/\s+/).filter(Boolean);
         const last = lastFinal(tags);
         const merged = last ? merges(mergedCommits(`v${last.join(".")}`, "HEAD")) : [];
-        const found = plan(declaredIn(readFileSync(PACKAGE, "utf8")), tags, merged);
+        const found = unlessFrozen(plan(declaredIn(readFileSync(PACKAGE, "utf8")), tags, merged), { repo });
         print(
           [`release=${found.release}`, `version=${found.version}`, `tag=${found.tag}`, `previous=${found.previous}`, `reason=${found.reason}`].join("\n"),
         );

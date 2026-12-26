@@ -16,6 +16,11 @@
 # release but the release's own pull requests, or a candidate is being tried: `plan` ends there,
 # and no other job starts.
 #
+# A FROZEN NIGHT IS A GREEN RUN THAT SAYS SO TOO. While an admin has the tag ruleset `release freeze`
+# enabled, no `v*` tag can be created by anybody, so `plan` ends there with nothing written. It is
+# asked again before the version pull request opens, and before it merges: a freeze is never met
+# first at the tag, with that pull request on `main` already.
+#
 # THE NIGHT IS NUMBERED AS THE NEXT PATCH of the last final tag, whatever `main` carries: `0.1.0`,
 # then `0.1.1`. A minor, a candidate and a release branch are made by hand.
 #
