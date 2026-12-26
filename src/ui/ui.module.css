@@ -188,7 +188,7 @@
     width: 32px;
     height: 18px;
     border-radius: var(--r-pill);
-    border: 1px solid var(--rule-strong);
+    border: 1px solid var(--field-edge);
     background: var(--raised);
     cursor: pointer;
     flex: none;

@@ -39,7 +39,7 @@
   .row {
     min-height: 148px;
     border-top: 1px solid var(--rule);
-    transition: opacity var(--dur-2) var(--ease-out), filter var(--dur-2) var(--ease-out);
+    transition: filter var(--dur-2) var(--ease-out);
   }
   .head + .row,
   .row:first-of-type {
@@ -54,10 +54,14 @@
   .row[data-held] > .label {
     grid-row: span 2;
   }
-  /* Answering focuses: the line being answered stays, the rest of the cabinet steps back. */
+  /* Answering focuses: the line being answered stays, the rest of the cabinet steps back. Its colour
+     goes and its card stock dims, and its print stays as strong as it was: the other lines can still
+     be read, and answered, meanwhile. */
   .cabinet:has(.plate:focus-within) .row:not(:has(.plate:focus-within)) {
-    opacity: 0.42;
-    filter: saturate(0.6);
+    filter: saturate(0.35);
+  }
+  .cabinet:has(.plate:focus-within) .row:not(:has(.plate:focus-within)) :is(.card, .strip) {
+    filter: brightness(0.8);
   }
 
   .label {

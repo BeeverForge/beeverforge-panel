@@ -11,6 +11,7 @@ colors:
   rule: "#2f2f37"
   slot: "#3d3d46"
   rule-strong: "#4a4a53"
+  field-edge: "#75747e"
   text: "#faf9f6"
   text-2: "#b6b5af"
   text-3: "#8e8d95"
@@ -306,6 +307,7 @@ A near-neutral ink and cream kit with four state colours that each mean one thin
 - **Cabinet Ink** (#1f1f24): the cabinet, panels, Needs you items, board columns, requirement cards.
 - **Raised Ink** (#26262c): overlays (dialogs, drawers, palette, toasts), chat messages, switch track.
 - **Hairline** (#2f2f37), **Slot Edge** (#3d3d46), **Strong Rule** (#4a4a53): cabinet dividers and container borders; empty-slot and dashed idle outlines; button and overlay borders.
+- **Field Edge** (#75747e): the edge of a text field, a select, a segment and the switch. It holds 3:1 on Night Floor, Cabinet Ink and Raised Ink, because the edge is what says a field is there; a button's outline does not need to, its label says it.
 - **Cream Print** (#faf9f6), **Warm Grey** (#b6b5af), **Muted Pewter** (#8e8d95), **Faint Pewter** (#84838b): text on ink, from primary to the faintest legible (log times, n/a dashes).
 - **Card Stock** (#faf9f6), **Black Print** (#1f1f24), **Stock Grey** (#4b4942), **Stock Faint** (#68665e): the card's paper and its print, from title to card number and cost.
 - **Idle Pewter** (#6b6a72): the dot for idle or stopped.
@@ -371,7 +373,7 @@ Responsive changes:
 
 ## Elevation & Depth
 
-The world is flat. Depth comes from the ink ladder (Night Floor behind, Cabinet Ink for fields, Raised Ink for overlays) and from hairline rules, not from shadows. Card stock carries only a one-pixel printed edge under it, the thickness of the card, not a lift. A real shadow appears only when something has left the field: the red plate turned over above its row, an overlay above the page, a board card being dragged, the jump-to-newest pill floating over a log's feed or the product conversation. When the plate holds focus the rest of the cabinet steps back (other rows to 42% opacity and 60% saturation) instead of the plate gaining a glow.
+The world is flat. Depth comes from the ink ladder (Night Floor behind, Cabinet Ink for fields, Raised Ink for overlays) and from hairline rules, not from shadows. Card stock carries only a one-pixel printed edge under it, the thickness of the card, not a lift. A real shadow appears only when something has left the field: the red plate turned over above its row, an overlay above the page, a board card being dragged, the jump-to-newest pill floating over a log's feed or the product conversation. When the plate holds focus the rest of the cabinet steps back (other rows to 35% saturation, their card stock to 80% brightness, their text at full strength so it can still be read and answered) instead of the plate gaining a glow.
 
 ### Shadow Vocabulary
 - **Card edge** (`box-shadow: 0 1px 0 rgb(0 0 0 / 0.25)`): under kanban cards and ask strips; the paper's edge.
@@ -421,7 +423,7 @@ Compact, typographic and colourless: the decision is filled in the text colour, 
 - **Internal Padding:** 12–14px for panels and items, 7–10px for card stock.
 
 ### Inputs / Fields
-- **Style:** Night Floor fill (sitting back from the panel), one-pixel Strong Rule border, 5px corner, 8×10px padding, 13px text. Labels sit above at 12px semibold Warm Grey. Search and filter fields use Cabinet Ink with a Hairline border.
+- **Style:** Night Floor fill (sitting back from the panel), one-pixel Field Edge border, 5px corner, 8×10px padding, 13px text. Labels sit above at 12px semibold Warm Grey. Search and filter fields use Cabinet Ink with the same border. A chosen segment takes a text-coloured border over the 9% wash.
 - **Focus:** the border gives way to a 2px Link Blue outline.
 - **Error / Disabled:** refusals print as the server's sentence beneath; disabled controls fade.
 
@@ -479,7 +481,7 @@ The way to the product role from a project's other pages: its line, board, logs 
 - **Never:** a second conversation to maintain. Whatever the room draws, the dock draws, and a change to the thread is one change.
 
 ### Switch
-32×18px pill on Raised Ink with a Strong Rule outline and a 12px thumb. Checked fills with the text colour and the thumb turns ground-coloured, sliding 14px over 220ms. Never gold.
+32×18px pill on Raised Ink with a Field Edge outline and a 12px thumb. Checked fills with the text colour and the thumb turns ground-coloured, sliding 14px over 220ms. Never gold.
 
 ### Overlays, Notes and Loading
 - **Dialogs and drawers:** Raised Ink, Strong Rule border, Pop shadow; dialogs 460px wide with a 10px corner, rising 10px into place; drawers 560px from the right with a single left border. Scrim at 62% ink. 220ms.

@@ -434,7 +434,7 @@
   .composer {
     margin: 0 24px 18px;
     padding: 10px 12px 8px;
-    border: 1px solid var(--rule-strong);
+    border: 1px solid var(--field-edge);
     border-radius: 12px;
     background: var(--cabinet);
   }
@@ -923,7 +923,7 @@
   .findBox {
     height: 30px;
     padding: 0 10px;
-    border: 1px solid var(--rule);
+    border: 1px solid var(--field-edge);
     border-radius: var(--r-2);
     background: var(--cabinet);
     color: var(--text);
@@ -1030,7 +1030,7 @@
   .cardInput {
     align-self: stretch;
     padding: 8px 10px;
-    border: 1px solid var(--rule-strong);
+    border: 1px solid var(--field-edge);
     border-radius: var(--r-2);
     background: var(--ground);
     color: var(--text);

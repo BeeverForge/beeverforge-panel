@@ -544,8 +544,8 @@
   }
   .gate[data-state="refused"] {
     border-style: solid;
-    border-color: color-mix(in srgb, var(--run) 55%, transparent);
-    background: var(--run-wash);
+    border-color: color-mix(in srgb, var(--alarm) 45%, transparent);
+    background: var(--alarm-wash);
     color: var(--text);
   }
   .where {
