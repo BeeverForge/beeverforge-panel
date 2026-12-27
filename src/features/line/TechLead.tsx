@@ -6,6 +6,7 @@ import { useMessages } from "../../live/useLiveQueries";
 import { askTechLead, answerQuestion, approveSuggestion } from "../../api/actions";
 import { noAnswer, Refusal } from "../../api/http";
 import { keys } from "../../api/queries";
+import { useMay } from "../../api/useMay";
 import type { StagedSuggestion } from "../../api/types";
 import { sayNotDone } from "../../app/notDone";
 import { ago, duration, useNow } from "../../live/clock";
@@ -16,6 +17,7 @@ import { AskAgain } from "../board/AskAgain";
 import { Waiting } from "./Waiting";
 import { toast } from "../../ui/toast";
 import { Proposal } from "./Proposal";
+import { useMayAnswer } from "./techLeadMay";
 import { mineOf, threadOf, unsettled, type Asked } from "./thread";
 import s from "./line.module.css";
 
@@ -34,6 +36,10 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
   const msgs = useMessages(project);
   const client = useQueryClient();
   const now = useNow();
+  // What this person may do here, each by the action it runs (#334). Whoever may do none of it reads the thread.
+  const mayAsk = useMay(project, "ask");
+  const asks = mayAsk.state === "allowed";
+  const mayAnswer = useMayAnswer(project);
   const [q, setQ] = useState("");
   const refresh = () => void client.invalidateQueries({ queryKey: keys.messages(project) });
   // What this page asked, and what it was answered, until the server's conversation holds them: an
@@ -95,10 +101,11 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
   // The server's sentence, set in one of ours: its own full stop would be a second one.
   const unread = msgs.isError ? (msgs.error as Error).message.replace(/[.\s]+$/, "") : "";
   const sug = data?.suggestion;
+  const mayApprove = useMay(project, sug?.action ?? "", { card: sug?.issue ?? "" }).state === "allowed";
   // The suggestion is the row it was proposed in; one whose row is no longer in the conversation
   // is still shown, at the end, so a decision the platform waits on is never lost from view.
   const proposedIn = sug?.token ? thread.find((it) => it.kind === "turn" && it.token === sug.token) : undefined;
-  const proposal = (sg: StagedSuggestion) => <Proposal suggestion={sg} busy={approve.isPending} onApprove={(token) => approve.mutate(token)} />;
+  const proposal = (sg: StagedSuggestion) => <Proposal suggestion={sg} offered={mayApprove} busy={approve.isPending} onApprove={(token) => approve.mutate(token)} />;
 
   // Opens on the newest message and follows new ones, until the reader scrolls back to read.
   const box = useRef<HTMLOListElement>(null);
@@ -113,7 +120,7 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
     <section className={s.panel} data-in={inDrawer ? "drawer" : undefined} aria-labelledby={inDrawer ? undefined : "tl-title"}>
       {!inDrawer && (
         <h2 id="tl-title" className={s.panelTitle}>
-          Tech lead <Waiting read={msgs} />
+          Tech lead <Waiting read={msgs} mayAnswer={mayAnswer} />
         </h2>
       )}
       {!data && !mine.length ? (
@@ -156,13 +163,15 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
                     {it.question.text ?? ""}
                   </Markdown>
                 </div>
-                <div className={s.askRow}>
-                  {(it.question.options ?? []).map((o) => (
-                    <Button key={o.key} size="sm" busy={answer.isPending && answer.variables?.answer === o.key} onClick={() => answer.mutate({ token: it.question.token ?? "", answer: o.key ?? "" })}>
-                      {o.key} · {o.label}
-                    </Button>
-                  ))}
-                </div>
+                {mayAnswer(it.question) && (
+                  <div className={s.askRow}>
+                    {(it.question.options ?? []).map((o) => (
+                      <Button key={o.key} size="sm" busy={answer.isPending && answer.variables?.answer === o.key} onClick={() => answer.mutate({ token: it.question.token ?? "", answer: o.key ?? "" })}>
+                        {o.key} · {o.label}
+                      </Button>
+                    ))}
+                  </div>
+                )}
               </li>
             ),
           )}
@@ -209,17 +218,35 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
         className={s.askBox}
         onSubmit={(e) => {
           e.preventDefault();
-          if (q.trim() && !refused) ask.mutate({ id: ++seq.current, question: q.trim(), at: Date.now(), before: data });
+          if (q.trim() && !refused && asks) ask.mutate({ id: ++seq.current, question: q.trim(), at: Date.now(), before: data });
         }}
       >
         <label htmlFor="tl-ask" className="sr-only">
           Ask the tech lead
         </label>
-        <input id="tl-ask" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask about this line…" autoComplete="off" disabled={refused} />
-        <button type="submit" aria-label="Ask" disabled={refused || !q.trim() || ask.isPending}>
+        {/* For whoever may not ask it stays in its place and in the tab order, with what was typed in it, and
+            says why: the thread above is theirs to read, and nothing else would say that asking is not. */}
+        <input
+          id="tl-ask"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Ask about this line…"
+          autoComplete="off"
+          disabled={refused}
+          readOnly={!asks}
+          aria-disabled={!asks || undefined}
+          aria-busy={mayAsk.state === "unknown" || undefined}
+          aria-describedby={mayAsk.state === "refused" ? "tl-ask-refused" : undefined}
+        />
+        <button type="submit" aria-label="Ask" disabled={refused || !asks || !q.trim() || ask.isPending}>
           {ask.isPending ? <span className={s.dotSpin} /> : <Icon name="send" size={14} />}
         </button>
       </form>
+      {mayAsk.state === "refused" && (
+        <p id="tl-ask-refused" className={s.askRefused}>
+          {mayAsk.why ?? "The server does not let you ask the tech lead, and gave no reason."}
+        </p>
+      )}
     </section>
   );
 }

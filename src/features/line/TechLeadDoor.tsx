@@ -3,9 +3,11 @@
 // opens it says how many of its questions wait on a person.
 import { lazy, Suspense, useState } from "react";
 import { useScope } from "../../api/scope";
+import { MayUnread } from "../../app/MayUnread";
 import { useMessages, useProjects } from "../../live/useLiveQueries";
 import { Button, Skeleton } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
+import { useMayAnswer } from "./techLeadMay";
 import { Waiting } from "./Waiting";
 
 // The conversation, with its markdown, is loaded the first time somebody opens it: most visits to
@@ -23,14 +25,18 @@ export function TechLeadDoor({ project }: { project: string }) {
   const floor = useScope().floor;
   const projects = useProjects(floor);
   const registered = projects.data ? projects.data.some((p) => p.name === project) : projects.isError;
-  const offered = floor && registered;
-  const read = useMessages(offered ? project : "");
+  return floor && registered ? <Door project={project} /> : null;
+}
+
+/** Drawn, and so read for, only where the tech lead is this credential's to read. */
+function Door({ project }: { project: string }) {
+  const read = useMessages(project);
+  const mayAnswer = useMayAnswer(project);
   const [open, setOpen] = useState(false);
-  if (!offered) return null;
   return (
     <>
       <Button onClick={() => setOpen(true)}>
-        Tech lead <Waiting read={read} />
+        Tech lead <Waiting read={read} mayAnswer={mayAnswer} />
       </Button>
       <Dialog
         open={open}
@@ -38,11 +44,12 @@ export function TechLeadDoor({ project }: { project: string }) {
         variant="drawer"
         title={
           <>
-            Tech lead · {project} <Waiting read={read} />
+            Tech lead · {project} <Waiting read={read} mayAnswer={mayAnswer} />
           </>
         }
         description="What it told the floor, what it asks you, and a box to ask it about this line."
       >
+        <MayUnread />
         <Suspense fallback={<Skeleton w="100%" h={120} />}>
           <TechLead project={project} inDrawer />
         </Suspense>

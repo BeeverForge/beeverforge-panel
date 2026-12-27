@@ -430,7 +430,7 @@ Compact, typographic and colourless: the decision is filled in the text colour, 
 ### Inputs / Fields
 - **Style:** Night Floor fill (sitting back from the panel), one-pixel Field Edge border, 5px corner, 8×10px padding, 13px text. Labels sit above at 12px semibold Warm Grey. Search and filter fields use Cabinet Ink with the same border. A chosen segment takes a text-coloured border over the 9% wash.
 - **Focus:** the border gives way to a 2px Link Blue outline.
-- **Error / Disabled:** refusals print as the server's sentence beneath; disabled controls fade.
+- **Error / Disabled:** refusals print as the server's sentence beneath; disabled controls fade. A box this person may not send from fades too, and stays in the tab order, read only, with what was typed in it and the reason beneath.
 
 ### Navigation
 - **Line pages (in the top bar):** 13px medium Warm Grey with a 15px icon, 7×10px padding, 6px corner; hover brightens to the text colour on a 6% wash; the current page holds a 9% wash. Room and Requirements show unless the line is known to have no product role; Room is the product owner's room, never called "Product", which is the thing being built (#367); the requirements' address lies under the product's, and only the page on screen is marked.

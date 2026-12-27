@@ -27,7 +27,7 @@ const adjust: StagedSuggestion = {
 const resume: StagedSuggestion = { token: "tl:resume:7:2026-12-03T10:00:00Z", action: "resume", issue: "7", params: {}, labels: { ...DESCRIBED, choice: "which of the options the parked job offered" }, live: true, reason: "" };
 
 const draw = (suggestion: StagedSuggestion, onApprove = vi.fn(), busy = false) => {
-  render(<Proposal suggestion={suggestion} busy={busy} onApprove={onApprove} />);
+  render(<Proposal suggestion={suggestion} offered busy={busy} onApprove={onApprove} />);
   return onApprove;
 };
 

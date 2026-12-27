@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Refusal, Unreachable } from "../../api/http";
 import { keys } from "../../api/queries";
 import type { ChannelMessage, MessagesRead } from "../../api/types";
+import { mayDoAll } from "../../testing/may";
 import { useToasts } from "../../ui/toast";
 import { TechLead } from "./TechLead";
 
@@ -40,7 +41,7 @@ const serve = (messages: ChannelMessage[], more: Partial<MessagesRead> = {}) => 
 };
 let client: QueryClient;
 const draw = async () => {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   render(
     <QueryClientProvider client={client}>
       <TechLead project="acme" />
@@ -364,7 +365,7 @@ describe("a read that fails after the conversation was shown", () => {
   it("turns Send off for a first read that is refused too", async () => {
     server.failing = new Refusal(403, { detail: "this credential is scoped to product" });
     serve(shown);
-    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client = mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     render(
       <QueryClientProvider client={client}>
         <TechLead project="acme" />
