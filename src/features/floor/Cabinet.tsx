@@ -66,6 +66,9 @@ export function Cabinet({ lines, loading, error }: { lines: Line[]; loading: boo
   );
 }
 
+/** How long a finished station took; null while it runs, or when its log does not say. */
+const tookOf = (t: { from: number; to: number | null } | undefined) => (t?.to ? t.to - t.from : null);
+
 function SkeletonRow() {
   const { stations } = useWords();
   return (
@@ -120,7 +123,7 @@ function LineRow({ line, stream, reduce }: { line: Line; stream: boolean; reduce
           <i className={s.tick} role="img" aria-label={`${st.label} passed`}>
             <Icon name="check" size={11} strokeWidth={2.2} />
           </i>
-          {t?.to && <span className={s.took}>{duration(t.to - t.from)}</span>}
+          {tookOf(t) !== null && <span className={s.took}>{duration(tookOf(t))}</span>}
         </div>,
       );
       continue;
@@ -167,7 +170,7 @@ function LineRow({ line, stream, reduce }: { line: Line; stream: boolean; reduce
   }
 
   const pips = job && position
-    ? stations.map((st, i) => ({ key: st.key, label: st.label, state: i < position.at ? "passed" : i > position.at ? "ahead" : held ? "held" : "here" }))
+    ? stations.map((st, i) => ({ key: st.key, label: st.label, took: i < position.at ? tookOf(times.get(i)) : null, state: i < position.at ? "passed" : i > position.at ? "ahead" : held ? "held" : "here" }))
     : null;
 
   return (
@@ -178,7 +181,7 @@ function LineRow({ line, stream, reduce }: { line: Line; stream: boolean; reduce
   );
 }
 
-function LineLabel({ line, atLabel, running, pips }: { line: Line; atLabel?: string; running: boolean; pips: { key: string; label: string; state: string }[] | null }) {
+function LineLabel({ line, atLabel, running, pips }: { line: Line; atLabel?: string; running: boolean; pips: { key: string; label: string; state: string; took: number | null }[] | null }) {
   const pickup = usePickup();
   // The project list's newest read failed: this row is the last one read, and pickup is not known.
   const known = line.pickupKnown;
@@ -211,10 +214,18 @@ function LineLabel({ line, atLabel, running, pips }: { line: Line; atLabel?: str
         </p>
       )}
       {pips && (
-        // The cabinet's stations in small, for the narrow screen where the slots are folded away.
-        <ol className={s.pips} aria-hidden="true">
+        // The cabinet's stations in small, for the narrow screen where the slots are folded away, and
+        // with them the time each finished station took: it is printed here too (#463). Not drawn at all
+        // where the slots are, so nobody is read the stations twice.
+        <ol className={s.pips} aria-label={`Stations of ${line.name}`}>
           {pips.map((p) => (
-            <li key={p.key} data-state={p.state} title={p.label} />
+            <li key={p.key} data-state={p.state} title={p.label}>
+              <i aria-hidden="true" />
+              <span className="sr-only">
+                {p.label}: {p.state}
+              </span>
+              {p.took !== null && <span className={s.pipTook}>{short(p.took)}</span>}
+            </li>
           ))}
         </ol>
       )}
