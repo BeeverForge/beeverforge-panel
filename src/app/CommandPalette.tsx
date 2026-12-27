@@ -12,9 +12,12 @@ import { useProjects } from "../live/useLiveQueries";
 import { Icon } from "../ui/Icon";
 import { keepOpenForToasts } from "../ui/toastPlace";
 import { useScan } from "../features/answer/useAnswer";
-import { LINE_PAGES, mayHaveProduct } from "./lines";
+import { LINE_PAGES, linePage, mayHaveProduct } from "./lines";
 import { useProducts } from "./useProducts";
 import s from "./palette.module.css";
+
+/** What the product owner's room was called before (#367): typed, it still finds the room. */
+const FOUND_BY = ["product"];
 
 export function CommandPalette({ open, onOpenChange, productOnly }: { open: boolean; onOpenChange: (o: boolean) => void; productOnly: boolean }) {
   const navigate = useNavigate();
@@ -106,15 +109,15 @@ export function CommandPalette({ open, onOpenChange, productOnly }: { open: bool
                   names.flatMap((n) =>
                     // The requirements are offered below, wherever the room is, at their own address.
                     LINE_PAGES.filter((p) => p.page !== "line" && p.page !== "requirements" && (p.page !== "product" || offersRoom(n))).map((p) => (
-                      <Command.Item key={`${n} ${p.page}`} className={s.item} value={`${n} ${p.label}`} onSelect={() => at(n, `/${p.page}`)}>
+                      <Command.Item key={`${n} ${p.page}`} className={s.item} value={`${n} ${p.label}`} keywords={p.page === "product" ? FOUND_BY : undefined} onSelect={() => at(n, `/${p.page}`)}>
                         <Icon name={p.icon} size={14} /> {n} · {p.label}
                       </Command.Item>
                     )),
                   )}
                 {productOnly &&
                   (products.names ?? []).map((n) => (
-                    <Command.Item key={n} className={s.item} value={`${n} Product`} onSelect={() => at(n, "/product")}>
-                      <Icon name="product" size={14} /> {n} · Product
+                    <Command.Item key={n} className={s.item} value={`${n} ${linePage("product").label}`} keywords={FOUND_BY} onSelect={() => at(n, "/product")}>
+                      <Icon name="product" size={14} /> {n} · {linePage("product").label}
                     </Command.Item>
                   ))}
                 {/* The product's requirements, a page of the product's own, wherever its room is offered. */}
