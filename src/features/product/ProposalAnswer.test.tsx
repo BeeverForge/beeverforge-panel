@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAnswers } from "./answers";
 import { ProductPage } from "./ProductPage";
+import { mayDoAll } from "../../testing/mayDoAll";
 
 const server = vi.hoisted(() => ({
   answers: [] as Record<string, unknown>[],
@@ -65,7 +66,7 @@ beforeEach(() => {
   server.fail = null;
   server.turns = [];
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }))}>
       <ProductPage />
     </QueryClientProvider>,
   );
@@ -112,7 +113,7 @@ describe("a note in the conversation", () => {
     cleanup();
     server.turns = [{ id: "n1", who: "agent", speaker: "", text: "that proposal changed", ts: "2026-12-04T10:00:00Z", mine: false, local: true, outcome: "refused", pressed: "Confirm and record" }];
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }))}>
         <ProductPage />
       </QueryClientProvider>,
     );

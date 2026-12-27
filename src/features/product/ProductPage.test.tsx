@@ -11,6 +11,7 @@ import { useLive } from "../../live/status";
 import { WORDS } from "../../testing/words";
 import { useToasts } from "../../ui/toast";
 import { ProductPage } from "./ProductPage";
+import { mayDoAll } from "../../testing/mayDoAll";
 
 type Row = { session: string; title: string; last: string; last_ts: string };
 const room = vi.hoisted(() => ({
@@ -76,7 +77,7 @@ const open = (project: string, words: Words = WORDS) => {
   room.project = project;
   room.opened = [];
   room.asked = [];
-  const client = new QueryClient({ defaultOptions: { queries: { retry: retryRead } } });
+  const client = mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: retryRead } } }));
   const tree = (
     <QueryClientProvider client={client}>
       <WordsContext.Provider value={words}>

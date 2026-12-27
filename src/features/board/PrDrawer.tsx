@@ -38,7 +38,7 @@ export function PrDrawer({ project, pr, onClose }: { project: string; pr: string
   // The core answers `ref` as it was asked, so without a `#`: the name is the address's own number.
   const name = `#${pr.replace(/^#/, "")}`;
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={`Pull request ${name}`} width={720} tools={<AskTheProduct about={`pull request ${name}`} />}>
+    <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={`Pull request ${name}`} width={720} tools={<AskTheProduct project={project} about={`pull request ${name}`} />}>
       <MayUnread />
       <RereadNote read={read} what="pull request" />
       {scope.productOnly ? (

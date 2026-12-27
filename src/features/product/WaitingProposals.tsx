@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ago, useNow } from "../../live/clock";
 import type { Staged } from "../../live/productSocket";
 import { conversationKey } from "../../live/unsent";
+import { useRoomAllowed } from "../../api/roomMay";
 import { Button } from "../../ui/Button";
 import { Answer } from "./Answer";
 import { buttonOf, type Given, settled, useAnswer, useAnswers } from "./answers";
@@ -43,6 +44,7 @@ const stagedOf = (i: AgendaItem): Staged | undefined => (i.token && i.approve &&
 
 export function WaitingProposals({ project, items, readAt, onTalk }: { project: string; items: AgendaItem[]; /** When the server gave this list. */ readAt: number; onTalk: (at: string, session: string) => void }) {
   const answer = useAnswer(project);
+  const mayAnswer = useRoomAllowed(project, "product_answer");
   const given = useAnswers((st) => st.given);
   const now = useNow();
   const [openedAt] = useState(() => new Date().toISOString());
@@ -87,7 +89,7 @@ export function WaitingProposals({ project, items, readAt, onTalk }: { project: 
                     // An answer from before this view was opened says nothing of a proposal that waits now.
                     ...(one && came && (!waits || current(one)) ? { said: { outcome: came.outcome, text: came.text, pressed: buttonOf(one), when: ago(came.ts, now) } } : {}),
                   }}
-                  onAnswer={(yes) => answer({ yes, staged, where: conversationKey(project, i.at === "room", i.session ?? "") })}
+                  onAnswer={mayAnswer ? (yes) => answer({ yes, staged, where: conversationKey(project, i.at === "room", i.session ?? "") }) : undefined}
                 />
               )}
               <span className={s.reqState} data-status="proposed">

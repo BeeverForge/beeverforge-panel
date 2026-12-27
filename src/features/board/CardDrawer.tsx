@@ -123,7 +123,7 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose }: { pro
   if (form && edits) return <>{form}</>;
 
   const drawer = (
-    <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={c?.title ? `#${ref} — ${c.title}` : `#${ref}`} tools={<AskTheProduct about={`#${ref}`} />}>
+    <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={c?.title ? `#${ref} — ${c.title}` : `#${ref}`} tools={<AskTheProduct project={project} about={`#${ref}`} />}>
       <WhoUnread so="so this card is read only, and what the floor knows of it is not asked for, until it is read again." />
       <MayUnread />
       <RereadNote read={read} what="card" />

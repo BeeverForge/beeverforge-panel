@@ -7,9 +7,13 @@
 // offers it to this viewer (`card_view`, `ProductModule.queue_view`, `accept_view`, `adjust_view`),
 // in the words it sends, in the project's language. Where it is not offered, its sentence says why,
 // and there is no button. What a press came to is the row's own sentence, said on the card.
+//
+// CLOSING AND REMOVING ARE THE ONE EXCEPTION: of those two the view says what the card allows, and not who
+// may, so they are asked about as any other control of the room is (`product_withdraw_card`, #335).
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { act } from "../../api/actions";
+import { useRoomAllowed } from "../../api/roomMay";
 import { cameTo } from "../../app/notDone";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Markdown } from "../../ui/Markdown";
@@ -75,6 +79,9 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
   const [said, setSaid] = useState<Said | null>(null);
   const [busy, setBusy] = useState("");
   const [asking, setAsking] = useState<null | "close" | "remove">(null);
+  const withdraws = useRoomAllowed(project, "product_withdraw_card", { card: cardRef });
+  // Asked when it stops being theirs to do: dropped, so that it does not come back by itself.
+  if (asking && !withdraws) setAsking(null);
   const [reason, setReason] = useState("");
   const [queueing, setQueueing] = useState(false);
   const [adjusting, setAdjusting] = useState<null | { instruction: string; criteria: string }>(null);
@@ -299,7 +306,7 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
                 </Button>
               </div>
             </form>
-          ) : (
+          ) : withdraws && (
             <div className={s.confirmRow}>
               <Button size="sm" tier="quiet" onClick={() => (setAsking("close"), setSaid(null))}>
                 {w.close ?? "Close card"}
@@ -314,7 +321,7 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
               )}
             </div>
           )}
-          {w.note && <p className={s.sub}>{w.note}</p>}
+          {withdraws && w.note && <p className={s.sub}>{w.note}</p>}
         </div>
       )}
       {outcome}

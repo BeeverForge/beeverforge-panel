@@ -32,6 +32,8 @@ export function AskStrip({
   ask: Ask;
   /** Whether it is on the reply that asked, and points at it. */
   notch: boolean;
+  /** None for somebody who may not answer (#335): what is asked is theirs to read, with no button and not
+   *  as waiting for them. */
   onAnswer?: (yes: boolean) => void;
   /** Told of the strip while it waits, and of none once it does not. The same function at each render. */
   onWaiting?: (strip: HTMLElement | null) => void;
@@ -39,6 +41,7 @@ export function AskStrip({
   const strip = useRef<HTMLDivElement>(null);
   const { staged, sending, said } = ask;
   const waits = Boolean(staged && !sending);
+  const waitsFor = onAnswer ? "Waiting for your answer" : "Waiting for an answer";
   useEffect(() => {
     if (!waits) return;
     onWaiting?.(strip.current);
@@ -56,7 +59,7 @@ export function AskStrip({
       data-state={waits || sending ? "waiting" : said?.outcome}
       data-notch={notch || undefined}
       role="group"
-      aria-label={waits ? "Waiting for your answer" : "Your answer"}
+      aria-label={waits ? waitsFor : "Your answer"}
       tabIndex={-1}
     >
       {said && !sending && (
@@ -80,17 +83,19 @@ export function AskStrip({
       {waits && staged && (
         <div className={s.row}>
           <p className={s.what}>
-            <b>Waiting for your answer</b>
+            <b>{waitsFor}</b>
             {ask.about && <span>{ask.about}</span>}
           </p>
-          <div className={s.btns}>
-            <Button tier="primary" size="sm" onClick={() => answer(true)}>
-              {staged.approve}
-            </Button>
-            <Button size="sm" onClick={() => answer(false)}>
-              {staged.reject}
-            </Button>
-          </div>
+          {onAnswer && (
+            <div className={s.btns}>
+              <Button tier="primary" size="sm" onClick={() => answer(true)}>
+                {staged.approve}
+              </Button>
+              <Button size="sm" onClick={() => answer(false)}>
+                {staged.reject}
+              </Button>
+            </div>
+          )}
         </div>
       )}
     </div>

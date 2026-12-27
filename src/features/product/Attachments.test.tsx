@@ -11,6 +11,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductPage } from "./ProductPage";
+import { mayDoAll } from "../../testing/mayDoAll";
 
 const KEPT = "a".repeat(64);
 const server = vi.hoisted(() => ({
@@ -69,7 +70,7 @@ vi.mock("@tanstack/react-router", () => ({
 function open(where: { room?: boolean; session?: string } = {}) {
   localStorage.setItem("bf.prod.room", where.room ? "1" : "0");
   if (where.session) localStorage.setItem("bf.prod.session.borea", where.session);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   const tree = () => (
     <QueryClientProvider client={client}>
       <ProductPage />

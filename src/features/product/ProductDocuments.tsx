@@ -56,7 +56,7 @@ async function download(project: string, path: string) {
   URL.revokeObjectURL(url);
 }
 
-export function ProductDocuments({ project, onAsk }: { project: string; onAsk: (path: string) => void }) {
+export function ProductDocuments({ project, onAsk }: { project: string; /** None for somebody who may not write in the conversation. */ onAsk?: (path: string) => void }) {
   // Opened again, the tab is read again at once, however soon, and shows what it held until the
   // answer lands; never on a clock (#371). The count on its button is the same read, held as the
   // client holds any.
@@ -118,9 +118,11 @@ export function ProductDocuments({ project, onAsk }: { project: string; onAsk: (
                         {x.unread && <span className={s.sub}>Could not be read: {x.unread}</span>}
                       </span>
                       <span className={s.docActs}>
-                        <Button size="sm" tier="quiet" onClick={() => onAsk(x.path)}>
-                          Ask
-                        </Button>
+                        {onAsk && (
+                          <Button size="sm" tier="quiet" onClick={() => onAsk(x.path)}>
+                            Ask
+                          </Button>
+                        )}
                         <Button size="sm" tier="quiet" onClick={() => void download(project, x.path)} aria-label={`Download ${x.path}`}>
                           Download
                         </Button>

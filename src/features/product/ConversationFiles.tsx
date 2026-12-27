@@ -1,10 +1,11 @@
 // The files of the conversation that is open, above the product's documents: each one is either the
 // product's already (filed, and where) or offered to be filed into it, and each can be discarded.
-// Filing writes to the context repository, so the server holds who may and says so to anybody else.
+// Filing writes to the context repository. Each of the two is offered to who the server says may (#335).
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { components } from "../../api/generated/openapi";
 import { act } from "../../api/actions";
 import { get, seg } from "../../api/http";
+import { useRoomAllowed } from "../../api/roomMay";
 import { sayNotDone } from "../../app/notDone";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { toast } from "../../ui/toast";
@@ -27,6 +28,12 @@ export function ConversationFiles({ project, room, session, agent }: { project: 
     queryKey: filesKey(project, room, session),
     queryFn: () => get<components["schemas"]["AttachmentLimitsRead"]>(`/api/product/${seg(project)}/attachments?${conversationQuery(room, session)}`),
   });
+  const mayFile = useRoomAllowed(project, "product_file_attachment");
+  // IN THE PROJECT'S ROOM THE CORE ASKS FOR MORE THAN THIS ANSWER SAYS (`per_param: room`): there a file is a
+  // product owner's to discard, and the read has no way to name a conversation. Whoever is refused here is
+  // refused there too, and is not offered it; anybody else is offered it in the room as before, and the core
+  // says so if it is not theirs. This goes once the read can be asked about a conversation.
+  const mayDiscard = useRoomAllowed(project, "product_discard_attachment");
   if (read.isPending) return <Skeleton w="100%" h={40} />;
   if (read.isError) return <Note tone="alarm">The files of this conversation could not be read: {(read.error as Error).message}</Note>;
   const files = (read.data?.files ?? []).filter((f) => f.id);
@@ -36,7 +43,7 @@ export function ConversationFiles({ project, room, session, agent }: { project: 
       <h3 className={s.h3}>In this conversation</h3>
       <ul className={s.hereList}>
         {files.map((f) => (
-          <FileRow key={f.id} f={f} project={project} room={room} session={session} agent={agent} />
+          <FileRow key={f.id} f={f} project={project} room={room} session={session} agent={agent} may={{ file: mayFile, discard: mayDiscard }} />
         ))}
       </ul>
     </section>
@@ -44,9 +51,9 @@ export function ConversationFiles({ project, room, session, agent }: { project: 
 }
 
 /** One file: where it is, and the two things a person can do with it, each asked in place. */
-function FileRow({ f, project, room, session, agent }: { f: Sent; project: string; room: boolean; session: string; agent: string }) {
+function FileRow({ f, project, room, session, agent, may }: { f: Sent; project: string; room: boolean; session: string; agent: string; may: Record<"file" | "discard", boolean> }) {
   const client = useQueryClient();
-  const question = useQuestion<"file" | "discard">();
+  const question = useQuestion<"file" | "discard">((what) => may[what], PANEL_TITLE_KEY);
   const id = f.id!;
   const name = f.name || id;
   const key = (what: string) => `file:${id}:${what}`;
@@ -60,7 +67,7 @@ function FileRow({ f, project, room, session, agent }: { f: Sent; project: strin
     mutationFn: () => act("product_file_attachment", params),
     onSuccess: (out) => {
       toast.ok("Filed", out.message || "the file is in the product");
-      question.end(key("discard"));
+      question.end(may.discard ? key("discard") : PANEL_TITLE_KEY);
     },
     onError: (e) => sayNotDone(e, "Not filed", `Filing ${name}`, "The files are read again: one that was filed says where."),
     onSettled: refresh,
@@ -99,14 +106,16 @@ function FileRow({ f, project, room, session, agent }: { f: Sent; project: strin
         <span className={s.hereActs}>
           {isFiled(f) ? (
             <span className={s.reqState} data-status="accepted">filed</span>
-          ) : (
+          ) : may.file && (
             <Button size="sm" data-focus-key={key("file")} onClick={() => question.ask("file")}>
               File into the product
             </Button>
           )}
-          <Button size="sm" tier="quiet" data-focus-key={key("discard")} onClick={() => question.ask("discard")}>
-            Discard
-          </Button>
+          {may.discard && (
+            <Button size="sm" tier="quiet" data-focus-key={key("discard")} onClick={() => question.ask("discard")}>
+              Discard
+            </Button>
+          )}
         </span>
       )}
     </li>

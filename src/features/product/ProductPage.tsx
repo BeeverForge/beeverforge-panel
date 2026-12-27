@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tan
 import { act } from "../../api/actions";
 import { noAnswer } from "../../api/http";
 import { q } from "../../api/queries";
+import { useRoomAllowed, useRoomMay } from "../../api/roomMay";
 import { useScope } from "../../api/scope";
 import { landingLine } from "../../app/lines";
 import { sayNotDone } from "../../app/notDone";
@@ -37,6 +38,7 @@ import { useReports } from "./reports";
 import { PreviewWalk } from "./PreviewWalk";
 import { addressNow, pageContext } from "./pageContext";
 import { SystemMap } from "./SystemMap";
+import { useMaySettle } from "./agendaMay";
 import { type AgendaItem, WaitingProposals } from "./WaitingProposals";
 import { documentCounts, useDocuments } from "./documents";
 import { ConversationFiles } from "./ConversationFiles";
@@ -271,6 +273,8 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
     if (fit === "phone") setPanel("");
     setSeed((st) => ({ text, n: st.n + 1 }));
   };
+  // What only starts a sentence in the message box is offered to who may send it (#335).
+  const maySay = useRoomAllowed(project, "product_say");
 
   // EACH PENDING ITEM OPENS WHERE IT IS ANSWERED (ADR-0055 D11): the card it is about, in the
   // Cards view, or the conversation it was asked in, with the cursor in its box. Where the server
@@ -397,7 +401,7 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
                   <Icon name="requirements" size={14} />
                   All requirements, with filters
                 </Link>
-                <Requirements project={project} at={settling} onAsk={(n, t) => prefill(`About requirement ${n} (${t}): `)} />
+                <Requirements project={project} at={settling} onAsk={maySay ? (n, t) => prefill(`About requirement ${n} (${t}): `) : undefined} />
               </>
             )}
             {panel === "cards" && (
@@ -420,7 +424,7 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
             {panel === "docs" && (
               <>
                 <ConversationFiles project={project} room={room} session={session} agent={agent} />
-                <ProductDocuments project={project} onAsk={(p) => prefill(`About ${p}: `)} />
+                <ProductDocuments project={project} onAsk={maySay ? (p) => prefill(`About ${p}: `) : undefined} />
               </>
             )}
             {panel === "system" && <SystemMap project={project} />}
@@ -458,13 +462,17 @@ function ProductStatus({ project }: { project: string }) {
  *  for the person counted; the others are named, and drop their words where the head is narrow. */
 function PanelSwitch({ project, panel, agenda, onOpen }: { project: string; panel: PanelId | ""; agenda: Read<{ items?: Record<string, string>[]; unread?: string }>; onOpen: (id: PanelId) => void }) {
   const items = agenda.data?.data?.items;
-  // The read failed outright: there is no count to give. Where the server lists and says the parked
-  // cards could not be read (`partial`), the count stays what was listed and the mark and the
-  // server's sentence stand beside it, so the button keeps its name "For you N waiting".
-  const unread = !agenda.isPending && !items;
+  // Counted is what this person may answer: what they can only read is in the view, and is not waiting for them.
+  const settle = useMaySettle(project);
+  const whose = (items ?? []).map(settle);
+  const asking = agenda.isPending || whose.includes("unknown");
+  // The agenda could not be read, or what this person may do could not: there is no count to give. Where the
+  // server lists and says the parked cards could not be read (`partial`), the count stays what was listed
+  // and the mark and the server's sentence stand beside it, so the button keeps its name "For you N waiting".
+  const unread = !asking && (!items || whose.includes("failed"));
   const said = agenda.data?.data?.unread;
   const partial = !!items && typeof said === "string" && said !== "";
-  const count = items?.length ?? 0;
+  const count = whose.filter((state) => state === "allowed").length;
   // What each view holds, said on its button; a read that failed says nothing, never 0. These are the
   // views' own reads, so opening a view does not ask twice.
   const reqs = useAct<{ requirements?: unknown[] }>("product_requirements", project).data?.data?.requirements;
@@ -482,7 +490,7 @@ function PanelSwitch({ project, panel, agenda, onOpen }: { project: string; pane
       <button type="button" className={`${s.pbtn} ${s.forYou}`} data-panel="you" data-waiting={count > 0 || undefined} aria-pressed={panel === "you"} aria-controls={controls} title={partial ? said : undefined} onClick={() => onOpen("you")}>
         {unread || partial ? <Icon name="alert" size={14} /> : <Dot tone={count ? "alarm" : "idle"} />}
         <span className={s.lbl}>For you</span>
-        {agenda.isPending ? (
+        {asking ? (
           <>
             <Skeleton w={12} h={10} />
             <span className="sr-only">: reading what waits</span>
@@ -564,6 +572,10 @@ function Rail({
   const current = room ? "" : session;
   const held = heldHere(project);
   const none = own === false;
+  const say = useRoomMay(project, "product_say").state;
+  const may = { rename: useRoomAllowed(project, "product_session_rename"), delete: useRoomAllowed(project, "product_session_delete") };
+  const stays = say === "allowed" ? NEW_CONVERSATION : THE_ROOM;
+  const empty = say === "refused" ? "nothing was said in it" : "say something to start it";
   // The first one is listed by the server once something was said in it. Until then its row says what
   // was left in it, or what opening it does.
   const firstLeft = (room || Boolean(session)) && unsentIn(conversationKey(project, false, "")).length > 0;
@@ -586,28 +598,30 @@ function Rail({
         />
       </div>
       <div className={s.railBody}>
-        <Button icon="plus" size="sm" className={s.newConv} data-focus-key={NEW_CONVERSATION} disabled={none} aria-describedby={none ? "product-rail-none" : undefined} onClick={onNew}>
-          New conversation
-        </Button>
-        {none && (
+        {say === "allowed" && (
+          <Button icon="plus" size="sm" className={s.newConv} data-focus-key={NEW_CONVERSATION} disabled={none} aria-describedby={none ? "product-rail-none" : undefined} onClick={onNew}>
+            New conversation
+          </Button>
+        )}
+        {say === "allowed" && none && (
           <p id="product-rail-none" className={s.railNone}>
             This browser keeps no cookies from this page, so it has no conversation of its own. Let it keep them, then open “Your first conversation”.
           </p>
         )}
         {sessions.error && <Note tone="alarm">The conversations could not be read: {sessions.error.message || "the server gave no reason"}</Note>}
         <h3 className={s.railSec}>Shared with the project</h3>
-        <button type="button" className={s.conv} aria-current={room || undefined} onClick={() => onPick(true, "")}>
+        <button type="button" className={s.conv} data-focus-key={THE_ROOM} aria-current={room || undefined} onClick={() => onPick(true, "")}>
           <b># Project room</b>
           <span>{!room && unsentIn(conversationKey(project, true, "")).length ? WAITS_THERE : said?.text ? `${said.text}${said.ts ? ` · ${ago(said.ts, now)}` : ""}` : "everybody on the project"}</span>
         </button>
         <h3 className={s.railSec}>{own ? "Only you" : "Yours"}</h3>
         <input type="search" className={s.findBox} value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search your conversations" aria-label="Search your conversations" />
         {first ? (
-          <Session project={project} x={first} on={!room && !session} onOpen={() => onPick(false, "")} onGone={() => onGone("")} />
+          <Session project={project} x={first} may={may} stays={stays} on={!room && !session} onOpen={() => onPick(false, "")} onGone={() => onGone("")} />
         ) : (
           <button type="button" className={s.conv} data-first="" aria-current={(!room && !session) || undefined} onClick={() => onPick(false, "")}>
             <b>Your first conversation</b>
-            <span>{firstLeft ? (none ? HELD_THERE : WAITS_THERE) : none ? "opens the project room in this browser" : own ? "private — only you" : "say something to start it"}</span>
+            <span>{firstLeft ? (none ? HELD_THERE : WAITS_THERE) : none ? "opens the project room in this browser" : own ? "private — only you" : empty}</span>
           </button>
         )}
         {/* A conversation just started has said nothing yet, so the server does not list it: it is
@@ -618,13 +632,13 @@ function Rail({
           <div key={id} className={s.convRow}>
             <button type="button" className={s.conv} aria-current={id === current || undefined} onClick={() => onPick(false, id)}>
               <b>New conversation</b>
-              <span>{id === current ? (none ? "this browser cannot open it" : "say something to start it") : leftIn(project, id, none)}</span>
+              <span>{id === current ? (none ? "this browser cannot open it" : empty) : leftIn(project, id, none)}</span>
             </button>
           </div>
         ))}
         {needle && !mine.length && all.some((x) => x.session) && <p className={s.sub}>No conversation of yours matches.</p>}
         {mine.map((x) => (
-            <Session key={x.session} project={project} x={x} on={!room && session === x.session} onOpen={() => onPick(false, x.session)} onGone={() => onGone(x.session)} />
+            <Session key={x.session} project={project} x={x} may={may} stays={stays} on={!room && session === x.session} onOpen={() => onPick(false, x.session)} onGone={() => onGone(x.session)} />
         ))}
       </div>
       <p className={s.railNote}>{room ? "The project room: everybody on the project reads and writes here, and the role answers what names it." : reads === "own" ? "Only you can read this conversation." : reads === "project" ? "The project reads what is written here. What you write is held until you send it there." : "\u00a0"}</p>
@@ -649,14 +663,17 @@ function leftIn(project: string, session: string, none: boolean) {
   return draft ? "A message and a draft wait: open it to send them" : WAITS_THERE;
 }
 
-/** The rail's own button, by the key the focus finds it with. */
+/** The rail's own button, by the key the focus finds it with, and the row that is there for everybody. */
 const NEW_CONVERSATION = "conversation:new";
+const THE_ROOM = "conversation:room";
 
-function Session({ project, x, on, onOpen, onGone }: { project: string; x: { session: string; title: string; last: string; last_ts: string }; on: boolean; onOpen: () => void; onGone: () => void }) {
+function Session({ project, x, may, stays, on, onOpen, onGone }: { project: string; x: { session: string; title: string; last: string; last_ts: string }; /** Each offered to who the server says may (#335). */ may: { rename: boolean; delete: boolean }; /** Where the focus goes once this row is gone. */ stays: string; on: boolean; onOpen: () => void; onGone: () => void }) {
   const client = useQueryClient();
   const now = useNow();
   const [renaming, setRenaming] = useState(false);
-  const question = useQuestion<"delete">();
+  // A name being written when it stops being theirs to give is given up, as Escape gives it up.
+  if (renaming && !may.rename) setRenaming(false);
+  const question = useQuestion<"delete">(() => may.delete, `conversation:${x.session}:open`);
   // A conversation with no title is named as its row names it, in the row and when deleting it.
   const shown = x.title || (x.session ? "Untitled conversation" : "Your first conversation");
   const del = useMutation({
@@ -664,7 +681,7 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
     onSuccess: (out) => {
       toast.ok("Conversation deleted", out.message);
       // Its row goes with the next read of the list, so the focus goes to what stays.
-      question.end(NEW_CONVERSATION);
+      question.end(stays);
       onGone();
       void client.invalidateQueries({ queryKey: ["product-act", "product_sessions", project] });
     },
@@ -701,7 +718,7 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
           }}
         />
       ) : (
-        <button type="button" className={s.conv} data-first={x.session ? undefined : ""} aria-current={on || undefined} onClick={onOpen}>
+        <button type="button" className={s.conv} data-first={x.session ? undefined : ""} data-focus-key={`conversation:${x.session}:open`} aria-current={on || undefined} onClick={onOpen}>
           <b>{shown}</b>
           <span>{!on && unsentIn(conversationKey(project, false, x.session)).length ? WAITS_THERE : `${x.last} · ${ago(x.last_ts, now)}`}</span>
         </button>
@@ -712,14 +729,18 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
             <p>What you said in it is erased. What it already became in the product, a requirement or a card, stays.</p>
           </AskInPlace>
         </div>
-      ) : (
+      ) : (may.rename || may.delete) && (
         <div className={s.convActs}>
-          <button type="button" aria-label="Rename" title="Rename" onClick={() => setRenaming(true)}>
-            <Icon name="edit" size={13} />
-          </button>
-          <button type="button" aria-label="Delete" title="Delete: what you said is erased; what it already became in the product stays" data-focus-key={`conversation:${x.session}:delete`} onClick={() => question.ask("delete")}>
-            <Icon name="close" size={13} />
-          </button>
+          {may.rename && (
+            <button type="button" aria-label="Rename" title="Rename" onClick={() => setRenaming(true)}>
+              <Icon name="edit" size={13} />
+            </button>
+          )}
+          {may.delete && (
+            <button type="button" aria-label="Delete" title="Delete: what you said is erased; what it already became in the product stays" data-focus-key={`conversation:${x.session}:delete`} onClick={() => question.ask("delete")}>
+              <Icon name="close" size={13} />
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -785,6 +806,14 @@ export function Conversation({
     if (doubted) void client.invalidateQueries({ queryKey: ["product-act", "product_sessions", project] });
   }, [client, project, doubted]);
   const why = useId();
+  // WHO MAY WRITE HERE IS THE SERVER'S TO SAY (#335), asked once and not at each message, so a person who may
+  // is not stopped by a connection that dropped since: what they send waits (#315). Anybody else reads the
+  // thread over a box that takes nothing: not a word, not a file. "" where it is not refused.
+  const say = useRoomMay(project, "product_say");
+  const maySay = say.state === "allowed";
+  const mayNot = say.state === "refused" ? (say.why ?? "The server does not let you write here, and gave no reason.") : "";
+  // Asked once as well, however many proposals wait.
+  const mayAnswer = useRoomAllowed(project, "product_answer");
   // A conversation just started is listed once something was said in it. The list is read as a message
   // is sent, which can be before the server has stored it, so it is read again as the lines change,
   // for as long as the open conversation is not in it (the entry "New conversation" gives way then).
@@ -846,7 +875,8 @@ export function Conversation({
   // that is up. Not on the list's (`keyed`), nor on what was said before the connection dropped: a browser can
   // have stopped keeping cookies since either, and a file that went to the project's room is not taken back.
   const theirs = chat.readers === "own" && chat.presence.state !== "connecting";
-  const attachments = useAttachments(project, room, session, { open: room || theirs, shut: none ? ONLY_THE_ROOM : "" });
+  // And only for who may write here: the server takes a file as part of what is said (`product_say`).
+  const attachments = useAttachments(project, room, session, { open: maySay && (room || theirs), shut: mayNot || (none ? ONLY_THE_ROOM : "") });
   const [dropping, setDropping] = useState(false);
   const [hint, setHint] = useState("");
   const thread = useRef<HTMLDivElement>(null);
@@ -930,6 +960,9 @@ export function Conversation({
     };
   }, [askEl]);
 
+  // To who may not answer, a proposal is there to be read, and no pill leads back to it.
+  const answering = mayAnswer ? { onAnswer: press, onWaiting: setAskEl } : {};
+
   // Which long answers are open. By what each answers, where it says: a reply that landed gets another
   // id when the conversation is read again, and stays as the person left it.
   const [opened, setOpened] = useState<Record<string, boolean>>({});
@@ -1010,6 +1043,7 @@ export function Conversation({
   }, []);
 
   const send = () => {
+    if (!maySay) return;
     const box = composer.current;
     const text = box?.value.trim() ?? "";
     // A MESSAGE WAITS FOR ITS FILES: sent while one is still going up, it went without it, and the
@@ -1063,7 +1097,7 @@ export function Conversation({
         // Only files are dropped here; the box shows it will take them while they are held over it.
         if (![...e.dataTransfer.types].includes("Files")) return;
         e.preventDefault();
-        setDropping(true);
+        setDropping(!mayNot);
       }}
       onDragLeave={(e) => {
         if (!e.relatedTarget || !e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false);
@@ -1100,7 +1134,7 @@ export function Conversation({
             <Icon name="alert" size={14} />
             {link === "ended" ? sentence(endedWord(productEnded)) : link === "offline" ? "Offline" : "Reconnecting"}
           </b>
-          <span>{none ? "What you write is held here. Keep this page open to keep it." : "What you send waits here and goes when the conversation is back. Keep this page open until then."}</span>
+          {!mayNot && <span>{none ? "What you write is held here. Keep this page open to keep it." : "What you send waits here and goes when the conversation is back. Keep this page open until then."}</span>}
           {/* While it is trying by itself there is nothing to press. */}
           {link !== "reconnecting" && (
             <Button
@@ -1178,12 +1212,12 @@ export function Conversation({
             <Skeleton w="45%" h={40} style={{ alignSelf: "flex-end" }} />
           </div>
         ) : !lines.length ? (
-          <Empty agent={agent} room={room || elsewhere} onPick={(t) => { if (composer.current) { composer.current.value = t; drafts.set(draftKey, t); composer.current.focus(); } }} />
+          <Empty agent={agent} room={room || elsewhere} onPick={maySay ? (t) => { if (composer.current) { composer.current.value = t; drafts.set(draftKey, t); composer.current.focus(); } } : undefined} />
         ) : (
           lines.map((t) => {
             const ask = t.outcome ? undefined : askOf(t);
-            const strip = ask && <AskStrip ask={ask} notch onAnswer={press} onWaiting={setAskEl} />;
-            if (t.who !== "agent") return <Bubble key={t.id} t={t} agent={agent} now={now} at={{ project, room, session }} held={none && t.waits ? { toRoom: t.attachments?.length ? undefined : () => toRoom(t), takeBack: () => takeBack(t) } : undefined} />;
+            const strip = ask && <AskStrip ask={ask} notch {...answering} />;
+            if (t.who !== "agent") return <Bubble key={t.id} t={t} agent={agent} now={now} at={{ project, room, session }} held={none && t.waits ? { toRoom: t.attachments?.length || !maySay ? undefined : () => toRoom(t), takeBack: () => takeBack(t) } : undefined} />;
             const said = t.inReplyTo || t.id;
             return (
               <Fragment key={t.id}>
@@ -1205,7 +1239,7 @@ export function Conversation({
         {/* Which reply asked cannot always be told (`askedOn`): then the ask is under what was said last. */}
         {asking && !askingLine && (
           <div className={s.loose}>
-            <AskStrip ask={click ? { sending: buttonOf(click) } : { staged: asking, about: asking.proposal?.title }} notch={false} onAnswer={press} onWaiting={setAskEl} />
+            <AskStrip ask={click ? { sending: buttonOf(click) } : { staged: asking, about: asking.proposal?.title }} notch={false} {...answering} />
           </div>
         )}
       </div>
@@ -1251,7 +1285,12 @@ export function Conversation({
           id="say"
           ref={composer}
           rows={1}
-          aria-describedby={none ? `${why}-what ${why}-why` : undefined}
+          // For whoever may not write it stays in its place and in the tab order, with what was typed in it, and
+          // says why: the thread over it is theirs to read, and nothing else would say that writing is not.
+          readOnly={!maySay}
+          aria-disabled={!maySay || undefined}
+          aria-busy={say.state === "unknown" || undefined}
+          aria-describedby={[none && `${why}-what ${why}-why`, mayNot && `${why}-not`].filter(Boolean).join(" ") || undefined}
           placeholder={none ? "What you write here is held, not sent" : room ? `Message the room — ${agent} answers what names it` : `Ask ${agent} anything about the product`}
           onInput={(e) => {
             const el = e.currentTarget;
@@ -1274,23 +1313,32 @@ export function Conversation({
           }}
         />
         <div className={s.composerRow}>
-          <button type="button" className={s.clip} onClick={() => picker.current?.click()} aria-label="Attach files">
-            <Icon name="paperclip" size={15} />
-          </button>
-          <input
-            ref={picker}
-            type="file"
-            multiple
-            hidden
-            onChange={(e) => {
-              if (e.target.files) attachments.attach(e.target.files);
-              e.target.value = "";
-            }}
-          />
-          <span className={s.hint} role="status">
-            {hint && attachments.files.some((f) => f.status === "sending") ? hint : "Enter sends · Shift+Enter for a new line · drop files here"}
-          </span>
-          <button type="submit" className={s.send} aria-label="Send">
+          {maySay && (
+            <>
+              <button type="button" className={s.clip} onClick={() => picker.current?.click()} aria-label="Attach files">
+                <Icon name="paperclip" size={15} />
+              </button>
+              <input
+                ref={picker}
+                type="file"
+                multiple
+                hidden
+                onChange={(e) => {
+                  if (e.target.files) attachments.attach(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+              <span className={s.hint} role="status">
+                {hint && attachments.files.some((f) => f.status === "sending") ? hint : "Enter sends · Shift+Enter for a new line · drop files here"}
+              </span>
+            </>
+          )}
+          {mayNot && (
+            <p id={`${why}-not`} className={s.notSaid}>
+              {mayNot}
+            </p>
+          )}
+          <button type="submit" className={s.send} aria-label="Send" disabled={!maySay} aria-busy={say.state === "unknown" || undefined}>
             <Icon name="send" size={15} />
           </button>
         </div>
@@ -1345,7 +1393,8 @@ interface BubbleProps {
   /** What this reply asked the person, printed on it. */
   strip?: ReactNode;
   /** A message this conversation will not send, and what the person can make of it. One with files has
-   *  no `toRoom`: the server keeps a file for the conversation it was attached in, and refuses it in another. */
+   *  no `toRoom`: the server keeps a file for the conversation it was attached in, and refuses it in another.
+   *  Nor has one of somebody who may not write in the room. */
   held?: { toRoom?: () => void; takeBack: () => void };
 }
 
@@ -1364,7 +1413,7 @@ function Bubble({ t, agent, now, at, open = false, onOpen = () => {}, onMoved = 
       {t.waits ? (
         <span className={s.when} data-waits="">
           <Icon name="clock" size={12} />
-          {held ? `Not sent: ${ONLY_THE_ROOM}${held.toRoom ? "" : ", and its files were attached for you alone"}` : "Waits to send: it goes when the conversation is back"}
+          {held ? `Not sent: ${ONLY_THE_ROOM}${t.attachments?.length ? ", and its files were attached for you alone" : ""}` : "Waits to send: it goes when the conversation is back"}
         </span>
       ) : (
         <span className={s.when}>{t.refused ? `Not delivered — ${t.refused}` : t.sending ? "sending…" : t.receipt ? `${ago(t.ts, now)} · ${t.receipt}` : ago(t.ts, now)}</span>
@@ -1385,20 +1434,22 @@ function Bubble({ t, agent, now, at, open = false, onOpen = () => {}, onMoved = 
   );
 }
 
-function Empty({ agent, room, onPick }: { agent: string; room: boolean; onPick: (t: string) => void }) {
+function Empty({ agent, room, onPick }: { agent: string; room: boolean; /** None for somebody who may not write here. */ onPick?: (t: string) => void }) {
   const ideas = ["What is being built right now?", "What is waiting on me?", "What did we ship last week?"];
   return (
     <div className={s.empty}>
       <p>
-        {room ? "Nobody has said anything in the room yet." : `Ask ${agent} about the product in your own words — what is being built, what shipped, what you need next.`}
+        {room ? "Nobody has said anything in the room yet." : !onPick ? "Nothing was said here yet." : `Ask ${agent} about the product in your own words — what is being built, what shipped, what you need next.`}
       </p>
-      <div className={s.ideas}>
-        {ideas.map((i) => (
-          <button key={i} type="button" onClick={() => onPick(i)}>
-            {i}
-          </button>
-        ))}
-      </div>
+      {onPick && (
+        <div className={s.ideas}>
+          {ideas.map((i) => (
+            <button key={i} type="button" onClick={() => onPick(i)}>
+              {i}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -1493,19 +1544,22 @@ function Legend() {
 
 type RequirementAct = "product_accept" | "product_break_down" | "product_drop";
 
-/** One requirement: what it is, where its cards are, and what its status allows, each asked in place. */
-function RequirementRow({ project, r, titles, onAsk }: { project: string; r: Requirement; titles: Map<number, string>; onAsk: (n: number, title: string) => void }) {
+/** One requirement: what it is, where its cards are, and what its status allows and this person may do, each
+ *  asked in place. */
+function RequirementRow({ project, r, titles, may, onAsk }: { project: string; r: Requirement; titles: Map<number, string>; may: Record<RequirementAct, boolean>; onAsk?: (n: number, title: string) => void }) {
   const client = useQueryClient();
   const words = useWords();
-  const question = useQuestion<RequirementAct>();
   const key = (name: string) => `requirement:${project}:${r.number}:${name}`;
+  const can = (name: RequirementAct) => may[name] && (words.requirementStatuses.get(r.status)?.acts.includes(name) ?? false);
+  const question = useQuestion<RequirementAct>(can, key("row"));
   const write = useMutation({
     mutationFn: (v: { name: RequirementAct; reason?: string; replaced?: string }) =>
       act(v.name, { project, number: String(r.number), yes: true, ...(v.reason ? { reason: v.reason } : {}), ...(v.replaced ? { replaced: v.replaced } : {}) }),
     onSuccess: (out) => {
       toast.ok("Done", out.message);
-      // What was asked may not be allowed any more: "Ask" is on every row, whatever its status.
-      question.end(key("ask"));
+      // What was asked may not be allowed any more: "Ask" is on every row, whatever its status, for who may
+      // write in the conversation.
+      question.end(key(onAsk ? "ask" : "row"));
       void client.invalidateQueries({ queryKey: ["product-act"] });
     },
     // The question stays open, with what was typed in it: the server's sentence may ask for more.
@@ -1514,11 +1568,10 @@ function RequirementRow({ project, r, titles, onAsk }: { project: string; r: Req
       if (noAnswer(e)) void client.invalidateQueries({ queryKey: ["product-act"] });
     },
   });
-  const can = (name: RequirementAct) => words.requirementStatuses.get(r.status)?.acts.includes(name) ?? false;
-  const asked = question.asked && can(question.asked) ? question.asked : "";
+  const asked = question.asked;
   const asking = { busy: write.isPending, onNo: () => question.end(key(asked)) };
   return (
-    <li id={`requirement-${r.number}`} tabIndex={-1} className={s.req} data-status={r.status}>
+    <li id={`requirement-${r.number}`} tabIndex={-1} data-focus-key={key("row")} className={s.req} data-status={r.status}>
       <div className={s.reqHead}>
         <span className={s.reqNo}>{r.number}</span>
         <b>{r.title}</b>
@@ -1545,9 +1598,11 @@ function RequirementRow({ project, r, titles, onAsk }: { project: string; r: Req
         <DropRequirement {...asking} r={r} titles={titles} onDrop={(answer) => write.mutate({ name: asked, ...answer })} />
       ) : (
         <div className={s.reqActs}>
-          <Button size="sm" tier="quiet" data-focus-key={key("ask")} onClick={() => onAsk(r.number, r.title)}>
-            Ask
-          </Button>
+          {onAsk && (
+            <Button size="sm" tier="quiet" data-focus-key={key("ask")} onClick={() => onAsk(r.number, r.title)}>
+              Ask
+            </Button>
+          )}
           {can("product_break_down") && (
             <Button size="sm" data-focus-key={key("product_break_down")} onClick={() => question.ask("product_break_down")}>
               Break down…
@@ -1615,7 +1670,13 @@ function DropRequirement({ r, titles, busy, onDrop, onNo }: { r: Requirement; ti
   );
 }
 
-function Requirements({ project, at, onAsk }: { project: string; /** The one a For you item opened, 0 for none. */ at: number; onAsk: (n: number, title: string) => void }) {
+function Requirements({ project, at, onAsk }: { project: string; /** The one a For you item opened, 0 for none. */ at: number; /** None for somebody who may not write in the conversation. */ onAsk?: (n: number, title: string) => void }) {
+  // Asked once here for every row of the list (#335).
+  const may = {
+    product_break_down: useRoomAllowed(project, "product_break_down"),
+    product_accept: useRoomAllowed(project, "product_accept"),
+    product_drop: useRoomAllowed(project, "product_drop"),
+  };
   const read = useAct<{ requirements?: Requirement[]; findings?: { level?: string; message?: string; path?: string }[] }>("product_requirements", project);
   // Opened on one requirement: the focus goes to its row, where it is accepted or dropped, or to the
   // view's title while the list is read, or where it holds that one no more.
@@ -1630,7 +1691,7 @@ function Requirements({ project, at, onAsk }: { project: string; /** The one a F
   if (!reqs.length)
     return (
       <>
-        <Note>Nothing is written down yet. Say what you need in the conversation and it is drafted for you to confirm.</Note>
+        <Note>Nothing is written down yet.{onAsk ? " Say what you need in the conversation and it is drafted for you to confirm." : ""}</Note>
         <Findings list={findings} />
       </>
     );
@@ -1639,7 +1700,7 @@ function Requirements({ project, at, onAsk }: { project: string; /** The one a F
     <>
       <ol className={s.reqs}>
         {reqs.map((r) => (
-          <RequirementRow key={r.number} project={project} r={r} titles={titles} onAsk={onAsk} />
+          <RequirementRow key={r.number} project={project} r={r} titles={titles} may={may} onAsk={onAsk} />
         ))}
       </ol>
       <Legend />
@@ -1732,6 +1793,9 @@ function building(c: { ref: string; column: string }, floor: ReturnType<typeof u
 function Cards({ project, card, walk = "", onLeave = () => {}, onSaid = () => {} }: { project: string; card?: string; walk?: string; onLeave?: () => void; onSaid?: () => void }) {
   const read = useAct<{ cards?: { ref: string; title: string; column: string; started?: boolean; opened_by_product?: string }[] | null }>("product_board", project);
   const client = useQueryClient();
+  // Two reads that are said in the conversation: the server lets whoever reads the room ask for them.
+  const mayTriage = useRoomAllowed(project, "product_triage");
+  const mayPending = useRoomAllowed(project, "product_pending");
   // Which card a job holds is the floor's to say: a product credential is not asked for it, and
   // its cards say neither "being built" nor that the floor could not be read (#247).
   const floor = useJobsRead(useScope().floor);
@@ -1770,12 +1834,16 @@ function Cards({ project, card, walk = "", onLeave = () => {}, onSaid = () => {}
   return (
     <>
       <div className={s.looks}>
-        <Button size="sm" busy={look.isPending && look.variables === "product_triage"} onClick={() => ask("product_triage")}>
-          Triage the board
-        </Button>
-        <Button size="sm" tier="quiet" busy={look.isPending && look.variables === "product_pending"} onClick={() => ask("product_pending")}>
-          What is waiting on me
-        </Button>
+        {mayTriage && (
+          <Button size="sm" busy={look.isPending && look.variables === "product_triage"} onClick={() => ask("product_triage")}>
+            Triage the board
+          </Button>
+        )}
+        {mayPending && (
+          <Button size="sm" tier="quiet" busy={look.isPending && look.variables === "product_pending"} onClick={() => ask("product_pending")}>
+            What is waiting on me
+          </Button>
+        )}
         <Link to="/p/$project/board" params={{ project }} className={s.whole}>
           The whole board
         </Link>
