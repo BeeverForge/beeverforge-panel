@@ -1,5 +1,5 @@
 import { type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import type { PreviewRead } from "../../src/api/types";
+import type { MayRead, PreviewRead } from "../../src/api/types";
 import { seriousViolations } from "../a11y";
 import { type BoardRead, prRead } from "../board-routes";
 import { expect } from "../test";
@@ -125,8 +125,16 @@ test.describe("a line at its merge gate after the review rejected it", () => {
 /** THE STAGE RUNS NO PREVIEW: one needs Docker, and its core answers that the deployment names no
  *  runtime for them. So the test answers the card's preview, on top of what the core sends and in the
  *  shape the contract gives it (the core's `api/app.py::preview_link`). A preview asked for is starting
- *  on the first read after it and up on the next. Returns what the page asked for, in order. */
+ *  on the first read after it and up on the next. Returns what the page asked for, in order.
+ *
+ *  A change's own shape is a product admin's to allow, which the stage's administrator is not: the core
+ *  says so in `can_allow_shape` and in `/api/v1/may` by the one rule, so the test answers both. */
 async function withPreviews(page: Page, issue: string) {
+  await page.route(`**/api/v1/may?project=${PROJECT}`, async (route) => {
+    const response = await route.fetch();
+    const may = (await response.json()) as MayRead;
+    await route.fulfill({ response, json: { ...may, actions: { ...may.actions, preview_own_shape: { allowed: true } } } });
+  });
   const asked: string[] = [];
   let shape: "base" | "change" = "base";
   let now: Partial<PreviewRead> = { state: "", live: false, can_start: true, why: "", headline: "No preview of this change is running", starting: "Building the change and starting its services" };

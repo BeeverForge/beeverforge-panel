@@ -240,8 +240,9 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose }: { pro
           {c.open === false && byProduct && <p className={s.sub}>This card was opened by the product role: ask the product role to reopen it.</p>}
           {commentable && c.open !== false && c.started && <p className={s.sub}>A job has started this card: say it on the thread below, which the job reads.</p>}
 
-          {/* The preview waits on `card_move` until each of its verbs asks for its own action (#336). */}
-          {moves && <Preview project={project} unit={previewUnit(ref)} autoOpen={preview} walk={preview} />}
+          {/* For everybody who reads the floor, whatever they may do to it. A credential for the product area
+              alone is walked into a preview from its own room (`PreviewWalk`). */}
+          {floor && <Preview project={project} unit={previewUnit(ref)} card={ref} autoOpen={preview} walk={preview} />}
 
           <section>
             <h3 className={s.h3}>Thread</h3>
