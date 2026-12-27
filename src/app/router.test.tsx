@@ -46,6 +46,8 @@ vi.mock("../api/http", async (original) => {
     ...http,
     get: async (path: string) => {
       if (path === "/api/v1/whoami") return { id: server.who, scopes: server.scopes, logout: server.logout || null };
+      // A core that does not say what a person may do: every control is offered, as before (CommandPaletteMay.test.tsx).
+      if (path === "/api/v1/version") return { version: "1" };
       if (path === "/api/v1/projects") {
         if (server.gatewayDown) throw new http.Refusal(504, { detail: "the BeeverForge core did not answer in time" });
         if (server.refuseProjects) throw new http.Refusal(403, { detail: "not yours" });

@@ -29,12 +29,13 @@ const lineHome = createRoute({
   component: lazyRouteComponent(() => import("../features/line/LinePage"), "LinePage"),
 });
 
-type BoardSearch = { card?: string; pr?: string; preview?: boolean; edit?: string; create?: boolean };
+type BoardSearch = { card?: string; pr?: string; preview?: boolean; create?: boolean };
 const boardSearch = (s: Record<string, unknown>): BoardSearch => ({
   card: typeof s.card === "string" || typeof s.card === "number" ? String(s.card) : undefined,
   pr: typeof s.pr === "string" || typeof s.pr === "number" ? String(s.pr) : undefined,
   preview: s.preview === true || s.preview === "1" || s.preview === "true" ? true : undefined,
-  create: s.create === true || s.create === "1" || s.create === "true" ? true : undefined,
+  // `?create=1` reaches this as a number: the router reads each value as JSON first.
+  create: s.create === true || s.create === 1 || s.create === "1" || s.create === "true" ? true : undefined,
 });
 
 const projectBoard = createRoute({
