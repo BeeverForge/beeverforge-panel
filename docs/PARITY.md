@@ -45,8 +45,8 @@ Rows marked `post-pin` or `needs newer contract` also need `contract/core-ref` t
 | C. The board, cards, previews and pull requests | 73 | 70 | 3 | 0 | 0 | 0 |
 | D. Logs and costs | 59 | 50 | 9 | 0 | 0 | 0 |
 | E. The product room and its chat | 88 | 84 | 4 | 0 | 0 | 0 |
-| X. Found through the core's guard tests | 10 | 9 | 1 | 0 | 0 | 0 |
-| **All** | **364** | **331** | **33** | **0** | **0** | **0** |
+| X. Found through the core's guard tests | 11 | 10 | 1 | 0 | 0 | 0 |
+| **All** | **365** | **332** | **33** | **0** | **0** | **0** |
 
 ## Gaps and the issues that close them
 
