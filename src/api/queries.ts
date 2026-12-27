@@ -30,33 +30,11 @@ import type {
   WhoamiRead,
 } from "./types";
 
-/** The page draws nothing until the words are read and the server has said who this is (#247), and
- *  the browser would wait minutes on a request lost on its way: either read with no answer for this
- *  long is given up, and so can be asked again. On Windows CI a `whoami` sent first was never
- *  answered while the words, sent 18 ms later, answered in 16 ms, and the page sat on its skeleton. */
-export const WAITED_FOR_MS = 8000;
-
 /** A refused read asks who this browser is, and asks once for a burst: the answer does not change
  *  between the first refusal of a page of parallel reads and the sixth, and each new ask cancels the
  *  one in flight. After an answer it is not asked again for this long, as the core's page does
  *  (`WHO_AGAIN_MS` in `panel.html`); a refusal after that asks again (#243). */
 export const WHO_AGAIN_MS = 5000;
-
-/** `read`, given up after `ms` with no answer. One signal for both ways a read ends early, the
- *  query's cancel and the time limit, joined by hand: `AbortSignal.any` is missing in Chrome before
- *  116 and Safari before 17.4, where calling it kept the page from ever opening (#45). */
-async function withinTime<T>(signal: AbortSignal, ms: number, read: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const asked = new AbortController();
-  const cancel = () => asked.abort(signal.reason);
-  signal.addEventListener("abort", cancel);
-  const timer = setTimeout(() => asked.abort(new DOMException("the API did not answer in time", "TimeoutError")), ms);
-  try {
-    return await read(asked.signal);
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener("abort", cancel);
-  }
-}
 
 /** What the task list is narrowed by, as the server's parameters name it. */
 export interface TaskFilters {
@@ -122,12 +100,12 @@ export const q = {
   vocabulary: () =>
     queryOptions({
       queryKey: keys.vocabulary,
-      queryFn: async ({ signal }) => readWords(await withinTime(signal, WAITED_FOR_MS, (asked) => get<VocabularyRead>("/api/v1/vocabulary", asked))),
+      queryFn: async ({ signal }) => readWords(await get<VocabularyRead>("/api/v1/vocabulary", signal)),
       staleTime: Infinity,
       gcTime: Infinity,
     }),
   whoami: () =>
-    queryOptions({ queryKey: keys.whoami, queryFn: ({ signal }) => withinTime(signal, WAITED_FOR_MS, (asked) => get<WhoamiRead>("/api/v1/whoami", asked)),
+    queryOptions({ queryKey: keys.whoami, queryFn: ({ signal }) => get<WhoamiRead>("/api/v1/whoami", signal),
       staleTime: 60_000,
       // A read that failed is asked again by the person (the board's button), not by every component that
       // mounts (retryOnMount): a refetch puts a failed query with no data back to pending, the page behind it goes back

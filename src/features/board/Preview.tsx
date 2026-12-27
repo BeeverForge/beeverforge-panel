@@ -4,8 +4,10 @@
 // where its logs are, and what would make a change previewable at all.
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { noAnswer } from "../../api/http";
 import { q, keys } from "../../api/queries";
 import { previewVerb } from "../../api/actions";
+import { sayNotDone } from "../../app/notDone";
 import { ago, useNow } from "../../live/clock";
 import { Button, Dot, Note } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
@@ -80,7 +82,10 @@ export function Preview({ project, unit, autoOpen, walk = false }: { project: st
       if (out.state === "starting") setAccepted({ was: read.data?.started_at ?? 0, until: Date.now() + WAIT_MS });
       void client.invalidateQueries({ queryKey: keys.preview(project, unit) });
     },
-    onError: (e) => toast.alarm("Preview — not done", (e as Error).message),
+    onError: (e) => {
+      sayNotDone(e, "Preview — not done", "Preview", "The preview is read again: see what it says before you do it again.");
+      if (noAnswer(e)) void client.invalidateQueries({ queryKey: keys.preview(project, unit) });
+    },
   });
   // A read that failed is said, never drawn as no preview at all: a run's briefing and a card both
   // rely on this section to say whether the change can be tried.

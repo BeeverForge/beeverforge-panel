@@ -90,6 +90,8 @@ export function useAttachments(project: string, room: boolean, session: string) 
   const upload = useCallback(
     async (key: string, file: File) => {
       try {
+        // NO LIMIT (#344): the browser does not say whether a file is still going up or was lost, and one
+        // on a slow line is not cut. The file's own button takes it off the message either way.
         const res = await fetch(`/api/product/${seg(project)}/attachments?${conversationQuery(room, session)}`, {
           method: "POST",
           headers: { ...authHeaders(), "x-attachment-name": encodeURIComponent(file.name), "content-type": file.type || "application/octet-stream" },

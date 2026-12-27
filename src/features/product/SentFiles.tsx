@@ -4,7 +4,7 @@
 // header and shows or saves it from memory (the core's page does the same), so nothing a person
 // could copy or share holds a token.
 import { useEffect, useState } from "react";
-import { authHeaders } from "../../api/http";
+import { getFile } from "../../api/http";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toast";
 import { bytes, fileAddress } from "./attachments";
@@ -34,8 +34,8 @@ const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
 
 /** The file's bytes, or why it could not be had: the server's own sentence when it sent one. */
 async function fetchFile(at: Where, id: string): Promise<{ blob: Blob } | { why: string }> {
-  const res = await fetch(fileAddress(at, id), { headers: authHeaders() }).catch(() => null);
-  if (!res) return { why: "the panel could not reach its API - check that the deployment is running" };
+  const res = await getFile(fileAddress(at, id)).catch((e: Error) => e);
+  if (res instanceof Error) return { why: res.message };
   if (res.ok) return { blob: await res.blob() };
   const body = (await res.json().catch(() => null)) as { detail?: unknown } | null;
   return { why: typeof body?.detail === "string" ? body.detail : `the API answered ${res.status}` };

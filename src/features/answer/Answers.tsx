@@ -8,6 +8,7 @@ import type { DecisionOption, EngineJob, InboxItem } from "../../api/types";
 import { Refusal as Refused } from "../../api/http";
 import { q } from "../../api/queries";
 import { useWords } from "../../api/words";
+import { cameTo } from "../../app/notDone";
 import { SIGN_IN, signInAt, stepUpAt } from "../../app/signIn";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
@@ -347,7 +348,7 @@ function Refusal({ error, children }: { error: unknown; children?: React.ReactNo
   if (!error) return null;
   return (
     <p className={s.refusal} role="alert">
-      {error instanceof Error && error.message ? error.message : "The server refused it and did not say why."}
+      {cameTo(error) || "The server refused it and did not say why."}
       {children}
     </p>
   );

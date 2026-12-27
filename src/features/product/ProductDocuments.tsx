@@ -8,7 +8,7 @@
 // while the role read many. The same holds for what could not be read. The requirements are left
 // out here: they have their own tab.
 import { useMemo, useState } from "react";
-import { authHeaders, seg } from "../../api/http";
+import { getFile, seg } from "../../api/http";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toast";
@@ -35,9 +35,9 @@ const documentAddress = (project: string, path: string) => `/api/product/${seg(p
 async function download(project: string, path: string) {
   let res: Response;
   try {
-    res = await fetch(documentAddress(project, path), { headers: authHeaders() });
-  } catch {
-    toast.alarm(`${path} could not be downloaded`, "the panel could not reach its API — check that the deployment is running");
+    res = await getFile(documentAddress(project, path));
+  } catch (e) {
+    toast.alarm(`${path} could not be downloaded`, (e as Error).message);
     return;
   }
   if (!res.ok) {

@@ -5,10 +5,11 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useSt
 import { Link, Navigate, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { act } from "../../api/actions";
-import { isGatewayFailure, Refusal } from "../../api/http";
+import { isGatewayFailure, noAnswer, Refusal } from "../../api/http";
 import { q } from "../../api/queries";
 import { useScope } from "../../api/scope";
 import { landingLine } from "../../app/lines";
+import { sayNotDone, whyNoAnswer } from "../../app/notDone";
 import type { ActResult } from "../../api/types";
 import { newSession, type Presence, type Staged, useProductConversation, type Turn } from "../../live/productSocket";
 import { askedOn, type LineRef, lineOf, refOf } from "../../live/asked";
@@ -575,11 +576,14 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
       onGone();
       void client.invalidateQueries({ queryKey: ["product-act", "product_sessions", project] });
     },
-    onError: (e) => toast.alarm("Not deleted", (e as Error).message),
+    onError: (e) => {
+      sayNotDone(e, "Not deleted", "Deleting the conversation", "The list is read again: one that was deleted is no longer there.");
+      if (noAnswer(e)) void client.invalidateQueries({ queryKey: ["product-act", "product_sessions", project] });
+    },
   });
   const rename = useMutation({
     mutationFn: (title: string) => act("product_session_rename", { project, session: x.session, title }),
-    onError: (e) => toast.alarm("Not renamed", (e as Error).message),
+    onError: (e) => sayNotDone(e, "Not renamed", "Renaming the conversation", "The list is read again, and shows the name it has."),
     onSettled: () => void client.invalidateQueries({ queryKey: ["product-act", "product_sessions", project] }),
   });
   return (
@@ -743,7 +747,7 @@ export function Conversation({
     // again, holds the recorded reply, that row replaces it.
     onError: (e, v) => {
       const refused = e instanceof Refusal && !isGatewayFailure(e);
-      const said = (e as Error).message || "it did not say why";
+      const said = (noAnswer(e) ? whyNoAnswer(e) : (e as Error).message) || "it did not say why";
       chat.note(refused ? said : `Whether your answer was recorded is not known: ${said}. The conversation will show it once it is read again.`, { ...cameTo(v), outcome: refused ? "refused" : "unknown" });
     },
   });
@@ -1331,7 +1335,10 @@ function RequirementRow({ project, r, titles, onAsk }: { project: string; r: Req
       void client.invalidateQueries({ queryKey: ["product-act"] });
     },
     // The question stays open, with what was typed in it: the server's sentence may ask for more.
-    onError: (e) => toast.alarm("Not done", (e as Error).message),
+    onError: (e) => {
+      sayNotDone(e, "Not done", `Requirement ${r.number}`, "The requirements are read again: see its status there before you do it again.");
+      if (noAnswer(e)) void client.invalidateQueries({ queryKey: ["product-act"] });
+    },
   });
   const can = (name: RequirementAct) => words.requirementStatuses.get(r.status)?.acts.includes(name) ?? false;
   const asked = question.asked && can(question.asked) ? question.asked : "";

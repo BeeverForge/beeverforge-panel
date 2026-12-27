@@ -251,7 +251,7 @@ test("the Cards view is read again when it is opened again, and never on a clock
   // and the view opened again is read again at once, as the core's page read a tab (#371).
   const answered = page.waitForResponse((r) => pathOf(r.url()) === "/api/act/product_board");
   await part(page, "Cards");
-  await answered;
+  await (await answered).finished();
   await expect.poll(boardReads).toBe(1);
   await page.clock.runFor(10 * 60_000);
   expect(boardReads(), "the cards were read on a clock").toBe(1);
@@ -709,7 +709,10 @@ test.describe("the System view", () => {
     const paths = asked(page);
     const reads = () => paths.filter((p) => p === `/api/v1/product/${PRODUCT}/system`).length;
     expect(reads()).toBe(0);
+    // Answered before the clock jumps: one still on its way would be given up by its limit and asked again (#344).
+    const answered = page.waitForResponse((r) => pathOf(r.url()) === `/api/v1/product/${PRODUCT}/system`);
     await part(page, "System");
+    await (await answered).finished();
     await expect.poll(reads).toBe(1);
     await page.clock.runFor(10 * 60_000);
     expect(reads(), "the map was read on a clock").toBe(1);

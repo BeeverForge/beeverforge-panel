@@ -1,6 +1,7 @@
 // One door to the API. A refusal is never an answer: any non-2xx rejects with the server's own
 // sentence, its status and its parsed body, so a caller that prints `error.message` prints the
-// remedy (the default panel learned this in #181).
+// remedy (the default panel learned this in #181). A request nobody answers is given up here (#344).
+import { limitOf, spoken, type Limit } from "./limits";
 
 const TOKEN_KEY = "beeverforge_token";
 
@@ -74,13 +75,35 @@ export class Refusal extends Error {
 export const isGatewayFailure = (error: unknown): error is Refusal =>
   error instanceof Refusal && (error.status === 502 || error.status === 503 || error.status === 504);
 
+/** No answer came: the connection failed, or none arrived in time (`Unanswered`). For an action that
+ *  says nothing of what became of it (#344): the server may have done it, so the sentence says that
+ *  is not known, wherever a page prints it. `why` is what happened alone. */
 export class Unreachable extends Error {
-  constructor(cause: unknown) {
-    super("the panel could not reach its API — check that the deployment is running");
+  readonly why: string;
+  constructor(cause: unknown, action = false, why = "the panel could not reach its API") {
+    super(action ? `it is not known whether this was done: ${why}` : `${why} — check that the deployment is running`);
     this.name = "Unreachable";
+    this.why = why;
     this.cause = cause;
   }
 }
+
+/** Given up after the time the panel gives this request (`limits.ts`). Never the page's own cancel,
+ *  which stays an AbortError and is said to nobody. */
+export class Unanswered extends Unreachable {
+  /** How many times a read is asked again by itself; 0 for an action. */
+  readonly again: number;
+  constructor(cause: unknown, limit: Limit) {
+    super(cause, !limit.reads, `the API did not answer in ${spoken(limit.ms)}`);
+    this.name = "Unanswered";
+    if (limit.reads) this.message = `${this.why}: check that the deployment is running`;
+    this.again = limit.again;
+  }
+}
+
+/** Whether an action ended with no answer from the API, so nobody knows if it was done. A 504 is a hop in
+ *  front of the API saying the same: the API itself never answers one. */
+export const noAnswer = (error: unknown): error is Unreachable | Refusal => error instanceof Unreachable || (error instanceof Refusal && error.status === 504);
 
 type AuthListener = (event: { kind: "needs-token" } | { kind: "login"; url: string } | { kind: "forbidden" }) => void;
 const authListeners = new Set<AuthListener>();
@@ -97,18 +120,41 @@ export function authHeaders(): Record<string, string> {
 /** A path segment, encoded: project names and refs reach the server exactly as written. */
 export const seg = (value: string | number) => encodeURIComponent(String(value));
 
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  let res: Response;
+/** `ask`, given up after its limit with no answer (#344). One signal for both ways a request ends early,
+ *  the page's cancel and the limit, joined by hand: `AbortSignal.any` is missing in Chrome before 116 and
+ *  Safari before 17.4, where calling it kept the page from ever opening (#45). Giving up ends the
+ *  request in this browser alone: an action the server has begun goes on. */
+async function withinLimit<T>(limit: Limit, dropped: AbortSignal | null | undefined, ask: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const asked = new AbortController();
+  const cancel = () => asked.abort(dropped?.reason);
+  if (dropped?.aborted) cancel();
+  dropped?.addEventListener("abort", cancel);
+  let late = false;
+  const timer = setTimeout(() => {
+    late = true;
+    asked.abort(new DOMException("the API did not answer in time", "TimeoutError"));
+  }, limit.ms);
   try {
-    res = await fetch(path, {
+    return await ask(asked.signal);
+  } catch (e) {
+    if (late) throw new Unanswered(e, limit);
+    if ((e as Error).name === "AbortError") throw e;
+    throw new Unreachable(e, !limit.reads);
+  } finally {
+    clearTimeout(timer);
+    dropped?.removeEventListener("abort", cancel);
+  }
+}
+
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const [res, text] = await withinLimit(limitOf(path, init.method), init.signal, async (signal) => {
+    const answer = await fetch(path, {
       ...init,
+      signal,
       headers: { accept: "application/json", ...authHeaders(), ...(init.headers ?? {}) },
     });
-  } catch (e) {
-    if ((e as Error).name === "AbortError") throw e;
-    throw new Unreachable(e);
-  }
-  const text = await res.text();
+    return [answer, await answer.text()] as const;
+  });
   let body: unknown = null;
   try {
     body = text ? JSON.parse(text) : null;
@@ -126,6 +172,21 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
 }
 
 export const get = <T>(path: string, signal?: AbortSignal) => request<T>(path, { signal });
+
+/** A file's answer, for a page that draws or saves its bytes. The limit is on the answer beginning: from
+ *  there the file is on its way, and is not cut however long it takes. */
+export const getFile = (path: string) => withinLimit(limitOf(path), null, (signal) => fetch(path, { headers: authHeaders(), signal }));
+
+/** A read a page makes outside the query client, asked again when nobody answered, as the client does. */
+export async function askedAgain<T>(read: () => Promise<T>): Promise<T> {
+  for (let asked = 0; ; asked++) {
+    try {
+      return await read();
+    } catch (e) {
+      if (!(e instanceof Unanswered) || asked >= e.again) throw e;
+    }
+  }
+}
 
 export const post = <T>(path: string, body?: unknown) =>
   request<T>(path, {

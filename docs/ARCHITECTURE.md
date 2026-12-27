@@ -35,6 +35,15 @@ trackers' budget is asked again with a burst's reads, and only once its last ans
 old, as long as the server keeps it. What this browser asked of a job shows on its card at once
 and clears the moment the engine's next frame for that job lands.
 
+## A request nobody answers
+
+Every request made through `src/api/http.ts` is given up after a limit, 30 s for most reads and 8 s
+for the words and `whoami`. `src/api/limits.ts` lists the routes that get longer, each with its
+reason. A read given up is asked again by itself, except where that would ask a tracker for its list twice;
+after that the page says it was not answered and offers to ask again. An action is sent once: with no answer the
+page says it is not known whether it was done, and reads again what would show it. The streams, the
+sockets and a file on its way up or down have no limit.
+
 ## The contract
 
 `contract/` holds the core's `openapi.json`, `events.schema.json` and `vocabulary.json` at one
@@ -49,8 +58,7 @@ does not list.
 The line's stations, what each state means, why a job needs a person and with what it is answered,
 what a board column is for, how a run ended and the panel's name are the server's. The panel reads
 them from `/api/v1/vocabulary` when it opens and keeps no copy, so against a core that does not
-serve that route it says the server needs upgrading and draws nothing else. A read with no answer in
-8 s is given up and asked again. A deployment sets the name with `BEEVERFORGE_PLATFORM_NAME`. `scripts/server-words.test.ts` fails when `src/` spells two
+serve that route it says the server needs upgrading and draws nothing else. A deployment sets the name with `BEEVERFORGE_PLATFORM_NAME`. `scripts/server-words.test.ts` fails when `src/` spells two
 keys of one of the core's lists together, a published sentence, or the default name.
 
 ## Names the core refuses
