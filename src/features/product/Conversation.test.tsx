@@ -320,6 +320,50 @@ describe("a reply", () => {
   });
 });
 
+// The core marks a line `mine` by the person's name. On a panel with no sign-in nobody has one, so it
+// marks none (`api/product_chat.py`), and names nobody as who said it.
+describe("whose a line is, where nobody signed in", () => {
+  const visitors = (text: string, id: string) => row("person", text, id, "", { actor: "", mine: false });
+  const opens = (priv: boolean) => hear({ kind: "subscribed", project: "borea", private: priv, room: !priv, session: "" });
+  const who = (text: string) => bubble(text).getAttribute("data-who");
+
+  it("is the reader's in their private conversation: read after a reload, on a page before, and said in another tab", () => {
+    opens(true);
+    hear({ kind: "history", turns: [visitors("I need an export", "m1"), row("agent", "Shall I record it?", "r1", "m1")], staged: null, earlier: "c1" });
+    hear({ kind: "earlier", turns: [visitors("What shipped last week?", "m0")], earlier: "" });
+    hear({ kind: "said", id: "m2", text: "And the prices?", speaker: "", mine: false });
+    for (const text of ["I need an export", "What shipped last week?", "And the prices?"]) expect(who(text), text).toBe("me");
+    expect(who("Shall I record it?"), "what the role said is the role's").toBe("agent");
+    expect(screen.queryByText("someone")).toBeNull();
+  });
+
+  it("is not the reader's in the project room, where another visitor's looks the same", async () => {
+    fireEvent.click(screen.getByRole("button", { name: /^# Project room/ }));
+    await act(async () => {});
+    opens(false);
+    hear({ kind: "history", turns: [visitors("Is the tide table updated hourly?", "m1")], staged: null, earlier: "c1" });
+    hear({ kind: "earlier", turns: [visitors("What shipped last week?", "m0")], earlier: "" });
+    hear({ kind: "said", id: "m2", text: "And the prices?", speaker: "", mine: false });
+    for (const text of ["Is the tide table updated hourly?", "What shipped last week?", "And the prices?"]) expect(who(text), text).toBe("person");
+    expect(screen.getAllByText("someone")).toHaveLength(3);
+  });
+
+  it("is what the server says of the conversation it opened, not what the page asked for", () => {
+    // Asked for one's own by a browser with no key of its own, the core opens the project's room.
+    expect(socket().sent[0]).toMatchObject({ kind: "subscribe", room: false });
+    opens(false);
+    hear({ kind: "history", turns: [visitors("Is the tide table updated hourly?", "m1")], staged: null });
+    expect(who("Is the tide table updated hourly?")).toBe("person");
+    // Opened again as the person's own, it is theirs; and as the room once more, it is not.
+    opens(true);
+    hear({ kind: "history", turns: [visitors("I need an export", "m2")], staged: null });
+    expect(who("I need an export")).toBe("me");
+    opens(false);
+    hear({ kind: "history", turns: [visitors("Is the tide table updated hourly?", "m1")], staged: null });
+    expect(who("Is the tide table updated hourly?")).toBe("person");
+  });
+});
+
 describe("a message sent while the conversation is not there", () => {
   const says = () => socket().sent.filter((f) => f.kind === "say");
   const row_ = () => screen.queryByRole("group", { name: "The connection" });
