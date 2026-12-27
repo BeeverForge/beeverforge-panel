@@ -132,7 +132,9 @@ What a run does:
    request** ([Semantic review](../CONTRIBUTING.md#semantic-review)), and so it does the development
    version's. It merges when every check of its head passed and the review passed, and never
    otherwise:
-   - a check that fails is run again once, and a second failure stops the release;
+   - a check that fails is run again once, and a second failure stops the release. The BVL reviews
+     once `check` has passed and gives no answer while it is red, so a rerun that turns it green is
+     what gets the change reviewed;
    - the review not passing stops the release;
    - `main` moving while it is checked stops the merge, so the commit tagged is the tree every
      check ran on. The pull request is built again from `main`, once.
