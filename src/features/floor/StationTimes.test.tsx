@@ -10,14 +10,14 @@ import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { FloorPage } from "./FloorPage";
 
-const server = vi.hoisted(() => ({ events: [] as unknown[], asked: [] as string[] }));
+const server = vi.hoisted(() => ({ events: [] as unknown[], state: "reviewing", asked: [] as string[] }));
 vi.mock("../../live/jobLog", () => ({ useJobLog: () => ({ events: server.events, link: "live" }) }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
     server.asked.push(path);
     if (path === "/api/v1/projects") return [{ name: "acme", enabled: true }];
-    if (path === "/api/v1/temporal/jobs") return { connected: true, jobs: [{ project: "acme", issue: "7", title: "Add a login", run_id: "r7", status: "running", state: "reviewing" }] };
+    if (path === "/api/v1/temporal/jobs") return { connected: true, jobs: [{ project: "acme", issue: "7", title: "Add a login", run_id: "r7", status: "running", state: server.state, need: server.state === "awaiting_your_merge" ? "merge" : null, action: server.state === "awaiting_your_merge" ? { kind: "merge_wait", auto: false } : null }] };
     if (path.startsWith("/api/v1/floor")) return { word: "Working", clause: "", level: "ok", per_project: {} };
     return path.startsWith("/api/factory/") ? { single_agent: true } : [];
   },
@@ -45,6 +45,7 @@ async function open() {
 
 beforeEach(() => {
   server.asked = [];
+  server.state = "reviewing";
   window.scrollTo = () => {};
   window.ResizeObserver ??= class {
     observe() {}
@@ -68,4 +69,26 @@ it("says the time of every station before the card's, on the small strip as in t
 it("makes up no time for a station whose log does not say", async () => {
   server.events = states(["preparing", 0], ["implementing", 10], ["validating", 17], ["reviewing", 26]);
   expect((await open()).slice(0, 2)).toEqual(["Spec: passed", "Prep: passed10s"]);
+});
+
+/** What the wide cabinet prints under a passed station's tick. */
+const slot = (station: string) => within(screen.getByRole("link", { name: "acme" }).parentElement!.parentElement!).getByRole("img", { name: `${station} passed` }).parentElement!.textContent;
+
+it("says the time of every station before Merge, where the core writes no line for the gate itself", async () => {
+  server.state = "awaiting_your_merge";
+  // The shape of a real log at its merge gate, one re-review included: `pr_open` is its newest state.
+  server.events = [...states(["spec_validation", 0], ["preparing", 1], ["implementing", 11], ["validating", 18], ["reviewing", 27], ["pr_open", 38], ["reviewing", 98], ["pr_open", 100]), { kind: "note", message: "no preview of this change yet", ts: new Date(START + 101_000).toISOString() }];
+  const drawn = await open();
+  expect(drawn.slice(0, 4)).toEqual(["Spec: passed1s", "Prep: passed10s", "Code: passed7s", "Test: passed9s"]);
+  expect(drawn[4]).toMatch(/^Review: passed\d/);
+  // Not the minute the card had already waited at Merge before it was read again.
+  expect(drawn.slice(5)).toEqual(["PR: passed0s", "Merge: held"]);
+  expect(slot("PR")).toBe("0s");
+});
+
+it("gives a station no time while the log has not said when the next one was entered", async () => {
+  server.state = "validating";
+  server.events = states(["spec_validation", 0], ["preparing", 1], ["implementing", 11]);
+  expect((await open()).slice(0, 4)).toEqual(["Spec: passed1s", "Prep: passed10s", "Code: passed", "Test: here"]);
+  expect(slot("Code")).toBe("");
 });

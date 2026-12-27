@@ -453,7 +453,7 @@ The oldest ask's answer surface. It opens beneath the stations in its line's own
 Every ask that is not the oldest. One 44px line on cream stock with a 3px plate-red band, the same notch, the card-edge shadow, set narrow. The kind of ask in bold plate red, the question (or the review's warning, in plate red) truncated to one line, the wait in Stock Faint, then the answers in stock-coloured buttons. In a folded cabinet it carries the card's title and wraps, the answers on a line of their own.
 
 ### Station Marks
-One mark per station state at every size. In the cabinet: green tick, faint slot, the card itself. In small: 6px pips, a passed one with its time under it. On the line page, eight equal station cells: passed cells show the tick on a Hairline outline, the current station is cream stock with a 4px gold band and a gold mark that beats, a held station fills plate red with a cream ring mark, stations ahead fade to 55%.
+One mark per station state at every size. In the cabinet: green tick, faint slot, the card itself. In small: 6px pips, a passed one with its time under it. On the line page, eight equal station cells: passed cells show the tick on a Hairline outline, the current station is cream stock with a 4px gold band and a gold mark that beats, a held station fills plate red with a cream ring mark, stations ahead fade to 55%. Only the card's own station has a running time; a passed one whose end the log does not say has none.
 
 ### Needs You Item
 A Cabinet Ink item, no band, 6px corner, 12×14px padding: a coral dot, the line and card number, the kind of ask in Muted Pewter, the wait right-aligned; the card title in Warm Grey; the question at 14px; the review line (coral when it warns); then the same answer buttons as the plate, 8px below.
