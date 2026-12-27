@@ -172,8 +172,13 @@ export function aProposal() {
 /** A conversation of its own, so no other test's lines or proposals are in it. */
 export async function newConversation(page: Page, product: string) {
   await page.goto(`/p/${product}/product`);
+  const box = page.getByLabel(/^Message /);
+  await expect(box).toBeVisible();
+  // On a screen that is not wide the conversations are a drawer, closed until it is asked for.
+  const show = page.getByRole("button", { name: "Show the conversations" });
+  if (await show.isVisible()) await show.click();
   await page.getByRole("button", { name: "New conversation", exact: true }).click();
-  return page.getByLabel(/^Message /);
+  return box;
 }
 
 /** The product's views, opened one at a time from the conversation's head (#225). */
