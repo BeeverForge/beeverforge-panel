@@ -337,6 +337,14 @@ export function useProductConversation(project: string, room: boolean, session: 
               setTurns((t) => t.map((x) => (x.id === m.id ? { ...x, sending: false, waits: false, refused: String(m.why ?? "refused") } : x)));
             } else {
               allWait();
+              // The conversation asked for was not opened, so nobody has said whose it is: neither what was said
+              // of it before the connection dropped nor the word on one still open stands. A page of earlier
+              // lines that broke is told the same way, and names the conversation, which is open still.
+              if (!m.conversation) {
+                own = false;
+                subscribed.current = false;
+                setReaders("");
+              }
               setRefusal(String(m.why ?? "The conversation was refused."));
               setPresence((p) => (p.state === "connecting" ? { state: "idle", ahead: 0 } : p));
             }

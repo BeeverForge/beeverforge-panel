@@ -303,6 +303,57 @@ describe("a conversation of one's own by name, in a browser that has none", () =
   });
 });
 
+describe("a conversation that was open as the person's own, and is refused", () => {
+  /** The connection drops and comes back, with whatever cookies the browser has by then. */
+  const reconnects = async () => {
+    fireEvent(window, new Event("online"));
+    await act(async () => {});
+  };
+
+  it("is called private no longer as the connection comes back, and takes no file and no message", async () => {
+    const uploads = vi.fn(async () => new Response(JSON.stringify({ ok: true, id: "a".repeat(64), name: "prices.txt", type: "text/plain", size: 10 }), { status: 200 }));
+    vi.stubGlobal("fetch", uploads);
+    await openPage({ session: "s1abc" });
+    opens("own");
+    expect(head().textContent).toContain("Private");
+    socket().readyState = 3;
+    act(() => socket().onclose?.());
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["x"], "prices.txt", { type: "text/plain" })] } });
+    server.keyed = false;
+    await reconnects();
+    hear({ kind: "refused", why: REFUSED });
+    expect(head().textContent).not.toMatch(PRIVATE);
+    expect(rail().queryByText("Only you can read this conversation.")).toBeNull();
+    await waitFor(() => expect(fresh().disabled).toBe(true));
+    expect(document.body.textContent).not.toMatch(PRIVATE);
+    expect(within(why()!).getByRole("status").textContent).toBe("This browser has no conversation of its own");
+    send("Is it built?");
+    await act(async () => {});
+    expect(uploads).not.toHaveBeenCalled();
+    expect(said()).toEqual([]);
+  });
+
+  it("holds what is written next, where it is refused on a connection that never dropped", async () => {
+    await openPage();
+    opens("own");
+    hear({ kind: "resync" }, { kind: "refused", why: REFUSED });
+    expect(head().textContent).not.toMatch(PRIVATE);
+    send("Is it built?");
+    expect(said()).toEqual([]);
+    opens("own");
+    expect(head().textContent).toContain("Private");
+    expect(said().map((f) => f.text)).toEqual(["Is it built?"]);
+  });
+
+  it("stays the person's own where all that broke is a page of its earlier lines", async () => {
+    await openPage();
+    opens("own");
+    hear({ kind: "refused", id: "", why: "something broke on our side", conversation: "c1" });
+    expect(screen.getByText("something broke on our side")).toBeTruthy();
+    expect(head().textContent).toContain("Private");
+  });
+});
+
 describe("the dock's drawer", () => {
   it("says who reads it by the server's word too, and holds what is written until the person sends it to the room", async () => {
     await openDock();
