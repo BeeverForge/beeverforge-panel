@@ -74,20 +74,20 @@ describe("a click on a staged proposal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm and record" }));
     await waitFor(() => expect(server.notes).toHaveLength(1));
     expect(server.answers).toEqual([{ project: "borea", token: "t1", answer: "approve", yes: true, message_id: "click-5f3a9c01" }]);
-    expect(server.notes[0]).toEqual(["Recorded: a proposed requirement", { answers: "click-5f3a9c01" }]);
+    expect(server.notes[0]).toEqual(["Recorded: a proposed requirement", { answers: "click-5f3a9c01", token: "t1", pressed: "Confirm and record", outcome: "recorded" }]);
   });
 
   it("draws what a rejection came to", async () => {
     fireEvent.click(screen.getByRole("button", { name: "Do not record" }));
     await waitFor(() => expect(server.notes).toHaveLength(1));
-    expect(server.notes[0]).toEqual(["Not recorded. Nothing was written.", { answers: "click-5f3a9c01" }]);
+    expect(server.notes[0]).toEqual(["Not recorded. Nothing was written.", { answers: "click-5f3a9c01", token: "t1", pressed: "Do not record", outcome: "declined" }]);
   });
 
   it("draws a refusal in the conversation, marked as one, in the server's words", async () => {
     server.refuse = "that proposal changed or was already answered — nothing was recorded";
     fireEvent.click(screen.getByRole("button", { name: "Confirm and record" }));
     await waitFor(() => expect(server.notes).toHaveLength(1));
-    expect(server.notes[0]).toEqual(["that proposal changed or was already answered — nothing was recorded", { answers: "click-5f3a9c01", label: "Refused" }]);
+    expect(server.notes[0]).toEqual(["that proposal changed or was already answered — nothing was recorded", { answers: "click-5f3a9c01", token: "t1", pressed: "Confirm and record", outcome: "refused" }]);
   });
 
   // The review of #127: a gateway that did not answer, or a connection that dropped, is not the
@@ -100,21 +100,23 @@ describe("a click on a staged proposal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm and record" }));
     await waitFor(() => expect(server.notes).toHaveLength(1));
     expect(server.notes[0]![0]).toMatch(/^Whether your answer was recorded is not known: .+\. The conversation will show it once it is read again\.$/);
-    expect(server.notes[0]![1]).toEqual({ answers: "click-5f3a9c01", label: "Not confirmed" });
+    expect(server.notes[0]![1]).toEqual({ answers: "click-5f3a9c01", token: "t1", pressed: "Confirm and record", outcome: "unknown" });
   });
 });
 
 describe("a note in the conversation", () => {
   it("says a refusal is one, above its words", async () => {
     cleanup();
-    server.turns = [{ id: "n1", who: "agent", speaker: "", text: "that proposal changed", ts: "2026-12-04T10:00:00Z", mine: false, local: true, label: "Refused" }];
+    server.turns = [{ id: "n1", who: "agent", speaker: "", text: "that proposal changed", ts: "2026-12-04T10:00:00Z", mine: false, local: true, outcome: "refused", pressed: "Confirm and record" }];
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <ProductPage />
       </QueryClientProvider>,
     );
-    const bubble = (await screen.findByText("that proposal changed")).closest("[data-who]")!;
-    expect(bubble.getAttribute("data-refused")).toBe("true");
-    expect(bubble.textContent).toContain(" · Refused");
+    // On no reply that could be told: a strip of its own, in the thread, that points at none.
+    const strip = (await screen.findByText("that proposal changed")).closest("[role=group]")!;
+    expect(strip.getAttribute("data-state")).toBe("refused");
+    expect(strip.getAttribute("data-notch")).toBeNull();
+    expect(strip.textContent).toMatch(/^Refusedthat proposal changed/);
   });
 });

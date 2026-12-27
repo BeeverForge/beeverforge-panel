@@ -21,6 +21,7 @@ colors:
   card-2: "#4b4942"
   card-3: "#68665e"
   card-ok: "#17713f"
+  card-link: "#1d4ed8"
   run: "#d4a24c"
   ok: "#3ddc84"
   ok-ink: "#1f1f24"
@@ -124,6 +125,7 @@ spacing:
   line-col: "172px"
   needs-col: "340px"
   page-max: "1280px"
+  measure: "57ch"
 components:
   button-primary:
     backgroundColor: "{colors.text}"
@@ -300,7 +302,7 @@ A near-neutral ink and cream kit with four state colours that each mean one thin
 - **Tick Green** (#3ddc84): passed. The 18px station tick (with Black Print check), passed pips, the "deployed" and "live" dots, diff additions, the Done column band.
 - **Printed Green** (#17713f): green printed on cream stock (passed gates on a card).
 - **Pause Blue** (#8fb4e8): paused or waiting on the clock. A card paused on a usage limit takes a blue band and a still blue dot; clock-level state words.
-- **Link Blue** (#72b6ff): links and the focus ring (the focus token shares this value).
+- **Link Blue** (#72b6ff): links and the focus ring (the focus token shares this value). It is made for ink and fails on cream, so a link printed on card stock is #1d4ed8 (the `card-link` token), the light theme's own link.
 
 ### Neutral
 - **Night Floor** (#151518): the room behind everything; the top bar; inputs and log feeds sit back on it.
@@ -355,7 +357,9 @@ The floor grid is the cabinet in a flexible column and a 340px Needs you column,
 
 The line page reuses the same flexible-plus-340px grid: the live station panel and runs on the left, Tech lead and How this line runs on the right. The board scrolls horizontally through columns at least 178px wide with 10px gaps. A mouse picks a card up as it moves; a finger that moves at once is scrolling, and picks a card up only after holding it for a quarter of a second.
 
-The product room is one conversation in focus, filling the screen under the top bar. Its conversations sit on a 264px rail to the left, which the person can hide, and which stays hidden once hidden. The product's five views (For you, Requirements, Cards, Documents, System) share one panel to the right: closed until asked for, one view at a time, 440px wide by default and resized by its edge from 320 to 720px, never leaving the conversation less than 420px. The width, and the view left open, are kept for the next visit. Three columns are on screen only when the person opens the third, and only from 1280px. A product's requirements also have a page of their own, at full width, beside the room in the top bar.
+The product room is one conversation in focus, filling the screen under the top bar. Its conversations sit on a 264px rail to the left, which the person can hide, and which stays hidden once hidden. The product's five views (For you, Requirements, Cards, Documents, System) share one panel to the right: closed until asked for, one view at a time, 440px wide by default and resized by its edge from 320 to 720px, never leaving the conversation less than 420px. The width, and the view left open, are kept for the next visit. The conversation itself runs down one lane in the middle, 150px wider than its reading measure, and the message box is as wide as the lane: an answer and the question it answers are never a screen apart. Three columns are on screen only when the person opens the third, and only from 1280px. A product's requirements also have a page of their own, at full width, beside the room in the top bar.
+
+**Layout: the reading measure.** A line of a conversation stops at 57ch (the `measure` token), about 75 characters at 14px, whatever the width of the screen; a bubble is that and its padding, and narrower on a phone. Replies keep their paragraphs, their single line breaks and their lists, and a person's own text keeps its line breaks.
 
 **Layout: page width.** A page that is read stops widening at 1280px (the `page-max` token) and is centred under the top bar, so a line of text or a table row never runs the length of a wide monitor: a line's page, Logs and Costs. The top bar itself spans the screen. Four surfaces fill the screen instead. The floor does, because the cabinet needs the width to show its stations (a row per line, a column per station), and its verdict keeps the measure its own text already has; the board does, because its columns scroll sideways and a wider screen is meant to show more of them; the product room, which is one conversation in focus; and a product's requirements page, which is at full width beside it.
 
@@ -373,7 +377,7 @@ Responsive changes:
 
 ## Elevation & Depth
 
-The world is flat. Depth comes from the ink ladder (Night Floor behind, Cabinet Ink for fields, Raised Ink for overlays) and from hairline rules, not from shadows. Card stock carries only a one-pixel printed edge under it, the thickness of the card, not a lift. A real shadow appears only when something has left the field: the red plate turned over above its row, an overlay above the page, a board card being dragged, the jump-to-newest pill floating over a log's feed or the product conversation. When the plate holds focus the rest of the cabinet steps back (other rows to 35% saturation, their card stock to 80% brightness, their text at full strength so it can still be read and answered) instead of the plate gaining a glow.
+The world is flat. Depth comes from the ink ladder (Night Floor behind, Cabinet Ink for fields, Raised Ink for overlays) and from hairline rules, not from shadows. Card stock carries only a one-pixel printed edge under it, the thickness of the card, not a lift. A real shadow appears only when something has left the field: the red plate turned over above its row, an overlay above the page, a board card being dragged, a pill floating over a log's feed or the product conversation (to the newest line, or back to an ask). When the plate holds focus the rest of the cabinet steps back (other rows to 35% saturation, their card stock to 80% brightness, their text at full strength so it can still be read and answered) instead of the plate gaining a glow.
 
 ### Shadow Vocabulary
 - **Card edge** (`box-shadow: 0 1px 0 rgb(0 0 0 / 0.25)`): under kanban cards and ask strips; the paper's edge.
@@ -391,7 +395,7 @@ The light theme softens Lift and Pop to ink at 18–32% (`--shadow-lift`, `--sha
 
 Corners are tight and functional. Slots, card stock and the plate use a 3px corner; buttons, inputs and small controls 5px; the cabinet, panels, Needs you items, nav items and toasts 6px; dialogs and the palette 10px. Chips, tabs, the switch and pips round fully. Chat bubbles alone take a 12px corner with a 4px corner at the speaker's side.
 
-The recurring silhouette is the printed card: cream stock with a solid band across its top edge, square at the top and rounded 3px at the bottom, so the band reads as print on the card rather than a border. The plate and the ask strip carry a 14×8px triangular notch on their top edge pointing up at the station slot the card is held in. Borders are one-pixel hairlines; solid means something is there, dashed means a slot with nothing in it.
+The recurring silhouette is the printed card: cream stock with a solid band across its top edge, square at the top and rounded 3px at the bottom, so the band reads as print on the card rather than a border. The plate and the ask strip carry a 14×8px triangular notch on their top edge pointing up at the station slot the card is held in, or, in the product conversation, at the reply that asked. Borders are one-pixel hairlines; solid means something is there, dashed means a slot with nothing in it.
 
 ### Named Rules
 **The Printed Band Rule.** A printed top band belongs to cream card stock only: the kanban card 5px, the line page's current station 4px, the board card and the ask strip 3px. Its top corners are square (radius 0 0 r r). Ink containers (board columns, panels, Needs you items, requirement cards) carry no band.
@@ -452,6 +456,12 @@ The oldest ask's answer surface. It opens beneath the stations in its line's own
 ### The Ask Strip (signature)
 Every ask that is not the oldest. One line, 44px high until something stands under it, on cream stock with a 3px plate-red band, the same notch, the card-edge shadow, set narrow. The kind of ask in bold plate red, the question (or the review's warning, in plate red) cut to one line, the wait in Stock Faint, then the answers in stock-coloured buttons. A question too long for one line has *Read all of it* under it, which opens the whole of it in place and makes the strip taller; *Show one line* folds it again. A reason that the server itself cut says so under the question, with a link to the run's log. At a merge gate, what the review found and what became of the last answer stand under the question too. In a folded cabinet it carries the card's title and wraps, the answers on a line of their own.
 
+**In the product conversation** the same strip is printed on the reply that asked, as wide as the reply, its notch pointing up at it:
+- **Waiting:** a plate-red band; "Waiting for your answer" in bold plate red over what the server says beside it, or the title of what would be written down, in Stock Faint; then the two buttons in the server's words, the yes first and filled, the no outlined. The buttons wrap under the words where there is no room beside them.
+- **Answered:** at once "Your answer: Confirm and record" and "sending…"; then the server's sentence, with a mark, over "Your answer: Confirm and record · 2m ago". The band is Printed Green for recorded, Stock Faint for not recorded and plate red for refused, which also says "Refused" in bold plate red. An answer nobody could confirm keeps the red band and says "Not confirmed". After a refusal the buttons stay for as long as the server says the proposal waits.
+- **Out of view:** while a waiting strip is scrolled away, a pill ("Nina waits for your answer", with a coral dot, a coral-tinted outline and an arrow to where it is) stands 12px under the thread's top. It leads to the strip and puts the focus on it, never on its yes.
+- **On no reply:** after a reload the server does not always say which reply asked. The strip is then under the last line, without a notch, and points at nothing.
+
 ### Station Marks
 One mark per station state at every size. In the cabinet: green tick, faint slot, the card itself. In small: 6px pips, a passed one with its time under it. On the line page, eight equal station cells: passed cells show the tick on a Hairline outline, the current station is cream stock with a 4px gold band and a gold mark that beats, a held station fills plate red with a cream ring mark, stations ahead fade to 55%. Only the card's own station has a running time; a passed one whose end the log does not say has none.
 
@@ -469,8 +479,14 @@ The role's bubble, at the end of the thread, from the moment it starts work unti
 - **Before the first word:** what the role is doing ("Nina is reading the board") in Warm Grey with the three dots, replaced as it moves.
 - **As it is written:** the words, formatted as the answer will be, under "Nina · answering…". A Warm Grey caret, half an em wide, stands after the last word, inside the paragraph, item, cell or code block that holds it, and blinks once a second. The text is the server's, whole each time; the panel types nothing out by itself.
 - **When the connection drops:** what was read stays, under "Nina · not finished", with no caret, until the answer or more of it comes.
+- **When it lands:** it stays whole, however long, because the person was reading it; it can be closed like any long answer.
 - **Following:** a reader at the end is kept there, at once and not by a smooth scroll. One who scrolled up is left where they are, and the pill comes: 32px, on Raised Ink with a Strong Rule edge and the Lift shadow, centred 14px above the thread's end, a down arrow and "Nina is still answering · Jump to the newest", or "Jump to the newest" alone for a line that has landed. It is on one line on a phone too. Pressing it puts the focus on the thread.
 - **For a screen reader:** the thread is a log, which says each line once, as it lands. The bubble being written is busy and says nothing of its own; the head's status line says what the role is doing.
+
+### The Conversation's Lines (product room)
+- **A long answer:** one of more than about 120 words is cut between two of its blocks, a paragraph or an item of a list, at the place nearest to that, and never under a heading or a line that leads into what follows. Under a Hairline, a quiet small button, "Read the rest of the answer", with a down chevron, and "about 159 more words" beside it in Muted Pewter. It opens in place and becomes "Show less", with an arrow up. The focus stays on it, and closing keeps it where it was on screen. An answer with fewer than 20 words left to hide is shown whole.
+- **A message that waits:** what is sent while the connection is down stands in the thread at full strength, under a 12px clock and "Waits to send: it goes when the conversation is back" in Warm Grey. It is no failure, so it takes no red and no toast. The message box is never disabled, and reading the history does not hold it back. A message left in another conversation is said on that conversation's row in the rail, because it goes only once that one is open.
+- **The offline row:** under the conversation's head, only while the connection is not there. 38px, on the Alarm wash with a coral-tinted rule under it: an alert icon and "Reconnecting", "Offline" or the server's own word for why it ended, in Signal Coral; what becomes of what is sent, in Warm Grey; and, while the page is not trying by itself, a small "Reconnect now" button.
 
 ### Who You Are, Unread
 When the server could not say who this browser is, no page is opened on a guess (#456). An alarm note stands where the page would be: "Who you are could not be read", the server's reason, what follows from it, and "Read who you are again", busy while it is asked. The note and the page stay while it is asked again. The board is the one page still drawn, read only, with the same note; an open drawer carries the note instead, because the board is inert under it. The top bar lists the board and the page on screen, without "Floor" or the live-link pill, and the find box offers only to ask again.
@@ -491,7 +507,7 @@ The way to the product role from a project's other pages: its line, board, logs 
 - **Toasts:** bottom-right, 380px, Raised Ink, 6px corner, Pop shadow, icon in green for done and coral for refused (with a coral-tinted border). A toast never lies over an open dialog, drawer or dropped panel. With one open, the toasts stand 10px left of it at the bottom, and where that leaves no room (a phone, where a drawer is the whole width), the overlay gives up a strip at the bottom for them instead: a drawer's foot rises, and a dialog is centred in the space above, at once, with a body read to its end kept at its end so the button just pressed stays in sight. The toasts move beside an overlay over 220ms on the out-expo curve. Pressing a toast never closes the dialog behind it. The same words said again replace the toast that says them. An error stays until dismissed; an answer refused at a merge gate leaves after 12 seconds, because the gate keeps the refusal, as it keeps what the last answer ended with, in a line beside its buttons.
 - **Notes:** a sentence that stands where content would be. Empty: dashed Slot Edge, 6px corner, Warm Grey. Unread: solid coral outline at 45% on Alarm wash, announced as a status. Unread is never drawn as empty.
 - **Skeletons:** shapes that match what will land, on a Raised Ink shimmer sweeping every 1.4s, the only gradient in the system.
-- **Icons:** one drawn set on a 16px grid, 1.5px stroke, round caps and joins, inline SVG, decorative by default; the control carries the name. The product room adds three on the same grid: sidebar (the rail), requirements (a checked sheet) and system (three linked nodes).
+- **Icons:** one drawn set on a 16px grid, 1.5px stroke, round caps and joins, inline SVG, decorative by default; the control carries the name. The product room adds four on the same grid: sidebar (the rail), requirements (a checked sheet), system (three linked nodes) and arrow up (back to an ask above, or a long answer closed), the pair of the arrow down that leads to the newest line.
 
 ### Named Rules
 **The Three Tiers Rule.** Primary decides, plain redirects, quiet ends or dismisses. No fourth tier and no coloured buttons; an ask's answers keep these tiers on ink, on the plate and on stock.

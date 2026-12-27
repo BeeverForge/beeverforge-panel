@@ -243,7 +243,31 @@
   .presence[data-state="queued"] {
     font-weight: 600;
   }
-  /* the thread, and the pill that floats over its end */
+  /* the conversation's connection, said only while it is not there: a row of its own under the head */
+  .linkRow {
+    flex: none;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    min-height: 38px;
+    padding: 5px 16px 5px 24px;
+    border-bottom: 1px solid color-mix(in srgb, var(--alarm) 45%, transparent);
+    background: var(--alarm-wash);
+    font-size: var(--t-12);
+    color: var(--text-2);
+  }
+  .linkRow b {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 600;
+    color: var(--alarm);
+  }
+  .linkRow button {
+    margin-left: auto;
+  }
+  /* the thread, and the pills that float over it */
   .threadBox {
     position: relative;
     flex: 1;
@@ -251,6 +275,8 @@
     flex-direction: column;
     min-height: 0;
   }
+  /* One lane down the middle, a little wider than a line, so that an answer and the question it answers
+     are not a screen apart. The size is set here for the measure's ch to be that of the text. */
   .thread {
     flex: 1;
     overflow: auto;
@@ -259,7 +285,8 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
-    padding: 20px 24px;
+    padding: 20px max(24px, calc((100% - var(--measure) - 150px) / 2));
+    font-size: var(--t-14);
   }
   .loading {
     display: flex;
@@ -274,16 +301,18 @@
     cursor: pointer;
     font-size: var(--t-12);
   }
+  /* A line of prose holds the reading measure; 30px are the bubble's own padding and edges. */
   .bubble {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    max-width: min(640px, 82%);
+    max-width: min(calc(var(--measure) + 30px), 82%);
   }
   .bubble:is([data-who="agent"], [data-who="writing"]) {
     align-self: flex-start;
+    max-width: min(calc(var(--measure) + 30px), 100%);
   }
-  .bubble:is([data-who="agent"], [data-who="writing"]) > div {
+  .said {
     padding: 12px 14px;
     background: var(--cabinet);
     border: 1px solid var(--rule);
@@ -312,18 +341,41 @@
   .bubble[data-sending] p {
     opacity: 0.7;
   }
+  /* a long answer opens on request */
+  .more {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--rule);
+    font-size: var(--t-12);
+    color: var(--text-3);
+  }
+  .more button {
+    margin-left: -9px;
+  }
   .speaker {
     font-size: var(--t-12);
     font-weight: 600;
     color: var(--text-2);
   }
-  /* A click the server refused: the word says so, and the colour where it can be read. */
-  .bubble[data-refused] .speaker {
-    color: var(--alarm);
-  }
+
   .when {
     font-size: var(--t-11);
     color: var(--text-3);
+  }
+  /* Not sent yet, said in words and marked with a clock: it is no failure. */
+  .when[data-waits] {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: var(--t-12);
+    color: var(--text-2);
+  }
+  .when[data-waits] svg {
+    flex: none;
   }
   /* what the role is doing now, before its first words */
   .stage {
@@ -349,7 +401,7 @@
     /* Half the thread is what `left: 50%` leaves it, which broke its words in two on a phone. */
     width: max-content;
     max-width: calc(100% - 28px);
-    min-height: 32px;
+    min-height: max(32px, var(--btn-sm));
     padding: 0 14px 0 12px;
     border: 1px solid var(--rule-strong);
     border-radius: var(--r-pill);
@@ -362,6 +414,12 @@
   }
   .toNewest svg {
     flex: none;
+  }
+  /* The other pill, back to the ask: at the top, so the two never meet, with the Needs you outline. */
+  .toAsk {
+    top: 12px;
+    bottom: auto;
+    border-color: color-mix(in srgb, var(--alarm) 55%, transparent);
   }
   .typing {
     display: inline-flex;
@@ -386,23 +444,10 @@
       background: var(--text-2);
     }
   }
-  .staged {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-    padding: 12px 14px;
-    border: 1px solid var(--rule-strong);
-    background: color-mix(in srgb, var(--text) 6%, var(--raised));
-    border-radius: var(--r-3);
-  }
-  .staged span {
-    font-weight: 600;
-  }
-  .staged > div {
-    display: flex;
-    gap: 6px;
+  /* An ask on no reply that can be told, at the end of what was said, or where it was answered. */
+  .loose {
+    align-self: flex-start;
+    width: min(calc(var(--measure) + 30px), 100%);
   }
   .empty {
     margin: auto;
@@ -432,7 +477,8 @@
     background: color-mix(in srgb, var(--text) 5%, transparent);
   }
   .composer {
-    margin: 0 24px 18px;
+    margin: 0 max(24px, calc((100% - var(--measure) - 150px) / 2)) 18px;
+    font-size: var(--t-14);
     padding: 10px 12px 8px;
     border: 1px solid var(--field-edge);
     border-radius: var(--r-3);
@@ -1124,6 +1170,7 @@
       visibility: hidden;
     }
     .chatHead,
+    .linkRow,
     .thread {
       padding-left: 14px;
       padding-right: 14px;
