@@ -7,7 +7,7 @@
 // carries its files at once. The page is the real one; the server and the conversation are
 // stand-ins.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductPage } from "./ProductPage";
@@ -23,6 +23,10 @@ const server = vi.hoisted(() => ({
   said: [] as { text: string; attachments: unknown[] }[],
   /** Who the server said reads the conversation. */
   readers: "own",
+  /** Whether the conversation's connection is up, what the list of conversations said, and how often it was read. */
+  presence: "idle",
+  keyed: undefined as boolean | undefined,
+  lists: 0,
 }));
 
 vi.mock("../../api/http", async (original) => ({
@@ -33,12 +37,18 @@ vi.mock("../../api/http", async (original) => ({
     return server.limits;
   },
 }));
-vi.mock("../../api/actions", () => ({ act: async () => ({ ok: true, message: "", data: {} }) }));
+vi.mock("../../api/actions", () => ({
+  act: async (name: string) => {
+    if (name !== "product_sessions") return { ok: true, message: "", data: {} };
+    server.lists += 1;
+    return { ok: true, message: "", data: { sessions: [], keyed: server.keyed } };
+  },
+}));
 vi.mock("../../live/productSocket", () => ({
   newSession: () => "new",
   useProductConversation: () => ({
     turns: [],
-    presence: { state: "idle" },
+    presence: { state: server.presence },
     ready: true,
     readers: server.readers,
     earlier: false,
@@ -73,6 +83,11 @@ const pick = (...files: File[]) => fireEvent.change(document.querySelector('inpu
 const chips = () => (screen.queryByRole("list", { name: "Files for this message" }) ? within(screen.getByRole("list", { name: "Files for this message" })).getAllByRole("listitem") : []);
 const box = () => screen.getByLabelText(/^Message /) as HTMLTextAreaElement;
 const send = () => fireEvent.keyDown(box(), { key: "Enter" });
+/** Long enough for whatever is on its way to arrive, by turns of the event loop and not by the clock. */
+const quiet = () =>
+  act(async () => {
+    for (let turn = 0; turn < 20; turn++) await new Promise((r) => setTimeout(r, 0));
+  });
 
 beforeEach(() => {
   localStorage.clear();
@@ -83,7 +98,7 @@ beforeEach(() => {
   server.hold = false;
   server.waiting = [];
   server.said = [];
-  server.readers = "own";
+  Object.assign(server, { readers: "own", presence: "idle", keyed: undefined, lists: 0 });
   vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:picture", revokeObjectURL: () => {} }));
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const name = decodeURIComponent(new Headers(init.headers).get("x-attachment-name") ?? "");
@@ -137,6 +152,38 @@ describe("a file attached in one's own conversation", () => {
     await waitFor(() => expect(chips()).toHaveLength(2));
     for (const chip of chips()) expect(chip.textContent).toContain("not sent: this browser can only write to the project room");
     expect(server.uploads).toEqual([]);
+  });
+
+  // The list was read while the browser still kept its cookie. The server says otherwise of the conversation
+  // it opens after that, and a file that went up on the list's word would be the project's by then.
+  it("does not go up on the word of the list of conversations, which can be older than the browser's cookies", async () => {
+    Object.assign(server, { readers: "", keyed: true });
+    const view = open({ session: "s1" });
+    await waitFor(() => expect(server.lists).toBeGreaterThan(0));
+    await quiet();
+    pick(file("notes.txt"));
+    await quiet();
+    expect(chips()[0]!.getAttribute("data-status")).toBe("sending");
+    expect(server.uploads).toEqual([]);
+    server.readers = "project";
+    view.again();
+    await waitFor(() => expect(chips()[0]!.textContent).toContain("not sent: this browser can only write to the project room"));
+    expect(server.uploads).toEqual([]);
+  });
+
+  it.each([
+    ["own", ["notes.txt"]],
+    ["project", []],
+  ])("waits while the connection is down, whatever was said before it dropped, and follows the next word: %s", async (readers, sent) => {
+    server.presence = "connecting";
+    const view = open();
+    pick(file("notes.txt"));
+    await quiet();
+    expect(server.uploads).toEqual([]);
+    Object.assign(server, { presence: "idle", readers });
+    view.again();
+    await waitFor(() => expect(chips()[0]!.getAttribute("data-status")).not.toBe("sending"));
+    expect(server.uploads.map((u) => u.name)).toEqual(sent);
   });
 });
 

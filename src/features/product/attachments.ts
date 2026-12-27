@@ -63,10 +63,10 @@ export function named(file: File, n: number, at = new Date()): File {
   return new File([file], `screenshot-${when}${n ? `-${n}` : ""}.${ext}`, { type: file.type });
 }
 
-/** Whether the conversation takes files: it does, or it does not and `shut` says why, or the server has
- *  not said yet which conversation it is, and then they wait for it. A file goes up as it is attached,
- *  before any message, to the conversation the server makes of the request: the project's room, for a
- *  browser that has none of its own. */
+/** Whether the conversation takes files: it does, or it does not and `shut` says why, or neither: the
+ *  server has not said yet which conversation it is, or the connection it said it on is down, and files
+ *  wait. A file goes up as it is attached, before any message, to the conversation the server makes of the
+ *  request: the project's room, for a browser that has none of its own. */
 export interface Place {
   open: boolean;
   shut: string;

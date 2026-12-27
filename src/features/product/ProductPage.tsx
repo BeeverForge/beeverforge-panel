@@ -842,7 +842,11 @@ export function Conversation({
     seededRef.current = seed.n;
     addTo(box, draftKey, seed.text);
   }, [seed, seededRef, draftKey]);
-  const attachments = useAttachments(project, room, session, { open: !none && (room || chat.readers === "own" || keyed === true), shut: none ? ONLY_THE_ROOM : "" });
+  // A FILE GOES UP ON THE SAME WORD A MESSAGE GOES ON: the server's, for this conversation, on the connection
+  // that is up. Not on the list's (`keyed`), nor on what was said before the connection dropped: a browser can
+  // have stopped keeping cookies since either, and a file that went to the project's room is not taken back.
+  const theirs = chat.readers === "own" && chat.presence.state !== "connecting";
+  const attachments = useAttachments(project, room, session, { open: room || theirs, shut: none ? ONLY_THE_ROOM : "" });
   const [dropping, setDropping] = useState(false);
   const [hint, setHint] = useState("");
   const thread = useRef<HTMLDivElement>(null);
