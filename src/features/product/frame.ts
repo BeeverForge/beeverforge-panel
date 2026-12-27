@@ -39,6 +39,8 @@ export const VIEWS: { id: Exclude<PanelId, "you">; label: string; icon: IconName
   { id: "system", label: "System", icon: "system" },
 ];
 export const PANEL_TITLE: Record<PanelId, string> = { you: "For you", reqs: "Requirements", cards: "Cards", docs: "Documents", system: "System" };
+/** The open panel's title, by the key the focus finds it with. */
+export const PANEL_TITLE_KEY = "product:panel";
 export const asPanel = (v: string | null): PanelId | "" => (v && v in PANEL_TITLE ? (v as PanelId) : "");
 
 /** What the browser keeps between visits. Private mode keeps nothing, and the page works as new. */

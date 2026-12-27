@@ -1,7 +1,7 @@
 // The product owner's room: talk to the product role in plain words, see what was written down,
 // what waits on you, the documents it reads, the cards being built, and the system it knows. The
 // conversation is the page (#225); the rest opens beside it, one view at a time, when asked for.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { act } from "../../api/actions";
@@ -23,6 +23,8 @@ import { Markdown } from "../../ui/Markdown";
 import { toast } from "../../ui/toast";
 import { bytes, filesKey, named, useAttachments } from "./attachments";
 import type { Filed } from "../requirements/requirements";
+import { AskInPlace } from "./AskInPlace";
+import { useQuestion } from "./useQuestion";
 import { ProductCard } from "./ProductCard";
 import { SentFiles, type Where } from "./SentFiles";
 import { useReports } from "./reports";
@@ -33,7 +35,7 @@ import { documentCounts, useDocuments } from "./documents";
 import { ConversationFiles } from "./ConversationFiles";
 import { ProductDocuments } from "./ProductDocuments";
 import { PresenceLine } from "./PresenceLine";
-import { asPanel, fitNow, keep, kept, KEPT, keptWidth, PANEL, PANEL_TITLE, useFit, useRoomTop, VIEWS, widest, type Fit, type PanelId } from "./frame";
+import { asPanel, fitNow, keep, kept, KEPT, keptWidth, PANEL, PANEL_TITLE, PANEL_TITLE_KEY, useFit, useRoomTop, VIEWS, widest, type Fit, type PanelId } from "./frame";
 import { ResizeHandle } from "./ResizeHandle";
 import { useWords } from "../../api/words";
 import s from "./product.module.css";
@@ -47,6 +49,8 @@ interface Requirement {
   came_from_the_code?: boolean;
   evidence?: string;
   filed?: Filed;
+  /** The requirements this one replaced that are left with none in force if it is dropped. */
+  replaced_numbers?: number[];
 }
 
 /** How old the room's count read of the agenda may be for For you's first opening to take it as its own,
@@ -312,7 +316,7 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
           {fit !== "phone" && <ResizeHandle width={shownWidth} max={max} onWidth={setWidth} onDone={(w) => keep(KEPT.width, String(w))} />}
           <div className={s.panelHead}>
             {fit === "phone" && <Button tier="quiet" icon="arrowLeft" aria-label="Back to the conversation" onClick={closePanel} />}
-            <h2 id="product-panel-title" tabIndex={-1}>
+            <h2 id="product-panel-title" tabIndex={-1} data-focus-key={PANEL_TITLE_KEY}>
               {PANEL_TITLE[panel]}
             </h2>
             {fit !== "phone" && <Button tier="quiet" icon="close" aria-label="Close the panel" className={s.panelClose} onClick={closePanel} />}
@@ -503,7 +507,7 @@ function Rail({
         />
       </div>
       <div className={s.railBody}>
-        <Button icon="plus" size="sm" className={s.newConv} onClick={onNew}>
+        <Button icon="plus" size="sm" className={s.newConv} data-focus-key={NEW_CONVERSATION} onClick={onNew}>
           New conversation
         </Button>
         {sessions.error && <Note tone="alarm">The conversations could not be read: {sessions.error.message || "the server gave no reason"}</Note>}
@@ -543,16 +547,22 @@ function Rail({
   );
 }
 
+/** The rail's own button, by the key the focus finds it with. */
+const NEW_CONVERSATION = "conversation:new";
+
 function Session({ project, x, on, onOpen, onGone }: { project: string; x: { session: string; title: string; last: string; last_ts: string }; on: boolean; onOpen: () => void; onGone: () => void }) {
   const client = useQueryClient();
   const now = useNow();
   const [renaming, setRenaming] = useState(false);
+  const question = useQuestion<"delete">();
   // A conversation with no title is named as its row names it, in the row and when deleting it.
   const shown = x.title || (x.session ? "Untitled conversation" : "Your first conversation");
   const del = useMutation({
     mutationFn: () => act("product_session_delete", { project, session: x.session }),
     onSuccess: (out) => {
       toast.ok("Conversation deleted", out.message);
+      // Its row goes with the next read of the list, so the focus goes to what stays.
+      question.end(NEW_CONVERSATION);
       onGone();
       void client.invalidateQueries({ queryKey: ["product-act", "product_sessions", project] });
     },
@@ -593,19 +603,22 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
           </span>
         </button>
       )}
-      <div className={s.convActs}>
-        <button type="button" aria-label="Rename" title="Rename" onClick={() => setRenaming(true)}>
-          <Icon name="edit" size={13} />
-        </button>
-        <button
-          type="button"
-          aria-label="Delete"
-          title="Delete — what you said is erased; what it already became in the product stays"
-          onClick={() => window.confirm(`Delete “${shown}”? What you said in it is erased; what it already became in the product — a requirement, a card — stays.`) && del.mutate()}
-        >
-          <Icon name="close" size={13} />
-        </button>
-      </div>
+      {question.asked ? (
+        <div className={s.convAsk}>
+          <AskInPlace question={`Delete “${shown}”?`} yes="Delete conversation" no="Keep it" ends busy={del.isPending} onYes={() => del.mutate()} onNo={() => question.end(`conversation:${x.session}:delete`)}>
+            <p>What you said in it is erased. What it already became in the product, a requirement or a card, stays.</p>
+          </AskInPlace>
+        </div>
+      ) : (
+        <div className={s.convActs}>
+          <button type="button" aria-label="Rename" title="Rename" onClick={() => setRenaming(true)}>
+            <Icon name="edit" size={13} />
+          </button>
+          <button type="button" aria-label="Delete" title="Delete: what you said is erased; what it already became in the product stays" data-focus-key={`conversation:${x.session}:delete`} onClick={() => question.ask("delete")}>
+            <Icon name="close" size={13} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -1090,11 +1103,9 @@ function LeftOut({ r, retry }: { r: Requirement; retry: boolean }) {
  *  read off the code describes what is already built, so accepting it files nothing; any other has
  *  its work filed. Never re-derived here from the status. */
 const acceptingWords = (r: Requirement) =>
-  `Accept requirement ${r.number}?\n\n${
-    r.came_from_the_code
-      ? "It describes what the code already does, so this confirms existing behaviour: no work is filed. After this the factory argues from it and treats a change in that behaviour as a defect."
-      : "After this the factory argues from it, and work is filed onto the board."
-  }`;
+  r.came_from_the_code
+    ? "It describes what the code already does, so this confirms existing behaviour: no work is filed. After this the factory argues from it and treats a change in that behaviour as a defect."
+    : "After this the factory argues from it, and work is filed onto the board.";
 
 /** What the server found wrong or contradictory in the requirements as a whole, as it said it. */
 function Findings({ list }: { list: { level?: string; message?: string; path?: string }[] }) {
@@ -1145,19 +1156,129 @@ function Legend() {
   );
 }
 
-function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, title: string) => void }) {
+type RequirementAct = "product_accept" | "product_break_down" | "product_drop";
+
+/** One requirement: what it is, where its cards are, and what its status allows, each asked in place. */
+function RequirementRow({ project, r, titles, onAsk }: { project: string; r: Requirement; titles: Map<number, string>; onAsk: (n: number, title: string) => void }) {
   const client = useQueryClient();
   const words = useWords();
-  const read = useAct<{ requirements?: Requirement[]; findings?: { level?: string; message?: string; path?: string }[] }>("product_requirements", project);
+  const question = useQuestion<RequirementAct>();
+  const key = (name: string) => `requirement:${project}:${r.number}:${name}`;
   const write = useMutation({
-    mutationFn: (v: { name: string; number: number; reason?: string }) => act(v.name, { project, number: String(v.number), yes: true, ...(v.reason ? { reason: v.reason } : {}) }),
+    mutationFn: (v: { name: RequirementAct; reason?: string; replaced?: string }) =>
+      act(v.name, { project, number: String(r.number), yes: true, ...(v.reason ? { reason: v.reason } : {}), ...(v.replaced ? { replaced: v.replaced } : {}) }),
     onSuccess: (out) => {
       toast.ok("Done", out.message);
+      // What was asked may not be allowed any more: "Ask" is on every row, whatever its status.
+      question.end(key("ask"));
       void client.invalidateQueries({ queryKey: ["product-act"] });
     },
+    // The question stays open, with what was typed in it: the server's sentence may ask for more.
     onError: (e) => toast.alarm("Not done", (e as Error).message),
   });
-  const can = (r: Requirement, act: string) => words.requirementStatuses.get(r.status)?.acts.includes(act) ?? false;
+  const can = (name: RequirementAct) => words.requirementStatuses.get(r.status)?.acts.includes(name) ?? false;
+  const asked = question.asked && can(question.asked) ? question.asked : "";
+  const asking = { busy: write.isPending, onNo: () => question.end(key(asked)) };
+  return (
+    <li className={s.req} data-status={r.status}>
+      <div className={s.reqHead}>
+        <span className={s.reqNo}>{r.number}</span>
+        <b>{r.title}</b>
+      </div>
+      <p className={s.sub}>
+        <span className={s.reqState} data-status={r.status}>
+          {r.status}
+        </span>
+        {r.came_from_the_code ? " · read from the code — not a promise until someone accepts it" : ""}
+        {r.asked_by && r.asked_by !== "unrecorded" ? ` · asked by ${r.asked_by}` : ""}
+        {r.date ? ` · ${r.date}` : ""}
+      </p>
+      <FiledCards r={r} />
+      <LeftOut r={r} retry={can("product_break_down")} />
+      {asked === "product_break_down" ? (
+        <AskInPlace {...asking} question={`Break requirement ${r.number} down into work?`} yes="File the cards" onYes={() => write.mutate({ name: asked })}>
+          <p>An agent reads it and files its cards into Backlog. Work already on the board is not filed twice, and starting any of it is still a person&apos;s decision.</p>
+        </AskInPlace>
+      ) : asked === "product_accept" ? (
+        <AskInPlace {...asking} question={`Accept requirement ${r.number}?`} yes={`Accept requirement ${r.number}`} onYes={() => write.mutate({ name: asked })}>
+          <p>{acceptingWords(r)}</p>
+        </AskInPlace>
+      ) : asked === "product_drop" ? (
+        <DropRequirement {...asking} r={r} titles={titles} onDrop={(answer) => write.mutate({ name: asked, ...answer })} />
+      ) : (
+        <div className={s.reqActs}>
+          <Button size="sm" tier="quiet" data-focus-key={key("ask")} onClick={() => onAsk(r.number, r.title)}>
+            Ask
+          </Button>
+          {can("product_break_down") && (
+            <Button size="sm" data-focus-key={key("product_break_down")} onClick={() => question.ask("product_break_down")}>
+              Break down…
+            </Button>
+          )}
+          {can("product_accept") && (
+            <Button size="sm" tier="primary" data-focus-key={key("product_accept")} onClick={() => question.ask("product_accept")}>
+              Accept
+            </Button>
+          )}
+          {can("product_drop") && (
+            <Button size="sm" tier="quiet" data-focus-key={key("product_drop")} onClick={() => question.ask("product_drop")}>
+              Drop
+            </Button>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** Why a requirement is dropped and, for one that had replaced others, what becomes of those. The
+ *  server refuses such a drop until it is told which (#507), so nothing is chosen for the person and
+ *  the yes waits for both. */
+function DropRequirement({ r, titles, busy, onDrop, onNo }: { r: Requirement; titles: Map<number, string>; busy: boolean; onDrop: (answer: { reason: string; replaced?: string }) => void; onNo: () => void }) {
+  const [reason, setReason] = useState("");
+  const [replaced, setReplaced] = useState("");
+  const id = useId();
+  const behind = r.replaced_numbers ?? [];
+  const one = behind.length === 1;
+  const named = behind.map((n) => (titles.has(n) ? `${n} (${titles.get(n)})` : String(n))).join(", ");
+  const choices = [
+    { value: "restore", label: one ? `Put requirement ${behind[0]} back in force` : "Put them back in force" },
+    { value: "none", label: `Leave ${one ? "it" : "them"} with no requirement, on purpose` },
+  ];
+  return (
+    <AskInPlace
+      question={`Drop requirement ${r.number}?`}
+      yes={`Drop requirement ${r.number}`}
+      ends
+      busy={busy}
+      ready={Boolean(reason.trim()) && (!behind.length || Boolean(replaced))}
+      onYes={() => onDrop({ reason: reason.trim(), ...(behind.length ? { replaced } : {}) })}
+      onNo={onNo}
+    >
+      <p>It stays on record as dropped, with your reason.</p>
+      <label className={s.askField}>
+        <span>Why is it dropped?</span>
+        <input className={s.cardInput} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </label>
+      {!!behind.length && (
+        <fieldset className={s.askField}>
+          <legend>
+            It had replaced requirement{one ? "" : "s"} {named}. What becomes of {one ? "that one" : "those"}?
+          </legend>
+          {choices.map((c) => (
+            <label key={c.value} className={s.askChoice}>
+              <input type="radio" name={id} value={c.value} checked={replaced === c.value} onChange={() => setReplaced(c.value)} />
+              {c.label}
+            </label>
+          ))}
+        </fieldset>
+      )}
+    </AskInPlace>
+  );
+}
+
+function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, title: string) => void }) {
+  const read = useAct<{ requirements?: Requirement[]; findings?: { level?: string; message?: string; path?: string }[] }>("product_requirements", project);
   if (read.isPending) return <Skeleton w="100%" h={120} />;
   const reqs = read.data?.data?.requirements;
   if (!reqs) return <Note tone="alarm">{read.data?.message || (read.error as Error | null)?.message || "The requirements could not be read."}</Note>;
@@ -1169,57 +1290,16 @@ function Requirements({ project, onAsk }: { project: string; onAsk: (n: number, 
         <Findings list={findings} />
       </>
     );
+  const titles = new Map(reqs.map((r) => [r.number, r.title]));
   return (
     <>
-    <ol className={s.reqs}>
-      {reqs.map((r) => (
-        <li key={r.number} className={s.req} data-status={r.status}>
-          <div className={s.reqHead}>
-            <span className={s.reqNo}>{r.number}</span>
-            <b>{r.title}</b>
-          </div>
-          <p className={s.sub}>
-            <span className={s.reqState} data-status={r.status}>
-              {r.status}
-            </span>
-            {r.came_from_the_code ? " · read from the code — not a promise until someone accepts it" : ""}
-            {r.asked_by && r.asked_by !== "unrecorded" ? ` · asked by ${r.asked_by}` : ""}
-            {r.date ? ` · ${r.date}` : ""}
-          </p>
-          <FiledCards r={r} />
-          <LeftOut r={r} retry={can(r, "product_break_down")} />
-          <div className={s.reqActs}>
-            <Button size="sm" tier="quiet" onClick={() => onAsk(r.number, r.title)}>
-              Ask
-            </Button>
-            {can(r, "product_break_down") && (
-              <Button size="sm" onClick={() => window.confirm(`File the units of work for requirement ${r.number} onto the board?`) && write.mutate({ name: "product_break_down", number: r.number })}>
-                Break down…
-              </Button>
-            )}
-            {can(r, "product_accept") && (
-              <Button size="sm" tier="primary" onClick={() => window.confirm(acceptingWords(r)) && write.mutate({ name: "product_accept", number: r.number })}>
-                  Accept
-                </Button>
-            )}
-            {can(r, "product_drop") && (
-              <Button
-                  size="sm"
-                  tier="quiet"
-                  onClick={() => {
-                    const why = window.prompt(`Why drop requirement ${r.number}? (kept with it)`);
-                    if (why) write.mutate({ name: "product_drop", number: r.number, reason: why });
-                  }}
-                >
-                  Drop
-                </Button>
-            )}
-          </div>
-        </li>
-      ))}
-    </ol>
-    <Legend />
-    <Findings list={findings} />
+      <ol className={s.reqs}>
+        {reqs.map((r) => (
+          <RequirementRow key={r.number} project={project} r={r} titles={titles} onAsk={onAsk} />
+        ))}
+      </ol>
+      <Legend />
+      <Findings list={findings} />
     </>
   );
 }

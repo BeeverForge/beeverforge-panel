@@ -67,10 +67,9 @@ test.describe("under a finger, on a phone", () => {
       const at = await box(button);
       expect([at.width, at.height], name).toEqual([44, 44]);
     }
-    const asked: string[] = [];
-    page.on("dialog", (d) => void (asked.push(d.message()), d.dismiss()));
     await row.getByRole("button", { name: "Delete", exact: true }).tap();
-    await expect.poll(() => asked.length).toBe(1);
+    await expect(row.getByRole("group", { name: `Delete “${said}”?` })).toBeInViewport({ ratio: 1 });
+    await row.getByRole("button", { name: "Keep it" }).tap();
     await row.getByRole("button", { name: "Rename", exact: true }).tap();
     await expect(page.getByLabel("Conversation name")).toHaveValue(said);
   });

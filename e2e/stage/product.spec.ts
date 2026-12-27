@@ -66,9 +66,9 @@ test("a file sent in a conversation is opened without a token in its address, an
   expect(asked.url(), "a file's address carries no credential").not.toMatch(/token|access_token|authorization|key=/i);
   expect((await saved).suggestedFilename()).toBe("trail-map.png");
 
-  await (await productView(page, "Documents")).getByRole("button", { name: "Discard" }).waitFor();
-  page.once("dialog", (d) => void d.accept());
-  await (await productView(page, "Documents")).getByRole("button", { name: "Discard" }).click();
+  const documents = await productView(page, "Documents");
+  await documents.getByRole("button", { name: "Discard", exact: true }).click();
+  await documents.getByRole("group", { name: "Discard “trail-map.png”?" }).getByRole("button", { name: "Discard it" }).click();
   await expect(sent.getByText("discarded")).toBeVisible();
   await expect(sent.getByRole("button", { name: /trail-map\.png/ })).toHaveCount(0);
 });
