@@ -757,6 +757,8 @@
     }
     .titleBox {
       flex-direction: column;
+      /* One that may wrap is as wide as its longest line, and a long name went under the buttons (#470). */
+      flex-wrap: nowrap;
       align-items: stretch;
       gap: 0;
     }

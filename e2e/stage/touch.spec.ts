@@ -74,6 +74,31 @@ test.describe("under a finger, on a phone", () => {
     await expect(page.getByLabel("Conversation name")).toHaveValue(said);
   });
 
+  // #470. A conversation is named by its first message, which can be a sentence.
+  test("a conversation with a long name keeps its head on the screen, and the name clear of the buttons", async ({ page }) => {
+    const said = `Open a card titled 'Bench acceptance ${Date.now()} confirm: product side of the bench', with the whole of its story`;
+    await page.goto("/p/harbour-ledger/product");
+    await page.getByRole("button", { name: "Show the conversations" }).tap();
+    await page.getByRole("button", { name: "New conversation", exact: true }).tap();
+    const message = page.getByLabel(/^Message /);
+    await message.fill(said);
+    await message.press("Enter");
+    const name = page.getByRole("main").getByRole("heading", { name: /^Open a card titled/ });
+    await expect(name).toBeVisible();
+    const buttons = name.locator("xpath=ancestor::header[1]").getByRole("button");
+    expect(await buttons.count()).toBeGreaterThan(4);
+    for (const width of [390, 360, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${width}px: the page scrolls sideways`).toBeLessThanOrEqual(0);
+      const at = await box(name);
+      expect(at.width, `${width}px: no room is left for the name`).toBeGreaterThan(40);
+      for (const button of await buttons.all()) {
+        const b = await box(button);
+        expect(b.x + b.width, `${width}px: a button is off the screen`).toBeLessThanOrEqual(width);
+        expect(at.x + at.width <= b.x || at.x >= b.x + b.width, `${width}px: the name runs under "${await button.getAttribute("aria-label")}"`).toBe(true);
+      }
+    }
+  });
   test("the spend chart's print keeps its size", async ({ page }) => {
     await page.goto("/p/quarry-api/costs");
     const chart = page.getByRole("img", { name: /^Spend per day/ });
