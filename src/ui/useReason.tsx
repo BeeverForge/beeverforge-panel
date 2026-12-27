@@ -14,16 +14,25 @@ const EDGE = 12;
 /** How long the reason waits for a pointer on its way from the control to it. */
 const CROSSING_MS = 150;
 
+/** Under its control, or over it where the window ends first. */
+function place(el: HTMLElement, control: HTMLElement) {
+  const at = control.getBoundingClientRect();
+  const size = el.getBoundingClientRect();
+  const under = at.bottom + GAP;
+  el.style.left = `${Math.max(EDGE, Math.min(at.left, window.innerWidth - size.width - EDGE))}px`;
+  el.style.top = `${under + size.height + EDGE <= window.innerHeight ? under : Math.max(EDGE, at.top - GAP - size.height)}px`;
+}
+
 /** `props` go on the control, last, and `said` beside it. With no reason there is neither. */
 export function useReason(why: string | undefined) {
   const id = useId();
   const bubble = useRef<HTMLSpanElement>(null);
-  const open = useRef<AbortController>(null);
+  const open = useRef<{ control: HTMLElement; listening: AbortController }>(null);
   const leaving = useRef(0);
 
   const hide = () => {
     window.clearTimeout(leaving.current);
-    open.current?.abort();
+    open.current?.listening.abort();
     open.current = null;
     bubble.current?.togglePopover?.(false);
   };
@@ -32,19 +41,14 @@ export function useReason(why: string | undefined) {
     if (open.current || !bubble.current) return;
     const el = bubble.current;
     el.togglePopover?.(true);
-    const place = () => {
-      const at = control.getBoundingClientRect();
-      const size = el.getBoundingClientRect();
-      const under = at.bottom + GAP;
-      el.style.left = `${Math.max(EDGE, Math.min(at.left, window.innerWidth - size.width - EDGE))}px`;
-      el.style.top = `${under + size.height + EDGE <= window.innerHeight ? under : Math.max(EDGE, at.top - GAP - size.height)}px`;
-    };
-    place();
-    open.current = new AbortController();
-    const { signal } = open.current;
+    const follow = () => place(el, control);
+    follow();
+    const listening = new AbortController();
+    open.current = { control, listening };
+    const { signal } = listening;
     // Tab scrolls to what it reaches once it has the focus, so the reason follows its control.
-    window.addEventListener("scroll", place, { capture: true, passive: true, signal });
-    window.addEventListener("resize", place, { signal });
+    window.addEventListener("scroll", follow, { capture: true, passive: true, signal });
+    window.addEventListener("resize", follow, { signal });
     window.addEventListener("keydown", (e) => e.key === "Escape" && hide(), { signal });
     window.addEventListener("pointerdown", (e) => !control.contains(e.target as Node) && !el.contains(e.target as Node) && hide(), { capture: true, signal });
   };
@@ -53,14 +57,19 @@ export function useReason(why: string | undefined) {
     leaving.current = window.setTimeout(hide, CROSSING_MS);
   };
   // The reason went with the control, or with what the person may now do.
+  const none = why === undefined;
   useEffect(
     () => () => {
       window.clearTimeout(leaving.current);
-      open.current?.abort();
+      open.current?.listening.abort();
       open.current = null;
     },
-    [why],
+    [none],
   );
+  // Another reason while one is open, as when the server answers, stays open and has its own size.
+  useEffect(() => {
+    if (open.current && bubble.current) place(bubble.current, open.current.control);
+  }, [why]);
 
   if (why === undefined) return { props: {}, said: null };
   return {

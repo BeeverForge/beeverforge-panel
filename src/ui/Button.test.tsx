@@ -78,6 +78,16 @@ describe("a refused button", () => {
     expect(open).toBe(false);
   });
 
+  it("keeps the reason open when it becomes another, as when the server answers, and Escape still closes it", () => {
+    const { rerender } = render(<Button refused="Reading whether you may send it.">Send</Button>);
+    act(() => button().focus());
+    rerender(<Button refused={WHY}>Send</Button>);
+    expect(open).toBe(true);
+    expect(screen.getByRole("tooltip", { hidden: true }).textContent).toBe(WHY);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(open).toBe(false);
+  });
+
   it("opens the reason under a pointer, which may cross to it and read it", () => {
     vi.useFakeTimers();
     render(<Button refused={WHY}>Send</Button>);
