@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { components } from "../../api/generated/openapi";
-import { authHeaders, get, seg } from "../../api/http";
+import { authHeaders, ensureVisitor, get, seg } from "../../api/http";
 
 type Limits = components["schemas"]["AttachmentLimitsRead"];
 
@@ -63,7 +63,16 @@ export function named(file: File, n: number, at = new Date()): File {
   return new File([file], `screenshot-${when}${n ? `-${n}` : ""}.${ext}`, { type: file.type });
 }
 
-export function useAttachments(project: string, room: boolean, session: string) {
+/** Whether the conversation takes files: it does, or it does not and `shut` says why, or the server has
+ *  not said yet which conversation it is, and then they wait for it. A file goes up as it is attached,
+ *  before any message, to the conversation the server makes of the request: the project's room, for a
+ *  browser that has none of its own. */
+export interface Place {
+  open: boolean;
+  shut: string;
+}
+
+export function useAttachments(project: string, room: boolean, session: string, { open, shut }: Place) {
   const limits = useQuery({
     queryKey: ["product-attachment-limits", project],
     queryFn: () => get<Limits>(`/api/v1/product/${seg(project)}/attachments`),
@@ -76,6 +85,8 @@ export function useAttachments(project: string, room: boolean, session: string) 
   useEffect(() => {
     latest.current = files;
   }, [files]);
+  /** Attached before the server said which conversation this is. */
+  const early = useRef(new Map<string, File>());
   // What is shown is kept in memory until it is removed or the conversation changes.
   const shown = useRef<string[]>([]);
   useEffect(
@@ -90,6 +101,8 @@ export function useAttachments(project: string, room: boolean, session: string) 
   const upload = useCallback(
     async (key: string, file: File) => {
       try {
+        // The cookie that makes the conversation this browser's can have run out since the page was opened.
+        ensureVisitor();
         // NO LIMIT (#344): the browser does not say whether a file is still going up or was lost, and one
         // on a slow line is not cut. The file's own button takes it off the message either way.
         const res = await fetch(`/api/product/${seg(project)}/attachments?${conversationQuery(room, session)}`, {
@@ -110,6 +123,15 @@ export function useAttachments(project: string, room: boolean, session: string) 
     [project, room, session],
   );
 
+  useEffect(() => {
+    if (!open && !shut) return;
+    for (const [key, file] of early.current) {
+      if (open) void upload(key, file);
+      else settle(key, { status: "refused", why: shut });
+    }
+    early.current.clear();
+  }, [open, shut, upload]);
+
   /** Each file is checked against what a message may carry before anything is sent: one that is
    *  over the count, of a type the role does not read, or too large is refused here, by name. */
   const attach = useCallback(
@@ -121,6 +143,7 @@ export function useAttachments(project: string, room: boolean, session: string) 
       let counted = latest.current.filter((f) => f.status !== "refused").length;
       const next = Array.from(list).map((file): [Pending, File] => {
         const chip: Pending = { key: mint(), name: file.name || "file", size: file.size, type: file.type, status: "sending", id: "", why: "", preview: "" };
+        if (shut) return [{ ...chip, status: "refused", why: shut }, file];
         if (counted >= most) return [{ ...chip, status: "refused", why: `at most ${most} files in one message` }, file];
         if (accept && !accept.includes(suffix(chip.name))) return [{ ...chip, status: "refused", why: "this type of file is not read here" }, file];
         if (file.size > largest) return [{ ...chip, status: "refused", why: `larger than the ${bytes(largest)} a file may be` }, file];
@@ -132,12 +155,17 @@ export function useAttachments(project: string, room: boolean, session: string) 
       const chips = next.map(([chip]) => chip);
       latest.current = [...latest.current, ...chips];
       setFiles((all) => [...all, ...chips]);
-      for (const [chip, file] of next) if (chip.status === "sending") void upload(chip.key, file);
+      for (const [chip, file] of next) {
+        if (chip.status !== "sending") continue;
+        if (open) void upload(chip.key, file);
+        else early.current.set(chip.key, file);
+      }
     },
-    [limits.data, upload],
+    [limits.data, upload, open, shut],
   );
 
   const remove = useCallback((key: string) => {
+    early.current.delete(key);
     setFiles((all) => {
       const gone = all.find((f) => f.key === key);
       if (gone?.preview) URL.revokeObjectURL(gone.preview);
@@ -154,5 +182,10 @@ export function useAttachments(project: string, room: boolean, session: string) 
   // Cleared after a send; a picture stays in memory for the sent message that shows it.
   const clear = useCallback(() => setFiles([]), []);
 
-  return { files, attach, remove, ready, clear };
+  /** The files of a message taken back, on the next one again. The server has them already. */
+  const giveBack = useCallback((sent: { id?: string; name?: string; type?: string; size?: number }[]) => {
+    setFiles((all) => [...all, ...sent.map((f): Pending => ({ key: mint(), name: f.name ?? "file", size: f.size ?? 0, type: f.type ?? "", status: "ready", id: f.id ?? "", why: "", preview: "" }))]);
+  }, []);
+
+  return { files, attach, remove, ready, clear, giveBack };
 }

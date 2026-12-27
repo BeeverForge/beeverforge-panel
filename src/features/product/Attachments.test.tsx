@@ -21,6 +21,8 @@ const server = vi.hoisted(() => ({
   hold: false,
   waiting: [] as (() => void)[],
   said: [] as { text: string; attachments: unknown[] }[],
+  /** Who the server said reads the conversation. */
+  readers: "own",
 }));
 
 vi.mock("../../api/http", async (original) => ({
@@ -38,6 +40,7 @@ vi.mock("../../live/productSocket", () => ({
     turns: [],
     presence: { state: "idle" },
     ready: true,
+    readers: server.readers,
     earlier: false,
     refusal: "",
     staged: null,
@@ -56,11 +59,14 @@ vi.mock("@tanstack/react-router", () => ({
 function open(where: { room?: boolean; session?: string } = {}) {
   localStorage.setItem("bf.prod.room", where.room ? "1" : "0");
   if (where.session) localStorage.setItem("bf.prod.session.borea", where.session);
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const tree = () => (
+    <QueryClientProvider client={client}>
       <ProductPage />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(tree());
+  return { again: () => view.rerender(tree()) };
 }
 const file = (name: string, size = 10, type = "text/plain") => new File(["x".repeat(size)], name, { type });
 const pick = (...files: File[]) => fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files } });
@@ -77,6 +83,7 @@ beforeEach(() => {
   server.hold = false;
   server.waiting = [];
   server.said = [];
+  server.readers = "own";
   vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:picture", revokeObjectURL: () => {} }));
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const name = decodeURIComponent(new Headers(init.headers).get("x-attachment-name") ?? "");
@@ -100,6 +107,36 @@ describe("which conversation a file is kept for", () => {
     await screen.findByLabelText(/^Message /);
     pick(file("notes.txt"));
     await waitFor(() => expect(server.uploads).toEqual([{ url, name: "notes.txt" }]));
+  });
+});
+
+// A file goes up as it is attached, before any message, to the conversation the server makes of the
+// request. For a browser with none of its own that is the project's room.
+describe("a file attached in one's own conversation", () => {
+  it("waits for the server's word that it is one's own, and then goes up", async () => {
+    server.readers = "";
+    const view = open();
+    pick(file("notes.txt"), file("taken-off.txt"));
+    await waitFor(() => expect(chips()).toHaveLength(2));
+    fireEvent.click(screen.getByRole("button", { name: "Remove taken-off.txt" }));
+    expect(chips()[0]!.getAttribute("data-status")).toBe("sending");
+    expect(server.uploads).toEqual([]);
+    server.readers = "own";
+    view.again();
+    await waitFor(() => expect(chips()[0]!.getAttribute("data-status")).toBe("ready"));
+    expect(server.uploads.map((u) => u.name)).toEqual(["notes.txt"]);
+  });
+
+  it("never goes up where the server opened the project's room, before its word or after, and says why", async () => {
+    server.readers = "";
+    const view = open();
+    pick(file("notes.txt"));
+    server.readers = "project";
+    view.again();
+    pick(file("more.txt"));
+    await waitFor(() => expect(chips()).toHaveLength(2));
+    for (const chip of chips()) expect(chip.textContent).toContain("not sent: this browser can only write to the project room");
+    expect(server.uploads).toEqual([]);
   });
 });
 

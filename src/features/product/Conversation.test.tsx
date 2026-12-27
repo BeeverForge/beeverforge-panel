@@ -35,7 +35,8 @@ class Socket {
   static all: Socket[] = [];
   static OPEN = 1;
   readyState = Socket.OPEN;
-  sent: { kind: string; id?: string; text?: string }[] = [];
+  sent: { kind: string; id?: string; text?: string; room?: boolean; session?: string; attachments?: string[] }[] = [];
+  told = false;
   onopen: (() => void) | null = null;
   onmessage: ((ev: { data: string }) => void) | null = null;
   onclose: (() => void) | null = null;
@@ -49,7 +50,17 @@ class Socket {
   close() {}
 }
 const socket = () => Socket.all.at(-1)!;
-const hear = (frame: Record<string, unknown>) => act(() => socket().onmessage?.({ data: JSON.stringify(frame) }));
+/** A frame from the server. The core says which conversation it opened before it hands its history: the
+ *  one that was asked for, where the test does not say another. */
+const hear = (frame: Record<string, unknown>) => {
+  const sock = socket();
+  if (frame.kind === "subscribed") sock.told = true;
+  if (frame.kind === "history" && !sock.told) {
+    const room = Boolean(sock.sent.findLast((f) => f.kind === "subscribe")?.room);
+    hear({ kind: "subscribed", private: !room, room });
+  }
+  act(() => sock.onmessage?.({ data: JSON.stringify(frame) }));
+};
 const drop = () => {
   socket().readyState = 3;
   act(() => socket().onclose?.());

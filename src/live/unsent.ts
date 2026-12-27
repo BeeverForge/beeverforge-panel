@@ -32,3 +32,12 @@ export function settleUnsent(key: string, id: string) {
 }
 
 export const forgetUnsent = (key: string) => void held.delete(key);
+
+/** Makes a message another conversation's, because the person said so: it goes on that one's own
+ *  connection, with the words it has there. */
+export function moveUnsent(id: string, from: string, to: string, text: string) {
+  const message = unsentIn(from).find((m) => m.turn.id === id);
+  if (!message) return;
+  settleUnsent(from, id);
+  holdUnsent(to, { turn: { ...message.turn, text }, frame: JSON.stringify({ ...JSON.parse(message.frame), text }), on: null });
+}
