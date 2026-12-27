@@ -194,8 +194,8 @@ What was agreed is a linked issue, or a comment on it, by somebody who can write
 or by the BeeverForge factory app. Without one, the pull request's own description counts when its
 author can write here, so say in it what the change has to do.
 
-`check` and `BVL PANEL Review` are required on `main` and on `release/*`, and the rulesets take `BVL
-PANEL Review` from the BVL's GitHub App (`bvl-beeverforge`) alone. Only a pass lets a merge through:
+`check` and `BVL PANEL Review` are required on `main` and on `release/*`, and the rulesets take
+`BVL PANEL Review` from the BVL's GitHub App (`bvl-beeverforge`) alone. Only a pass lets a merge through:
 changes requested, an inconclusive review and one that could not finish do not. The review replaces
 required human approvals: the rulesets require zero approvals, and a person presses merge. The
 nightly release's own pull requests are reviewed like any other
@@ -206,8 +206,8 @@ What the review checks is edited there too, with versions.
 
 **The Opus review is off.** Its workflow, `.github/workflows/opus-semantic-review.yml`, is kept
 disabled so that the panel can go back to it: enable the workflow, require `opus/semantic-review` in
-both rulesets in place of `BVL PANEL Review`, and revert the change that made the nightly release
-wait for `BVL PANEL Review`.
+both rulesets in place of `BVL PANEL Review`, and make the nightly release wait for
+`opus/semantic-review` again, as it did before #524.
 
 ## Licensing
 
