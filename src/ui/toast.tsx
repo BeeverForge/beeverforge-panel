@@ -1,5 +1,7 @@
 // What the server said about an action, said once and announced to a screen reader. Errors stay
-// until dismissed; everything else leaves after a few seconds. While a dialog or a drawer is open,
+// until dismissed; everything else leaves after a few seconds, and so does an answer the server
+// refused where the page keeps the refusal beside what was pressed. The same words said again take
+// the place of the copy on screen (#466). While a dialog or a drawer is open,
 // the toasts stand clear of it (toastPlace.ts).
 import { create } from "zustand";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
@@ -14,6 +16,8 @@ interface Toast {
   title: string;
   body?: string;
   tone: ToastTone;
+  /** How long it stays (ms); without it, by its tone. */
+  leaves?: number;
 }
 
 interface ToastState {
@@ -24,9 +28,13 @@ interface ToastState {
 
 let seq = 1;
 
+const says = (t: Omit<Toast, "id">) => JSON.stringify([t.tone, t.title, t.body ?? ""]);
+/** Longer than the others: a refusal is a sentence to read, with what to do instead. */
+const REFUSAL_MS = 12_000;
+
 export const useToasts = create<ToastState>((set) => ({
   toasts: [],
-  push: (t) => set((st) => ({ toasts: [...st.toasts.slice(-3), { ...t, id: seq++ }] })),
+  push: (t) => set((st) => ({ toasts: [...st.toasts.filter((up) => says(up) !== says(t)).slice(-3), { ...t, id: seq++ }] })),
   drop: (id) => set((st) => ({ toasts: st.toasts.filter((t) => t.id !== id) })),
 }));
 
@@ -35,13 +43,15 @@ export const toast = {
   warn: (title: string, body?: string) => useToasts.getState().push({ title, body, tone: "warn" }),
   info: (title: string, body?: string) => useToasts.getState().push({ title, body, tone: "info" }),
   alarm: (title: string, body?: string) => useToasts.getState().push({ title, body, tone: "alarm" }),
+  /** A refusal the page also says where it was pressed, so the toast may go. */
+  refused: (title: string, body?: string) => useToasts.getState().push({ title, body, tone: "alarm", leaves: REFUSAL_MS }),
 };
 
 function Item({ t }: { t: Toast }) {
   const drop = useToasts((st) => st.drop);
   useEffect(() => {
-    if (t.tone === "alarm") return;
-    const id = window.setTimeout(() => drop(t.id), 5200);
+    if (t.tone === "alarm" && !t.leaves) return;
+    const id = window.setTimeout(() => drop(t.id), t.leaves ?? 5200);
     return () => window.clearTimeout(id);
   }, [t, drop]);
   return (

@@ -2,6 +2,7 @@
 // the slot of the station it is at and travels to the next one when the server says it moved; a
 // card that needs a person turns over to its red side, with the answer on it.
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { AnimatePresence, LayoutGroup, m, useReducedMotion } from "motion/react";
 import * as Switch from "@radix-ui/react-switch";
 import type { JournalEvent } from "../../api/types";
@@ -15,13 +16,14 @@ import { EngineLink } from "../../ui/EngineLink";
 import { boxOf } from "./box";
 import { BoxMark } from "./BoxMark";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
-import { Evidence } from "../answer/Evidence";
+import { CutReason, Evidence } from "../answer/Evidence";
 import { DecisionFacts } from "../answer/DecisionFacts";
 import { GateFacts } from "../answer/GateFacts";
 import { runStartedAt } from "../../live/runClock";
 import { usePickup } from "../answer/useAnswer";
 import { WaitedFor } from "../answer/WaitedFor";
 import { waitedFrom } from "../answer/waiting";
+import { useGateRun } from "../answer/gateRun";
 import { placeOf, stationTimes, useLineLog, type Line } from "./model";
 import s from "./floor.module.css";
 
@@ -281,6 +283,10 @@ function Card({
   const here = since ? now - since : null;
   const detail = cardDetail(events, station.key);
   const paused = kind === "rate_limit";
+  // A re-review reads and rewrites nothing. The job does not say which of the two is working, but this
+  // browser knows what it asked for.
+  const asked = useGateRun(line.name, job.issue ?? "", job);
+  const reading = asked?.phase === "running" && asked.answer === "review";
   const merging = job.action?.kind === "merge_wait" && (job.action.auto || job.action.working);
   return (
     <m.article
@@ -313,7 +319,7 @@ function Card({
               <Icon name="clock" size={11} /> paused — retries by itself
             </span>
           ) : merging ? (
-            <span>{job.action?.working ? "a pass is rewriting the pull request" : nowOf(words, "merging")}</span>
+            <span>{job.action?.working ? (reading ? "the pull request is being reviewed again" : "a pass is rewriting the pull request") : nowOf(words, "merging")}</span>
           ) : detail.gates ? (
             <span className={s.gates}>
               {detail.gates.map((g) => (
@@ -372,6 +378,9 @@ function Plate({ line, kind, atLabel, events, reduce }: { line: Line; kind: stri
   );
 }
 
+/** What a strip's one line holds for certain on the narrowest cabinet that is not a phone's. */
+const ONE_LINE = 60;
+
 /** An ask waiting its turn: one line on the card's own stock — what, how long, the answers. */
 function Strip({ line, kind, atLabel, events, reduce }: { line: Line; kind: string; atLabel: string; events: JournalEvent[]; reduce: boolean }) {
   const label = needLabel(useWords(), kind);
@@ -383,6 +392,10 @@ function Strip({ line, kind, atLabel, events, reduce }: { line: Line; kind: stri
   const review = line.need?.review;
   const warning = kind === "merge" && review?.word && review.level !== "ok";
   const question = questionOf(kind, line.need, job);
+  // One line, whose end is out of sight when it is long: a title is no way to read it by touch or by
+  // keyboard, so a long one opens where it is (#465).
+  const [whole, setWhole] = useState(false);
+  const long = question.length > ONE_LINE;
   return (
     <m.article
       initial={reduce ? false : { opacity: 0, y: -4 }}
@@ -395,10 +408,16 @@ function Strip({ line, kind, atLabel, events, reduce }: { line: Line; kind: stri
         <p className={s.stripTitle}>
           #{job.issue} {job.title}
         </p>
-        <p className={s.stripText} title={question} data-warn={Boolean(warning) || undefined}>
+        <p className={s.stripText} title={question} data-warn={Boolean(warning) || undefined} data-whole={whole || undefined}>
           <b>{label}</b>
           {question}
         </p>
+        {long && (
+          <button type="button" className={s.stripMore} aria-expanded={whole} onClick={() => setWhole((w) => !w)}>
+            {whole ? "Show one line" : "Read all of it"}
+          </button>
+        )}
+        <CutReason need={line.need} job={job} />
         <GateFacts project={line.name} issue={job.issue ?? ""} need={line.need} job={job} atMerge={kind === "merge"} ground="card" />
         {kind === "decision" && <DecisionFacts need={line.need} job={job} ground="card" folded />}
       </div>

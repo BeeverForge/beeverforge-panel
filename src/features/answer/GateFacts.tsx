@@ -8,8 +8,12 @@ import { Link } from "@tanstack/react-router";
 import type { EngineJob, InboxItem } from "../../api/types";
 import { Icon } from "../../ui/Icon";
 import { safeHref } from "../../ui/safeHref";
+import { useWords } from "../../api/words";
 import { acceptedOf, usePreviewAtGate, type Ground } from "./gate";
+import { useGateRun, type GateRun } from "./gateRun";
 import s from "./gateFacts.module.css";
+
+const clockTime = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 interface Props {
   project: string;
@@ -35,9 +39,10 @@ export function GateFacts({ project, issue, need, job, atMerge, ground = "page" 
   const review = need?.review;
   const accepted = acceptedOf(need, job);
   const preview = usePreviewAtGate(project, issue, atMerge);
+  const run = useGateRun(project, issue, job);
   const points = review?.points ?? [];
   const pr = atMerge ? prOf(need, job) : null;
-  if (!review?.word && !accepted && !preview && !pr) return null;
+  if (!review?.word && !accepted && !preview && !pr && !run) return null;
   return (
     <div className={s.facts} data-ground={ground}>
       {pr && (
@@ -69,6 +74,7 @@ export function GateFacts({ project, issue, need, job, atMerge, ground = "page" 
           )}
         </div>
       )}
+      {run && <GateRunLine run={run} />}
       {accepted && (
         // The requester's "that's it". Another head than the one they accepted is a warning, and
         // the sentence says so itself.
@@ -93,5 +99,20 @@ export function GateFacts({ project, issue, need, job, atMerge, ground = "page" 
         </p>
       )}
     </div>
+  );
+}
+
+/** The answer given here last, and what became of it: this stays when its toast has gone (#466). */
+function GateRunLine({ run }: { run: GateRun }) {
+  const word = useWords().gate.get(run.answer);
+  return (
+    <p className={s.line} data-tone={run.tone === "warn" ? "warn" : undefined} data-gate-run={run.phase}>
+      <Icon name={run.phase === "running" ? "clock" : run.tone === "warn" ? "alert" : "check"} size={12} />
+      <span>
+        {run.phase === "running"
+          ? `${word?.doing ?? run.answer}, asked at ${clockTime(run.at)}.`
+          : `${word?.label ?? run.answer} ${run.phase === "refused" ? "was refused" : "ended"} at ${clockTime(run.at)}. ${run.said}`}
+      </span>
+    </p>
   );
 }

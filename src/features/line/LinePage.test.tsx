@@ -13,6 +13,7 @@ import { WordsContext } from "../../api/words";
 import { keys } from "../../api/queries";
 import { WORDS } from "../../testing/words";
 import { ENGINE_LINK_UNREADABLE } from "../../ui/EngineLink";
+import { useGateRuns } from "../answer/gateRun";
 import { LinePage } from "./LinePage";
 
 const DEADLINE = "the engine did not answer the job list within 3s (BEEVERFORGE_ENGINE_DEADLINE)";
@@ -462,6 +463,15 @@ describe("a pull request the platform is landing, or an agent is rewriting", () 
     expect(screen.getByText("adjust pass 2: the empty week")).toBeTruthy();
     expect(screen.getByRole("link", { name: "View the pull request #12" })).toBeTruthy();
     expect(screen.queryByText(/Auto-merge is armed/)).toBeNull();
+  });
+
+  it("says a re-review this browser asked for is reading it, not rewriting it (#466)", async () => {
+    useGateRuns.setState({ byJob: { "acme#7": { answer: "review", runId: null, phase: "running", said: "", tone: "ok", at: Date.now() } } });
+    server.jobs = [watching({ auto: false, working: true, note: "ana asked for a fresh review" })];
+    open();
+    expect(await screen.findByText("A fresh review you asked for is reading this pull request. It will ask again when it ends.")).toBeTruthy();
+    expect(screen.queryByText(/is rewriting this pull request/)).toBeNull();
+    useGateRuns.setState({ byJob: {} });
   });
 
   it("says which pass it is when the job says how many it has and how many are left", async () => {

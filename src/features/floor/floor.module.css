@@ -488,6 +488,22 @@
     font-size: var(--t-13);
     font-weight: 600;
   }
+  .stripText[data-whole] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .stripMore {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--card-ink);
+    font: inherit;
+    font-size: var(--t-12);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
   .stripText b {
     margin-right: 8px;
     color: var(--plate);
@@ -589,6 +605,10 @@
       margin-block: -9px;
     }
     .cardEngine {
+      padding-block: 13px;
+      margin-block: -13px;
+    }
+    .stripMore {
       padding-block: 13px;
       margin-block: -13px;
     }
