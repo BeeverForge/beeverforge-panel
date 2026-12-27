@@ -2,6 +2,7 @@
 // The floor's socket after the server ends it: it says so, asks the gate, reopens once it answers.
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { keys } from "../api/queries";
 import { startFloorSocket } from "./floorSocket";
 import { HEALTHY_AFTER_MS, MAX_ATTEMPTS } from "./gate";
 import { useLive } from "./status";
@@ -186,5 +187,49 @@ describe("the floor socket after the server ends it", () => {
     expect(Socket.all.length).toBeGreaterThan(MAX_ATTEMPTS + 2);
     expect(useLive.getState().floor).not.toBe("offline");
     floor.close();
+  });
+});
+
+// The core answers "this is the project on screen" with the last snapshot it had read, which can be
+// from before the page's own read: a question asked just before a reload was drawn, then gone, then
+// drawn again.
+describe("a conversation the socket pushes", () => {
+  const row = (ts: string, text: string) => ({ ts, kind: "said", text });
+  const first = row("2026-12-27T12:47:50.927300+00:00", "#16 is ready for review");
+  const asked = row("2026-12-27T12:47:55.100000+00:00", "Where does it stand?");
+  const answered = row("2026-12-27T12:47:55.900000+00:00", "It waits for your merge");
+  /** What the page holds after the socket pushes `pushed` over `held`, and whether it read again. */
+  const after = (held: object | undefined, pushed: object | null) => {
+    const client = new QueryClient();
+    if (held) client.setQueryData(keys.messages("borea"), held);
+    const floor = startFloorSocket(client);
+    Socket.all[0]!.onmessage!({ data: JSON.stringify({ kind: "update", project: "borea", chat: pushed }) });
+    floor.close();
+    return { shown: client.getQueryData(keys.messages("borea")), readAgain: client.getQueryState(keys.messages("borea"))?.isInvalidated ?? false };
+  };
+
+  it("does not take away the turns of a newer read: the server is asked again", () => {
+    const held = { messages: [first, asked, answered], pending: [] };
+    expect(after(held, { messages: [first], pending: [] })).toEqual({ shown: held, readAgain: true });
+  });
+
+  it("is drawn when it holds a newer turn, though the oldest has left it", () => {
+    const pushed = { messages: [asked, answered], pending: [] };
+    expect(after({ messages: [first, asked], pending: [] }, pushed)).toEqual({ shown: pushed, readAgain: false });
+  });
+
+  it("is drawn when no turn is newer, for what waits in it can have changed", () => {
+    const pushed = { messages: [first], pending: [] };
+    expect(after({ messages: [first], pending: [{ token: "q1", text: "Go on?" }] }, pushed)).toEqual({ shown: pushed, readAgain: false });
+  });
+
+  it("is drawn when the page has read nothing yet", () => {
+    const pushed = { messages: [first], pending: [] };
+    expect(after(undefined, pushed)).toEqual({ shown: pushed, readAgain: false });
+  });
+
+  it("that is empty over one with turns is asked for, and not drawn on its own word", () => {
+    const held = { messages: [first], pending: [] };
+    expect(after(held, { messages: [], pending: [] })).toEqual({ shown: held, readAgain: true });
   });
 });
