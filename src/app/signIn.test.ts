@@ -2,7 +2,13 @@
 // BeeverForge/beeverforge-panel#228. A refused read sends the browser to the sign-in page the server
 // named only when that page is on the web or on this deployment.
 import { describe, expect, it } from "vitest";
-import { signInAt } from "./signIn";
+import { signInAt, stepUpAt } from "./signIn";
+
+describe("the sign-in a production release asks for again", () => {
+  it("is this deployment's own page, told to ask again and where to come back to", () => {
+    expect(stepUpAt("/p/acme/board?card=7")).toBe("/auth/login?step_up=1&next=%2Fp%2Facme%2Fboard%3Fcard%3D7");
+  });
+});
 
 describe("the sign-in page a refused read goes to", () => {
   it("is the server's page on this deployment, told where to come back to", () => {

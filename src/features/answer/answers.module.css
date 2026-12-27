@@ -139,6 +139,11 @@
     margin-bottom: 14px;
     color: var(--text-2);
   }
+  /* A second line of a hint. */
+  .note {
+    display: block;
+    margin-top: 4px;
+  }
   .field {
     display: block;
     margin-top: 12px;

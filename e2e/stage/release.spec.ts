@@ -2,8 +2,9 @@
 // waits there after a merge: the panel shows the release it asks for and takes an approver's answer.
 // The project `release` declares that production and nothing before it (scripts/stage.bash), so its
 // merge goes straight to the gate. A wrong password is refused and the gate stays open; the right one
-// releases, and the job ends `done`. The login and password are the core's approver store, which at
-// the pinned core still approves for a caller who is not signed in (#341).
+// releases, and the job ends `done`. The stage signs nobody in, and its core still takes a login and a
+// password of the approver store from such a caller, so that is the form it is given. Somebody signed in
+// is given one with neither (#341), read here with who is signed in answered for the core.
 import { expect } from "@playwright/test";
 import { APPROVER, askOf, inboxItem, test } from "./stage";
 
@@ -21,14 +22,25 @@ test("a merged change waits for a production approval, and a person releases it 
   await expect.poll(async () => card.state(), { timeout: 90_000 }).toBe("awaiting_prod_approval");
   expect((await inboxItem(request, card))?.kind).toBe("approval");
 
+  // For a person signed in: who approves is said, and no login or password is asked for.
+  await page.route("**/api/v1/whoami", async (route) => {
+    const who = (await (await route.fetch()).json()) as Record<string, unknown>;
+    await route.fulfill({ json: { ...who, id: "ana", display: "Ana Lima", known: true } });
+  });
+  await page.goto("/");
+  await askOf(page, card).getByRole("button", { name: "Review and release…" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Approving as Ana Lima");
+  await expect(page.getByRole("dialog").getByLabel("Version to release")).toBeVisible();
+  await expect(page.getByRole("dialog").getByLabel(/login|password/i)).toHaveCount(0);
+  await page.unroute("**/api/v1/whoami");
+
   await page.goto("/");
   const ask = askOf(page, card);
   await ask.getByRole("button", { name: "Review and release…" }).click();
   const dialog = page.getByRole("dialog");
   // The release tags the stage's repository, and a tag is made once: a version of the card's own.
   const version = `1.2.${card.issue}`;
-  // The core's suggestion first: until it is read the field is empty, and one that lands while the
-  // version is being typed leaves both in the field ("0.0.11.2.1"), which no button is named after.
+  // The core's suggestion, which the version typed next replaces.
   await expect(dialog.getByRole("radio", { name: /^patch/ })).toBeChecked();
   await dialog.getByLabel("Version to release").fill(version);
   await dialog.getByLabel("Approver login").fill(APPROVER.approver);
