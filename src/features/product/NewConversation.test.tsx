@@ -21,12 +21,15 @@ vi.mock("../../api/actions", () => ({
     return { ok: true, message: "", data: {} };
   },
 }));
+/** The product open, and the number of the next conversation started: a draft outlives the page, as it
+ *  does in a browser, so a test that leaves one has a product of its own. */
+const page = vi.hoisted(() => ({ project: "books", minted: 9 }));
 /** The conversation's lines, told by the test: the page redraws as they come, as it does from its socket. */
 const socket = vi.hoisted(() => ({ push: (_line: Record<string, unknown>) => {} }));
 vi.mock("../../live/productSocket", async () => {
   const { useEffect, useState } = await import("react");
   return {
-    newSession: () => "fresh9",
+    newSession: () => `fresh${page.minted++}`,
     useProductConversation: () => {
       const [turns, setTurns] = useState<Record<string, unknown>[]>([]);
       useEffect(() => {
@@ -39,7 +42,7 @@ vi.mock("../../live/productSocket", async () => {
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
   Navigate: () => null,
-  useParams: () => ({ project: "books" }),
+  useParams: () => ({ project: page.project }),
 }));
 
 const KEPT = { session: "aaaa1", title: "Valor mensal", last: "Depende do plano.", last_ts: "2026-09-25T10:00:00+00:00" };
@@ -51,6 +54,7 @@ beforeEach(() => {
   window.matchMedia = ((query: string) => ({ matches: /min-width/.test(query), media: query, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false })) as typeof window.matchMedia;
   Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 1600 });
   server.sessions = [KEPT];
+  Object.assign(page, { project: "books", minted: 9 });
 });
 afterEach(cleanup);
 
@@ -108,6 +112,87 @@ describe("a conversation just started", () => {
     const row = (await within(rail).findByRole("button", { name: /Saying hello/ })).closest("div")!;
     expect(within(rail).queryByRole("button", { name: /^New conversation\s*say something/ })).toBeNull();
     expect(within(row).getByRole("button", { name: "Rename" })).toBeTruthy();
+  });
+});
+
+// The server lists a conversation once something was said in it, so a draft in one just started had no
+// way back once the person opened another.
+describe("a conversation just started, left with a draft", () => {
+  const box = () => screen.getByLabelText<HTMLTextAreaElement>("Message Nina");
+  const type = (value: string) => fireEvent.input(box(), { target: { value } });
+  const start = (rail: HTMLElement) => fireEvent.click(within(rail).getByRole("button", { name: "New conversation" }));
+  const toRoom = (rail: HTMLElement) => fireEvent.click(within(rail).getByRole("button", { name: /^# Project room/ }));
+  /** The rows of the conversations the server does not list, as they read. */
+  const rows = (rail: HTMLElement) => within(rail).getAllByRole("button", { name: /^New conversation\s*\S/ });
+  const none = (rail: HTMLElement) => expect(within(rail).queryAllByRole("button", { name: /^New conversation\s*\S/ })).toEqual([]);
+
+  it.each([
+    ["the project room", toRoom],
+    ["one the server lists", (rail: HTMLElement) => fireEvent.click(within(rail).getByRole("button", { name: /^Valor mensal/ }))],
+  ])("stays in the list when the person opens %s, says its draft, and opening it shows the text", async (_other, leave) => {
+    page.project = `kept-${_other}`;
+    const rail = await started();
+    type("Can the export\nhold the prices?");
+    leave(rail);
+    expect(box().value).toBe("");
+    const [row, ...others] = rows(rail);
+    expect(others).toEqual([]);
+    expect(row!.textContent).toBe("New conversationDraft: Can the export\nhold the prices?");
+    expect(row!.hasAttribute("aria-current")).toBe(false);
+    fireEvent.click(row!);
+    expect(box().value).toBe("Can the export\nhold the prices?");
+    expect(entry(rail).getAttribute("aria-current")).toBe("true");
+  });
+
+  it("is a row of its own beside another one started after it, the last begun first", async () => {
+    page.project = "two";
+    const rail = await started();
+    type("first draft");
+    start(rail);
+    expect(rows(rail).map((r) => r.textContent)).toEqual(["New conversationsay something to start it", "New conversationDraft: first draft"]);
+    type("second draft");
+    toRoom(rail);
+    expect(rows(rail).map((r) => r.textContent)).toEqual(["New conversationDraft: second draft", "New conversationDraft: first draft"]);
+    fireEvent.click(rows(rail)[1]!);
+    expect(box().value).toBe("first draft");
+  });
+
+  it.each([
+    ["nothing was typed in it", () => {}],
+    ["only blanks were typed in it", () => type("  \n ")],
+    ["its draft was cleared", () => (type("half a thought"), type(""))],
+    ["its draft was sent", () => (type("half a thought"), fireEvent.keyDown(box(), { key: "Enter" }))],
+  ])("leaves the list when another is opened and %s", async (what, write) => {
+    page.project = `gone-${what}`;
+    const rail = await started();
+    write();
+    expect(entry(rail)).toBeTruthy();
+    toRoom(rail);
+    none(rail);
+  });
+
+  it("is of its own product: another one's list does not hold it", async () => {
+    page.project = "mine";
+    const rail = await started();
+    type("half a thought");
+    toRoom(rail);
+    expect(rows(rail)).toHaveLength(1);
+    cleanup();
+    page.project = "other";
+    const there = await opened();
+    await within(there).findByText("Valor mensal");
+    none(there);
+  });
+
+  it("gives way to the server's row, once the server lists it", async () => {
+    page.project = "listed";
+    server.sessions = [KEPT, { session: "fresh9", title: "Saying hello", last: "hi", last_ts: "2026-12-04T10:00:00+00:00" }];
+    const rail = await started();
+    type("half a thought");
+    toRoom(rail);
+    none(rail);
+    fireEvent.click(within(rail).getByRole("button", { name: /^Saying hello/ }));
+    expect(box().value).toBe("half a thought");
   });
 });
 

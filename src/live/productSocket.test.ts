@@ -587,6 +587,35 @@ describe("a message sent while the conversation is not there", () => {
     expect(says(Socket.last!)).toMatchObject([{ id }]);
   });
 
+  it.each([
+    ["another conversation of the person's", false, "s2"],
+    ["the project room", true, ""],
+  ])("is never sent to %s, opened in between, and goes to its own once the person is back", async (_where, room, session) => {
+    const first = await open();
+    const left = drop();
+    act(() => void first.result.current.say("Are you there?"));
+    const id = first.result.current.turns.at(-1)!.id;
+    first.unmount();
+    const other = renderHook(() => useProductConversation("borea", room, session));
+    await act(async () => {});
+    act(() => Socket.last!.hear({ kind: "history", turns: [], staged: null }));
+    const there = Socket.last!;
+    expect(there).not.toBe(left);
+    expect(JSON.parse(there.sent[0]!)).toMatchObject({ kind: "subscribe", room });
+    // Its connection drops and comes back too: what waits is sent then, and this is not its to send.
+    drop();
+    const again = await back();
+    expect(again).not.toBe(there);
+    expect([left, there, again].flatMap(says)).toEqual([]);
+    expect(other.result.current.turns).toEqual([]);
+    other.unmount();
+    renderHook(() => useProductConversation("borea", false, "s1"));
+    await act(async () => {});
+    act(() => Socket.last!.hear({ kind: "history", turns: [], staged: null }));
+    expect(JSON.parse(Socket.last!.sent[0]!)).toMatchObject({ kind: "subscribe", room: false, session: "s1" });
+    expect(says(Socket.last!)).toMatchObject([{ id, text: "Are you there?" }]);
+  });
+
   it("is on its way, not waiting, while the conversation is opened for the first time", async () => {
     const { result } = renderHook(() => useProductConversation("borea", false, "s1"));
     act(() => void result.current.say("Are you there?"));

@@ -13,7 +13,7 @@ import { sayNotDone } from "../../app/notDone";
 import type { ActResult } from "../../api/types";
 import { newSession, type Presence, useProductConversation, type Turn } from "../../live/productSocket";
 import { askedOn, lineOf, refOf } from "../../live/asked";
-import { conversationKey, forgetUnsent, unsentIn } from "../../live/unsent";
+import { conversationKey, forgetUnsent, unsentIn, unsentKeys } from "../../live/unsent";
 import { Answer } from "./Answer";
 import { buttonOf, settled, useAnswer, useAnswers } from "./answers";
 import { type Ask, AskStrip } from "./AskStrip";
@@ -91,6 +91,26 @@ export function ProductIndex() {
 
 /** What was typed in each conversation and not sent, kept while the person is in another one. */
 const drafts = new Map<string, string>();
+
+/** The draft of a conversation, or "" where nothing but blanks was typed. */
+const draftIn = (key: string) => (drafts.get(key) ?? "").trim();
+
+/** A conversation's id, as the page mints one and the server takes one. */
+const SESSION_ID = /^[a-z0-9]{4,24}$/;
+
+/** The person's own conversations that hold what only this page has, the last to begin first: a draft,
+ *  or a message the server has not confirmed. The server lists a conversation once something was said in
+ *  it, so for one just started this is the only way back to it. The room and the first conversation have
+ *  no id and are always listed. */
+function heldHere(project: string): string[] {
+  const own = conversationKey(project, false, "");
+  const keys = new Set([...unsentKeys(), ...[...drafts.keys()].filter(draftIn)]);
+  return [...keys]
+    .filter((key) => key.startsWith(own))
+    .map((key) => key.slice(own.length))
+    .filter((id) => SESSION_ID.test(id))
+    .reverse();
+}
 
 /** The room as its address opens it: a card or preview link names a card, and a preview link asks
  *  to walk into its preview (`/p/<p>/product?card=<ref>&preview=true`, from `LinkLanding`, #248). */
@@ -246,7 +266,7 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
     if (at === "room") setRoom(true);
     else if (at === "own") {
       setRoom(false);
-      setSession(/^[a-z0-9]{4,24}$/.test(id) ? id : "");
+      setSession(SESSION_ID.test(id) ? id : "");
     }
     setDrawer(false);
     // A phone's panel lies over the conversation: a conversation opened under it is one nobody sees.
@@ -502,9 +522,12 @@ function Rail({
   const first = all.find((x) => !x.session);
   const needle = find.trim().toLowerCase();
   const mine = all.filter((x) => x.session && (!needle || x.title?.toLowerCase().includes(needle) || x.last?.toLowerCase().includes(needle)));
-  // Only once the list was read: before that, the open conversation may be a kept one the list has not named.
+  // Those nothing was said in yet: the one open, and each one left with something in it.
+  // Only once the list was read: before that, any of them may be a kept one the list has not named.
   const listed = sessions.data?.data?.sessions;
-  const fresh = !room && Boolean(session) && !needle && Array.isArray(listed) && !listed.some((x) => x.session === session);
+  const current = room ? "" : session;
+  const held = heldHere(project);
+  const unsaid = needle || !Array.isArray(listed) ? [] : (current && !held.includes(current) ? [current, ...held] : held).filter((id) => !listed.some((x) => x.session === id));
   return (
     <aside id="product-rail" className={s.rail} data-fit={fit} aria-labelledby="product-rail-title">
       <div className={s.railHead}>
@@ -544,15 +567,16 @@ function Rail({
         )}
         {/* A conversation just started has said nothing yet, so the server does not list it: it is
             listed here, marked as the one open, and offers no rename or delete until it holds
-            something (the core page does the same). */}
-        {fresh && (
-          <div className={s.convRow}>
-            <button type="button" className={s.conv} aria-current="true" onClick={() => onPick(false, session)}>
+            something (the core page does the same). Left with a draft or a message that waits, it
+            stays, and says so: what was typed in it is nowhere else. */}
+        {unsaid.map((id) => (
+          <div key={id} className={s.convRow}>
+            <button type="button" className={s.conv} aria-current={id === current || undefined} onClick={() => onPick(false, id)}>
               <b>New conversation</b>
-              <span>say something to start it</span>
+              <span>{id === current ? "say something to start it" : leftIn(project, id)}</span>
             </button>
           </div>
-        )}
+        ))}
         {needle && !mine.length && all.some((x) => x.session) && <p className={s.sub}>No conversation of yours matches.</p>}
         {mine.map((x) => (
             <Session key={x.session} project={project} x={x} on={!room && session === x.session} onOpen={() => onPick(false, x.session)} onGone={() => onGone(x.session)} />
@@ -566,6 +590,15 @@ function Rail({
 /** A message left in a conversation the person went away from: it is sent by that conversation's own
  *  connection, so it goes once the conversation is opened again, and its row says so. */
 const WAITS_THERE = "A message waits to send: open it to send it";
+
+/** What a conversation with nothing said in it was left with. It has no title and no last line, so its
+ *  draft's own words tell it from another. They are cut as the server cuts a last line. */
+function leftIn(project: string, session: string) {
+  const key = conversationKey(project, false, session);
+  const draft = draftIn(key);
+  if (!unsentIn(key).length) return `Draft: ${draft.slice(0, 160)}`;
+  return draft ? "A message and a draft wait: open it to send them" : WAITS_THERE;
+}
 
 /** The rail's own button, by the key the focus finds it with. */
 const NEW_CONVERSATION = "conversation:new";
