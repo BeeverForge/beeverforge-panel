@@ -8,6 +8,8 @@ let timer: number | undefined;
 function subscribe(fn: () => void) {
   listeners.add(fn);
   if (timer === undefined) {
+    // Nothing ticked since the last reader left, so the hand still points at that moment.
+    now = Date.now();
     timer = window.setInterval(() => {
       now = Date.now();
       for (const l of listeners) l();

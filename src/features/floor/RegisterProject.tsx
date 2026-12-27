@@ -15,6 +15,7 @@ import { keys } from "../../api/queries";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Button } from "../../ui/Button";
 import { toast } from "../../ui/toast";
+import { NEW_LINE } from "./lineOffer";
 import f from "../answer/answers.module.css";
 import s from "./page.module.css";
 
@@ -113,7 +114,7 @@ export function RegisterProject({ onClose }: { onClose: () => void }) {
   const unread = Boolean(address) && !answered;
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title="New production line" description="A project the factory picks cards up for: its name, and where its code lives.">
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={NEW_LINE} description="A project the factory picks cards up for: its name, and where its code lives.">
       <form
         onSubmit={(e) => {
           e.preventDefault();
