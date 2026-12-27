@@ -407,9 +407,10 @@ function ApproveDialog({ project, issue, title, kept, onClose }: { project: stri
   // the form would be taken down with what was typed in it.
   else if (me.isPending && !me.isFetched) body = <p className={s.hint}>Reading who is signed in…</p>;
   else if (me.data?.known === false)
-    // Nobody is signed in. While the server still takes a login and a password that is their way to
-    // approve, and on a panel with no sign-in at all it is the only one.
-    body = LOGIN.every((p) => takes.includes(p)) ? (
+    // Nobody is signed in. The core names a `logout` only where the deployment has a sign-in to end, so
+    // one that is named means a person can sign in, and is sent there. Where none is, the login and the
+    // password stay for as long as the server takes them: they may be the only way to approve.
+    body = !me.data.logout && LOGIN.every((p) => takes.includes(p)) ? (
       form({ by: "login" })
     ) : (
       <p className={s.hint}>
@@ -491,6 +492,8 @@ function ReleaseForm({ project, issue, kept, as, onClose }: { project: string; i
       {as.by === "person" && (
         <p className={s.hint}>
           Approving as {as.name}
+          {/* "May": the mark says only that this deployment has a step-up. A person whose last proof is
+              recent enough is asked for nothing, and one with a password is asked for that. */}
           {stepUp && <span className={s.note}>You may be asked to prove it is you again before this release counts.</span>}
         </p>
       )}

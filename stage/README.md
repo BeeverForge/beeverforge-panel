@@ -142,6 +142,8 @@ the core sends, and says so.
 - **A line of the product conversation that is "mine" once it is read again**: for the same reason the
   core hands every line back as nobody's.
 - **A preview**: one runs in Docker, and this deployment names no runtime for them.
+- **A person signed in**, and so a release approved as one or a sign-in made again: the panel is open, and
+  its core takes a release only from an approver's login and password (`approval.spec.ts` answers these).
 - **A comment with a person's name on it**: the panel is open, so the core has no name to write.
 - **Anything old**: a card delivered before the board's two-week window, a cost of last month. The
   stage is minutes old and the core dates its own records.

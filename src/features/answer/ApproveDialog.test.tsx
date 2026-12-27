@@ -10,6 +10,7 @@ import type { EngineJob } from "../../api/types";
 import { WordsContext } from "../../api/words";
 import { AuthGate } from "../../app/AuthGate";
 import { WORDS } from "../../testing/words";
+import { keys } from "../../api/queries";
 import { Answers } from "./Answers";
 import { usePending } from "./pending";
 
@@ -31,6 +32,7 @@ const KEY = "beeverforge_release";
 
 let server: Record<"actions" | "whoami" | "may" | "approve", Answer> & { promote: () => Promise<Answer> };
 let posted: unknown[];
+let client: QueryClient;
 
 beforeEach(() => {
   posted = [];
@@ -63,9 +65,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const draw = (...issues: string[]) =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+const draw = (...issues: string[]) => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
       <WordsContext.Provider value={WORDS}>
         <AuthGate>
           {(issues.length ? issues : ["7"]).map((issue, i) => {
@@ -76,6 +79,9 @@ const draw = (...issues: string[]) =>
       </WordsContext.Provider>
     </QueryClientProvider>,
   );
+};
+/** What this person may do has been answered: the dialog says and asks nothing more for it. */
+const mayRead = () => waitFor(() => expect(client.getQueryState(keys.may("acme"))?.status).toBe("success"));
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 const open = () => {
   draw();
@@ -114,15 +120,19 @@ describe("which form a release is asked for with", () => {
     await waitFor(() => expect(posted).toEqual([{ approver: "ana", password: "hunter2", version: "v1.2.9", comment: "Fixes the export." }]));
   });
 
-  it("asks for both while nobody is signed in and the server still takes them: a panel with no sign-in has no other way", async () => {
+  it("asks for both while nobody is signed in and the server still takes them, on a deployment with no sign-in: there is no other way", async () => {
     server.actions = ok([TAKES_LOGIN]);
-    server.whoami = ok({ id: "", known: false });
+    server.whoami = ok({ id: "", known: false, logout: null });
     open();
     expect(await screen.findByLabelText("Approver login")).toBeTruthy();
   });
 
-  it("tells somebody not signed in to sign in, with no form, where only a person approves", async () => {
-    server.whoami = ok({ id: "", known: false });
+  it.each([
+    ["the deployment has a sign-in, though the server still takes a login and a password", TAKES_LOGIN, "/auth/logout"],
+    ["only a person approves", BY_PERSON, null],
+  ])("tells somebody not signed in to sign in, with no form, where %s", async (_where, row, logout) => {
+    server.actions = ok([row]);
+    server.whoami = ok({ id: "", known: false, logout });
     open();
     expect(await screen.findByText(/A production release is approved by a named person: sign in with your own credential\./)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe(`${window.location.origin}/auth/login?next=${encodeURIComponent("/p/acme?tab=runs")}`);
@@ -165,7 +175,7 @@ describe("a proof that it is you again", () => {
   it("is not said where the server does not say it", async () => {
     open();
     await versionField();
-    await new Promise((r) => setTimeout(r, 20));
+    await mayRead();
     expect(screen.queryByText(/prove it is you again/)).toBeNull();
   });
 
@@ -212,10 +222,10 @@ describe("a proof that it is you again", () => {
     server.approve = { status: 403, body: { detail: "ana@acme is not an approver of this project" } };
     open();
     await fill();
-    await new Promise((r) => setTimeout(r, 20));
+    await mayRead();
     press("Release v1.2.9");
+    // The field would be drawn with the refusal: one answer brings both.
     await screen.findByText(/is not an approver/);
-    await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByLabelText(PROOF)).toBeNull();
     expect((await versionField()).value).toBe("v1.2.9");
   });
@@ -243,7 +253,9 @@ describe("what was typed, across a sign-in", () => {
     expect((screen.getByLabelText(/Comment/) as HTMLTextAreaElement).value).toBe("Fixes the export.");
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
     expect(sessionStorage.getItem(KEY)).toBeNull();
-    await new Promise((r) => setTimeout(r, 20));
+    await screen.findByText("In production now: v1.2.0");
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(client.getMutationCache().getAll()).toEqual([]);
     expect(posted).toEqual([]);
     cleanup();
     draw();
@@ -279,6 +291,22 @@ describe("the suggested version", () => {
     fireEvent.blur(field);
     expect(field.value).toBe("1.2.15");
     expect(screen.getByRole("button", { name: "Release 1.2.15" })).toBeTruthy();
+  });
+
+  // On a later opening the form is drawn at once, from the catalogue already read, with the version still
+  // on its way: a dialog that opened on the field would hold it empty.
+  it("fills the field of a dialog opened again, whose form is drawn before the suggestion lands", async () => {
+    const land = late();
+    open();
+    await versionField();
+    press("Not now");
+    press(/Review and release/);
+    const field = screen.getByLabelText("Version to release") as HTMLInputElement;
+    expect(field.value).toBe("");
+    expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(field);
+    land();
+    await waitFor(() => expect(field.value).toBe("v1.2.1"));
   });
 
   it("fills the field nobody has touched, and one left with nothing typed", async () => {
