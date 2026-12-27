@@ -187,7 +187,9 @@ describe("a proof that it is you again", () => {
   it.each([
     ["as `proof`", BY_PERSON, { proof: "s3cret" }],
     ["under the person's own id while the server takes a login", TAKES_LOGIN, { approver: "ana@acme", password: "s3cret" }],
-  ])("by a password is asked for only once refused, and sent %s", async (_how, row, sent) => {
+    ["as `proof` when who is signed in could not be read: there is no id to send it under", TAKES_LOGIN, { proof: "s3cret" }, { status: 500, body: { detail: "locked" } }],
+  ] as [string, object, object, Answer?][])("by a password is asked for only once refused, and sent %s", async (_how, row, sent, who = ok(ANA)) => {
+    server.whoami = who;
     server.actions = ok([row]);
     server.may = ok({ actions: { approve_prod: { allowed: true, step_up: true } } });
     server.approve = { status: 403, body: { detail: WANTS_PASSWORD } };

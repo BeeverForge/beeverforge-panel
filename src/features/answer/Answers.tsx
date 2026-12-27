@@ -403,7 +403,9 @@ function ApproveDialog({ project, issue, title, kept, onClose }: { project: stri
       </div>
     );
   else if (LOGIN.every((p) => required.includes(p))) body = form({ by: "login" });
-  else if (me.isPending) body = <p className={s.hint}>Reading who is signed in…</p>;
+  // Only until it is first answered: a read that failed is pending again each time it is asked again, and
+  // the form would be taken down with what was typed in it.
+  else if (me.isPending && !me.isFetched) body = <p className={s.hint}>Reading who is signed in…</p>;
   else if (me.data?.known === false)
     // Nobody is signed in. While the server still takes a login and a password that is their way to
     // approve, and on a panel with no sign-in at all it is the only one.
@@ -460,7 +462,7 @@ function ReleaseForm({ project, issue, kept, as, onClose }: { project: string; i
     // Under the person's own id the core reads the password as their own proof first, and then, for
     // somebody whose sign-in has no password, against the approver store. `proof` is only the first,
     // and is what is left once a server's catalogue no longer lists the two.
-    return LOGIN.every((p) => as.takes.includes(p)) ? { approver: as.id, password, version, comment } : { proof: password, version, comment };
+    return as.id && LOGIN.every((p) => as.takes.includes(p)) ? { approver: as.id, password, version, comment } : { proof: password, version, comment };
   };
 
   return (
