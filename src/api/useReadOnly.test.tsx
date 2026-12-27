@@ -38,7 +38,12 @@ function read() {
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   return { client, ...renderHook(() => useReadOnly("acme"), { wrapper }) };
 }
-const settled = () => act(() => new Promise((r) => setTimeout(r, 30)));
+/** Long enough for whatever is on its way to arrive, by turns of the event loop and not by the clock: the
+ *  stand-in answers in a few, so a slow machine passes no later request by. */
+const settled = () =>
+  act(async () => {
+    for (let turn = 0; turn < 20; turn++) await new Promise((r) => setTimeout(r, 0));
+  });
 
 describe("useReadOnly", () => {
   it.each(READS)("is read only while %s is being asked", async (path) => {

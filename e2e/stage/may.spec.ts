@@ -76,8 +76,9 @@ for (const width of [360, 768, 1440]) {
 // The core's own refusal of the read, and no status that means "an older core". A project nobody
 // registered never reaches a board here (its address says so instead), so the board's question is sent
 // for one: the answer on the page is the core's, as it gave it.
-test("the core's own 404 is a read that failed, and never permission", async ({ page }) => {
-  await page.route(ASKS, async (route) => route.fulfill({ response: await route.fetch({ url: new URL("/api/v1/may?project=never-registered", route.request().url()).href }) }));
+test("the core's own 404 is a read that failed, and never permission, for a person who may only read", async ({ page }) => {
+  await asViewer(page);
+  await page.route(ASKS, (route) => route.fallback({ url: new URL("/api/v1/may?project=never-registered", route.request().url()).href }));
   const answer = page.waitForResponse(ASKS);
   await page.goto(BOARD);
   const refused = await answer;

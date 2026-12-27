@@ -532,8 +532,18 @@ describe("what a person may do on a line", () => {
     release();
     expect(await screen.findByRole("button", { name: "New card" }, { timeout: 5000 })).toBeTruthy();
     expect(screen.queryByText(SAID)).toBeNull();
-    // Who this is was asked again with it; what the server serves had been read.
-    expect([times("/api/v1/whoami"), times("/api/v1/version"), times(MAY)]).toEqual([2, 1, 2]);
+    // Who this is and what the server serves were asked again with it.
+    expect([times("/api/v1/whoami"), times("/api/v1/version"), times(MAY)]).toEqual([2, 2, 2]);
+  });
+
+  it("goes away once asked again of a core put in its place that does not serve the answer, and the board is offered as before the panel could ask", async () => {
+    server.may = GONE;
+    await open("/p/borea/board");
+    await said();
+    server.may = null;
+    fireEvent.click(again());
+    expect(await screen.findByRole("button", { name: "New card" }, { timeout: 5000 })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(SAID)).toBeNull());
   });
 
   it.each(["/p/borea/board?card=7", "/p/borea/board?pr=12"])("is said in the drawer as well at %s, where the frame cannot be pressed", async (address) => {

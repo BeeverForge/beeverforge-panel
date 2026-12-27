@@ -18,10 +18,6 @@ export type May =
   /** Who this is, what the server serves or the answer could not be read. `retry` asks for all three. */
   | { state: "failed"; retry: () => void };
 
-/** What the core keeps for the product area among its actions, by the gate's own rule
- *  (`/api/act/product_…`, `app._scope_of_path` at `contract/core-ref`). */
-const PRODUCT_AREA = "product_";
-
 const nothingStands = (state: { data?: unknown; errorUpdateCount: number }) => state.data === undefined && state.errorUpdateCount > 0;
 
 /** Whether a cached read is one the answer is made of. `whoami` is not among them: its failure is said
@@ -29,13 +25,19 @@ const nothingStands = (state: { data?: unknown; errorUpdateCount: number }) => s
 export const isMayRead = (query: Query) => query.queryKey[0] === keys.version[0] || query.queryKey[0] === "may";
 
 /** Such a read that failed and has nothing earlier to stand on. Counted, and not its error alone: asked
- *  again, a read with no answer goes back to pending and forgets that it failed. */
-export const isMayUnread = (query: Query) => isMayRead(query) && nothingStands(query.state);
+ *  again, a read with no answer goes back to pending and forgets that it failed. One that is no longer
+ *  asked for, on a core that turned out not to serve it, is nobody's to miss. */
+export const isMayUnread = (query: Query) => isMayRead(query) && nothingStands(query.state) && !query.isDisabled();
 
-/** Asks again who this is, and each read of the answer that failed. The person asks; nothing does on a
- *  clock. An answer for somebody the page no longer has is left under their key. */
+/** Asks again who this is, what the server serves, and each read of the answer that failed. What it
+ *  serves is asked though it was read: the core may have been replaced since by one without the answer,
+ *  whose 404 would come back at every press. The person asks; nothing does on a clock. An answer for
+ *  somebody the page no longer has is left under their key. */
 export const readMayAgain = (client: QueryClient) =>
-  Promise.all([client.refetchQueries({ queryKey: keys.whoami, type: "active" }), client.refetchQueries({ type: "active", predicate: isMayUnread })]);
+  Promise.all([
+    client.refetchQueries({ queryKey: keys.whoami, type: "active" }),
+    client.refetchQueries({ type: "active", predicate: (query) => query.queryKey[0] === keys.version[0] || isMayUnread(query) }),
+  ]);
 
 /** Whom an answer is about: another person, or the same one with other areas or roles, is asked for anew. */
 const whoIs = (me: WhoamiRead | undefined) => (me ? JSON.stringify([me.id, me.scopes, me.roles, me.projects]) : "");
@@ -72,7 +74,9 @@ export function useMay(project: string | undefined, action: string, { card = "" 
   const failed: May = { state: "failed", retry: () => void readMayAgain(client) };
   if (scope.unread) return failed;
   if (!scope.known) return { state: "unknown" };
-  if (scope.productOnly) return { state: action.startsWith(PRODUCT_AREA) ? "allowed" : "refused" };
+  // Today's rule for every action, the product's own among them: nobody has said that this one may, and
+  // the panel keeps no list of what the core gives the product area.
+  if (scope.productOnly) return { state: "refused" };
   if (!version.data) return nothingStands(version) ? failed : { state: "unknown" };
   // An older core: what is pressed is refused there, as it was before the panel could ask.
   if (!served) return { state: "allowed" };

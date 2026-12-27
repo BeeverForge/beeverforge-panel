@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isRead, useMay, type May } from "./useMay";
+import { isMayUnread, isRead, useMay, type May } from "./useMay";
 
 type Answer = { status: number; body: unknown } | "lost" | "held";
 const ok = (body: unknown): Answer => ({ status: 200, body });
@@ -67,7 +67,12 @@ function follow(action: string, on?: { card?: string }) {
   return { ...hook, seen };
 }
 const to = (hook: { result: { current: May } }, state: May["state"]) => waitFor(() => expect(hook.result.current.state).toBe(state));
-const quiet = () => act(() => new Promise((r) => setTimeout(r, 30)));
+/** Long enough for whatever is on its way to arrive, by turns of the event loop and not by the clock: the
+ *  stand-in answers in a few, so a slow machine passes no later request by. */
+const quiet = () =>
+  act(async () => {
+    for (let turn = 0; turn < 20; turn++) await new Promise((r) => setTimeout(r, 0));
+  });
 
 describe("what the server says of an action", () => {
   it("is allowed, and says whether a proof may be asked for", async () => {
@@ -170,6 +175,18 @@ describe("a read that failed", () => {
     expect(new Set(hook.seen).has("refused")).toBe(false);
   });
 
+  it("is answered by today's rule once the person asks again and the core has been replaced by one that does not serve the answer", async () => {
+    server["/api/v1/may?project=acme"] = { status: 404, body: { detail: "Not Found" } };
+    const hook = follow("card_create");
+    await to(hook, "failed");
+    server["/api/v1/version"] = ok({ version: "0.9" });
+    act(() => (hook.result.current as Extract<May, { state: "failed" }>).retry());
+    await to(hook, "allowed");
+    await quiet();
+    expect(hook.result.current).toEqual({ state: "allowed" });
+    expect(client.getQueryCache().getAll().filter(isMayUnread)).toEqual([]);
+  });
+
   it("leaves an earlier answer standing, as a `whoami` that could not be read again does", async () => {
     const hook = follow("card_create");
     await to(hook, "allowed");
@@ -192,13 +209,13 @@ describe("a core that does not serve the answer", () => {
 });
 
 describe("a credential for the product area alone", () => {
-  it("is refused every action outside it by today's rule, keeps its own, and is asked neither read: the core refuses it the version", async () => {
+  it("is refused every action by today's rule, the product's own included, and is asked neither read: the core refuses it the version", async () => {
     server["/api/v1/whoami"] = ok({ ...ANA, scopes: ["product"], roles: ["requester"] });
     server["/api/v1/version"] = { status: 403, body: { detail: "this credential may not read the floor" } };
     const move = follow("card_move");
     await to(move, "refused");
     expect(ask("acme", "preview_start").result.current).toEqual({ state: "refused" });
-    expect(ask("acme", "product_say").result.current).toEqual({ state: "allowed" });
+    expect(ask("acme", "product_say").result.current).toEqual({ state: "refused" });
     await quiet();
     expect(move.seen).not.toContain("failed");
     expect(asked).toEqual(["/api/v1/whoami"]);
