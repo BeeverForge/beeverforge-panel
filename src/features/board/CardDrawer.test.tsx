@@ -24,6 +24,8 @@ const server = vi.hoisted(() => ({
   refuse: null as null | ((why: Error) => void),
   /** The inbox's items; `null` is an inbox that could not be read. */
   inbox: [] as unknown[] | null,
+  /** The engine's own rows, where a job says what its stop hears. */
+  jobs: [] as unknown[],
   scopes: undefined as string[] | undefined,
   acts: [] as { name: string; params: Record<string, unknown> }[],
   /** What `product_board` answers as a card's `parked`, by card; `"fails"` is a read that could not be made. */
@@ -45,7 +47,7 @@ vi.mock("../../api/http", async (original) => ({
       if (!server.inbox) throw new Error("the inbox could not be read");
       return server.inbox;
     }
-    if (url.pathname === "/api/v1/temporal/jobs") return { connected: true, jobs: [] };
+    if (url.pathname === "/api/v1/temporal/jobs") return { connected: true, jobs: server.jobs };
     if (url.pathname.startsWith("/api/v1/preview/")) return { unit: "x", live: false, can_start: false };
     return [];
   },
@@ -110,6 +112,7 @@ beforeEach(() => {
   server.posts.length = 0;
   server.land = server.refuse = null;
   server.inbox = [];
+  server.jobs = [];
   server.scopes = undefined;
   server.acts.length = 0;
   server.parked = {};
@@ -275,6 +278,19 @@ describe("a card's waiting job is answered from its drawer", () => {
     await openCard("7");
     expect(await screen.findByRole("button", { name: /Retry from the top/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Skip/ })).toBeTruthy();
+  });
+
+  // #407: the inbox item does not say what a stop hears; the job's own row does, so the drawer reads it.
+  it("offers Adjust on a parked job whose row says it hears one, and not on another project's", async () => {
+    const row = (project: string) => ({ project, issue: "7", status: "running", state: "on_hold", action: { kind: "impediment", hears_adjust: true, adjusts_left: 2 } });
+    server.inbox = [{ project: "acme", issue: "7", title: "Card", options: [] }];
+    server.jobs = [row("acme")];
+    await openCard("7");
+    expect(await screen.findByRole("button", { name: "Adjust…" })).toBeTruthy();
+    server.jobs = [row("other")];
+    await client.refetchQueries();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Adjust…" })).toBeNull());
+    expect(screen.getByRole("button", { name: /Retry from the top/ })).toBeTruthy();
   });
 
   it("shows no answer for a card that has no item in the inbox", async () => {

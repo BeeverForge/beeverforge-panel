@@ -205,6 +205,44 @@ class Reviews(unittest.TestCase):
             self.assertIsNone(self.sent_back(review_of(name)), name)
 
 
+class Collides(unittest.TestCase):
+    """On a real repository: the pass runs in a worktree of the project's checkout, as the core's does."""
+
+    def git(self, *args: str, at: Path) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t.invalid", *args], cwd=at,
+                              capture_output=True, text=True)
+
+    def setUp(self) -> None:
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        self.base, self.work = Path(home.name, "quarry-api"), Path(home.name, "work")
+        self.base.mkdir()
+        self.git("init", "-q", "-b", "main", at=self.base)
+        self.git("commit", "-q", "--allow-empty", "-m", "start", at=self.base)
+        self.git("worktree", "add", "-q", "-b", "card", str(self.work), at=self.base)
+
+        def run(*, workspace, command, timeout):
+            done = subprocess.run(["sh", "-c", command], cwd=workspace, capture_output=True, text=True, timeout=timeout)
+            return done.returncode, done.stdout + done.stderr
+
+        ticket = SimpleNamespace(id="#7", acceptance_criteria=["the marker names the card"])
+        self.run = scripted.Run(SimpleNamespace(run=run), self.work, SimpleNamespace(ticket=ticket), 1)
+
+    def commits_on_the_base(self) -> int:
+        return int(self.git("rev-list", "--count", "main", at=self.base).stdout)
+
+    def test_the_change_and_the_base_no_longer_merge_and_the_base_is_left_clean(self) -> None:
+        self.assertTrue(scripted.OUTCOMES["collides"].execute(self.run).ok)
+        self.assertEqual(self.git("status", "--porcelain", at=self.base).stdout, "")
+        self.assertNotEqual(self.git("merge", "--no-commit", "card", at=self.base).returncode, 0)
+
+    def test_a_pass_on_the_open_pull_request_leaves_the_base_alone(self) -> None:
+        scripted.OUTCOMES["collides"].execute(self.run)
+        before = self.commits_on_the_base()
+        self.assertTrue(scripted.OUTCOMES["collides"].repair(self.run).ok)
+        self.assertEqual(self.commits_on_the_base(), before)
+
+
 class Refines(unittest.TestCase):
     def test_the_core_reads_what_the_card_lacks(self) -> None:
         said = scripted.OUTCOMES["refines"].execute(SimpleNamespace())

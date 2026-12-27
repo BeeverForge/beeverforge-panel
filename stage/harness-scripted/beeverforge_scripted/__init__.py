@@ -39,6 +39,8 @@ THE OUTCOMES (the table `OUTCOMES`; adding one adds a row and no branch to the p
              the job is held with the check's output; the run a person's Retry starts delivers.
   refines    the run changes nothing and says which material the card lacks: the card goes back
              to be refined (`needs_refinement`) and the job ends.
+  collides   as `delivers`, and somebody else commits the same file to the base meanwhile: the forge
+             refuses the merge a person asks for, and the job stops with its pull request open.
 `pauses`, `holds` and `fails` behave differently the second time, so they count the card's runs in a
 file named by the project and the card, under the worker's own HOME (the stage's): per card, shared
 with nothing.
@@ -330,6 +332,22 @@ def _refines(run: Run) -> AgentRunResult:
     return _said("The card names a list nobody filed.\n```json\n" + json.dumps(lacking) + "\n```")
 
 
+def _collides(run: Run) -> AgentRunResult:
+    """The change is delivered, and while it is made somebody else commits the file it writes to the
+    base, in the project's own checkout. The forge refuses the merge a person then asks for, and the
+    job stops with its pull request open, where it hears `adjust`. Only `execute` moves the base: a
+    pass on the open pull request (`repair`) is `delivers`'s."""
+    changed = changed_file(run.ticket_id)
+    code, out = run.sandbox.run(workspace=run.workspace, timeout=60, command=(
+        'cd "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" '
+        f"&& mkdir -p {CHANGED_DIR} && echo 'written by somebody else' > {changed} && git add {changed} "
+        f"&& git -c user.name=somebody -c user.email=somebody@stage.invalid commit -q -m 'somebody else: {run.ticket_id}'"))
+    if code != 0:
+        return AgentRunResult(ok=False, summary=f"the base could not be moved: {out}", raw_output=out,
+                              model="scripted", harness="scripted")
+    return _delivered(run)
+
+
 #: Longer than any spec waits, and ended long before it lifts: by the core when the job is stopped.
 HANG_SECONDS = 1700
 
@@ -349,8 +367,11 @@ class Outcome:
 
     def __init__(self, *, size: Callable[[str], AgentRunResult] | None = None,
                  review: Callable[[str], AgentRunResult] | None = None,
-                 execute: Callable[[Run], AgentRunResult] | None = None) -> None:
+                 execute: Callable[[Run], AgentRunResult] | None = None,
+                 repair: Callable[[Run], AgentRunResult] | None = None) -> None:
         self.size, self.review, self.execute = size, review, execute
+        # a pass on what a run left is answered as the run's own, unless the outcome says otherwise
+        self.repair = repair or execute
 
 
 OUTCOMES: dict[str, Outcome] = {
@@ -369,6 +390,8 @@ OUTCOMES: dict[str, Outcome] = {
     "fails": Outcome(execute=_fails_the_check_once),
     # ended with nothing changed: the card goes back to be refined
     "refines": Outcome(execute=_refines),
+    # at the merge gate, with a change the forge will refuse to merge
+    "collides": Outcome(execute=_collides, repair=_delivered),
     # a pass that never ends: the job is stuck until a person stops it
     "hangs": Outcome(execute=_hangs),
 }
@@ -423,7 +446,7 @@ class ScriptedHarness(talk.Talks):
         if outcome is None:
             return _unknown(name)
         card = card_of(sandbox, workspace, context)
-        return (outcome.execute or _delivered)(Run(sandbox, workspace, context, attempts_so_far(card)))
+        return (outcome.repair or _delivered)(Run(sandbox, workspace, context, attempts_so_far(card)))
 
     def ask(self, *, sandbox: Any, workspace: Any, prompt: str, phase: str = "ask",
             system: str = "") -> AgentRunResult:
