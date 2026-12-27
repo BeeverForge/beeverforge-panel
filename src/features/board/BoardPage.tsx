@@ -13,6 +13,7 @@ import { useScope } from "../../api/scope";
 import { useWords } from "../../api/words";
 import { ago, useNow } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
+import { focusLost } from "../../ui/returnFocus";
 import { useBoardWrites } from "./useBoard";
 import { RereadNote } from "./RereadNote";
 import { rememberedLabels, rememberLabels } from "./boardFilter";
@@ -88,30 +89,34 @@ export function BoardPage() {
   const closeDrawer = () => void navigate({ search: {} });
 
   const moved = useRef("");
+  // A move that was refused is drawn back, which takes the focus off the page again (#338).
+  const move = (issue: string, column: string) => {
+    moved.current = issue;
+    writes.move.mutate({ issue, column }, { onError: () => void (moved.current = issue) });
+  };
   const onDragEnd = (e: DragEndEvent) => {
     if (!moves) return;
     const ref = String(e.active.id);
     const to = e.over?.id ? String(e.over.id) : null;
     const card = cards?.find((c) => c.ref === ref);
     if (!to || !card || card.column === to) return;
-    moved.current = ref;
-    writes.move.mutate({ issue: ref, column: to });
+    move(ref, to);
   };
 
   const moveBy = (card: BoardCard, step: -1 | 1) => {
     if (!columns || !moves) return;
     const i = columns.indexOf(card.column ?? "");
     const next = columns[i + step];
-    if (next) moved.current = card.ref ?? "";
-    if (next) writes.move.mutate({ issue: card.ref ?? "", column: next });
+    if (next) move(card.ref ?? "", next);
   };
 
-  // Give the moved card focus once, when the board repaints with it; a later poll leaves focus be.
+  // Give the moved card focus once, when the board repaints with it; a later poll leaves focus be, and so
+  // does this where the person has taken it elsewhere meanwhile.
   useEffect(() => {
     if (!moved.current) return;
     const el = document.querySelector<HTMLElement>(`[data-card="${moved.current}"]`);
     if (!el) return;
-    el.focus();
+    if (focusLost()) el.focus();
     moved.current = "";
   }, [board.data]);
 

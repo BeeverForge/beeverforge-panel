@@ -36,8 +36,10 @@ export function FloorPage() {
   const [adding, setAdding] = useState(false);
   // With lines on the floor or with none, and never on a guess: `lineOffer.ts` says whose word this is.
   const offered = useLineOffer() === "may";
-  // An open form goes with what let it be opened, and nothing typed in it is sent (#332).
-  if (adding && !offered) setAdding(false);
+  // An open form goes with what let it be opened, and nothing typed in it is sent (#332). One the server
+  // refused stays with its sentence until it is closed (#338).
+  const [refused, setRefused] = useState(false);
+  if (adding && !offered && !refused) setAdding(false);
   return (
     <div className={s.grid}>
       <div className={s.main}>
@@ -56,7 +58,7 @@ export function FloorPage() {
         </div>
       </div>
       <NeedsYou items={inbox.data} jobs={jobs.jobs} error={inbox.error} loading={inbox.isPending} readAt={inbox.dataUpdatedAt} />
-      {adding && <RegisterProject onClose={() => setAdding(false)} />}
+      {adding && <RegisterProject may={offered} onRefused={() => setRefused(true)} onClose={() => (setAdding(false), setRefused(false))} />}
     </div>
   );
 }

@@ -116,7 +116,7 @@ describe("a write a gateway failed", () => {
   it("is not sent again by itself", async () => {
     serve(refusal(504), answer(200, { ok: true }));
     function Save() {
-      const save = useMutation({ mutationFn: () => post("/api/act/product_requirements", { project: "atlas" }) });
+      const save = useMutation({ mutationFn: () => post("/api/act/product_requirements", { project: "atlas" }, { project: "atlas" }) });
       return (
         <>
           <button onClick={() => save.mutate()}>Save</button>

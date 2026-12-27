@@ -15,6 +15,7 @@ import { useFloorHeard } from "../../live/heard";
 import { jobsReadOf, scanOffered, workflowNote } from "../../live/jobsRead";
 import { JobsStale } from "../../live/JobsStale";
 import { needLabel, useWords } from "../../api/words";
+import { Refused } from "../../app/Refused";
 import { nowOf, positionFromLog, stationsFor, toneOf } from "../../live/pipeline";
 import { ago, duration, exactly, money, useNow } from "../../live/clock";
 import { Button, Dot, Note, Skeleton } from "../../ui/Button";
@@ -47,7 +48,7 @@ export function LinePage() {
   const engine = useEngine();
   const inbox = useInbox();
   const cockpit = useQuery(q.cockpit(project));
-  const scan = useScan();
+  const scan = useScan(true);
   const mayScan = useMay(project, "scan").state === "allowed";
   const [brief, setBrief] = useState<string | null>(null);
 
@@ -109,6 +110,7 @@ export function LinePage() {
           <EngineLink href={cockpit.data?.links?.temporal} hint={cockpit.data?.engine_ui_hint} read={engineReadOf(cockpit)} what={`${project}'s workflows`} className={s.headerLink} offClassName={s.headerOff} />
         </div>
       </header>
+      <Refused error={scan.error} />
 
       <JobsStale read={jobsRead} />
       <div className={s.grid}>

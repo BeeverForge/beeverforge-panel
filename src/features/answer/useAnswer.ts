@@ -2,11 +2,11 @@
 // travels, and the server's own sentence when it lands or is refused.
 import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../api/actions";
-import { noAnswer, Refusal } from "../../api/http";
+import { mayNot, noAnswer, Refusal } from "../../api/http";
 import { keys, q } from "../../api/queries";
 import type { ProjectRow } from "../../api/types";
 import { useWords } from "../../api/words";
-import { sayNotDone, whyNoAnswer } from "../../app/notDone";
+import { cameTo, sayNotDone, whyNoAnswer } from "../../app/notDone";
 import { toast } from "../../ui/toast";
 import { pickupOnSentence } from "../board/columns";
 import { followGate } from "./gateRun";
@@ -56,12 +56,13 @@ function useRun<V extends Target>(label: (v: V) => string, send: (v: V) => Promi
       const card = `${v.project} #${v.issue}`;
       if (followed && saidNo(e)) {
         // The gate keeps the refusal beside its buttons (`GateFacts`), so its toast leaves by itself.
-        followed.refused(said(e));
-        return void toast.refused(`${card} — not done`, said(e));
+        followed.refused(cameTo(e));
+        return void toast.refused(`${card} — not done`, cameTo(e), mayNot(e));
       }
+      // Any other refusal is kept beside the buttons or in the dialog that asked (`Answers`).
       // At a gate, an error the server gives without saying no tells as little as no answer does.
       if (followed && !noAnswer(e)) toast.alarm(`${card}: it is not known whether the answer was taken`, said(e));
-      else sayNotDone(e, `${card} — not done`, `${label(v)}, ${card}`, "The card is read again: see what it says before you answer it again.");
+      else sayNotDone(e, `${card} — not done`, `${label(v)}, ${card}`, "The card is read again: see what it says before you answer it again.", saidNo(e));
       followed?.unanswered(noAnswer(e) ? whyNoAnswer(e) : said(e));
       // The buttons are back, and an answer nobody confirmed may have ended what they are for.
       if (!followed && !noAnswer(e)) return;
@@ -108,7 +109,8 @@ async function readFloorAfterWrite(client: QueryClient) {
   await client.invalidateQueries(floor);
 }
 
-export function usePickup() {
+/** `kept`, of this and of `useScan`: whoever draws the control keeps the refusal beside it (`Refused`). */
+export function usePickup(kept = false) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ project, enabled }: { project: string; enabled: boolean }) => api.setPickup(project, enabled),
@@ -121,7 +123,7 @@ export function usePickup() {
     onError: (e, { project }, ctx) => {
       if (ctx?.before) client.setQueryData(keys.projects, ctx.before);
       // Put back as it was, and read again below: with no answer, the switch may have been changed.
-      sayNotDone(e, `${project} — pickup not changed`, `${project}, pickup`, "The switch is read again, and shows what the server holds.");
+      sayNotDone(e, `${project} — pickup not changed`, `${project}, pickup`, "The switch is read again, and shows what the server holds.", kept);
     },
     onSuccess: (_out, { project, enabled }) => {
       if (!enabled) return void toast.ok(project, "Pickup is off — no new card will be taken");
@@ -139,7 +141,7 @@ export function usePickup() {
   });
 }
 
-export function useScan() {
+export function useScan(kept = false) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (project: string) => api.scan(project),
@@ -148,7 +150,7 @@ export function useScan() {
       void client.invalidateQueries({ queryKey: keys.engine });
     },
     onError: (e, project) => {
-      sayNotDone(e, `${project} — could not scan`, `${project}, reading the queue`, "The line is read again: a card it picked up shows there.");
+      sayNotDone(e, `${project} — could not scan`, `${project}, reading the queue`, "The line is read again: a card it picked up shows there.", kept);
       if (noAnswer(e)) void client.invalidateQueries({ queryKey: keys.engine });
     },
   });

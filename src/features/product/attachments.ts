@@ -4,7 +4,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { components } from "../../api/generated/openapi";
-import { authHeaders, ensureVisitor, get, seg } from "../../api/http";
+import { authHeaders, ensureVisitor, get, Refusal, seg, told } from "../../api/http";
+import { cameTo } from "../../app/notDone";
 
 type Limits = components["schemas"]["AttachmentLimitsRead"];
 
@@ -114,7 +115,8 @@ export function useAttachments(project: string, room: boolean, session: string, 
         if (res.ok && out.ok !== false && KEPT.test(String(out.id ?? ""))) {
           settle(key, { status: "ready", id: out.id!, name: out.name || file.name, type: out.type || file.type, size: out.size ?? file.size });
         } else {
-          settle(key, { status: "refused", why: out.message || out.detail || `it could not be sent (the API answered ${res.status})` });
+          const no = told(new Refusal(res.status, out), { project });
+          settle(key, { status: "refused", why: no.spoke ? no.message : `it could not be sent (${cameTo(no)})` });
         }
       } catch {
         settle(key, { status: "refused", why: "it could not be sent — the connection failed" });

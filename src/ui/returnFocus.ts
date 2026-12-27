@@ -12,6 +12,9 @@ export interface Opener {
 
 const KEY = "data-focus-key";
 
+/** Nothing holds the focus: what held it was taken off the page, or disabled under it. */
+export const focusLost = () => !document.activeElement || document.activeElement === document.body || document.activeElement.matches(":disabled");
+
 /** What holds focus now, to be handed back by `restoreFocus`; null when nothing does. */
 export function rememberOpener(): Opener | null {
   const el = document.activeElement;

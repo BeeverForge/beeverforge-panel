@@ -285,7 +285,7 @@ describe("the change's own shape", () => {
       fireEvent.click(run);
       await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
       // The catalogued row, by its route, with no body: the core reads the digest from the record.
-      expect(post.mock.calls[0]).toEqual(["/api/preview/acme/12/own_shape"]);
+      expect(post.mock.calls[0]).toEqual(["/api/preview/acme/12/own_shape", undefined, { project: "acme" }]);
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     } finally {
       post.mockRestore();
@@ -403,7 +403,7 @@ describe("a preview that starts, fails or cannot be read", () => {
       expect(await screen.findByText("Building the change")).toBeTruthy();
       expect(screen.queryByRole("img", { name: "Preview failed" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Start again" })).toBeNull();
-      expect(post.mock.calls[0]).toEqual(["/api/preview/acme/12/start"]);
+      expect(post.mock.calls[0]).toEqual(["/api/preview/acme/12/start", undefined, { project: "acme" }]);
       // The worker writes the new start, and it fails: the section asks again and says so.
       fixture.data = { ...FAILED, started_at: 1_900_000_500, why: "the build failed" };
       expect(await screen.findByText("the build failed", {}, { timeout: 6000 })).toBeTruthy();
@@ -449,16 +449,18 @@ describe("a preview that starts, fails or cannot be read", () => {
     const http = await import("../../api/http");
     const post = vi.spyOn(http, "post").mockRejectedValue(new Error("no preview can run on this deployment"));
     const toasts = await import("../../ui/toast");
-    const alarm = vi.spyOn(toasts.toast, "alarm").mockImplementation(() => undefined as never);
+    const refused = vi.spyOn(toasts.toast, "refused").mockImplementation(() => undefined as never);
     try {
       show(FAILED);
       fireEvent.click(await screen.findByRole("button", { name: "Start again" }));
-      await waitFor(() => expect(alarm).toHaveBeenCalledWith("Preview — not done", "no preview can run on this deployment"));
+      // Kept beside the button (#338), so its toast may go.
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("no preview can run on this deployment"));
+      expect(refused).toHaveBeenCalledWith("Preview — not done", "no preview can run on this deployment", false);
       expect(screen.getByRole("img", { name: "Preview failed" })).toBeTruthy();
       expect(screen.getByRole("button", { name: "Start again" })).toBeTruthy();
     } finally {
       post.mockRestore();
-      alarm.mockRestore();
+      refused.mockRestore();
     }
   });
 

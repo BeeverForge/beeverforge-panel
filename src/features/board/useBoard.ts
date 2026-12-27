@@ -104,7 +104,8 @@ export const isPartial = (e: unknown) => {
   return body?.code === "unavailable" && typeof body.data?.changed === "string" && body.data.changed.trim() !== "";
 };
 
-/** `done` titles the success; `doing` titles a failure, so no title is made by cutting `done` short.
+/** One a drawer or its form asks for, which keeps a refusal where it was asked (`Refused`).
+ *  `done` titles the success; `doing` titles a failure, so no title is made by cutting `done` short.
  *  `announce`, when given, says the success instead of the plain `done` toast. */
 function useMutationFor(
   name: string,
@@ -129,7 +130,7 @@ function useMutationFor(
               `${doing} — unconfirmed`,
               "The answer was lost, so the card may have been saved. Check the board before saving again.",
             )
-          : sayNotDone(e, `${doing} — not done`, doing, "The board is read again: see what it shows before you do it again."),
+          : sayNotDone(e, `${doing} — not done`, doing, "The board is read again: see what it shows before you do it again.", true),
     // READ AGAIN WHATEVER IT CAME TO: a refused write can leave words on what it was about (a
     // refused merge leaves the forge's own on the pull request), and the page shows them only once
     // it reads them.

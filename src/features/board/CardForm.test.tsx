@@ -609,7 +609,8 @@ describe("a save whose answer was lost", () => {
     await vi.waitFor(() =>
       expect(server.acts.some((a) => a.name === "card_create")).toBe(true),
     );
-    expect(screen.queryByRole("alert")).toBeNull();
+    // Said in the form (#338) as what it is, and never as a save nobody confirmed.
+    await vi.waitFor(() => expect(screen.getByRole("alert").textContent).toBe("title too long"));
   });
 });
 

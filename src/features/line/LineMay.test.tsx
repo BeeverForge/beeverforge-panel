@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 // BeeverForge/beeverforge-panel#332. A line's page offers pickup and a scan to who may, each by its own row
-// of the server's answer. The page, its queries, the hook and the requests are the real ones; the server is a
-// stand-in at the browser's own door. The run's log and the tech lead are other tests'.
+// of the server's answer. The page, the line's layout, the queries, the hook and the requests are the real
+// ones; the server is a stand-in at the browser's own door. The run's log and the tech lead are other tests'.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WordsContext } from "../../api/words";
+import { LineLayout } from "../../app/LineLayout";
 import { WORDS } from "../../testing/words";
 import { LinePage } from "./LinePage";
 
@@ -17,7 +18,7 @@ const WHY = "vera does not hold the operator role that enable requires: ask some
 const NO = { allowed: false, reason: "not_role", why: WHY };
 const YES = { allowed: true };
 
-const server = { actions: {} as Record<string, unknown> | "fails", held: null as Promise<void> | null };
+const server = { actions: {} as Record<string, unknown> | "fails", held: null as Promise<void> | null, refuses: "" };
 let sent: string[];
 let client: QueryClient;
 
@@ -27,6 +28,7 @@ async function answer(address: string, init?: RequestInit): Promise<Response> {
   const path = new URL(address, "http://panel.invalid").pathname;
   // The line's column map is read by a row of the catalogue, and changes nothing.
   if (init?.method === "POST" && !path.endsWith("/project_board_columns")) sent.push(path);
+  if (init?.method === "POST" && server.refuses && sent.includes(path)) return json({ detail: server.refuses }, 403);
   if (init?.method === "POST") return json({ ok: true, message: "" });
   if (path === "/api/v1/whoami") return json({ id: "ana", scopes: null, roles: [], projects: null });
   if (path === "/api/v1/version") return json({ version: "1", reads: ["may"] });
@@ -34,7 +36,7 @@ async function answer(address: string, init?: RequestInit): Promise<Response> {
     await server.held;
     return server.actions === "fails" ? json({ detail: "the grants could not be read" }, 500) : json({ project: "acme", card: null, roles: [], actions: server.actions });
   }
-  if (path === "/api/v1/projects") return json([{ name: "acme", enabled: false }]);
+  if (path === "/api/v1/projects") return json(["acme", "borea"].map((name) => ({ name, enabled: false })));
   if (path === "/api/v1/temporal/jobs") return json({ connected: true, jobs: [] });
   if (path.startsWith("/api/v1/floor")) return json({ word: "Armed", clause: "nothing is running", level: "ok" });
   if (path.startsWith("/api/factory/")) return json({});
@@ -43,8 +45,9 @@ async function answer(address: string, init?: RequestInit): Promise<Response> {
 
 function open() {
   const root = createRootRoute({ component: Outlet });
-  const line = createRoute({ getParentRoute: () => root, path: "/p/$project", component: LinePage });
-  const router = createRouter({ routeTree: root.addChildren([line]), history: createMemoryHistory({ initialEntries: ["/p/acme"] }) });
+  const line = createRoute({ getParentRoute: () => root, path: "/p/$project", component: LineLayout });
+  const page = createRoute({ getParentRoute: () => line, path: "/", component: LinePage });
+  const router = createRouter({ routeTree: root.addChildren([line.addChildren([page])]), history: createMemoryHistory({ initialEntries: ["/p/acme"] }) });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -53,6 +56,7 @@ function open() {
       </WordsContext.Provider>
     </QueryClientProvider>,
   );
+  return router;
 }
 
 const scan = () => screen.queryByRole("button", { name: "Pick up the next card now" });
@@ -68,7 +72,7 @@ async function settled() {
 
 beforeEach(() => {
   sent = [];
-  Object.assign(server, { actions: { enable: YES, scan: YES }, held: null });
+  Object.assign(server, { actions: { enable: YES, scan: YES }, held: null, refuses: "" });
   vi.stubGlobal("fetch", answer);
   window.scrollTo = () => {};
   window.ResizeObserver ??= class {
@@ -90,6 +94,19 @@ it("offers a scan and turns pickup for who may do both", async () => {
   await waitFor(() => expect(sent).toEqual(["/api/projects/acme/scan"]));
   fireEvent.click(await pickup());
   await waitFor(() => expect(sent).toEqual(["/api/projects/acme/scan", "/api/projects/acme/enabled"]));
+});
+
+// BeeverForge/beeverforge-panel#338.
+it("leaves a refused scan's sentence on its own line", async () => {
+  server.refuses = "ana no longer operates acme";
+  const router = open();
+  await waitFor(() => expect(scan()).toBeTruthy());
+  fireEvent.click(scan()!);
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(server.refuses));
+  await act(() => router.navigate({ href: "/p/borea" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "borea" })).toBeTruthy();
+  await waitFor(() => expect(scan()).toBeTruthy());
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("offers a scan by its own row, and not by pickup's", async () => {

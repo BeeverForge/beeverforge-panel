@@ -69,7 +69,10 @@ function FileRow({ f, project, room, session, agent, may }: { f: Sent; project: 
       toast.ok("Filed", out.message || "the file is in the product");
       question.end(may.discard ? key("discard") : PANEL_TITLE_KEY);
     },
-    onError: (e) => sayNotDone(e, "Not filed", `Filing ${name}`, "The files are read again: one that was filed says where."),
+    onError: (e) => {
+      question.refuse(e);
+      sayNotDone(e, "Not filed", `Filing ${name}`, "The files are read again: one that was filed says where.", true);
+    },
     onSettled: refresh,
   });
   const discard = useMutation({
@@ -80,7 +83,10 @@ function FileRow({ f, project, room, session, agent, may }: { f: Sent; project: 
       // Its row goes with the next read, so the focus goes to the panel it was in.
       question.end(PANEL_TITLE_KEY);
     },
-    onError: (e) => sayNotDone(e, "Not discarded", `Discarding ${name}`, "The files are read again: one that was discarded is no longer listed."),
+    onError: (e) => {
+      question.refuse(e);
+      sayNotDone(e, "Not discarded", `Discarding ${name}`, "The files are read again: one that was discarded is no longer listed.", true);
+    },
     onSettled: refresh,
   });
   return (
@@ -90,13 +96,13 @@ function FileRow({ f, project, room, session, agent, may }: { f: Sent; project: 
         {bytes(f.size ?? 0)} · {isFiled(f) ? (filedAt(f) ? <>in the product, at <code>{filedAt(f)}</code></> : "in the product") : "only in this conversation"}
       </span>
       {question.asked === "file" ? (
-        <AskInPlace question={`File “${name}” into the product?`} yes="File it" busy={file.isPending} onYes={() => file.mutate()} onNo={() => question.end(key("file"))}>
+        <AskInPlace question={`File “${name}” into the product?`} yes="File it" may={question.may} refusal={question.refusal} busy={file.isPending} onYes={() => file.mutate()} onNo={() => question.end(key("file"))}>
           <p>
             It is committed to from-chat/ in the product&apos;s context repository and read at once. From then on {agent} finds it in every conversation, for everyone who talks to it.
           </p>
         </AskInPlace>
       ) : question.asked === "discard" ? (
-        <AskInPlace question={`Discard “${name}”?`} yes="Discard it" no="Keep it" ends busy={discard.isPending} onYes={() => discard.mutate()} onNo={() => question.end(key("discard"))}>
+        <AskInPlace question={`Discard “${name}”?`} yes="Discard it" no="Keep it" ends may={question.may} refusal={question.refusal} busy={discard.isPending} onYes={() => discard.mutate()} onNo={() => question.end(key("discard"))}>
           <p>
             It leaves this conversation: it can no longer be opened here, and its bytes are erased unless another conversation holds it. This cannot be undone. The message that carried it still names it, and what {agent} already said about it stays.
             {isFiled(f) && ` Its copy in the product${filedAt(f) ? ` (${filedAt(f)})` : ""} stays: it is the product's.`}

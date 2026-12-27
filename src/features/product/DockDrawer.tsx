@@ -21,7 +21,7 @@ export default function DockDrawer({ project, onClose }: { project: string; onCl
   // The name the role answers to, from the read the room makes (one request serves both).
   const sessions = useQuery({
     queryKey: ["product-act", "product_sessions", project, {}],
-    queryFn: () => act("product_sessions", { project }),
+    queryFn: () => act("product_sessions", { project }, { reads: true }),
     staleTime: 10_000,
   });
   const { agent = "", keyed } = (sessions.data?.data ?? {}) as { agent?: string; keyed?: boolean };

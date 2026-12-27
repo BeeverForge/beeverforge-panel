@@ -2,9 +2,10 @@
 // is drawn outside the theme (#316). It says what follows, and it stays until it is answered or
 // withdrawn: unlike a bare armed button it does not disarm by itself, because it carries a sentence
 // to read (DESIGN.md, "Confirm inline").
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { Refused } from "../../app/Refused";
 import { Button } from "../../ui/Button";
-import { focusLost } from "./useQuestion";
+import { focusLost } from "../../ui/returnFocus";
 import s from "./product.module.css";
 
 export function AskInPlace({
@@ -14,6 +15,8 @@ export function AskInPlace({
   no = "Cancel",
   ends = false,
   ready = true,
+  may = true,
+  refusal,
   busy,
   onYes,
   onNo,
@@ -27,6 +30,10 @@ export function AskInPlace({
   ends?: boolean;
   /** Whether what the yes needs has been given. */
   ready?: boolean;
+  /** False once it is not the person's to do: only a question that was refused is still drawn then. */
+  may?: boolean;
+  /** What its last yes was refused with, said until it is asked again or closed. */
+  refusal?: unknown;
   busy: boolean;
   onYes: () => void;
   onNo: () => void;
@@ -35,8 +42,9 @@ export function AskInPlace({
   const form = useRef<HTMLFormElement>(null);
   const opened = useRef(false);
   // The focus goes to what the person does next, the first field or else the yes: as the question
-  // opens, and again when a refusal gives back the button that was disabled under it.
-  useEffect(() => {
+  // opens, and again when a refusal gives back the button that was disabled under it. Before `Refused`
+  // looks for a lost one: it takes the focus only once that button is off for good.
+  useLayoutEffect(() => {
     if (busy || (opened.current && !focusLost())) return;
     opened.current = true;
     form.current?.querySelector<HTMLElement>('input, button[type="submit"]')?.focus();
@@ -58,13 +66,14 @@ export function AskInPlace({
         aria-labelledby={id}
         onSubmit={(e) => {
           e.preventDefault();
-          if (ready && !busy) onYes();
+          if (ready && may && !busy) onYes();
         }}
       >
         <b id={id}>{question}</b>
         {children}
+        <Refused error={busy ? null : refusal} />
         <div className={s.confirmRow}>
-          <Button size="sm" type="submit" tier={ends ? "plain" : "primary"} className={ends ? s.armed : undefined} busy={busy} disabled={!ready}>
+          <Button size="sm" type="submit" tier={ends ? "plain" : "primary"} className={ends ? s.armed : undefined} busy={busy} disabled={!ready || !may}>
             {yes}
           </Button>
           {/* Once the answer is on its way there is nothing left to withdraw. */}

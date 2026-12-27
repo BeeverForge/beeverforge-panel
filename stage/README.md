@@ -8,6 +8,7 @@ here is in the panel's image, and the panel gains no runtime dependency from it.
 ```bash
 bash scripts/stage.bash up      # prints STAGE_API=http://127.0.0.1:18787
 bash scripts/stage.bash down    # stops everything it started, deletes what it wrote
+bash scripts/stage.bash role take    # a role taken away while it serves; `role give` gives it back
 npm run e2e:stage               # up, the panel in front of it, the specs of e2e/stage/, down
 ```
 
@@ -47,14 +48,19 @@ it is invented: no customer, no real code.
 - **A spec that needs a run on one of them starts its own card by name** (`/api/act/start`), which
   needs no pickup. `stage()` below does it.
 
-## The person who may only read
+## The two people who may not do everything
 
 The stage's core asks for no sign-in, so whoever opens the panel is an administrator there. A second
-core on port 18788, over the same projects and board, knows one person: `vera`, whose only role is
-`viewer`. `asViewer(page)` (`e2e/viewer.ts`) signs them in with that core's own login and has the page
+core on port 18788, over the same projects and board, knows two people: `vera`, whose only role is
+`viewer`, and `otto`, who has that role and is an operator of `quarry-api`. `asViewer(page)` and
+`asOperator(page)` (`e2e/viewer.ts`) sign one of them in with that core's own login and have the page
 ask it instead of the first. It keeps its records in a file of its own, so the runs and the
 conversations of the first are not in it. A spec that answers a read itself on such a page passes the
 others on with `route.fallback()`: `route.continue()` would ask the first core, as an administrator.
+
+`operatorRole("take")` takes `otto`'s role away while the page is open, and `operatorRole("give")` gives
+it back, which a spec does whatever its verdict. No verb of the core gives `operator` on a project: it is
+a line of the registry's `roles:`, so `stage.bash role` writes it with the core's own registry.
 
 ## The scripted harness
 

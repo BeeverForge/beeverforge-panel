@@ -6,7 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { create } from "zustand";
 import { act } from "../../api/actions";
 import { isGatewayFailure, noAnswer, Refusal } from "../../api/http";
-import { whyNoAnswer } from "../../app/notDone";
+import { cameTo, whyNoAnswer } from "../../app/notDone";
 import type { LineRef } from "../../live/asked";
 import { newSession, type Outcome, type Staged } from "../../live/productSocket";
 
@@ -54,7 +54,7 @@ export function useAnswer(project: string) {
     // again, holds the recorded reply, that row replaces it.
     onError: (e, c) => {
       const refused = e instanceof Refusal && !isGatewayFailure(e);
-      const said = (noAnswer(e) ? whyNoAnswer(e) : (e as Error).message) || "it did not say why";
+      const said = (noAnswer(e) ? whyNoAnswer(e) : cameTo(e)) || "it did not say why";
       const text = refused ? said : `Whether your answer was recorded is not known: ${said}. The conversation will show it once it is read again.`;
       put({ ...c, came: { outcome: refused ? "refused" : "unknown", text, ts: new Date().toISOString() } });
       // Whether it still waits is the server's to say, in the list as in the conversation.

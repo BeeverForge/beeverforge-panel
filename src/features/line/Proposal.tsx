@@ -4,6 +4,7 @@
 // the server says it is. Which action, on which card, and why a proposal can no longer be pressed
 // are the server's to say; this paints them (#68).
 import type { StagedSuggestion } from "../../api/types";
+import { Refused } from "../../app/Refused";
 import { Button } from "../../ui/Button";
 import { Markdown } from "../../ui/Markdown";
 import s from "./line.module.css";
@@ -25,8 +26,9 @@ function retired(reason: string): string {
   }
 }
 
-/** `offered`: whether this person may run what it proposes (#334). For anybody else it is there to be read. */
-export function Proposal({ suggestion: sg, offered, busy, onApprove }: { suggestion: StagedSuggestion; offered: boolean; busy: boolean; onApprove: (token: string) => void }) {
+/** `offered`: whether this person may run what it proposes (#334). For anybody else it is there to be read.
+ *  `refused` is what its approval ended in, kept under it whether it is offered or not. */
+export function Proposal({ suggestion: sg, offered, busy, refused, onApprove }: { suggestion: StagedSuggestion; offered: boolean; busy: boolean; refused?: unknown; onApprove: (token: string) => void }) {
   // Every entry the proposal carries, in the order it was sent: an instruction is one of them.
   const params = Object.entries(sg.params ?? {});
   return (
@@ -65,6 +67,7 @@ export function Proposal({ suggestion: sg, offered, busy, onApprove }: { suggest
           </Button>
         </div>
       ) : null}
+      <Refused error={refused} />
     </div>
   );
 }

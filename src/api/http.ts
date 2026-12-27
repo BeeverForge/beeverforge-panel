@@ -55,13 +55,17 @@ export function ensureVisitor() {
 export class Refusal extends Error {
   readonly status: number;
   readonly body: unknown;
+  /** Whether the server gave a sentence, and this is it. */
+  readonly spoke: boolean;
   constructor(status: number, body: unknown) {
     const said =
       body && typeof body === "object"
         ? ((body as { detail?: unknown; message?: unknown }).detail ??
           (body as { message?: unknown }).message)
         : "";
-    super(typeof said === "string" && said ? said : `the API answered ${status}`);
+    const spoke = typeof said === "string" && said !== "";
+    super(spoke ? said : `the API answered ${status}`);
+    this.spoke = spoke;
     this.name = "Refusal";
     this.status = status;
     this.body = body;
@@ -105,12 +109,47 @@ export class Unanswered extends Unreachable {
  *  front of the API saying the same: the API itself never answers one. */
 export const noAnswer = (error: unknown): error is Unreachable | Refusal => error instanceof Unreachable || (error instanceof Refusal && error.status === 504);
 
-type AuthListener = (event: { kind: "needs-token" } | { kind: "login"; url: string } | { kind: "forbidden" }) => void;
+type AuthEvent =
+  | { kind: "needs-token" }
+  | { kind: "login"; url: string }
+  /** The server refused what this person may not do. `project` is the one an act was about, "" for an act
+   *  about none; a read names none. */
+  | { kind: "forbidden"; project?: string };
+type AuthListener = (event: AuthEvent) => void;
 const authListeners = new Set<AuthListener>();
+const tell = (event: AuthEvent) => {
+  for (const fn of authListeners) fn(event);
+};
 export const onAuth = (fn: AuthListener) => {
   authListeners.add(fn);
-  return () => authListeners.delete(fn);
+  return () => void authListeners.delete(fn);
 };
+
+/** What the core's policy refuses a person with, by the word a program branches on (`data.reason`,
+ *  `actions/base.py` at `contract/core-ref`). Never shown. */
+const OF_THE_PERSON = new Set<unknown>(["not_role", "not_admin", "out_of_scope", "not_the_installations"]);
+
+/** Whether the server refused this for who the person is, and not for what was asked or when. The routes
+ *  that are not `/api/act` send their sentence with no word (`_raise_unless_ok`), so a 403 says it alone. */
+export const mayNot = (e: unknown): e is Refusal =>
+  e instanceof Refusal && (e.status === 403 || OF_THE_PERSON.has((e.body as { data?: { reason?: unknown } | null } | null)?.data?.reason));
+
+/** What an act was about, "" where it was on no project. */
+export interface About {
+  project: string;
+}
+
+/** `refusal`, once whoever asks again what the person may do is told of it (`refusalReread.ts`). A password that
+ *  was not accepted is told of as well: its 403 is the same as the one for a right that was taken away, and to
+ *  ask once more costs less than an offer that stays. */
+export function told(refusal: Refusal, about?: About): Refusal {
+  if (mayNot(refusal)) tell({ kind: "forbidden", project: about?.project });
+  return refusal;
+}
+
+/** A message the conversation's socket refused. Its `ack` gives the sentence and not the reason
+ *  (`product_chat.py::_say`), so it is told of as one that may be for who the person is. */
+export const refusedOnSocket = (project: string) => tell({ kind: "forbidden", project });
 
 export function authHeaders(): Record<string, string> {
   const t = token();
@@ -146,7 +185,7 @@ async function withinLimit<T>(limit: Limit, dropped: AbortSignal | null | undefi
   }
 }
 
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, init: RequestInit = {}, about?: About): Promise<T> {
   const [res, text] = await withinLimit(limitOf(path, init.method), init.signal, async (signal) => {
     const answer = await fetch(path, {
       ...init,
@@ -164,10 +203,9 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   if (res.status === 401) {
     const login = (body as { login?: string } | null)?.login;
     if (login) clearToken();
-    for (const fn of authListeners) fn(login ? { kind: "login", url: login } : { kind: "needs-token" });
+    tell(login ? { kind: "login", url: login } : { kind: "needs-token" });
   }
-  if (res.status === 403) for (const fn of authListeners) fn({ kind: "forbidden" });
-  if (!res.ok) throw new Refusal(res.status, body);
+  if (!res.ok) throw told(new Refusal(res.status, body), about);
   return body as T;
 }
 
@@ -188,9 +226,14 @@ export async function askedAgain<T>(read: () => Promise<T>): Promise<T> {
   }
 }
 
-export const post = <T>(path: string, body?: unknown) =>
-  request<T>(path, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+/** `about` is asked of every caller, so that no act forgets it: undefined for one that only reads. */
+export const post = <T>(path: string, body: unknown, about: About | undefined) =>
+  request<T>(
+    path,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    },
+    about,
+  );

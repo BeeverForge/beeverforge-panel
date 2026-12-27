@@ -25,10 +25,11 @@ export function PickupSwitch({ project, enabled, title, className }: { project: 
         <Switch.Root
           className={uiStyles.switch}
           checked={enabled === true}
-          disabled={pickup.isPending || !known}
-          onCheckedChange={(enabled) => pickup.mutate({ project, enabled })}
+          disabled={!known}
+          // Not disabled while it is asked: the focus it holds would be lost, and a refusal gives it none back.
+          onCheckedChange={(enabled) => pickup.isPending || pickup.mutate({ project, enabled })}
           aria-label={`Pickup for ${project}${known ? "" : " is unknown"}`}
-          aria-busy={(known && may.state === "unknown") || undefined}
+          aria-busy={pickup.isPending || (known && may.state === "unknown") || undefined}
           {...reason.props}
         >
           <Switch.Thumb className={uiStyles.thumb} />

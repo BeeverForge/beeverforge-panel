@@ -9,6 +9,7 @@ import { q, keys } from "../../api/queries";
 import { previewVerb } from "../../api/actions";
 import { useAllowed, useMay } from "../../api/useMay";
 import { sayNotDone } from "../../app/notDone";
+import { Refused } from "../../app/Refused";
 import { ago, useNow } from "../../live/clock";
 import { Button, Dot, Note } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
@@ -92,7 +93,7 @@ export function Preview({ project, unit, card = unit, autoOpen, walk = false }: 
       void client.invalidateQueries({ queryKey: keys.preview(project, unit) });
     },
     onError: (e) => {
-      sayNotDone(e, "Preview — not done", "Preview", "The preview is read again: see what it says before you do it again.");
+      sayNotDone(e, "Preview — not done", "Preview", "The preview is read again: see what it says before you do it again.", true);
       if (noAnswer(e)) void client.invalidateQueries({ queryKey: keys.preview(project, unit) });
     },
   });
@@ -154,6 +155,7 @@ export function Preview({ project, unit, card = unit, autoOpen, walk = false }: 
   // allows the one on the record, so the dialog names that one, and closes if it is no longer
   // offered. A read that fails is said in the dialog, and nothing can be allowed from it.
   const askShape = () => {
+    verb.reset();
     setAskingShape(true);
     setRechecking(true);
     setRecheckFailed("");
@@ -261,6 +263,8 @@ export function Preview({ project, unit, card = unit, autoOpen, walk = false }: 
         {p.live && (p.expires_at ?? 0) > 0 && <span className={s.sub}>up until {new Date((p.expires_at ?? 0) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · started {ago(p.started_at ? new Date(p.started_at * 1000).toISOString() : undefined, now)}</span>}
       </div>
 
+      {!askingShape && <Refused error={verb.error} />}
+
       {(p.own_shape || p.can_allow_shape) && (
         <div className={s.previewPart} data-part="shape">
           <p className={s.sub}>
@@ -304,7 +308,7 @@ export function Preview({ project, unit, card = unit, autoOpen, walk = false }: 
           <span className={s.sub}>What would make this previewable is proposed at an address that could not be read, so it cannot be opened from here.</span>
         ))}
 
-      {askingShape && shapes && (
+      {askingShape && (shapes || verb.isError) && (
         <Dialog
           open
           onOpenChange={(o) => !o && setAskingShape(false)}
@@ -326,6 +330,7 @@ export function Preview({ project, unit, card = unit, autoOpen, walk = false }: 
               The shape could not be read again, so it cannot be allowed from here now — {recheckFailed}. Close this and ask again in a moment.
             </Note>
           )}
+          <Refused error={verb.error} />
           <DialogActions>
             <Button tier="quiet" onClick={() => setAskingShape(false)}>
               Cancel
@@ -335,8 +340,8 @@ export function Preview({ project, unit, card = unit, autoOpen, walk = false }: 
             <Button
               tier="primary"
               busy={(verb.isPending && verb.variables === "own_shape") || rechecking}
-              disabled={Boolean(recheckFailed)}
-              onClick={() => verb.mutate("own_shape", { onSettled: () => setAskingShape(false) })}
+              disabled={Boolean(recheckFailed) || !shapes}
+              onClick={() => verb.mutate("own_shape", { onSettled: (_out, e) => (!e || noAnswer(e)) && setAskingShape(false) })}
             >
               {p.own_shape ? `Run shape ${p.own_shape}` : "Run this change's own shape"}
             </Button>

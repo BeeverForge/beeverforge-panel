@@ -31,7 +31,7 @@ import type {
   WhoamiRead,
 } from "./types";
 
-/** A refused read asks who this browser is, and asks once for a burst: the answer does not change
+/** A refusal asks who this browser is (`refusalReread.ts`), and asks once for a burst: the answer does not change
  *  between the first refusal of a page of parallel reads and the sixth, and each new ask cancels the
  *  one in flight. After an answer it is not asked again for this long, as the core's page does
  *  (`WHO_AGAIN_MS` in `panel.html`); a refusal after that asks again (#243). */
@@ -193,7 +193,7 @@ export const q = {
   boardColumns: (project: string) =>
     queryOptions({
       queryKey: keys.boardColumns(project),
-      queryFn: () => act("project_board_columns", { project }),
+      queryFn: () => act("project_board_columns", { project }, { reads: true }),
       staleTime: 60_000,
     }),
   board: (project: string, card?: string, pr?: string, done?: number) =>

@@ -13,6 +13,7 @@ import { askedAgain, get, noAnswer } from "../../api/http";
 import { registerProject, type NewProject } from "../../api/actions";
 import { keys } from "../../api/queries";
 import { sayNotDone } from "../../app/notDone";
+import { Refused } from "../../app/Refused";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Button } from "../../ui/Button";
 import { toast } from "../../ui/toast";
@@ -37,7 +38,7 @@ interface Reading {
 
 const question = (address: string, repo: string) => `${address}\n${repo}`;
 
-export function RegisterProject({ onClose }: { onClose: () => void }) {
+export function RegisterProject({ may = true, onRefused, onClose }: { /** False once the server refused it, and nothing more is sent. */ may?: boolean; onRefused?: () => void; onClose: () => void }) {
   const client = useQueryClient();
   const [name, setName] = useState("");
   const [where, setWhere] = useState("");
@@ -107,7 +108,8 @@ export function RegisterProject({ onClose }: { onClose: () => void }) {
       onClose();
     },
     onError: (e) => {
-      sayNotDone(e, "Not registered", `Registering ${name.trim()}`, "The floor is read again: see whether the line is there before you register it again.");
+      onRefused?.();
+      sayNotDone(e, "Not registered", `Registering ${name.trim()}`, "The floor is read again: see whether the line is there before you register it again.", true);
       if (noAnswer(e)) void client.invalidateQueries({ queryKey: keys.projects });
     },
   });
@@ -123,7 +125,7 @@ export function RegisterProject({ onClose }: { onClose: () => void }) {
         onSubmit={(e) => {
           e.preventDefault();
           // Enter in a field submits whether or not the button is enabled: one registration at a time.
-          if (name.trim() && address && !unread && !refusal && !add.isPending) add.mutate();
+          if (may && name.trim() && address && !unread && !refusal && !add.isPending) add.mutate();
         }}
       >
         <label className={f.field}>
@@ -181,11 +183,12 @@ export function RegisterProject({ onClose }: { onClose: () => void }) {
             )}
           </fieldset>
         )}
+        <Refused error={add.error} />
         <DialogActions>
           <Button tier="quiet" onClick={onClose}>
             Cancel
           </Button>
-          <Button tier="primary" type="submit" busy={add.isPending} disabled={!name.trim() || !address || unread || Boolean(refusal)}>
+          <Button tier="primary" type="submit" busy={add.isPending} disabled={!may || !name.trim() || !address || unread || Boolean(refusal)}>
             Register it
           </Button>
         </DialogActions>

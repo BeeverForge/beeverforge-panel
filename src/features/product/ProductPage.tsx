@@ -11,6 +11,7 @@ import { useRoomAllowed, useRoomMay } from "../../api/roomMay";
 import { useScope } from "../../api/scope";
 import { landingLine } from "../../app/lines";
 import { sayNotDone } from "../../app/notDone";
+import { Refused } from "../../app/Refused";
 import type { ActResult } from "../../api/types";
 import { newSession, type Presence, type Readers, useProductConversation, type Turn } from "../../live/productSocket";
 import { askedOn, lineOf, refOf } from "../../live/asked";
@@ -31,7 +32,8 @@ import { toast } from "../../ui/toast";
 import { bytes, filesKey, named, useAttachments } from "./attachments";
 import type { Filed } from "../requirements/requirements";
 import { AskInPlace } from "./AskInPlace";
-import { focusLost, useQuestion } from "./useQuestion";
+import { focusLost } from "../../ui/returnFocus";
+import { useQuestion } from "./useQuestion";
 import { ProductCard } from "./ProductCard";
 import { SentFiles, type Where } from "./SentFiles";
 import { useReports } from "./reports";
@@ -76,7 +78,7 @@ type Read<T> = UseQueryResult<ActResult & { data?: T }>;
 const useAct = <T,>(name: string, project: string, extra: Record<string, unknown> = {}, onMount: boolean | ((read: { state: { dataUpdatedAt: number } }) => boolean) = true): Read<T> =>
   useQuery({
     queryKey: ["product-act", name, project, extra],
-    queryFn: () => act(name, { project, ...extra }) as Promise<ActResult & { data?: T }>,
+    queryFn: () => act(name, { project, ...extra }, { reads: true }) as Promise<ActResult & { data?: T }>,
     enabled: Boolean(project),
     staleTime: 0,
     refetchOnMount: typeof onMount === "function" ? (query) => onMount(query) : onMount,
@@ -686,13 +688,14 @@ function Session({ project, x, may, stays, on, onOpen, onGone }: { project: stri
       void client.invalidateQueries({ queryKey: ["product-act", "product_sessions", project] });
     },
     onError: (e) => {
-      sayNotDone(e, "Not deleted", "Deleting the conversation", "The list is read again: one that was deleted is no longer there.");
+      question.refuse(e);
+      sayNotDone(e, "Not deleted", "Deleting the conversation", "The list is read again: one that was deleted is no longer there.", true);
       if (noAnswer(e)) void client.invalidateQueries({ queryKey: ["product-act", "product_sessions", project] });
     },
   });
   const rename = useMutation({
     mutationFn: (title: string) => act("product_session_rename", { project, session: x.session, title }),
-    onError: (e) => sayNotDone(e, "Not renamed", "Renaming the conversation", "The list is read again, and shows the name it has."),
+    onError: (e) => sayNotDone(e, "Not renamed", "Renaming the conversation", "The list is read again, and shows the name it has.", true),
     onSettled: () => void client.invalidateQueries({ queryKey: ["product-act", "product_sessions", project] }),
   });
   return (
@@ -725,7 +728,7 @@ function Session({ project, x, may, stays, on, onOpen, onGone }: { project: stri
       )}
       {question.asked ? (
         <div className={s.convAsk}>
-          <AskInPlace question={`Delete “${shown}”?`} yes="Delete conversation" no="Keep it" ends busy={del.isPending} onYes={() => del.mutate()} onNo={() => question.end(`conversation:${x.session}:delete`)}>
+          <AskInPlace question={`Delete “${shown}”?`} yes="Delete conversation" no="Keep it" ends may={question.may} refusal={question.refusal} busy={del.isPending} onYes={() => del.mutate()} onNo={() => question.end(`conversation:${x.session}:delete`)}>
             <p>What you said in it is erased. What it already became in the product, a requirement or a card, stays.</p>
           </AskInPlace>
         </div>
@@ -743,6 +746,7 @@ function Session({ project, x, may, stays, on, onOpen, onGone }: { project: stri
           )}
         </div>
       )}
+      <Refused error={rename.error} />
     </div>
   );
 }
@@ -1566,12 +1570,13 @@ function RequirementRow({ project, r, titles, may, onAsk }: { project: string; r
     },
     // The question stays open, with what was typed in it: the server's sentence may ask for more.
     onError: (e) => {
-      sayNotDone(e, "Not done", `Requirement ${r.number}`, "The requirements are read again: see its status there before you do it again.");
+      question.refuse(e);
+      sayNotDone(e, "Not done", `Requirement ${r.number}`, "The requirements are read again: see its status there before you do it again.", true);
       if (noAnswer(e)) void client.invalidateQueries({ queryKey: ["product-act"] });
     },
   });
   const asked = question.asked;
-  const asking = { busy: write.isPending, onNo: () => question.end(key(asked)) };
+  const asking = { busy: write.isPending, may: question.may, refusal: question.refusal, onNo: () => question.end(key(asked)) };
   return (
     <li id={`requirement-${r.number}`} tabIndex={-1} data-focus-key={key("row")} className={s.req} data-status={r.status}>
       <div className={s.reqHead}>
@@ -1629,7 +1634,7 @@ function RequirementRow({ project, r, titles, may, onAsk }: { project: string; r
 /** Why a requirement is dropped and, for one that had replaced others, what becomes of those. The
  *  server refuses such a drop until it is told which (#507), so nothing is chosen for the person and
  *  the yes waits for both. */
-function DropRequirement({ r, titles, busy, onDrop, onNo }: { r: Requirement; titles: Map<number, string>; busy: boolean; onDrop: (answer: { reason: string; replaced?: string }) => void; onNo: () => void }) {
+function DropRequirement({ r, titles, onDrop, ...asking }: { r: Requirement; titles: Map<number, string>; busy: boolean; may: boolean; refusal: unknown; onDrop: (answer: { reason: string; replaced?: string }) => void; onNo: () => void }) {
   const [reason, setReason] = useState("");
   const [replaced, setReplaced] = useState("");
   const id = useId();
@@ -1645,10 +1650,9 @@ function DropRequirement({ r, titles, busy, onDrop, onNo }: { r: Requirement; ti
       question={`Drop requirement ${r.number}?`}
       yes={`Drop requirement ${r.number}`}
       ends
-      busy={busy}
+      {...asking}
       ready={Boolean(reason.trim()) && (!behind.length || Boolean(replaced))}
       onYes={() => onDrop({ reason: reason.trim(), ...(behind.length ? { replaced } : {}) })}
-      onNo={onNo}
     >
       <p>It stays on record as dropped, with your reason.</p>
       <label className={s.askField}>
@@ -1811,7 +1815,6 @@ function Cards({ project, card, walk = "", onLeave = () => {}, onSaid = () => {}
     mutationFn: (name: string) => act(name, { project }),
     // The report is a line of the conversation, which stays; a toast left after a few seconds.
     onSuccess: (out, name) => useReports.getState().say(project, name === "product_triage" ? "Triage" : "Waiting on you", out.message ?? ""),
-    onError: (e) => toast.alarm("Not read", (e as Error).message),
   });
   // Told the room once the report is said, from the ask itself: a view the person has left since asks nothing.
   const ask = (name: string) => look.mutate(name, { onSuccess: () => onSaid() });
@@ -1850,6 +1853,7 @@ function Cards({ project, card, walk = "", onLeave = () => {}, onSaid = () => {}
           The whole board
         </Link>
       </div>
+      <Refused error={look.error} />
       {/* THE THREE ANSWERS, AS THREE THINGS: a board not read, a board read and empty, the list. */}
       {!cards ? (
         <Note tone="alarm">{read.error instanceof Error ? read.error.message : read.data?.message || "The board could not be read just now."}</Note>
