@@ -90,8 +90,22 @@ describe("a deployment with no project", () => {
     expect(screen.queryByText(/New project/)).toBeNull();
   });
 
+  it("offers it to who holds the role among others, and where the server says nothing of roles", async () => {
+    server.whoami = { ...NO_ROLE, roles: ["admin", "approver"] };
+    open();
+    expect(await screen.findByText(/^Register one with/)).toBeTruthy();
+    expect(newLine()).toBeTruthy();
+    cleanup();
+    server.whoami = { ...ADMIN, roles: undefined };
+    open();
+    expect(await screen.findByText(/^Register one with/)).toBeTruthy();
+    expect(newLine()).toBeTruthy();
+  });
+
   it.each([
     ["holds no role here", NO_ROLE],
+    ["operates the deployment", { ...NO_ROLE, roles: ["operator"] }],
+    ["holds every role but the one it takes", { ...NO_ROLE, roles: ["approver", "operator", "product-owner", "requester", "viewer"] }],
     ["is scoped to the floor", { ...NO_ROLE, scopes: ["floor"], roles: ["operator"] }],
   ])("offers nobody who %s a line to register, and says who to ask", async (_, me) => {
     server.whoami = me;
