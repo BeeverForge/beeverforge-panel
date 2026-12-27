@@ -117,7 +117,7 @@ describe("a read the page itself drops", () => {
 describe("an action that is never answered", () => {
   it.each([
     ["a catalogued action", () => act("card_move", { project: "acme", issue: "7", column: "Doing" })],
-    ["one with a route of its own", () => post("/api/projects/acme/enabled", { enabled: true })],
+    ["one with a route of its own", () => post("/api/projects/acme/enabled", { enabled: true }, { project: "acme" })],
   ])("is sent once, and says that nobody knows whether it was done: %s", async (_what, send) => {
     serve(lost);
     const done = follow(send());

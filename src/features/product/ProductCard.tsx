@@ -17,6 +17,8 @@ import { useRoomAllowed } from "../../api/roomMay";
 import { cameTo } from "../../app/notDone";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Markdown } from "../../ui/Markdown";
+import { useFocusKept } from "../../ui/useFocusKept";
+import { useQuestion } from "./useQuestion";
 import s from "./product.module.css";
 
 type Words = Record<string, string | undefined>;
@@ -69,6 +71,9 @@ interface Said {
 
 const failed = (e: unknown) => cameTo(e) || "I could not do that just now.";
 
+/** What the focus goes to where the control that held it is no more, by its `data-focus-key`. */
+const THE_CARD = "room-card";
+
 export function ProductCard({ project, cardRef, onBack }: { project: string; cardRef: string; onBack: () => void }) {
   const client = useQueryClient();
   const key = ["product-act", "product_board", project, { card: cardRef }];
@@ -78,10 +83,11 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
   });
   const [said, setSaid] = useState<Said | null>(null);
   const [busy, setBusy] = useState("");
-  const [asking, setAsking] = useState<null | "close" | "remove">(null);
   const withdraws = useRoomAllowed(project, "product_withdraw_card", { card: cardRef });
-  // Asked when it stops being theirs to do: dropped, so that it does not come back by itself.
-  if (asking && !withdraws) setAsking(null);
+  // Asked when it stops being theirs to do: dropped, so that it does not come back by itself, unless the
+  // server refused it, which stays with its sentence.
+  const question = useQuestion<"close" | "remove">(() => withdraws, THE_CARD);
+  const asking = question.asked;
   const [reason, setReason] = useState("");
   const [queueing, setQueueing] = useState(false);
   const [adjusting, setAdjusting] = useState<null | { instruction: string; criteria: string }>(null);
@@ -99,6 +105,7 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
       after();
     } catch (e) {
       setSaid({ ok: false, message: failed(e), how: what });
+      if (what === asking) question.refuse(e);
     } finally {
       setBusy("");
       await client.invalidateQueries({ queryKey: ["product-act", "product_board", project] });
@@ -110,8 +117,11 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
       All cards
     </Button>
   );
+  const lastWord = useFocusKept<HTMLParagraphElement>(said && !said.ok ? said : null);
+  /** A question the server refused stays open, though the card's view offers it no more, until it is closed. */
+  const kept = (what: string) => said?.how === what && !said.ok;
   const outcome = said && (
-    <p className={s.cardSaid} role="status" data-ok={said.ok}>
+    <p ref={lastWord} tabIndex={-1} className={s.cardSaid} role="status" data-ok={said.ok}>
       {said.message}
     </p>
   );
@@ -130,7 +140,7 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
     // Any other press's sentence stays above the note: a refusal is not why the card is unread.
     const removed = said?.ok && said.how === "remove";
     return (
-      <div className={s.roomCard}>
+      <div className={s.roomCard} tabIndex={-1} data-focus-key={THE_CARD}>
         {back}
         {outcome}
         {!removed && <Note tone="alarm">This card could not be read. {read.error instanceof Error ? read.error.message : ""}</Note>}
@@ -142,7 +152,7 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
   const ref = c.ref ?? cardRef;
   const closed = c.state === "closed" || c.open === false;
   return (
-    <article className={s.roomCard} aria-labelledby="room-card-title">
+    <article className={s.roomCard} aria-labelledby="room-card-title" tabIndex={-1} data-focus-key={THE_CARD}>
       {back}
       <h3 id="room-card-title" className={s.roomCardTitle}>
         <span className={s.reqNo}>#{ref}</span> {c.title}
@@ -157,7 +167,7 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
       {c.parked?.line && (
         <div className={s.cardAct} data-parked>
           <p className={s.sub}>{c.parked.line}</p>
-          {!c.parked.offered ? (
+          {!c.parked.offered && !(resuming && kept("resume")) ? (
             c.parked.note && <p className={s.sub}>{c.parked.note}</p>
           ) : resuming ? (
             <form
@@ -167,7 +177,7 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
                 const instruction = resuming.instruction.trim();
                 // THE BAR TRAVELS ONLY WHEN THE PERSON NARROWS IT, and only where the server offered that.
                 const narrowing = resuming.how === "narrow" && c.parked?.corrects;
-                if (!resumeReady(resuming, c.parked?.criteria)) return;
+                if (!resumeReady(resuming, c.parked?.criteria) || !c.parked?.offered) return;
                 const params: Record<string, unknown> = { number: ref, instruction };
                 if (narrowing) params.criteria = resuming.criteria;
                 void press("resume", "product_resume_parked", params, () => setResuming(null));
@@ -179,7 +189,7 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
                 <textarea className={s.cardInput} rows={4} value={resuming.criteria} onChange={(e) => setResuming({ ...resuming, criteria: e.target.value })} placeholder={c.parked.words?.criteria} aria-label={c.parked.words?.criteria ?? "What it must meet, one per line"} />
               )}
               <div className={s.confirmRow}>
-                <Button size="sm" tier="primary" type="submit" busy={busy === "resume"} disabled={!resumeReady(resuming, c.parked.criteria)}>
+                <Button size="sm" tier="primary" type="submit" busy={busy === "resume"} disabled={!resumeReady(resuming, c.parked.criteria) || !c.parked.offered}>
                   {c.parked.words?.send ?? "Send"}
                 </Button>
                 <Button size="sm" tier="quiet" onClick={() => setResuming(null)}>
@@ -221,12 +231,12 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
 
       {!closed && (
         <div className={s.cardActs}>
-          <Offered offer={c.queue}>
+          <Offered offer={c.queue} kept={queueing && kept("queue")}>
             {queueing ? (
               <div className={s.confirm}>
                 <p>{c.queue?.words?.ask ?? "Putting this card in the queue starts the work, and that spends money."}</p>
                 <div className={s.confirmRow}>
-                  <Button size="sm" tier="primary" busy={busy === "queue"} onClick={() => void press("queue", "product_promote", { numbers: [ref], yes: true }, () => setQueueing(false))}>
+                  <Button size="sm" tier="primary" busy={busy === "queue"} disabled={!c.queue?.offered} onClick={() => void press("queue", "product_promote", { numbers: [ref], yes: true }, () => setQueueing(false))}>
                     {c.queue?.words?.queue ?? "Queue it"}
                   </Button>
                   <Button size="sm" tier="quiet" onClick={() => setQueueing(false)}>
@@ -248,13 +258,13 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
             </Button>
           </Offered>
 
-          <Offered offer={c.adjust}>
+          <Offered offer={c.adjust} kept={adjusting !== null && kept("adjust")}>
             {adjusting ? (
               <form
                 className={s.confirm}
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (!adjusting.instruction.trim()) return;
+                  if (!adjusting.instruction.trim() || !c.adjust?.offered) return;
                   // THE BAR TRAVELS ONLY WHERE IT MAY MOVE: criteria are sent only where the server
                   // says the product role may correct them, never as a correction it would refuse.
                   const params: Record<string, unknown> = { number: ref, instruction: adjusting.instruction.trim() };
@@ -268,7 +278,7 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
                   <textarea className={s.cardInput} rows={4} value={adjusting.criteria} onChange={(e) => setAdjusting({ ...adjusting, criteria: e.target.value })} placeholder={c.adjust?.words?.criteria} aria-label={c.adjust?.words?.criteria ?? "What it must meet, one per line"} />
                 )}
                 <div className={s.confirmRow}>
-                  <Button size="sm" tier="primary" type="submit" busy={busy === "adjust"} disabled={!adjusting.instruction.trim()}>
+                  <Button size="sm" tier="primary" type="submit" busy={busy === "adjust"} disabled={!adjusting.instruction.trim() || !c.adjust?.offered}>
                     {c.adjust?.words?.send ?? "Send"}
                   </Button>
                   <Button size="sm" tier="quiet" onClick={() => setAdjusting(null)}>
@@ -291,31 +301,31 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
               className={s.confirm}
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!reason.trim()) return;
-                void press(asking, "product_withdraw_card", { number: ref, reason: reason.trim(), remove: asking === "remove" }, () => (setAsking(null), setReason("")));
+                if (!reason.trim() || !question.may) return;
+                void press(asking, "product_withdraw_card", { number: ref, reason: reason.trim(), remove: asking === "remove" }, () => (question.end(THE_CARD), setReason("")));
               }}
             >
               <p>{asking === "remove" ? w.ask_remove : w.ask_close}</p>
               <input className={s.cardInput} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={w.reason} aria-label={w.reason ?? "Why? (one line)"} />
               <div className={s.confirmRow}>
-                <Button size="sm" tier="primary" type="submit" busy={busy === asking} disabled={!reason.trim()}>
+                <Button size="sm" tier="primary" type="submit" busy={busy === asking} disabled={!reason.trim() || !question.may}>
                   {w.confirm ?? "Confirm"}
                 </Button>
-                <Button size="sm" tier="quiet" onClick={() => setAsking(null)}>
+                <Button size="sm" tier="quiet" onClick={() => question.end(`card:${asking}`)}>
                   {w.cancel ?? "Cancel"}
                 </Button>
               </div>
             </form>
           ) : withdraws && (
             <div className={s.confirmRow}>
-              <Button size="sm" tier="quiet" onClick={() => (setAsking("close"), setSaid(null))}>
+              <Button size="sm" tier="quiet" data-focus-key="card:close" onClick={() => (question.ask("close"), setSaid(null))}>
                 {w.close ?? "Close card"}
               </Button>
               {/* Where the server says this tracker removes a card (`card_view.removes`), as the
                   board's drawer reads it, and on a card nobody started, as the core's product
                   page draws it (`_bcontrols`): a started card is closed, never removed. */}
               {c.removes && !c.started && (
-                <Button size="sm" tier="quiet" onClick={() => (setAsking("remove"), setSaid(null))}>
+                <Button size="sm" tier="quiet" data-focus-key="card:remove" onClick={() => (question.ask("remove"), setSaid(null))}>
                   {w.remove ?? "Remove from the board"}
                 </Button>
               )}
@@ -330,8 +340,8 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
 }
 
 /** A control drawn where the server offers it; where it does not, its sentence, and no button. */
-function Offered({ offer, children }: { offer?: Offer; children: React.ReactNode }) {
+function Offered({ offer, kept = false, children }: { offer?: Offer; kept?: boolean; children: React.ReactNode }) {
   if (!offer) return null;
-  if (!offer.offered) return offer.note ? <p className={s.sub}>{offer.note}</p> : null;
+  if (!offer.offered && !kept) return offer.note ? <p className={s.sub}>{offer.note}</p> : null;
   return <div className={s.cardAct}>{children}</div>;
 }

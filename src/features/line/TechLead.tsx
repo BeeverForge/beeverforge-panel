@@ -9,6 +9,7 @@ import { keys } from "../../api/queries";
 import { useMay } from "../../api/useMay";
 import type { StagedSuggestion } from "../../api/types";
 import { sayNotDone } from "../../app/notDone";
+import { Refused } from "../../app/Refused";
 import { ago, duration, useNow } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
@@ -57,7 +58,7 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
       setAsked((list) => list.filter((it) => it.id !== a.id));
       // The words come back to the box to send again, unless something new was typed meanwhile.
       setQ((typed) => typed || a.question);
-      sayNotDone(e, "The tech lead did not take the question", "Asking the tech lead", "The conversation is read again: a question it took is there, with its answer once it has one. Look there before you send it again.");
+      sayNotDone(e, "The tech lead did not take the question", "Asking the tech lead", "The conversation is read again: a question it took is there, with its answer once it has one. Look there before you send it again.", true);
     },
     // The server wrote down what it was asked even when it could not answer.
     onSettled: refresh,
@@ -70,7 +71,7 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
       refresh();
     },
     onError: (e) => {
-      sayNotDone(e, "Not answered", "Your answer", LOOK);
+      sayNotDone(e, "Not answered", "Your answer", LOOK, true);
       if (noAnswer(e)) refresh();
     },
   });
@@ -81,7 +82,7 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
       refresh();
     },
     onError: (e) => {
-      sayNotDone(e, "Not done", "Your approval", LOOK);
+      sayNotDone(e, "Not done", "Your approval", LOOK, true);
       if (noAnswer(e)) refresh();
     },
   });
@@ -105,7 +106,7 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
   // The suggestion is the row it was proposed in; one whose row is no longer in the conversation
   // is still shown, at the end, so a decision the platform waits on is never lost from view.
   const proposedIn = sug?.token ? thread.find((it) => it.kind === "turn" && it.token === sug.token) : undefined;
-  const proposal = (sg: StagedSuggestion) => <Proposal suggestion={sg} offered={mayApprove} busy={approve.isPending} onApprove={(token) => approve.mutate(token)} />;
+  const proposal = (sg: StagedSuggestion) => <Proposal suggestion={sg} offered={mayApprove} busy={approve.isPending} onApprove={(token) => approve.mutate(token)} refused={approve.variables === sg.token ? approve.error : null} />;
 
   // Opens on the newest message and follows new ones, until the reader scrolls back to read.
   const box = useRef<HTMLOListElement>(null);
@@ -172,6 +173,7 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
                     ))}
                   </div>
                 )}
+                <Refused error={answer.variables?.token === it.question.token ? answer.error : null} />
               </li>
             ),
           )}
@@ -242,6 +244,7 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
           {ask.isPending ? <span className={s.dotSpin} /> : <Icon name="send" size={14} />}
         </button>
       </form>
+      <Refused error={ask.error} />
       {mayAsk.state === "refused" && (
         <p id="tl-ask-refused" className={s.askRefused}>
           {mayAsk.why ?? "The server does not let you ask the tech lead, and gave no reason."}

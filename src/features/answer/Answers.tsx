@@ -5,14 +5,15 @@ import { useEffect, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Approval } from "../../api/actions";
 import type { DecisionOption, EngineJob, InboxItem } from "../../api/types";
-import { Refusal as Refused } from "../../api/http";
+import { Refusal } from "../../api/http";
 import { q } from "../../api/queries";
 import { useMay, type May } from "../../api/useMay";
 import { useWords } from "../../api/words";
-import { cameTo } from "../../app/notDone";
+import { Refused } from "../../app/Refused";
 import { SIGN_IN, signInAt, stepUpAt } from "../../app/signIn";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
+import { useFocusKept } from "../../ui/useFocusKept";
 import { isKept, keepRelease, takeKept, type KeptRelease } from "./keptRelease";
 import { jobKey, usePending } from "./pending";
 import { useAnswer } from "./useAnswer";
@@ -139,6 +140,19 @@ export function Answers({ project, issue, kind, need, job, onPlate, compact }: P
   const uid = useId();
   const [dialog, setDialog] = useState<null | "adjust" | "approve" | "stop">(null);
   const [kept, setKept] = useState<KeptRelease | null>(null);
+  // What the open dialog asked for was refused, so it keeps the sentence, and what was typed, until the
+  // person closes it (#338).
+  const [refused, setRefused] = useState(false);
+  const onClose = () => {
+    setDialog(null);
+    setKept(null);
+    setRefused(false);
+  };
+  const onRefused = () => setRefused(true);
+  const row = useFocusKept<HTMLDivElement>(a.gate.error);
+  // What an answer was refused with is about the question it answered: it goes once the card asks another.
+  const { reset } = a.decide;
+  useEffect(() => reset(), [kind, reset]);
   const t = { project, issue };
   const release = useRelease(t, kind === "approval" || dialog === "approve");
   const adjust = useMay(project, "adjust", { card: issue });
@@ -160,22 +174,19 @@ export function Answers({ project, issue, kind, need, job, onPlate, compact }: P
     setKept(left);
     setDialog("approve");
   }, [kind, project, issue, mayRelease]);
-  // A no that comes while a dialog is open takes it down, with what was typed in it. An answer already
-  // sent goes on, and its outcome is said as ever. While the answer is only being read again, the dialog
-  // stays, and what was typed with it.
-  if (dialog && { adjust, approve: release, stop }[dialog].state === "refused") {
-    setDialog(null);
-    setKept(null);
-  }
+  // A no that comes while a dialog is open takes it down, with what was typed in it, unless it came of what
+  // the dialog itself asked. An answer already sent goes on, and its outcome is said as ever. While what this
+  // person may do is only being read again, the dialog stays, and what was typed with it.
+  if (dialog && !refused && { adjust, approve: release, stop }[dialog].state === "refused") onClose();
   const busy = Boolean(pending);
 
   // The dialogs stay drawn while an answer travels: closed at once, one that is refused would lose
   // what was typed in it (#66), and the sentence the server refuses with has nowhere to be said.
   const dialogs = (
     <>
-      {dialog === "adjust" && <AdjustDialog {...t} may={adjust.state === "allowed"} left={job?.action?.adjusts_left} onClose={() => setDialog(null)} />}
-      {dialog === "approve" && <ApproveDialog {...t} title={need?.title ?? job?.title ?? ""} kept={kept} onClose={() => setDialog(null)} />}
-      {dialog === "stop" && <StopDialog {...t} may={stop.state === "allowed"} onClose={() => setDialog(null)} />}
+      {dialog === "adjust" && <AdjustDialog {...t} may={adjust.state === "allowed"} left={job?.action?.adjusts_left} onRefused={onRefused} onClose={onClose} />}
+      {dialog === "approve" && <ApproveDialog {...t} may={release.state !== "refused"} title={need?.title ?? job?.title ?? ""} kept={kept} onRefused={onRefused} onClose={onClose} />}
+      {dialog === "stop" && <StopDialog {...t} may={stop.state === "allowed"} onRefused={onRefused} onClose={onClose} />}
     </>
   );
   if (pending) {
@@ -359,16 +370,25 @@ export function Answers({ project, issue, kind, need, job, onPlate, compact }: P
 
   return (
     <>
-      <div className={s.row} data-plate={onPlate} data-compact={compact}>
+      <div ref={row} tabIndex={-1} className={s.row} data-plate={onPlate} data-compact={compact}>
         {body}
+        {/* A gate's own refusal is said by `GateFacts`, beside this. */}
+        <Refused error={a.decide.error} />
       </div>
       {dialogs}
     </>
   );
 }
 
-/** `may` is false while what this person may do is read again: what is typed stays, and nothing is sent. */
-function AdjustDialog({ project, issue, may, left, onClose }: Asked & { may: boolean; left?: number; onClose: () => void }) {
+/** `may` is false while what this person may do is read again, and once it is refused: what is typed stays,
+ *  and nothing is sent. */
+interface Asking {
+  may: boolean;
+  onRefused: () => void;
+  onClose: () => void;
+}
+
+function AdjustDialog({ project, issue, may, left, onRefused, onClose }: Asked & Asking & { left?: number }) {
   const a = useAnswer();
   const [text, setText] = useState("");
   return (
@@ -383,7 +403,7 @@ function AdjustDialog({ project, issue, may, left, onClose }: Asked & { may: boo
           e.preventDefault();
           if (!may || !text.trim() || a.gate.isPending) return;
           // Closed only once the server has taken it: a refusal leaves the words where they were.
-          a.gate.mutate({ project, issue, answer: "adjust", instruction: text.trim() }, { onSuccess: onClose });
+          a.gate.mutate({ project, issue, answer: "adjust", instruction: text.trim() }, { onSuccess: onClose, onError: onRefused });
         }}
       >
         <label className={s.label} htmlFor="adjust-text">
@@ -405,7 +425,7 @@ function AdjustDialog({ project, issue, may, left, onClose }: Asked & { may: boo
         <div className={s.count} id="adjust-count">
           {text.length} character{text.length === 1 ? "" : "s"} — all of it reaches the agent
         </div>
-        <Refusal error={a.gate.error} />
+        <Refused error={a.gate.error} />
         <DialogActions>
           <Button tier="quiet" onClick={onClose}>
             Cancel
@@ -419,19 +439,7 @@ function AdjustDialog({ project, issue, may, left, onClose }: Asked & { may: boo
   );
 }
 
-/** What the server refused with, in its own words, inside the dialog that asked: closing on a
- *  refusal would lose what was typed, and a toast is gone before it is read. */
-function Refusal({ error, children }: { error: unknown; children?: React.ReactNode }) {
-  if (!error) return null;
-  return (
-    <p className={s.refusal} role="alert">
-      {cameTo(error) || "The server refused it and did not say why."}
-      {children}
-    </p>
-  );
-}
-
-function StopDialog({ project, issue, may, onClose }: Asked & { may: boolean; onClose: () => void }) {
+function StopDialog({ project, issue, may, onRefused, onClose }: Asked & Asking) {
   const a = useAnswer();
   const [why, setWhy] = useState("");
   return (
@@ -444,20 +452,20 @@ function StopDialog({ project, issue, may, onClose }: Asked & { may: boolean; on
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (!may) return;
-          a.stop.mutate({ project, issue, reason: why.trim() });
-          onClose();
+          if (!may || a.stop.isPending) return;
+          a.stop.mutate({ project, issue, reason: why.trim() }, { onSuccess: onClose, onError: onRefused });
         }}
       >
         <label className={s.label} htmlFor="stop-why">
           Why (written on the card, optional)
         </label>
         <input id="stop-why" className={s.input} value={why} onChange={(e) => setWhy(e.target.value)} />
+        <Refused error={a.stop.error} />
         <DialogActions>
           <Button tier="quiet" onClick={onClose}>
             Keep it running
           </Button>
-          <Button tier="primary" type="submit" disabled={!may}>
+          <Button tier="primary" type="submit" disabled={!may} busy={a.stop.isPending}>
             Stop the job
           </Button>
         </DialogActions>
@@ -473,13 +481,13 @@ const LOGIN = ["approver", "password"];
  *  login and password where it still needs those. Which one is the catalogue's to say (`approve_prod`
  *  in `/api/v1/actions`), never a version number or a guess: a wrong one posts a password to a server
  *  that ignores it, or leaves out one it needs. */
-function ApproveDialog({ project, issue, title, kept, onClose }: { project: string; issue: string; title: string; kept: KeptRelease | null; onClose: () => void }) {
+function ApproveDialog({ project, issue, title, kept, ...asking }: Asked & Asking & { title: string; kept: KeptRelease | null }) {
   const catalogue = useQuery(q.actions());
   const me = useQuery(q.whoami());
   const row = catalogue.data?.find((r) => r.name === "approve_prod");
   const required = row?.required ?? [];
   const takes = [...required, ...(row?.optional ?? [])];
-  const form = (as: ReleaseAs) => <ReleaseForm project={project} issue={issue} kept={kept} as={as} onClose={onClose} />;
+  const form = (as: ReleaseAs) => <ReleaseForm project={project} issue={issue} kept={kept} as={as} {...asking} />;
 
   let body: React.ReactNode;
   if (catalogue.isPending) body = <p className={s.hint}>Reading how a release is approved here…</p>;
@@ -513,7 +521,7 @@ function ApproveDialog({ project, issue, title, kept, onClose }: { project: stri
   else body = form({ by: "person", id: me.data?.id ?? "", name: me.data?.display || me.data?.id || "the person signed in", takes });
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={`Release #${issue} to production`} description={title} width={480}>
+    <Dialog open onOpenChange={(o) => !o && asking.onClose()} title={`Release #${issue} to production`} description={title} width={480}>
       {body}
     </Dialog>
   );
@@ -524,7 +532,7 @@ const here = () => location.pathname + location.search;
 
 type ReleaseAs = { by: "login" } | { by: "person"; id: string; name: string; takes: string[] };
 
-function ReleaseForm({ project, issue, kept, as, onClose }: { project: string; issue: string; kept: KeptRelease | null; as: ReleaseAs; onClose: () => void }) {
+function ReleaseForm({ project, issue, kept, as, may: mayAsk, onRefused, onClose }: Asked & Asking & { kept: KeptRelease | null; as: ReleaseAs }) {
   const a = useAnswer();
   const info = useQuery(q.promote(project, issue));
   const person = as.by === "person";
@@ -562,7 +570,7 @@ function ReleaseForm({ project, issue, kept, as, onClose }: { project: string; i
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (a.approve.isPending) return;
+        if (a.approve.isPending || !mayAsk) return;
         // Closed only once the server has accepted the release: a refusal (a wrong password, an
         // approver who may not) leaves every field as it was, to be corrected and sent again.
         a.approve.mutate(
@@ -570,7 +578,8 @@ function ReleaseForm({ project, issue, kept, as, onClose }: { project: string; i
           {
             onSuccess: onClose,
             onError: (error) => {
-              if (!(error instanceof Refused)) return;
+              onRefused();
+              if (!(error instanceof Refusal)) return;
               // The session ended: `AuthGate` is already leaving for the sign-in page.
               if (error.status === 401 && (error.body as { login?: string } | null)?.login) keep();
               // Refused, and not for want of a newer sign-in: where a proof is asked for, it is a
@@ -634,7 +643,7 @@ function ReleaseForm({ project, issue, kept, as, onClose }: { project: string; i
         <span className={s.label}>Comment (optional)</span>
         <textarea className={s.textarea} rows={2} placeholder="release notes" value={comment} onChange={(e) => setComment(e.target.value)} />
       </label>
-      <Refusal error={a.approve.error}>
+      <Refused error={a.approve.error}>
         {again && (
           <>
             {" "}
@@ -644,7 +653,7 @@ function ReleaseForm({ project, issue, kept, as, onClose }: { project: string; i
             : you come back to this page, with the version and the comment as they are.
           </>
         )}
-      </Refusal>
+      </Refused>
       {proving && (
         <label className={s.field}>
           <span className={s.label}>Your password, if the server asked for it</span>
@@ -655,7 +664,7 @@ function ReleaseForm({ project, issue, kept, as, onClose }: { project: string; i
         <Button tier="quiet" onClick={onClose}>
           Not now
         </Button>
-        <Button tier="primary" type="submit" disabled={!version || (!person && (!approver || !password))} busy={a.approve.isPending}>
+        <Button tier="primary" type="submit" disabled={!mayAsk || !version || (!person && (!approver || !password))} busy={a.approve.isPending}>
           Release {version}
         </Button>
       </DialogActions>

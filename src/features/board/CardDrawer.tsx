@@ -29,7 +29,8 @@ import { ParkedStop } from "./ParkedStop";
 import { Preview } from "./Preview";
 import { previewUnit } from "./previewUnit";
 import { AskTheProduct } from "../../app/AskTheProduct";
-import { whyNoAnswer } from "../../app/notDone";
+import { cameTo, whyNoAnswer } from "../../app/notDone";
+import { Refused } from "../../app/Refused";
 import s from "./board.module.css";
 import f from "../answer/answers.module.css";
 
@@ -72,6 +73,8 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose }: { pro
   const [editing, setEditing] = useState(false);
   const [queueing, setQueueing] = useState(false);
   const [refusal, setRefusal] = useState("");
+  // A save the server refused keeps the form, with its sentence and what was typed, until it is closed.
+  const [unsaved, setUnsaved] = useState(false);
   const placed = useRef<HTMLSpanElement>(null);
   // Set when a move this drawer asked for has landed; focus follows once the card is drawn in its new column.
   const [focusPlaced, setFocusPlaced] = useState(false);
@@ -96,9 +99,10 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose }: { pro
   // A comment box over a thread nobody could read invites a second telling of what may already have
   // been said: it is offered only where the thread was read.
   const commentable = comments && Array.isArray(c?.comments);
+  // One that was refused stays where it was written, with the server's sentence.
+  const unposted = writes.comment.isError && Boolean(comment);
   const queueIt = () => {
     if (!queue) return;
-    setRefusal("");
     writes.move.mutate(
       { issue: ref, column: queue },
       {
@@ -107,7 +111,7 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose }: { pro
           setQueueing(false);
           // With no answer it may have moved: the board is read again (`useBoardWrites`), and says where it is.
           if (noAnswer(e)) setRefusal(`It is not known whether #${ref} went to ${queue}: ${whyNoAnswer(e)}. The board is read again, and shows where it is.`);
-          else setRefusal(`#${ref} stays in ${column} — ${e instanceof Error && e.message ? e.message : "it did not say why"}`);
+          else setRefusal(`#${ref} stays in ${column} — ${cameTo(e) || "it did not say why"}`);
         },
       },
     );
@@ -119,8 +123,14 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose }: { pro
 
   // The form stays in the page while it is open, and draws itself only while the card may be edited: what
   // was typed outlives an answer that changes, and until then the card is what is drawn.
-  const form = editing && c && <CardForm key={ref} project={project} board={board.data} editing={{ ref, title: c.title ?? "", body: c.body ?? "" }} onClose={() => setEditing(false)} />;
-  if (form && edits) return <>{form}</>;
+  const form = editing && c && <CardForm key={ref} project={project} board={board.data} editing={{ ref, title: c.title ?? "", body: c.body ?? "" }} onRefused={() => setUnsaved(true)} onClose={() => (setEditing(false), setUnsaved(false))} />;
+  if (form && (edits || unsaved)) return <>{form}</>;
+  // The question of Close or Remove, once its answer was refused, stays as the form does.
+  const ending = reasonFor === "remove" ? { ...writes.remove, may: removes } : { ...writes.close, may: closes };
+  const askWhy = (what: "close" | "remove") => {
+    writes[what].reset();
+    setReasonFor(what);
+  };
 
   const drawer = (
     <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={c?.title ? `#${ref} — ${c.title}` : `#${ref}`} tools={<AskTheProduct project={project} about={`#${ref}`} />}>
@@ -208,17 +218,17 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose }: { pro
                 </Button>
               )}
               {queueable && queue && (
-                <Button size="sm" tier="primary" icon="plus" data-focus-key={`queue:${ref}`} onClick={() => (setRefusal(""), setQueueing(true))}>
+                <Button size="sm" tier="primary" icon="plus" data-focus-key={`queue:${ref}`} onClick={() => (writes.move.reset(), setQueueing(true))}>
                   Add to {queue}
                 </Button>
               )}
               {closable && (
-                <Button size="sm" tier="quiet" onClick={() => setReasonFor("close")}>
+                <Button size="sm" tier="quiet" onClick={() => askWhy("close")}>
                   {words.close ?? "Close card"}
                 </Button>
               )}
               {removable && (
-                <Button size="sm" tier="quiet" onClick={() => setReasonFor("remove")}>
+                <Button size="sm" tier="quiet" onClick={() => askWhy("remove")}>
                   {words.remove ?? "Remove from the board"}
                 </Button>
               )}
@@ -229,11 +239,8 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose }: { pro
               )}
             </div>
           )}
-          {refusal && (
-            <Note tone="alarm" icon="alert" role="alert">
-              {refusal}
-            </Note>
-          )}
+          <Refused error={writes.move.error} said={refusal} />
+          <Refused error={writes.reopen.error} />
           {/* What Close and Remove do here, in the server's words: said beside them, as the core's page
               does, and not to a person who is offered neither or on a card already closed. */}
           {words.note && (closable || removable) && <p className={s.sub}>{words.note}</p>}
@@ -257,13 +264,13 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose }: { pro
                 ))}
               </ol>
             )}
-            {commentable && (
+            {(commentable || unposted) && (
               <form
                 className={s.commentBox}
                 onSubmit={(e) => {
                   e.preventDefault();
                   const sent = comment;
-                  if (!sent.trim()) return;
+                  if (!sent.trim() || !commentable) return;
                   // A post that lands clears the draft it sent, and only that: text typed while it
                   // was on its way is the person's next comment. A drawer opened on another card is
                   // another drawer, which this post's answer never reaches.
@@ -274,9 +281,12 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose }: { pro
                   Comment on #{ref}
                 </label>
                 <textarea id="comment" className={f.textarea} rows={3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Say it on the card — a job that resumes reads its comments." aria-describedby="comment-note" />
-                <Button type="submit" size="sm" disabled={!comment.trim()} busy={writes.comment.isPending}>
-                  Post comment
-                </Button>
+                <Refused error={writes.comment.error} />
+                {commentable && (
+                  <Button type="submit" size="sm" disabled={!comment.trim()} busy={writes.comment.isPending}>
+                    Post comment
+                  </Button>
+                )}
                 <p id="comment-note" className={s.commentNote}>
                   A posted comment cannot be edited or deleted from here: the tracker is asked to post and to read, and nothing else. A correction is a new comment, which is also what makes it visible to the factory.
                 </p>
@@ -299,25 +309,25 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose }: { pro
         </Dialog>
       )}
 
-      {reasonFor && (reasonFor === "close" ? closes : removes) && (
+      {reasonFor && (ending.may || ending.isError) && (
         <Dialog open onOpenChange={(o) => !o && setReasonFor(null)} title={reasonFor === "close" ? (words.close ?? "Close card") : (words.remove ?? "Remove from the board")} description={reasonFor === "close" ? words.ask_close : words.ask_remove}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (!reason.trim()) return;
-              const m = reasonFor === "close" ? writes.close : writes.remove;
-              m.mutate({ issue: ref, reason: reason.trim() }, { onSuccess: () => (setReasonFor(null), setReason(""), reasonFor === "remove" && onClose()) });
+              if (!reason.trim() || !ending.may || ending.isPending) return;
+              ending.mutate({ issue: ref, reason: reason.trim() }, { onSuccess: () => (setReasonFor(null), setReason(""), reasonFor === "remove" && onClose()) });
             }}
           >
             <label className={f.label} htmlFor="reason">
               {words.reason ?? "Why? (one line)"}
             </label>
             <input id="reason" className={f.input} value={reason} onChange={(e) => setReason(e.target.value)} />
+            <Refused error={ending.error} />
             <DialogActions>
               <Button tier="quiet" onClick={() => setReasonFor(null)}>
                 {words.cancel ?? "Cancel"}
               </Button>
-              <Button tier="primary" type="submit" disabled={!reason.trim()}>
+              <Button tier="primary" type="submit" disabled={!reason.trim() || !ending.may} busy={ending.isPending}>
                 {words.confirm ?? "Confirm"}
               </Button>
             </DialogActions>

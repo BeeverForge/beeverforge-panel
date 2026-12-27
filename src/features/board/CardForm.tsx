@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { q } from "../../api/queries";
 import { useAllowed, useMay } from "../../api/useMay";
+import { Refused } from "../../app/Refused";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Button, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
@@ -51,23 +52,31 @@ interface Form {
   editing?: { ref: string; title: string; body: string };
   onClose: () => void;
   onCreated?: (ref: string) => void;
+  /** What it saves was refused: it stays drawn until it is closed, though it may not be saved any more. */
+  onRefused?: () => void;
 }
 
 /** Opens only for a person the server lets do what it saves. One already open stays in the page if that
- *  changes, and is not drawn: what was typed is there when the server says yes again (#331). */
+ *  changes, and is not drawn: what was typed is there when the server says yes again (#331). One whose save was refused
+ *  is drawn still, with the server's sentence (#338). */
 export function CardForm(form: Form) {
   const { project, editing } = form;
   const may = useMay(project, editing ? "card_edit" : "card_create", { card: editing?.ref }).state;
   const [opened, setOpened] = useState(may === "allowed");
   if (may === "allowed" && !opened) setOpened(true);
-  const lost = opened && may === "refused";
+  const [refused, setRefused] = useState(false);
+  const lost = opened && may === "refused" && !refused;
   useEffect(() => {
     if (lost) toast.warn("The form closed", "The server no longer lets you save it. What you typed is kept until you go somewhere else.");
   }, [lost]);
-  return opened ? <TheForm {...form} drawn={may === "allowed"} /> : null;
+  const onRefused = () => {
+    setRefused(true);
+    form.onRefused?.();
+  };
+  return opened ? <TheForm {...form} saves={may === "allowed"} drawn={may === "allowed" || refused} onRefused={onRefused} /> : null;
 }
 
-function TheForm({ project, board, editing, onClose, onCreated, drawn }: Form & { drawn: boolean }) {
+function TheForm({ project, board, editing, onClose, onCreated, onRefused, saves, drawn }: Form & { saves: boolean; drawn: boolean }) {
   const writes = useBoardWrites(project);
   // Refused, the draft is never sent to be checked: the form says nothing of pickup, and a card is
   // edited as written, since only the server's parser can say that fields hold all of it.
@@ -206,14 +215,14 @@ function TheForm({ project, board, editing, onClose, onCreated, drawn }: Form & 
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || reading) return;
+    if (!title.trim() || reading || !saves) return;
     setPartial("");
     if (editing)
       writes.edit.mutate(
         { issue: editing.ref, title: title.trim(), body },
         {
           onSuccess: onClose,
-          onError: (err) => isPartial(err) && void reload(editing.ref, said(err)),
+          onError: (err) => (isPartial(err) ? void reload(editing.ref, said(err)) : onRefused?.()),
         },
       );
     else {
@@ -222,7 +231,7 @@ function TheForm({ project, board, editing, onClose, onCreated, drawn }: Form & 
         { title: title.trim(), body, column: queued ? queue : (backlog ?? "") },
         {
           // What a retry answers with, other than another lost answer, ends what was offered.
-          onError: (err) => isUnconfirmed(err) || setReread(null),
+          onError: (err) => (isUnconfirmed(err) || setReread(null), onRefused?.()),
           onSuccess: (out) => {
             const ref = createdRef(out);
             if (ref && onCreated) onCreated(ref);
@@ -267,6 +276,7 @@ function TheForm({ project, board, editing, onClose, onCreated, drawn }: Form & 
   // A lost edit lists no cards: an edit cannot make a duplicate, so another card of the same title says nothing
   // about whether it landed. As the core's page does, it only asks to check the board before saving again.
   const lost = isUnconfirmed(writes.edit.error);
+  const unsaved = writes.create.error ?? writes.edit.error;
 
   const set = (k: keyof Draft, v: string) =>
     setDraft((d) => ({ ...d, [k]: v }));
@@ -586,6 +596,7 @@ function TheForm({ project, board, editing, onClose, onCreated, drawn }: Form & 
             )}
           </div>
         )}
+        <Refused error={isPartial(unsaved) || isUnconfirmed(unsaved) ? null : unsaved} />
         <DialogActions>
           <Button tier="quiet" onClick={onClose}>
             Cancel
@@ -593,7 +604,7 @@ function TheForm({ project, board, editing, onClose, onCreated, drawn }: Form & 
           <Button
             tier="primary"
             type="submit"
-            disabled={!title.trim() || reading}
+            disabled={!title.trim() || reading || !saves}
             busy={writes.create.isPending || writes.edit.isPending}
           >
             {editing ? "Save" : queued ? "Create and queue" : "Create card"}

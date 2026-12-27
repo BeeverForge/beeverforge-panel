@@ -18,6 +18,8 @@ interface Toast {
   tone: ToastTone;
   /** How long it stays (ms); without it, by its tone. */
   leaves?: number;
+  /** Its words are the same for each act of a burst, so they are said once, under the last one's title. */
+  once?: boolean;
 }
 
 interface ToastState {
@@ -28,7 +30,7 @@ interface ToastState {
 
 let seq = 1;
 
-const says = (t: Omit<Toast, "id">) => JSON.stringify([t.tone, t.title, t.body ?? ""]);
+const says = (t: Omit<Toast, "id">) => JSON.stringify([t.tone, t.once ? "" : t.title, t.body ?? ""]);
 /** Longer than the others: a refusal is a sentence to read, with what to do instead. */
 const REFUSAL_MS = 12_000;
 
@@ -42,9 +44,9 @@ export const toast = {
   ok: (title: string, body?: string) => useToasts.getState().push({ title, body, tone: "ok" }),
   warn: (title: string, body?: string) => useToasts.getState().push({ title, body, tone: "warn" }),
   info: (title: string, body?: string) => useToasts.getState().push({ title, body, tone: "info" }),
-  alarm: (title: string, body?: string) => useToasts.getState().push({ title, body, tone: "alarm" }),
+  alarm: (title: string, body?: string, once?: boolean) => useToasts.getState().push({ title, body, tone: "alarm", once }),
   /** A refusal the page also says where it was pressed, so the toast may go. */
-  refused: (title: string, body?: string) => useToasts.getState().push({ title, body, tone: "alarm", leaves: REFUSAL_MS }),
+  refused: (title: string, body?: string, once?: boolean) => useToasts.getState().push({ title, body, tone: "alarm", once, leaves: REFUSAL_MS }),
 };
 
 function Item({ t }: { t: Toast }) {

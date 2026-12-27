@@ -2,7 +2,7 @@
 // person moves between the project's room and their own conversations. Sent messages show at once
 // and are confirmed by the server's `ack`; what waits for a yes arrives as `staged`.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ensureVisitor } from "../api/http";
+import { ensureVisitor, refusedOnSocket } from "../api/http";
 import { askGate, backoff, type Ended, endedOf, HEALTHY_AFTER_MS, MAX_ATTEMPTS, PRODUCT_READ } from "./gate";
 import { useLive } from "./status";
 import { type LineRef, standsOn } from "./asked";
@@ -332,6 +332,7 @@ export function useProductConversation(project: string, room: boolean, session: 
             // (ws.send_json(frame), L701); contract/events.schema.json nests these under `data`,
             // which the core does not do. A later ack with no text keeps the receipt already shown.
             settleUnsent(key, String(m.id ?? ""));
+            if (m.ok === false) refusedOnSocket(project);
             setTurns((t) => t.map((x) => (x.id === m.id ? { ...x, sending: false, waits: false, refused: m.ok === false ? String(m.text ?? "refused") : undefined, receipt: m.ok === false ? undefined : m.text ? String(m.text) : x.receipt } : x)));
             break;
           case "refused":

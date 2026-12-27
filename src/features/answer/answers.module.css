@@ -108,6 +108,20 @@
   .row[data-compact="true"] .wraps {
     max-width: 26ch;
   }
+  /* What the server refused an answer with, under the answers (`Refused`). */
+  .row [data-refused] {
+    flex: 1 1 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .row[data-compact="true"] [data-refused] {
+    max-width: 34ch;
+  }
+  .row[data-plate="true"] [data-refused] {
+    border-color: color-mix(in srgb, var(--plate-text) 55%, transparent);
+    background: transparent;
+    color: var(--plate-text);
+  }
   .sending {
     display: inline-flex;
     align-items: center;

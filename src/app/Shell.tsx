@@ -37,6 +37,7 @@ import { useDockOpen } from "./useDockOpen";
 import { useProducts } from "./useProducts";
 import { MoreMenu } from "./MoreMenu";
 import { ProductRefused } from "./ProductRefused";
+import { Refused } from "./Refused";
 import { SignOut } from "./SignOut";
 import { WhoUnread } from "./WhoUnread";
 import s from "./shell.module.css";
@@ -360,12 +361,17 @@ function Headline({ children, text }: { children: ReactNode; text: string }) {
 /** Turns a stopped line on, for whoever may (#332). It says no state, so it is not drawn for anybody else: the
  *  line's own switch, on its row, does. */
 function TurnOn({ project, children }: { project: string; children: ReactNode }) {
-  const pickup = usePickup();
-  if (useMay(project, "enable").state !== "allowed") return null;
+  const pickup = usePickup(true);
+  const may = useMay(project, "enable").state === "allowed";
   return (
-    <button type="button" className={s.floorAction} onClick={() => pickup.mutate({ project, enabled: true })}>
-      {children}
-    </button>
+    <>
+      {may && (
+        <button type="button" className={s.floorAction} onClick={() => pickup.mutate({ project, enabled: true })}>
+          {children}
+        </button>
+      )}
+      <Refused error={pickup.error} />
+    </>
   );
 }
 

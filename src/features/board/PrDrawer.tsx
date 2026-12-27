@@ -17,6 +17,7 @@ import { useBoardWrites } from "./useBoard";
 import { AskAgain } from "./AskAgain";
 import { RereadNote } from "./RereadNote";
 import { MayUnread } from "../../app/MayUnread";
+import { Refused } from "../../app/Refused";
 import { WhoUnread } from "../../app/WhoUnread";
 import { AskTheProduct } from "../../app/AskTheProduct";
 import s from "./board.module.css";
@@ -69,6 +70,7 @@ export function PrDrawer({ project, pr, onClose }: { project: string; pr: string
               </Button>
             )}
           </div>
+          <Refused error={writes.mergePr.error} />
 
           {/* THE FORGE'S OWN WORDS: git names the file in the way, and that name is what a person
               acts on. Shown whenever the forge left them, on a pull request read fine too. */}

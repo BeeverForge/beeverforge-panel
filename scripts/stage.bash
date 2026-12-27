@@ -5,6 +5,7 @@
 #
 #   bash scripts/stage.bash up      build it, start it, print where the API is
 #   bash scripts/stage.bash down    stop everything it started and delete what it wrote
+#   bash scripts/stage.bash role give|take    a person's role on one project, while the stage serves
 #
 # WHAT IT STARTS, all of it on 127.0.0.1 and under $STAGE_DIR:
 #   the core at contract/core-ref, installed with its `runtime` extra into a venv of its own;
@@ -15,7 +16,7 @@
 #   person merges it, and one of `release` then waits for a person to approve its production;
 #   the four projects of the synthetic world (stage/world), set up the same way;
 #   `beeverforge up`: the engine, the worker and `serve`;
-#   a second `serve` over the same projects, for a person who may only read;
+#   a second `serve` over the same projects, for two people who sign in and may not do everything;
 #   the world's cards, written through the public API, with pickup off on its four lines and the
 #   cards of its Done delivered and merged (stage/world/seed.py says why).
 #
@@ -277,24 +278,26 @@ start() {
 # repositories and the engine, and keeps its records in a file of its own, where the core keeps its
 # people too. So what the first recorded of a run is not in it.
 #
-# Its one person is `vera`, with the role `viewer`. `beeverforge people invite` makes an
-# administrator, a requester or an operator and no viewer, so the invitation is written with the call
-# that command ends in: the core reads an invitation's group that has a role's name as that role.
-# The person registers and signs in as anybody does, on the core's own pages (e2e/viewer.ts).
+# Its people are `vera` and `otto`, each with the role `viewer`, and `otto` is an operator of one
+# project besides (`role`, below). `beeverforge people invite` makes an administrator, a requester or
+# an operator and no viewer, so the invitations are written with the call that command ends in: the core
+# reads an invitation's group that has a role's name as that role. They register and sign in as anybody
+# does, on the core's own pages (e2e/viewer.ts).
 start_the_viewers_core() {
-  local dir="$stage/viewer" api="http://127.0.0.1:$viewer_port" tries=0 invitation answered
+  local dir="$stage/viewer" api="http://127.0.0.1:$viewer_port" tries=0 invitations who display invitation answered
   mkdir -p "$dir"
   local env_args
   stage_env
   env_args+=("BEEVERFORGE_METRICS_DB=$dir/metrics.db")
-  invitation=$(env -i "${env_args[@]}" python -I -c '
+  invitations=$(env -i "${env_args[@]}" python -I -c '
 from beeverforge.cli import _load_environment
 _load_environment()
 from beeverforge.identity.people import PeopleStore
-invited = PeopleStore().invite("vera", display="Vera", groups=("viewer",), by="stage")
-if isinstance(invited, str):
-    raise SystemExit(invited)
-print(invited[0])') || die "the stage's viewer was not invited"
+for who, display in (("vera", "Vera"), ("otto", "Otto")):
+    invited = PeopleStore().invite(who, display=display, groups=("viewer",), by="stage")
+    if isinstance(invited, str):
+        raise SystemExit(invited)
+    print(who, display, invited[0])') || die "the people of the stage's second core were not invited"
   env -i "${env_args[@]}" setsid beeverforge serve --port "$viewer_port" > "$dir/serve.log" 2>&1 < /dev/null &
   echo $! > "$dir/pid"
   until curl -fsS -m 3 -o /dev/null "$api/healthz" 2>/dev/null; do
@@ -303,9 +306,30 @@ print(invited[0])') || die "the stage's viewer was not invited"
     [ "$tries" -le 60 ] || { tail -n 40 "$dir/serve.log" >&2; die "the viewer's core did not answer within 60 seconds at $api"; }
     sleep 1
   done
-  answered=$(curl -sS -m 30 -o /dev/null -w '%{http_code}' --data-urlencode "invite=$invitation" --data-urlencode display=Vera \
-    --data-urlencode password=test-password --data-urlencode again=test-password "$api/auth/register")
-  [ "$answered" = 303 ] || die "the stage's viewer was not registered: the core answered $answered"
+  while read -r who display invitation; do
+    answered=$(curl -sS -m 30 -o /dev/null -w '%{http_code}' --data-urlencode "invite=$invitation" --data-urlencode "display=$display" \
+      --data-urlencode password=test-password --data-urlencode again=test-password "$api/auth/register")
+    [ "$answered" = 303 ] || die "$who was not registered in the stage's second core: it answered $answered"
+  done <<< "$invitations"
+  role give
+}
+
+# `otto` operates quarry-api, or no longer does (BeeverForge/beeverforge-panel#338): what a page drawn
+# before a role was taken away is refused with. A spec does both while the page is open. NO VERB OF THE
+# CORE GIVES THIS ROLE ON A PROJECT: it is a line of the registry's `roles:` (its ADR-0057, D3), which the
+# host's owner writes and the core reads at every request. So it is written with the core's own registry,
+# under the lock its other writers take.
+role() {
+  case ${1:-} in give | take) ;; *) die 'role give|take' ;; esac
+  [ -x "$stage/venv/bin/python" ] || die "the stage has no venv: run \`up\` first"
+  stage_run python -I -c '
+import sys
+from beeverforge.cli import _load_environment
+_load_environment()
+from beeverforge.registry import ProjectRegistry
+roles = {"operator": ["otto"]} if sys.argv[1] == "give" else {}
+ProjectRegistry().set_axes("quarry-api", lambda held: {"roles": roles})' "$1" ||
+    die "the role of quarry-api's operator was not written"
 }
 
 # A command of a box runs in a process group of its own, and the worker ends a stopped job's some
@@ -386,6 +410,7 @@ down() {
 case ${1:-} in
   up) up ;;
   down) down ;;
+  role) role "${2:-}" ;;
   unit)
     # The harness's own unit tests, in the stage's venv (after `up`, which installs the core and the
     # harness there). Its run counts go to a directory of their own, removed afterwards.
@@ -397,7 +422,7 @@ case ${1:-} in
     exit "$code"
     ;;
   *)
-    printf 'usage: stage.bash up|down|unit\n' >&2
+    printf 'usage: stage.bash up|down|unit|role give|role take\n' >&2
     exit 2
     ;;
 esac
