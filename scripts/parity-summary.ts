@@ -20,6 +20,9 @@ const cells = (line: string) =>
     .split(/(?<!\\)\|/)
     .map((c) => c.trim());
 
+/** A line git leaves in a file it could not merge. `|||||||`, of the diff3 style, is no row of a table. */
+const MARKER = /^(<{7}|\|{7}|={7}|>{7})( |$)/;
+
 /** Every area, with the rows of its table. An area is a `## X. Name` section, and its table the one
  *  whose first column is `ID`: the core's guard tests are listed further down, in tables of files, and
  *  are no capability. What cannot be counted is refused by name, never left out of the count. */
@@ -34,6 +37,7 @@ export function areas(markdown: string): Area[] {
       area = name ? { name, rows: [] } : null;
       if (area) found.push(area);
     }
+    if (area && MARKER.test(line)) throw new Error(`docs/PARITY.md: a merge conflict is left in ${area.name}: its rows are counted once it is resolved`);
     if (!line.startsWith("|")) {
       header = null;
       continue;
@@ -41,6 +45,7 @@ export function areas(markdown: string): Area[] {
     if (!area) continue;
     const row = cells(line);
     if (!header) {
+      if (/^[A-Z]\d+$/.test(row[0]!)) throw new Error(`docs/PARITY.md: row ${row[0]} is cut off from its table by the line above it`);
       header = row;
       continue;
     }
@@ -71,13 +76,27 @@ export function summary(list: Area[]): string {
   ].join("\n");
 }
 
-/** The document with its Summary counted again, and nothing else of it touched. */
+/** The document with its Summary counted again, and nothing else of it touched. EVERY line of a table in
+ *  that section goes, and git's markers with them: a conflict there is two tables of old counts, and one
+ *  of them left standing would be read as a count. Words in conflict are not this script's to choose. */
 export function counted(markdown: string): string {
-  const table = /(^## Summary\r?\n(?:(?!#|\|).*\r?\n)*)((?:\|.*(?:\r?\n|$))+)/m;
-  if (!table.test(markdown)) throw new Error("docs/PARITY.md has no table under its Summary heading");
   const eol = markdown.includes("\r\n") ? "\r\n" : "\n";
-  const fresh = summary(areas(markdown)).split("\n").join(eol) + eol;
-  return markdown.replace(table, (_all, before: string) => before + fresh);
+  const lines = markdown.split(eol);
+  const from = lines.indexOf("## Summary") + 1;
+  const next = lines.findIndex((l, i) => i >= from && /^#{1,2} /.test(l));
+  const section = lines.slice(from, next < 0 ? undefined : next);
+  const at = section.findIndex((l) => l.startsWith("|") && !MARKER.test(l));
+  if (!from || at < 0) throw new Error("docs/PARITY.md has no table under its Summary heading");
+  let conflict = false;
+  const kept = (l: string) => {
+    if (/^<{7}/.test(l)) conflict = true;
+    else if (/^>{7}/.test(l)) conflict = false;
+    else if (conflict && l && !l.startsWith("|") && !MARKER.test(l)) throw new Error(`docs/PARITY.md: the words of the Summary are in conflict ("${l.slice(0, 60)}"): settle them first, and leave its table to this script`);
+    return !l.startsWith("|") && !MARKER.test(l);
+  };
+  const before = section.slice(0, at).filter(kept);
+  const after = section.slice(at).filter(kept);
+  return [...lines.slice(0, from), ...before, ...summary(areas(markdown)).split("\n"), ...after, ...lines.slice(from + section.length)].join(eol);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

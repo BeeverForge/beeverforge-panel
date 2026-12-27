@@ -33,7 +33,8 @@ const doc = (a: string[], b: string[] = ["| B1 | b | same |  |"]) =>
     "| Core test file | Outcome |\n|---|---|\n| test_a.py | same |",
     "",
   ].join("\n");
-const table = (markdown: string) => /## Summary\n\n([\s\S]*?)\n\n/.exec(markdown)![1]!.split("\n").slice(2);
+/** Every line of the Summary section that is not empty, whatever it is, but the two of the table's head. */
+const table = (markdown: string) => /## Summary\n([\s\S]*?)\n## /.exec(markdown.replaceAll("\r\n", "\n"))![1]!.split("\n").filter(Boolean).slice(2);
 
 describe("docs/PARITY.md", () => {
   const markdown = readFileSync("docs/PARITY.md", "utf8");
@@ -75,7 +76,38 @@ describe("the count", () => {
     ["the same row twice", ["| A1 | a | same |  |", "| A1 | b | same |  |"], /two rows are called A1/],
     ["another area's row", ["| B7 | a | same |  |"], /"B7" is not a row of area A\. One/],
     ["an area with no row", [], /no row was read in A\. One/],
+    ["a row cut off from its table by an empty line", ["| A1 | a | same |  |", "", "| A2 | a | same |  |", "| A3 | a | same |  |"], /row A2 is cut off from its table/],
+    ["a conflict left in an area", ["| A1 | a | same |  |", "<<<<<<< HEAD", "| A2 | a | same |  |", "=======", ">>>>>>> other"], /a merge conflict is left in A\. One/],
   ])("refuses %s", (_name, rows, why) => {
     expect(() => counted(doc(rows))).toThrow(why);
+  });
+});
+
+// CONTRIBUTING.md says a conflict in the Summary is resolved by running the script, and #295 asked for it.
+describe("a Summary in conflict", () => {
+  const rows = ["| A1 | a | same |  |", "| A2 | a | changed |  |"];
+  const settled = counted(doc(rows));
+  const OURS = "| A. One | 1 | 1 | 0 | 0 | 0 | 0 |";
+  const THEIRS = "| A. One | 9 | 9 | 0 | 0 | 0 | 0 |";
+  const conflicted = (...lines: string[]) => doc(rows).replace(THEIRS, lines.join("\n"));
+
+  it.each([
+    ["one block", ["<<<<<<< HEAD", OURS, "=======", THEIRS, ">>>>>>> other"]],
+    ["the base printed too (diff3)", ["<<<<<<< HEAD", OURS, "||||||| 1234567", THEIRS, "=======", THEIRS, ">>>>>>> other"]],
+    ["two blocks with a row between them", ["<<<<<<< HEAD", OURS, "=======", THEIRS, ">>>>>>> other", "| B. Two | 1 | 1 | 0 | 0 | 0 | 0 |", "<<<<<<< HEAD", "| **All** | 2 |", "=======", "| **All** | 10 |", ">>>>>>> other"]],
+  ])("is one table counted again, with no marker and no old row: %s", (_name, lines) => {
+    expect(counted(conflicted(...lines))).toBe(settled);
+    expect(counted(conflicted(...lines).replaceAll("\n", "\r\n"))).toBe(settled.replaceAll("\n", "\r\n"));
+  });
+
+  it("is not what its tables come to while an old row is left under the new table", () => {
+    expect(counted(settled.replace("\n\n## Gaps", `\n${OURS}\n\n## Gaps`))).toBe(settled);
+  });
+
+  it("keeps the words around the table, and refuses to choose between two versions of them", () => {
+    const worded = doc(rows).replace("## Summary\n", "## Summary\n\nCounted from the tables.\n").replace("\n\n## Gaps", "\n\nRead on 27 December.\n\n## Gaps");
+    expect(counted(worded)).toContain("Counted from the tables.");
+    expect(counted(worded)).toContain("Read on 27 December.");
+    expect(() => counted(conflicted("<<<<<<< HEAD", "Read by one.", "=======", "Read by another.", ">>>>>>> other", THEIRS))).toThrow(/words of the Summary are in conflict \("Read by one\."\)/);
   });
 });
