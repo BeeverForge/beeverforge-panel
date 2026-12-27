@@ -395,6 +395,7 @@ test.describe("the room and the private conversation", () => {
     await expect(thread(page).getByText(WORDS)).toHaveCount(0);
     await page.getByRole("button", { name: /# Project room/ }).click();
     await expect(thread(page).getByText(WORDS), "the room opened again lost what was said there").toBeVisible();
+    await expect(bubbles(page, "me", WORDS), "another visitor's line was drawn as the reader's").toHaveCount(0);
     await other.close();
   });
 });

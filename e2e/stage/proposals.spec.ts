@@ -25,10 +25,6 @@ async function stageAProposal(page: Page, stream: Awaited<ReturnType<typeof prod
   return { waiting, proposal };
 }
 
-/** A line a person said, whoever the page says they are: the core hands the lines of somebody it cannot
- *  name back as nobody's, so on an open panel a visitor's own are drawn as another person's once the history is read. */
-const personLine = (page: Page, text: string) => page.getByRole("main").locator('[data-who="me"], [data-who="person"]').filter({ hasText: text });
-
 // Core: tests/test_a_clicked_yes_is_answered_once.py
 test.describe("a clicked yes is answered once", () => {
   test("the answer to a click is drawn once, before and after the conversation catches up", async ({ page }) => {
@@ -96,8 +92,10 @@ test.describe("a clicked yes is answered once", () => {
     expect(turns.map((t) => t.text)).toContain(STORED);
     expect(turns.map((t) => t.text)).not.toContain(LOST);
     // The history's row replaces the one drawn while it was on its way, which said "sending…".
-    await expect(personLine(page, STORED)).not.toContainText("sending…");
-    await expect(personLine(page, STORED), "the person's own words, twice").toHaveCount(1);
+    await expect(bubbles(page, "me", STORED)).not.toContainText("sending…");
+    await expect(bubbles(page, "me", STORED), "the person's own words, twice").toHaveCount(1);
+    // The core cannot name a visitor, so its row says it is nobody's: in their own conversation it is theirs.
+    await expect(bubbles(page, "person", STORED), "the person's own words, drawn as another's").toHaveCount(0);
     await expect(bubbles(page, "me", LOST), "a line the server does not hold yet was dropped").toHaveCount(1);
   });
 });

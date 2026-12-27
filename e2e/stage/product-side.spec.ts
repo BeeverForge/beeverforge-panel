@@ -540,11 +540,17 @@ test.describe("the product owner's conversation", () => {
     await expect.poll(() => stream.says().length).toBe(1);
     const session = String(stream.sent.filter((f) => f.kind === "subscribe").at(-1)!.session);
     await expect(bubbles(page, "me", TITLE)).not.toContainText("sending…");
+    // The core writes a line in the history as it begins to answer it, a moment after it took the message: a
+    // reload before that finds no line. Its answer is after both.
+    const asked = String(stream.says()[0]!.id);
+    await expect.poll(() => stream.received.some((f) => f.kind === "reply" && f.in_reply_to === asked), { timeout: 30_000 }).toBe(true);
     // The list is read when the room opens; a conversation is listed once something was said in it.
     await page.reload();
     const conversations = rail(page);
     const opener = conversations.getByRole("button", { name: TITLE });
     await expect(opener).toBeVisible({ timeout: 20_000 });
+    // It is the conversation open, read from the core, which has no name for a visitor: their line is theirs.
+    await expect(bubbles(page, "me", TITLE), "the person's own line was drawn as another's after a reload").toHaveCount(1);
     // A conversation's rename and delete are offered while it is pointed at or holds the focus.
     const point = async (at: typeof opener) => (await at.hover(), await at.focus());
     // The project's room is everybody's: nobody renames or deletes it.

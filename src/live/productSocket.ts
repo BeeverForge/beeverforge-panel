@@ -93,7 +93,8 @@ function askOf(m: Record<string, unknown>): Pick<Turn, "asks" | "typed"> {
 
 const titles = (m: Record<string, unknown>) => (Array.isArray(m.folds) ? m.folds.map((f: { title?: unknown }) => String(f?.title ?? "")).filter(Boolean) : []);
 
-function fromTurn(t: Record<string, unknown>): Turn {
+/** `own`: the conversation is the reader's alone, so what a person said in it is theirs. */
+function fromTurn(t: Record<string, unknown>, own: boolean): Turn {
   const agent = t.role === "agent" || t.role === "assistant";
   return {
     // A turn with no id is told by its time, author and words, so the same one read twice is one.
@@ -102,7 +103,7 @@ function fromTurn(t: Record<string, unknown>): Turn {
     speaker: String(t.actor ?? ""),
     text: String(t.text ?? ""),
     ts: String(t.ts ?? ""),
-    mine: Boolean(t.mine),
+    mine: Boolean(t.mine) || (own && !agent),
     attachments: (t.attachments as Turn["attachments"]) ?? undefined,
     inReplyTo: String(t.in_reply_to ?? ""),
     ...(agent ? { ...askOf(t), proposes: titles(t) } : {}),
@@ -161,6 +162,12 @@ export function useProductConversation(project: string, room: boolean, session: 
     // frame: every reopen is answered with `history`, so a server that ends the socket right after
     // it would otherwise never run out of attempts.
     let healthy: number | undefined;
+    // WHOSE THE LINES ARE WHERE NOBODY SIGNED IN. The core marks a line `mine` by the person's name, so a
+    // visitor, who has none, had their own words handed back as another's. It hands a private
+    // conversation to the one it belongs to and to nobody else (`api/product_chat.py::may_receive`), so
+    // a person's line there is the reader's. Read off its word for what it opened (`private`), never off
+    // what the page asked for: asked for one's own by a browser with no key, the core opens the room.
+    let own = false;
     subscribed.current = false;
     lost.current = false;
     const allWait = () => {
@@ -195,6 +202,7 @@ export function useProductConversation(project: string, room: boolean, session: 
         }
         switch (m.kind) {
           case "subscribed":
+            own = m.private === true;
             setPresence((p) => (p.state === "connecting" ? { state: "idle", ahead: 0 } : p));
             break;
           case "history": {
@@ -210,7 +218,7 @@ export function useProductConversation(project: string, room: boolean, session: 
             // click, and then the history's row is the one drawn. One nothing recorded stays, and so
             // does one that stands on the reply that asked: there the page leaves the row out instead.
             const answered = new Set(history.filter((t) => (t.role === "agent" || t.role === "assistant") && t.in_reply_to).map((t) => String(t.in_reply_to)));
-            const read = history.map(fromTurn);
+            const read = history.map((t) => fromTurn(t, own));
             setTurns((prev) =>
               inTime(
                 read,
@@ -237,23 +245,27 @@ export function useProductConversation(project: string, room: boolean, session: 
             }
             break;
           }
-          case "earlier":
+          case "earlier": {
+            const before = ((m.turns as Record<string, unknown>[]) ?? []).map((t) => fromTurn(t, own));
             setTurns((t) => {
               // Pages can overlap: a message already drawn is never drawn again.
               // Nor twice inside one page.
               const have = new Set(t.map((x) => x.id));
-              const page = ((m.turns as Record<string, unknown>[]) ?? []).map(fromTurn).filter((x) => !have.has(x.id) && have.add(x.id));
+              const page = before.filter((x) => !have.has(x.id) && have.add(x.id));
               return [...page, ...t];
             });
             setEarlier(String(m.earlier ?? ""));
             break;
+          }
           case "said": {
             const id = String(m.id ?? "");
+            // Said in another tab of the same browser, where this page did not draw it itself.
+            const mine = own || Boolean(m.mine);
             settleUnsent(key, id);
             setTurns((t) =>
               t.some((x) => x.id === id)
                 ? t.map((x) => (x.id === id ? { ...x, sending: false, waits: false } : x))
-                : [...t, { id, who: "person", speaker: String(m.speaker ?? ""), text: String(m.text ?? ""), ts: new Date().toISOString(), mine: Boolean(m.mine), attachments: m.attachments as Turn["attachments"] }],
+                : [...t, { id, who: "person", speaker: String(m.speaker ?? ""), text: String(m.text ?? ""), ts: new Date().toISOString(), mine, attachments: m.attachments as Turn["attachments"] }],
             );
             break;
           }
