@@ -941,6 +941,9 @@ export function Conversation({
   // scroll is still running (`own`, until it gets there or ends) is not the reader leaving.
   const atEnd = useRef(true);
   const own = useRef(false);
+  // Where the thread last stood. The page's own scroll only goes down, so one that went up is the reader's,
+  // whatever `own` says: words can come between their hand and the scroll it makes.
+  const stood = useRef(0);
   const seen = useRef({ first: "", newest: "", height: 0 });
   const newestLine = chat.turns.at(-1)?.id ?? "";
   const written = chat.writing?.text;
@@ -961,6 +964,7 @@ export function Conversation({
       el.scrollTo({ top: el.scrollHeight, behavior: written && newest === before.newest ? "instant" : "smooth" });
     }
     seen.current = { first, newest, height: el.scrollHeight };
+    stood.current = el.scrollTop;
     // What waits is told after the reply that asks it: the ask takes room under it, and is followed too.
   }, [chat.turns, chat.presence.state, written, chat.staged]);
   // An answer opened or closed changes where the end is, with no scroll of the reader's to say so.
@@ -1151,10 +1155,13 @@ export function Conversation({
         onScroll={(e) => {
           const el = e.currentTarget;
           const left = el.scrollHeight - el.scrollTop - el.clientHeight;
-          if (own.current) {
+          const up = el.scrollTop < stood.current;
+          stood.current = el.scrollTop;
+          if (own.current && !up) {
             if (left < 1) own.current = false;
             return;
           }
+          own.current = false;
           atEnd.current = left < 40;
           setAway((was) => (left < 40 ? null : (was ?? newestLine)));
         }}

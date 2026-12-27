@@ -188,6 +188,29 @@ describe("while an answer is written, the person", () => {
   });
 });
 
+// The browser moves the thread a moment after the wheel is turned, and words that come in that moment find
+// the reader still at the end.
+describe("words that come between the reader's hand and the scroll it makes", () => {
+  for (const [added, what] of [[0, "add no height"], [400, "add more than was scrolled"]] as const) {
+    it(`leave the reader where they scrolled to, with the pill, when they ${what}`, async () => {
+      await open();
+      next({ presence: thinking, writing: { turn: "q1", text: "The" } });
+      fireEvent.scroll(log());
+      fireEvent.wheel(log());
+      height += added;
+      next({ writing: { turn: "q1", text: "The export" } });
+      const at = log().scrollTop - 300;
+      tops.set(log(), at);
+      fireEvent.scroll(log());
+      expect(pill()).not.toBeNull();
+      moves = [];
+      next({ writing: { turn: "q1", text: "The export is" } });
+      expect(moves, "the next word brought them back down").toEqual([]);
+      expect(log().scrollTop).toBe(at);
+    });
+  }
+});
+
 describe("the pill back to the newest", () => {
   it("is not drawn for a reader who only looks back, and is once a line lands", async () => {
     chat.turns = [line("q1"), line("r1", "agent"), line("q2")];
