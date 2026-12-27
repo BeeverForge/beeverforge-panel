@@ -31,6 +31,7 @@ const STAGED = { token: "t1", ...LABELS, proposal: { title: "Export the trail li
 const said = { chip: "awaited", since: "2026-12-04T10:00:00Z", when: "since 2026-12-04", direction: "awaited", opens: "conversation", at: "own", session: "" };
 const proposal = (token: string, title: string) => ({ ...said, kind: "proposal", subject: token, token, said: "your answer to a proposal", text: `Title: ${title}`, ...LABELS, proposal: { title } });
 const PROPOSAL = proposal("t2", "Close the books");
+const PROPOSAL_ON_NONE = proposal("t5", "Rename the export");
 const QUESTION = { ...said, kind: "decision", subject: "x", said: "a decision from you", what: "Which week first?" };
 const PARKED = { ...said, kind: "parked", subject: "9", said: "#9 needs you", what: "Its work stopped.", card: "9", opens: "card", at: "room" };
 const REQUIREMENT = { ...said, kind: "requirement", subject: "REQ-0002", said: "your yes or no on requirement 2", what: "Export the list", at: "room", number: 2 };
@@ -39,6 +40,8 @@ let server: {
   me: typeof VERA;
   /** What the server refuses this person; it allows the rest. */
   refused: string[];
+  /** The cards whose proposals it does not let them answer. With one, it says that the answer is by card. */
+  kept: string[];
   fails: boolean;
   held: Promise<void> | null;
   items: unknown[];
@@ -59,7 +62,9 @@ async function answer(address: string, init?: RequestInit): Promise<Response> {
     server.asks.push(url.search);
     await server.held;
     if (server.fails) return json({ detail: "the grants could not be read" }, 500);
-    return json({ project: at.project, card: null, roles: ["viewer"], actions: Object.fromEntries(ACTIONS.map((name) => [name, server.refused.includes(name) ? { allowed: false, reason: "not_role", why: why(name) } : { allowed: true }])) });
+    const byCard = (name: string) => name === "product_answer" && server.kept.length > 0;
+    const no = (name: string) => server.refused.includes(name) || (byCard(name) && server.kept.includes(url.searchParams.get("card") ?? ""));
+    return json({ project: at.project, card: url.searchParams.get("card"), roles: ["viewer"], actions: Object.fromEntries(ACTIONS.map((name) => [name, no(name) ? { allowed: false, reason: "not_role", why: why(name) } : { allowed: true, per_card: byCard(name) }])) });
   }
   if (path.startsWith("/api/act/")) {
     const name = path.slice("/api/act/".length);
@@ -205,7 +210,7 @@ beforeEach(() => {
   localStorage.clear();
   localStorage.setItem("bf.prod.room", "0");
   at.project = `borea${++at.n}`;
-  server = { me: VERA, refused: [], fails: false, held: null, items: [PROPOSAL], asks: [], sent: [] };
+  server = { me: VERA, refused: [], kept: [], fails: false, held: null, items: [PROPOSAL], asks: [], sent: [] };
   Socket.all = [];
   useAnswers.setState({ given: {} });
   vi.stubGlobal("fetch", answer);
@@ -374,6 +379,31 @@ describe("a file", () => {
     expect(chips.textContent).toContain(says);
   });
 
+  it.each([
+    ["dropped once it could not be read what the person may do", false],
+    ["dropped while it was being read, and then it could not be", true],
+  ])("%s is not sent, and does not say that it is on its way", async (_when, early) => {
+    let go = () => {};
+    if (early) server.held = new Promise((done) => (go = done));
+    server.fails = true;
+    await openPage();
+    fireEvent.dragOver(talk(), { dataTransfer: { types: ["Files"] } });
+    expect(talk().hasAttribute("data-dropping")).toBe(early);
+    dropFile();
+    go();
+    await settled();
+    const chips = screen.getByRole("list", { name: "Files for this message" });
+    expect(chips.textContent).toContain("not sent: what you may do here could not be read");
+    // Read again, the next one goes.
+    server.fails = false;
+    void client.invalidateQueries({ queryKey: ["may"] });
+    await settled();
+    expect(server.sent).toEqual([]);
+    dropFile();
+    await settled();
+    expect(server.sent).toEqual(["upload"]);
+  });
+
   // In the room the core asks for a product owner, which its answer has no way to say: `ConversationFiles`.
   it.each<[string, string[], boolean]>([
     ["as before to who may discard one of their own", [], true],
@@ -416,6 +446,43 @@ describe("a proposal, to a person who may not answer it", () => {
     expect(within(strip).queryAllByRole("button")).toEqual([]);
     expect(button("Nina waits for your answer")).toBeNull();
     expect(document.body.textContent).not.toContain("Waiting for your answer");
+  });
+});
+
+// No core says so of `product_answer` yet, nor names a proposal's card (`contract/events.schema.json`).
+describe("where whether a proposal may be answered depends on its card", () => {
+  const on = (card: string, token: string, title: string) => ({ ...proposal(token, title), card });
+  const answers = (where: HTMLElement) => within(where).queryAllByRole("button", { name: LABELS.approve }).length;
+
+  it.each([
+    ["is not offered on a card they may not answer on", "7", 0],
+    ["is offered on one they may", "9", 1],
+  ])("the reply's %s", async (_what, card, there) => {
+    server.kept = ["7"];
+    await openPage();
+    opens("own", { staged: { ...STAGED, card } });
+    await settled();
+    expect(answers(talk())).toBe(there);
+    expect(server.asks).toContain(`?project=${at.project}&card=${card}`);
+  });
+
+  it("For you offers and counts those on a card they may answer on, and asks of each card once", async () => {
+    server.kept = ["7"];
+    server.items = [on("7", "t2", "Close the books"), on("9", "t3", "Print the list"), on("9", "t4", "Colour the export"), PROPOSAL_ON_NONE];
+    await openPage();
+    await view("you");
+    expect(answers(panel())).toBe(3);
+    expect(within(panel()).getAllByRole("group", { name: "Waiting for an answer" })).toHaveLength(1);
+    expect(document.querySelector('[data-panel="you"]')!.textContent).toContain("3");
+    expect([...server.asks].sort()).toEqual(["", "&card=7", "&card=9"].map((card) => `?project=${at.project}${card}`));
+  });
+
+  it("no card is asked about where it does not", async () => {
+    server.items = [on("7", "t2", "Close the books"), on("9", "t3", "Print the list")];
+    await openPage();
+    await view("you");
+    expect(answers(panel())).toBe(2);
+    expect(server.asks).toEqual([`?project=${at.project}`]);
   });
 });
 

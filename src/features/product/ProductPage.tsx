@@ -463,7 +463,7 @@ function ProductStatus({ project }: { project: string }) {
 function PanelSwitch({ project, panel, agenda, onOpen }: { project: string; panel: PanelId | ""; agenda: Read<{ items?: Record<string, string>[]; unread?: string }>; onOpen: (id: PanelId) => void }) {
   const items = agenda.data?.data?.items;
   // Counted is what this person may answer: what they can only read is in the view, and is not waiting for them.
-  const settle = useMaySettle(project);
+  const settle = useMaySettle(project, items ?? []);
   const whose = (items ?? []).map(settle);
   const asking = agenda.isPending || whose.includes("unknown");
   // The agenda could not be read, or what this person may do could not: there is no count to give. Where the
@@ -812,8 +812,10 @@ export function Conversation({
   const say = useRoomMay(project, "product_say");
   const maySay = say.state === "allowed";
   const mayNot = say.state === "refused" ? (say.why ?? "The server does not let you write here, and gave no reason.") : "";
-  // Asked once as well, however many proposals wait.
-  const mayAnswer = useRoomAllowed(project, "product_answer");
+  // A file is not held for an answer that is not coming: a box waits to be typed in, a file would say that it is
+  // being sent. What failed, and the way to ask again, is the page's to say (`MayUnread`).
+  const noFiles = mayNot || (say.state === "failed" ? "what you may do here could not be read" : "");
+  const mayAnswer = useRoomAllowed(project, "product_answer", { card: chat.staged?.card });
   // A conversation just started is listed once something was said in it. The list is read as a message
   // is sent, which can be before the server has stored it, so it is read again as the lines change,
   // for as long as the open conversation is not in it (the entry "New conversation" gives way then).
@@ -876,7 +878,7 @@ export function Conversation({
   // have stopped keeping cookies since either, and a file that went to the project's room is not taken back.
   const theirs = chat.readers === "own" && chat.presence.state !== "connecting";
   // And only for who may write here: the server takes a file as part of what is said (`product_say`).
-  const attachments = useAttachments(project, room, session, { open: maySay && (room || theirs), shut: mayNot || (none ? ONLY_THE_ROOM : "") });
+  const attachments = useAttachments(project, room, session, { open: maySay && (room || theirs), shut: noFiles || (none ? ONLY_THE_ROOM : "") });
   const [dropping, setDropping] = useState(false);
   const [hint, setHint] = useState("");
   const thread = useRef<HTMLDivElement>(null);
@@ -1097,7 +1099,7 @@ export function Conversation({
         // Only files are dropped here; the box shows it will take them while they are held over it.
         if (![...e.dataTransfer.types].includes("Files")) return;
         e.preventDefault();
-        setDropping(!mayNot);
+        setDropping(!noFiles);
       }}
       onDragLeave={(e) => {
         if (!e.relatedTarget || !e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false);

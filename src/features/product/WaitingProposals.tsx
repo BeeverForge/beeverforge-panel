@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ago, useNow } from "../../live/clock";
 import type { Staged } from "../../live/productSocket";
 import { conversationKey } from "../../live/unsent";
-import { useRoomAllowed } from "../../api/roomMay";
+import { useRoomMayOfCards } from "../../api/roomMay";
 import { Button } from "../../ui/Button";
 import { Answer } from "./Answer";
 import { buttonOf, type Given, settled, useAnswer, useAnswers } from "./answers";
@@ -44,7 +44,6 @@ const stagedOf = (i: AgendaItem): Staged | undefined => (i.token && i.approve &&
 
 export function WaitingProposals({ project, items, readAt, onTalk }: { project: string; items: AgendaItem[]; /** When the server gave this list. */ readAt: number; onTalk: (at: string, session: string) => void }) {
   const answer = useAnswer(project);
-  const mayAnswer = useRoomAllowed(project, "product_answer");
   const given = useAnswers((st) => st.given);
   const now = useNow();
   const [openedAt] = useState(() => new Date().toISOString());
@@ -61,6 +60,7 @@ export function WaitingProposals({ project, items, readAt, onTalk }: { project: 
   // settled by its answer, or answered since the view was opened.
   const current = (one?: Given) => Boolean(one && (!one.came || !settled(one) || one.came.ts >= openedAt));
   const shown = [...held].filter(([key, i]) => items.includes(i) || current(given[key]));
+  const mayAnswer = useRoomMayOfCards(project, "product_answer", shown.map(([, i]) => i.card ?? ""));
   if (!shown.length) return null;
   return (
     <section aria-labelledby="for-you-proposals">
@@ -89,7 +89,7 @@ export function WaitingProposals({ project, items, readAt, onTalk }: { project: 
                     // An answer from before this view was opened says nothing of a proposal that waits now.
                     ...(one && came && (!waits || current(one)) ? { said: { outcome: came.outcome, text: came.text, pressed: buttonOf(one), when: ago(came.ts, now) } } : {}),
                   }}
-                  onAnswer={mayAnswer ? (yes) => answer({ yes, staged, where: conversationKey(project, i.at === "room", i.session ?? "") }) : undefined}
+                  onAnswer={mayAnswer(i.card ?? "").state === "allowed" ? (yes) => answer({ yes, staged, where: conversationKey(project, i.at === "room", i.session ?? "") }) : undefined}
                 />
               )}
               <span className={s.reqState} data-status="proposed">
