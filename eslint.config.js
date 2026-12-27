@@ -16,6 +16,9 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
       ...jsxA11y.flatConfigs.recommended.rules,
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
+      // The browser's own boxes stop the whole page and are drawn outside the theme: a question is asked
+      // in place (DESIGN.md, "Confirm inline").
+      "no-alert": "error",
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
     },
   },

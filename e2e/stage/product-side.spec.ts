@@ -7,6 +7,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { type Page, type Route } from "@playwright/test";
+import { seriousViolations } from "../a11y";
 import { expect, test } from "../test";
 import { bubbles, type Frame, productStream, productView, type ProductView, viewButton } from "../conversation";
 
@@ -51,12 +52,15 @@ function noScript(page: Page) {
 test("a breakdown asked from the room reads the requirements again", async ({ page }) => {
   // Answered here as the core does when it filed: a real breakdown would leave cards on the line's board.
   await page.route("**/api/act/product_break_down", (r) => r.fulfill({ json: { ok: true, message: "Filed 2 cards for requirement 1.", data: {} } }));
-  page.on("dialog", (d) => void d.accept());
   await page.goto(`/p/${PRODUCT}/product`);
   const row = (await part(page, "Requirements")).getByRole("listitem").filter({ hasText: "Finance can download the week's reconciled lines" });
   await expect(row).toBeVisible();
   const paths = asked(page);
   await row.getByRole("button", { name: "Break down…" }).click();
+  const question = row.getByRole("group", { name: "Break requirement 1 down into work?" });
+  await expect(question).toContainText("into Backlog");
+  expect(paths, "cards were filed before the person said yes").not.toContain("/api/act/product_break_down");
+  await question.getByRole("button", { name: "File the cards" }).click();
   await expect.poll(() => paths.indexOf("/api/act/product_break_down")).toBeGreaterThanOrEqual(0);
   await expect.poll(() => paths.slice(paths.indexOf("/api/act/product_break_down")).includes("/api/act/product_requirements"), { message: "the rows were not read again after the breakdown" }).toBe(true);
 });
@@ -209,14 +213,30 @@ test("For you draws the agenda, read when the page opens and never on a clock", 
 
 // Core: tests/test_accepting_what_the_code_already_does_files_nothing.py (#102): the yes says what it does
 test("accepting a requirement read from the code says no work is filed, and the button says how many are written down", async ({ page }) => {
-  const said: string[] = [];
-  page.on("dialog", (d) => void (said.push(d.message()), d.dismiss()));
   await page.goto(`/p/${PRODUCT}/product`);
   await expect(viewButton(page, "Requirements")).toHaveAccessibleName(/^Requirements \d+ written down$/);
   const requirements = await part(page, "Requirements");
-  await requirements.getByRole("listitem").filter({ hasText: "read from the code" }).getByRole("button", { name: "Accept" }).click();
-  await expect.poll(() => said.length).toBe(1);
-  expect(said[0]).toMatch(/no work is filed/);
+  const row = requirements.getByRole("listitem").filter({ hasText: "read from the code" });
+  const accept = row.getByRole("button", { name: "Accept", exact: true });
+  await accept.click();
+  // Asked in the requirement's own row (#316), and withdrawn from the keyboard: the focus goes back to
+  // the button that asked, and the panel the row is in stays open.
+  const question = row.getByRole("group", { name: /^Accept requirement \d+\?$/ });
+  await expect(question).toContainText("no work is filed");
+  await expect(question.getByRole("button", { name: /^Accept requirement/ })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+  await expect(accept).toBeFocused();
+  // Dropping asks for its reason there too, and cannot be sent without one.
+  await row.getByRole("button", { name: "Drop", exact: true }).press("Enter");
+  const drop = row.getByRole("group", { name: /^Drop requirement \d+\?$/ });
+  await expect(drop.getByLabel("Why is it dropped?")).toBeFocused();
+  await expect(drop.getByRole("button", { name: /^Drop requirement/ })).toBeDisabled();
+  await page.keyboard.type("the report it describes is gone");
+  await expect(drop.getByRole("button", { name: /^Drop requirement/ })).toBeEnabled();
+  expect(await seriousViolations(page)).toEqual([]);
+  await drop.getByRole("button", { name: "Cancel" }).click();
+  await expect(row.getByRole("button", { name: "Drop", exact: true })).toBeFocused();
 });
 
 // Core: tests/test_events_and_the_agenda.py
@@ -541,16 +561,16 @@ test.describe("the product owner's conversation", () => {
     await name.press("Enter");
     expect((await renamed).postDataJSON()).toEqual({ params: { project: PRODUCT, session, title: RENAMED } });
 
-    const asked: string[] = [];
-    page.on("dialog", (d) => void (asked.push(d.message()), d.dismiss()));
     const paths = (() => { const p: string[] = []; page.on("request", (r) => p.push(pathOf(r.url()))); return p; })();
     const renamedRow = conversations.getByRole("button", { name: new RegExp(`^${escapeRe(RENAMED)}`) });
     await expect(renamedRow).toBeVisible();
     await point(renamedRow);
     await conversations.getByRole("button", { name: "Delete", exact: true }).click();
-    await expect.poll(() => asked.length).toBe(1);
-    expect(asked[0]).toMatch(/erased/);
-    expect(asked[0]).toMatch(/stays/);
+    const question = conversations.getByRole("group", { name: `Delete “${RENAMED}”?` });
+    await expect(question).toContainText(/is erased.*stays/);
+    await question.getByRole("button", { name: "Keep it" }).click();
+    await expect(question).toHaveCount(0);
+    await expect(conversations.getByRole("button", { name: "Delete", exact: true })).toBeFocused();
     expect(paths.filter((p) => p === "/api/act/product_session_delete"), "a declined delete erased the conversation").toEqual([]);
   });
 

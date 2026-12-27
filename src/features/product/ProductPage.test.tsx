@@ -29,7 +29,6 @@ const room = vi.hoisted(() => ({
   reqs: [{ number: 7, title: "Export", status: "draft" }] as Record<string, unknown>[],
   findings: [] as Record<string, unknown>[],
   docs: {} as Record<string, unknown>,
-  confirmed: [] as string[],
   status: "",
 }));
 vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => {
@@ -102,7 +101,6 @@ beforeEach(() => {
   room.reqs = [{ number: 7, title: "Export", status: "draft" }];
   room.findings = [];
   room.docs = {};
-  room.confirmed = [];
   room.status = "";
   localStorage.setItem("bf.prod.room", "0");
   Element.prototype.scrollTo = () => {};
@@ -281,34 +279,31 @@ describe("the conversations of one's own", () => {
 
   it("deletes the first when the person confirms, naming no session", async () => {
     room.sessions = [FIRST];
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     open("first-delete");
     await rail().findByText("What does the export do?");
     fireEvent.click(rail().getByRole("button", { name: "Delete" }));
+    fireEvent.click(rail().getByRole("button", { name: "Delete conversation" }));
     await waitFor(() => expect(calls("product_session_delete")).toEqual([{ name: "product_session_delete", params: { project: "first-delete", session: "" } }]));
-    confirm.mockRestore();
   });
 
   it("does not keep what was half typed in the first conversation once it is deleted", async () => {
     room.sessions = [FIRST];
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     open("first-draft");
     await rail().findByText("What does the export do?");
     const box = () => screen.getByLabelText("Message the product role") as HTMLTextAreaElement;
     fireEvent.change(box(), { target: { value: "half a thought" } });
     fireEvent.input(box());
     fireEvent.click(rail().getByRole("button", { name: "Delete" }));
+    fireEvent.click(rail().getByRole("button", { name: "Delete conversation" }));
     await waitFor(() => expect(box().value).toBe(""));
     fireEvent.click(screen.getByText("# Project room"));
     fireEvent.click(rail().getByText("What does the export do?"));
     expect(box().value).toBe("");
-    confirm.mockRestore();
   });
 
   it("leaves the room as it was when a conversation is deleted while the room is open", async () => {
     room.sessions = [FIRST];
     localStorage.setItem("bf.prod.room", "1");
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     open("room-delete");
     await rail().findByText("What does the export do?");
     const box = () => screen.getByLabelText("Message the product role") as HTMLTextAreaElement;
@@ -316,13 +311,13 @@ describe("the conversations of one's own", () => {
     fireEvent.input(box());
     const before = box();
     fireEvent.click(rail().getByRole("button", { name: "Delete" }));
+    fireEvent.click(rail().getByRole("button", { name: "Delete conversation" }));
     await waitFor(() => expect(calls("product_session_delete")).toHaveLength(1));
     await new Promise((r) => setTimeout(r, 30));
     // the room's own box, not one opened again (that would restore the draft and hide the difference)
     expect(box()).toBe(before);
     expect(box().value).toBe("to the room");
     expect(room.opened.at(-1)).toBe("room-delete room");
-    confirm.mockRestore();
   });
 
   // BeeverForge/beeverforge-panel#449. The room is open and the private conversation kept beside it
@@ -331,10 +326,10 @@ describe("the conversations of one's own", () => {
     room.sessions = [FIRST, OTHER];
     localStorage.setItem("bf.prod.room", "1");
     localStorage.setItem("bf.prod.session.kept-delete", "s2");
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     open("kept-delete");
     const row = (await rail().findByText("Month-end questions")).closest("div") as HTMLElement;
     fireEvent.click(within(row).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(row).getByRole("button", { name: "Delete conversation" }));
     await waitFor(() => expect(calls("product_session_delete")).toEqual([{ name: "product_session_delete", params: { project: "kept-delete", session: "s2" } }]));
     await waitFor(() => expect(localStorage.getItem("bf.prod.session.kept-delete")).toBe(""));
     // the room stays as it was; the next visit to one's own opens the first conversation, not the erased one
@@ -343,20 +338,19 @@ describe("the conversations of one's own", () => {
     localStorage.setItem("bf.prod.room", "0");
     open("kept-delete");
     expect(room.opened.at(-1)).toBe("kept-delete first");
-    confirm.mockRestore();
   });
 
   it("names a first conversation with no title, when asking to delete it, as its row does", async () => {
     room.sessions = [{ ...FIRST, title: "" }];
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     open("first-untitled");
     // the listed row, untitled, offers Delete; the row drawn before the list is read does not
     fireEvent.click(await rail().findByRole("button", { name: "Delete" }));
     expect(rail().getByText("Your first conversation")).toBeTruthy();
-    expect(confirm).toHaveBeenCalledTimes(1);
-    expect(confirm.mock.calls[0]?.[0]).toMatch(/^Delete “Your first conversation”\?/);
+    const question = rail().getByRole("group", { name: "Delete “Your first conversation”?" });
+    expect(question.textContent).toMatch(/is erased.*stays/);
+    fireEvent.click(within(question).getByRole("button", { name: "Keep it" }));
+    expect(rail().queryByRole("group")).toBeNull();
     expect(calls("product_session_delete")).toEqual([]);
-    confirm.mockRestore();
   });
 
   it("does not save a name left as it was, and saves a changed one", async () => {
@@ -622,7 +616,6 @@ describe("the requirements of the product", () => {
   });
 
   it("tell a requirement read from the code that accepting files no work, and any other that it does", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockImplementation((m) => (room.confirmed.push(String(m)), false));
     room.reqs = [
       { number: 7, title: "Export", status: "observed", came_from_the_code: true },
       { number: 8, title: "Mail", status: "proposed" },
@@ -632,10 +625,12 @@ describe("the requirements of the product", () => {
     const accepts = await screen.findAllByRole("button", { name: "Accept" });
     fireEvent.click(accepts[0]!);
     fireEvent.click(accepts[1]!);
-    expect(room.confirmed[0]).toMatch(/no work is filed/);
-    expect(room.confirmed[1]).toMatch(/work is filed onto the board/);
-    expect(room.confirmed[1]).not.toMatch(/no work is filed/);
-    confirm.mockRestore();
+    // both questions are open: one asked in place stays until it is answered or withdrawn
+    const said = (n: number) => screen.getByRole("group", { name: `Accept requirement ${n}?` }).textContent!;
+    expect(said(7)).toMatch(/no work is filed/);
+    expect(said(8)).toMatch(/work is filed onto the board/);
+    expect(said(8)).not.toMatch(/no work is filed/);
+    expect(room.asked).not.toContain("product_accept");
   });
 });
 

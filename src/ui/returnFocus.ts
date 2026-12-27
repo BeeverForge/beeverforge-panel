@@ -27,13 +27,16 @@ function focusable(el: HTMLElement): boolean {
   return document.activeElement === el;
 }
 
+/** Focuses what carries `data-focus-key` with this value; false when nothing on the page does. */
+export function focusKey(key: string): boolean {
+  const el = [...document.querySelectorAll<HTMLElement>(`[${KEY}]`)].find((e) => e.getAttribute(KEY) === key);
+  return !!el && focusable(el);
+}
+
 /** Focuses where the opener was, or its stand-in. Returns false only when nothing could take focus. */
 export function restoreFocus(opener: Opener | null): boolean {
   if (opener?.el.isConnected && focusable(opener.el)) return true;
-  if (opener?.key) {
-    const same = [...document.querySelectorAll<HTMLElement>(`[${KEY}]`)].find((e) => e.getAttribute(KEY) === opener.key);
-    if (same && focusable(same)) return true;
-  }
+  if (opener?.key && focusKey(opener.key)) return true;
   for (const a of opener?.ancestors ?? []) {
     if (a.isConnected && a !== document.body && a !== document.documentElement && focusable(a)) return true;
   }

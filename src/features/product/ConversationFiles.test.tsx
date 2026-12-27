@@ -44,6 +44,7 @@ const show = (room = false) => {
     </QueryClientProvider>,
   );
 };
+const asking = (question: string) => screen.getByRole("group", { name: question });
 const said = () => useToasts.getState().toasts.map((t) => `${t.title}: ${t.body}`);
 
 beforeEach(() => {
@@ -83,15 +84,16 @@ describe("the files of a conversation", () => {
   });
 
   it("are filed after a confirmation, the server's sentence said and both lists read again", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     show();
     fireEvent.click(await screen.findByRole("button", { name: "File into the product" }));
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("from-chat/"));
+    expect(asking("File “spec.docx” into the product?").textContent).toContain("from-chat/");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await new Promise((r) => setTimeout(r, 30));
     expect(hold.acts, "declined, and filed anyway").toEqual([]);
-    confirm.mockReturnValue(true);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "File into the product" }));
     const invalidated = vi.spyOn(client, "invalidateQueries");
     fireEvent.click(screen.getByRole("button", { name: "File into the product" }));
+    fireEvent.click(screen.getByRole("button", { name: "File it" }));
     await waitFor(() => expect(hold.acts).toEqual([{ name: "product_file_attachment", params: { project: "books", attachment: A, room: "0", session: "s1" } }]));
     await waitFor(() => expect(said()).toContain("Filed: product_file_attachment done"));
     await waitFor(() => expect(invalidated.mock.calls.map((c) => (c[0] as { queryKey: unknown[] }).queryKey[0])).toEqual(expect.arrayContaining(["product-files", "product-docs"])));
@@ -99,10 +101,11 @@ describe("the files of a conversation", () => {
   });
 
   it("are discarded after a confirmation that says it cannot be undone, and read as discarded in the thread", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     show(true);
     fireEvent.click((await screen.findAllByRole("button", { name: "Discard" }))[0]!);
-    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/cannot be undone[\s\S]*still names it[\s\S]*stays/));
+    expect(asking("Discard “spec.docx”?").textContent).toMatch(/cannot be undone.*still names it.*stays/);
+    expect(hold.acts).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Discard it" }));
     await waitFor(() => expect(hold.acts).toEqual([{ name: "product_discard_attachment", params: { project: "books", attachment: A, room: "1", session: "" } }]));
     await waitFor(() => expect(said()).toContain("Discarded: product_discard_attachment done"));
     expect(useDiscarded.getState().keys.has(discardedKey({ project: "books", room: true, session: "s1" }, A))).toBe(true);
@@ -110,12 +113,15 @@ describe("the files of a conversation", () => {
   });
 
   it("say the server's sentence when filing is refused, and are not marked discarded when that is", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     hold.refuse = "only a product admin may file into the product";
     show();
     fireEvent.click(await screen.findByRole("button", { name: "File into the product" }));
+    fireEvent.click(screen.getByRole("button", { name: "File it" }));
     await waitFor(() => expect(said()).toContain("Not filed: only a product admin may file into the product"));
+    // the question is still there to be answered again, or withdrawn
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.click(screen.getAllByRole("button", { name: "Discard" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Discard it" }));
     await waitFor(() => expect(said().some((t) => t.startsWith("Not discarded"))).toBe(true));
     expect(useDiscarded.getState().keys.size).toBe(0);
   });

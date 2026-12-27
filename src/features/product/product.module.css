@@ -1027,6 +1027,51 @@
     flex-wrap: wrap;
     gap: 6px;
   }
+  /* A question asked in the thing's own row: no box of its own, the row is one already. */
+  .ask {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 4px;
+    font-size: var(--t-13);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+  .ask p {
+    color: var(--text-2);
+  }
+  .askField {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .askField legend {
+    padding: 0;
+    margin-bottom: 4px;
+  }
+  .askChoice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 24px;
+    cursor: pointer;
+  }
+  .askChoice input {
+    margin: 0;
+  }
+  /* An ending action, armed: a coral outline on ink, never gold. */
+  .ask .armed,
+  .ask .armed:hover:not(:disabled) {
+    border-color: var(--alarm);
+    color: var(--alarm);
+  }
+  .convAsk {
+    padding: 0 10px 10px;
+  }
   .cardInput {
     align-self: stretch;
     padding: 8px 10px;
