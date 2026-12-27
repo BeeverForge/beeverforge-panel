@@ -3,7 +3,7 @@
 // at a web address or a path on this deployment; any other address is said, like a missing one.
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { ENGINE_LINK_UNREADABLE, EngineLink } from "./EngineLink";
+import { ENGINE_LINK_UNREAD, ENGINE_LINK_UNREADABLE, EngineLink } from "./EngineLink";
 
 afterEach(cleanup);
 
@@ -55,5 +55,27 @@ describe("a way into the engine drawn in a row of words", () => {
     expect(container.querySelector("a")).toBeNull();
     expect(container.textContent).toBe("Run beeverforge up and the engine UI is at port 8233.");
     expect(screen.getByText("beeverforge up").tagName).toBe("CODE");
+  });
+});
+
+// BeeverForge/beeverforge-panel#467. "Nobody said where" is a thing an answer says: while none has come,
+// and when none could be read, the link does not say it.
+describe("a way into the engine whose address is not known yet", () => {
+  it("keeps its label and says nothing of being unavailable while the read is in flight", () => {
+    const { container } = render(<EngineLink read="pending" what="acme's workflows" />);
+    expect(container.textContent!.trim()).toBe("Engine");
+    expect(container.querySelector("[aria-busy=true]")).toBeTruthy();
+    expect(container.innerHTML).not.toMatch(/unavailable|Nobody said/);
+  });
+
+  it("says the read failed, not that nobody said where", () => {
+    const { container } = render(<EngineLink read="failed" />);
+    expect(container.textContent).toContain(ENGINE_LINK_UNREAD);
+    expect(container.innerHTML).not.toContain("Nobody said");
+  });
+
+  it("says nobody said where once an answer carried no address", () => {
+    const { container } = render(<EngineLink read="read" />);
+    expect(container.textContent).toContain("unavailable: Nobody said where this deployment's engine UI is.");
   });
 });

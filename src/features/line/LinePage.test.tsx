@@ -12,7 +12,7 @@ import type { EngineJob } from "../../api/types";
 import { WordsContext } from "../../api/words";
 import { keys } from "../../api/queries";
 import { WORDS } from "../../testing/words";
-import { ENGINE_LINK_UNREADABLE } from "../../ui/EngineLink";
+import { ENGINE_LINK_UNREAD, ENGINE_LINK_UNREADABLE } from "../../ui/EngineLink";
 import { LinePage } from "./LinePage";
 
 const DEADLINE = "the engine did not answer the job list within 3s (BEEVERFORGE_ENGINE_DEADLINE)";
@@ -33,7 +33,7 @@ const server = vi.hoisted(() => ({
   events: [] as unknown[],
   preview: {} as Record<string, unknown>,
   /** How the line runs (`/api/factory/<project>`). */
-  cockpit: {} as Record<string, unknown>,
+  cockpit: {} as Record<string, unknown> | "pending" | "fails",
 }));
 
 vi.mock("../../api/http", async (original) => {
@@ -63,7 +63,11 @@ vi.mock("../../api/http", async (original) => {
         if (!(card in server.preview)) throw new Error("the preview could not be read");
         return server.preview[card];
       }
-      if (path.startsWith("/api/factory/")) return server.cockpit;
+      if (path.startsWith("/api/factory/")) {
+        if (server.cockpit === "pending") return new Promise(() => {});
+        if (server.cockpit === "fails") throw new http.Refusal(500, { detail: "the registry is locked" });
+        return server.cockpit;
+      }
       return [];
     },
   };
@@ -685,5 +689,31 @@ describe("a run the engine forgot", () => {
     (await screen.findByRole("button", { name: /#41/ })).click();
     expect(await screen.findByText("the log of the run")).toBeTruthy();
     expect(screen.queryByText(/job not found/i)).toBeNull();
+  });
+});
+
+// BeeverForge/beeverforge-panel#467. The header's link into the engine takes its address from the
+// cockpit, a read of seconds: until it answers, nothing says the deployment has no engine UI.
+describe("the header's link into the engine", () => {
+  const header = () => screen.getByRole("heading", { level: 1 }).closest("header")!;
+
+  it("says nothing of being unavailable while the cockpit is still being read", async () => {
+    server.cockpit = "pending";
+    open();
+    await waitFor(() => expect(verdict()).toContain("Armed"));
+    expect(within(header()).getByText("Engine")).toBeTruthy();
+    expect(header().innerHTML).not.toMatch(/unavailable|Nobody said/);
+  });
+
+  it("says nobody said where once the cockpit answered without an address", async () => {
+    open();
+    expect(await screen.findByText(/unavailable: Nobody said where this deployment's engine UI is/)).toBeTruthy();
+  });
+
+  it("says the read failed, not that nobody said where", async () => {
+    server.cockpit = "fails";
+    open();
+    await waitFor(() => expect(header().textContent).toContain(ENGINE_LINK_UNREAD));
+    expect(header().innerHTML).not.toContain("Nobody said");
   });
 });
