@@ -28,9 +28,19 @@ class Socket {
   send(frame: string) {
     this.sent.push(frame);
   }
-  close() {}
-  /** A frame from the server. */
+  close() {
+    this.closed = true;
+  }
+  closed = false;
+  told = false;
+  /** A frame from the server. The core says which conversation it opened before it hands its history:
+   *  the one that was asked for, where the test does not say another. */
   hear(frame: Record<string, unknown>) {
+    if (frame.kind === "subscribed") this.told = true;
+    if (frame.kind === "history" && !this.told) {
+      const asked = this.sent.map((f) => JSON.parse(f) as { kind: string; room?: boolean }).findLast((f) => f.kind === "subscribe");
+      this.hear({ kind: "subscribed", private: !asked?.room, room: Boolean(asked?.room) });
+    }
     this.onmessage?.({ data: JSON.stringify(frame) });
   }
 }
@@ -648,6 +658,175 @@ describe("a message sent while the conversation is not there", () => {
     const open_ = Socket.last!;
     await act(async () => ask(hook));
     expect(Socket.last).toBe(open_);
+  });
+});
+
+// The core opens the project's room to a browser it cannot tell from another that asks for its own
+// conversation, and says so (`subscribed`). What was written for the person's own goes only to it.
+describe("a message written in one's own conversation, where the server opened the project's room", () => {
+  const says = (sock: Socket) => sock.sent.map((f) => JSON.parse(f) as { kind: string; id: string; text: string }).filter((f) => f.kind === "say");
+  const opens = (priv: boolean, turns: unknown[] = []) =>
+    act(() => {
+      Socket.last!.hear({ kind: "subscribed", private: priv, room: !priv });
+      Socket.last!.hear({ kind: "history", turns, staged: null });
+    });
+  const first = () => renderHook(() => useProductConversation("borea", false, "s1"));
+  const drop = () => {
+    Socket.last!.readyState = 3;
+    act(() => Socket.last!.onclose!());
+  };
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("says who reads it by the server's word alone, and nothing before that", async () => {
+    const { result } = first();
+    await act(async () => {});
+    expect(result.current.readers).toBe("");
+    opens(false);
+    expect(result.current.readers).toBe("project");
+    opens(true);
+    expect(result.current.readers).toBe("own");
+    // Kept while the connection is opened again: it is still what was said of the lines on screen.
+    drop();
+    expect(result.current.readers).toBe("own");
+  });
+
+  it("does not go when it was sent before the server said, nor after", async () => {
+    const { result } = first();
+    act(() => void result.current.say("before"));
+    await act(async () => {});
+    opens(false, [turn("person", "Is it built?", "x1")]);
+    act(() => void result.current.say("after"));
+    // Read again on the same connection, and earlier than its receipt.
+    opens(false);
+    expect(says(Socket.last!)).toEqual([]);
+    expect(result.current.turns.filter((t) => t.mine).map((t) => [t.text, t.waits])).toEqual([["before", true], ["after", true]]);
+  });
+
+  it("does not go between that word and the history after it, on a connection that was the person's a moment before", async () => {
+    const { result } = first();
+    await act(async () => {});
+    opens(true);
+    act(() => Socket.last!.hear({ kind: "subscribed", private: false, room: true }));
+    act(() => void result.current.say("Are you there?"));
+    expect(says(Socket.last!)).toEqual([]);
+    act(() => Socket.last!.hear({ kind: "history", turns: [], staged: null }));
+    expect(result.current.turns.map((t) => t.waits)).toEqual([true]);
+  });
+
+  it("does not go when it waited from a moment when the conversation was the person's, and goes once it is again", async () => {
+    const { result } = first();
+    await act(async () => {});
+    opens(true);
+    act(() => void result.current.say("on its way"));
+    expect(says(Socket.last!)).toHaveLength(1);
+    drop();
+    act(() => void result.current.say("written while it was down"));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(40_000)));
+    opens(false);
+    expect(says(Socket.last!)).toEqual([]);
+    expect(result.current.turns.map((t) => t.waits)).toEqual([true, true]);
+    drop();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(40_000)));
+    opens(true);
+    expect(says(Socket.last!).map((f) => f.text)).toEqual(["on its way", "written while it was down"]);
+  });
+
+  it("goes at once, in the person's own conversation, as soon as its history is read", async () => {
+    const { result } = first();
+    act(() => void result.current.say("Are you there?"));
+    await act(async () => {});
+    expect(says(Socket.last!)).toEqual([]);
+    opens(true);
+    expect(says(Socket.last!)).toHaveLength(1);
+    act(() => void result.current.say("And the prices?"));
+    expect(says(Socket.last!)).toHaveLength(2);
+  });
+
+  it("is asked for again on another connection, under a cookie made again, when the person tries again", async () => {
+    document.cookie = "beeverforge_visitor=; max-age=0; path=/";
+    const { result } = first();
+    await act(async () => {});
+    expect(document.cookie, "a browser that lost its cookie while the page was open is given another").toMatch(/beeverforge_visitor=[0-9a-f]{32}/);
+    opens(false);
+    const refused = Socket.last!;
+    act(() => void result.current.say("Are you there?"));
+    await act(async () => result.current.reconnect(true));
+    expect(Socket.last).not.toBe(refused);
+    expect(refused.closed).toBe(true);
+    expect(result.current.readers, "what was said of the last connection is said no more").toBe("");
+    opens(true);
+    expect(says(Socket.last!).map((f) => f.text)).toEqual(["Are you there?"]);
+  });
+
+  it("is refused by the core for a named one, in its words, until a conversation opens", async () => {
+    const { result } = first();
+    await act(async () => {});
+    act(() => Socket.last!.hear({ kind: "refused", why: "that is not a conversation of yours this page can open." }));
+    expect(result.current.refusal).toBe("that is not a conversation of yours this page can open.");
+    expect(result.current.readers).toBe("");
+    opens(true);
+    expect(result.current.refusal).toBe("");
+  });
+
+  it("leaves the conversation when it is taken back, and is not sent later", async () => {
+    const { result } = first();
+    await act(async () => {});
+    opens(false);
+    act(() => void result.current.say("Are you there?"));
+    act(() => result.current.withdraw(result.current.turns.at(-1)!.id));
+    expect(result.current.turns).toEqual([]);
+    opens(true);
+    expect(says(Socket.last!)).toEqual([]);
+  });
+});
+
+// The core cannot say whose a visitor's line is in the room, and this page can, for what it sent.
+describe("a line this page sent to the project room", () => {
+  const nameless = (text: string, id: string) => ({ ...turn("person", text, id), actor: "", mine: false });
+  const room = () => renderHook(() => useProductConversation("borea", true, ""));
+  const mine = (hook: ReturnType<typeof room>) => hook.result.current.turns.map((t) => [t.text, t.mine]);
+
+  it("stays the reader's when the history hands it back, there and after another conversation, and nobody else's line does", async () => {
+    const hook = room();
+    await act(async () => {});
+    act(() => Socket.last!.hear({ kind: "history", turns: [], staged: null }));
+    act(() => void hook.result.current.say("Is it built?"));
+    const id = hook.result.current.turns.at(-1)!.id;
+    const history = { kind: "history", turns: [nameless("Is it built?", id), nameless("And the prices?", "x2")], staged: null };
+    act(() => Socket.last!.hear({ kind: "ack", id, ok: true }));
+    act(() => Socket.last!.hear(history));
+    expect(mine(hook)).toEqual([["Is it built?", true], ["And the prices?", false]]);
+    hook.unmount();
+    const again = room();
+    await act(async () => {});
+    act(() => Socket.last!.hear(history));
+    expect(mine(again)).toEqual([["Is it built?", true], ["And the prices?", false]]);
+  });
+
+  it("is the reader's when the room tells of it after they left and came back, and another's is not", async () => {
+    const hook = room();
+    await act(async () => {});
+    act(() => Socket.last!.hear({ kind: "history", turns: [], staged: null }));
+    act(() => void hook.result.current.say("Is it built?"));
+    const id = hook.result.current.turns.at(-1)!.id;
+    act(() => Socket.last!.hear({ kind: "ack", id, ok: true }));
+    hook.unmount();
+    const again = room();
+    await act(async () => {});
+    act(() => Socket.last!.hear({ kind: "history", turns: [], staged: null }));
+    act(() => Socket.last!.hear({ kind: "said", id, text: "Is it built?", speaker: "", mine: false }));
+    act(() => Socket.last!.hear({ kind: "said", id: "x2", text: "And the prices?", speaker: "", mine: false }));
+    expect(mine(again)).toEqual([["Is it built?", true], ["And the prices?", false]]);
+  });
+
+  it("is nobody's after a reload: the page no longer knows", async () => {
+    vi.resetModules();
+    const reloaded = await import("./productSocket");
+    const hook = renderHook(() => reloaded.useProductConversation("borea", true, ""));
+    await act(async () => {});
+    act(() => Socket.last!.hear({ kind: "history", turns: [nameless("Is it built?", "sent-before-the-reload")], staged: null }));
+    expect(hook.result.current.turns.map((t) => t.mine)).toEqual([false]);
   });
 });
 

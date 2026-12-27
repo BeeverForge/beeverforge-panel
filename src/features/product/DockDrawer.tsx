@@ -23,7 +23,7 @@ export default function DockDrawer({ project, onClose }: { project: string; onCl
     queryFn: () => act("product_sessions", { project }),
     staleTime: 10_000,
   });
-  const agent = (sessions.data?.data as { agent?: string } | undefined)?.agent || "the product role";
+  const { agent = "", keyed } = (sessions.data?.data ?? {}) as { agent?: string; keyed?: boolean };
 
   const own = () => {
     // A first private conversation is begun here, and kept as the room keeps it.
@@ -52,7 +52,9 @@ export default function DockDrawer({ project, onClose }: { project: string; onCl
         dock
         draftKey={`${project}:dock:${room ? "#room" : session}`}
         project={project}
-        agent={agent}
+        agent={agent || "the product role"}
+        keyed={keyed}
+        onRoom={() => setRoom(true)}
         room={room}
         session={session}
         title={title}

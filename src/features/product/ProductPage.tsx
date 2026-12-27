@@ -11,9 +11,9 @@ import { useScope } from "../../api/scope";
 import { landingLine } from "../../app/lines";
 import { sayNotDone } from "../../app/notDone";
 import type { ActResult } from "../../api/types";
-import { newSession, type Presence, useProductConversation, type Turn } from "../../live/productSocket";
+import { newSession, type Presence, type Readers, useProductConversation, type Turn } from "../../live/productSocket";
 import { askedOn, lineOf, refOf } from "../../live/asked";
-import { conversationKey, forgetUnsent, unsentIn, unsentKeys } from "../../live/unsent";
+import { conversationKey, forgetUnsent, moveUnsent, unsentIn, unsentKeys } from "../../live/unsent";
 import { Answer } from "./Answer";
 import { buttonOf, settled, useAnswer, useAnswers } from "./answers";
 import { type Ask, AskStrip } from "./AskStrip";
@@ -94,6 +94,22 @@ const drafts = new Map<string, string>();
 
 /** The draft of a conversation, or "" where nothing but blanks was typed. */
 const draftIn = (key: string) => (drafts.get(key) ?? "").trim();
+
+/** Puts words in the message box. An unsent draft is kept, and they go after it. */
+function addTo(box: HTMLTextAreaElement, draftKey: string, text: string) {
+  box.value = box.value.trim() ? `${box.value.replace(/\s+$/, "")}\n${text}` : text;
+  box.style.height = "";
+  box.style.height = `${Math.min(220, box.scrollHeight)}px`;
+  drafts.set(draftKey, box.value);
+  box.focus();
+}
+
+/** Words as the room takes them: there the role answers what names it, and what a person writes in the
+ *  message box is meant for it. */
+const forRoom = (text: string) => (/(^|[^\w@])@(po|product)(?!\w)/i.test(text) ? text : `@po ${text}`.trim());
+
+/** Why nothing is sent from a conversation the server did not open as the person's own. */
+const ONLY_THE_ROOM = "this browser can only write to the project room";
 
 /** A conversation's id, as the page mints one and the server takes one. */
 const SESSION_ID = /^[a-z0-9]{4,24}$/;
@@ -176,9 +192,18 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
   const [seed, setSeed] = useState<{ text: string; n: number }>({ text: "", n: 0 });
   // The newest "Ask" start already put in a box, per page: a conversation opened again does not take it twice.
   const seeded = useRef(0);
-  const sessions = useAct<{ sessions?: SessionRow[]; room?: { text?: string; ts?: string }; agent?: string }>("product_sessions", project);
+  const sessions = useAct<{ sessions?: SessionRow[]; room?: { text?: string; ts?: string }; agent?: string; keyed?: boolean }>("product_sessions", project);
   const agenda = useAct<{ items?: Record<string, string>[] }>("product_agenda", project);
   const agent = sessions.data?.data?.agent || "the product role";
+  // WHO READS THE CONVERSATION ON SCREEN IS THE SERVER'S TO SAY, never worked out from the one that was
+  // asked for: to a browser it cannot tell from another, it opens the project's room. Its word comes
+  // with the conversation, and is that one's alone; its list says whether this browser has any of its own.
+  const at = `${project}:${room ? "#room" : session}`;
+  const [told, setTold] = useState<{ at: string; reads: Readers }>({ at: "", reads: "" });
+  const onReads = useCallback((at: string, reads: Readers) => setTold({ at, reads }), []);
+  const reads = told.at === at ? told.reads : "";
+  const keyed = sessions.data?.data?.keyed;
+  const own = room || !reads ? keyed : reads === "own";
   const roomRef = useRef<HTMLDivElement>(null);
   useRoomTop(roomRef);
   // Where focus goes once the next render has drawn what it is going to: the panel's title as it
@@ -307,6 +332,8 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
           room={room}
           session={session}
           sessions={sessions}
+          reads={reads}
+          own={own}
           fit={fit}
           onPick={pick}
           onNew={() => pick(false, newSession())}
@@ -328,9 +355,12 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
       {drawerOpen && <div className={s.scrim} aria-hidden="true" onClick={toggleRail} />}
 
       <Conversation
-        key={`${project}:${room ? "#room" : session}:${erased}`}
-        draftKey={`${project}:${room ? "#room" : session}`}
+        key={`${at}:${erased}`}
+        draftKey={at}
         project={project}
+        keyed={keyed}
+        onReads={onReads}
+        onRoom={() => openTalk("room", "")}
         agent={agent}
         room={room}
         session={session}
@@ -498,6 +528,8 @@ function Rail({
   room,
   session,
   sessions,
+  reads,
+  own,
   fit,
   onPick,
   onNew,
@@ -509,6 +541,10 @@ function Rail({
   room: boolean;
   session: string;
   sessions: Read<{ sessions?: SessionRow[]; room?: { text?: string; ts?: string } }>;
+  /** Who reads the conversation open, once the server has said. */
+  reads: Readers;
+  /** Whether this browser has conversations of its own, once the server has said. */
+  own?: boolean;
   fit: Fit;
   onPick: (shared: boolean, id: string) => void;
   onNew: () => void;
@@ -527,6 +563,10 @@ function Rail({
   const listed = sessions.data?.data?.sessions;
   const current = room ? "" : session;
   const held = heldHere(project);
+  const none = own === false;
+  // The first one is listed by the server once something was said in it. Until then its row says what
+  // was left in it, or what opening it does.
+  const firstLeft = (room || Boolean(session)) && unsentIn(conversationKey(project, false, "")).length > 0;
   const unsaid = needle || !Array.isArray(listed) ? [] : (current && !held.includes(current) ? [current, ...held] : held).filter((id) => !listed.some((x) => x.session === id));
   return (
     <aside id="product-rail" className={s.rail} data-fit={fit} aria-labelledby="product-rail-title">
@@ -546,23 +586,28 @@ function Rail({
         />
       </div>
       <div className={s.railBody}>
-        <Button icon="plus" size="sm" className={s.newConv} data-focus-key={NEW_CONVERSATION} onClick={onNew}>
+        <Button icon="plus" size="sm" className={s.newConv} data-focus-key={NEW_CONVERSATION} disabled={none} aria-describedby={none ? "product-rail-none" : undefined} onClick={onNew}>
           New conversation
         </Button>
+        {none && (
+          <p id="product-rail-none" className={s.railNone}>
+            This browser keeps no cookies from this page, so it has no conversation of its own. Let it keep them, then open “Your first conversation”.
+          </p>
+        )}
         {sessions.error && <Note tone="alarm">The conversations could not be read: {sessions.error.message || "the server gave no reason"}</Note>}
         <h3 className={s.railSec}>Shared with the project</h3>
         <button type="button" className={s.conv} aria-current={room || undefined} onClick={() => onPick(true, "")}>
           <b># Project room</b>
           <span>{!room && unsentIn(conversationKey(project, true, "")).length ? WAITS_THERE : said?.text ? `${said.text}${said.ts ? ` · ${ago(said.ts, now)}` : ""}` : "everybody on the project"}</span>
         </button>
-        <h3 className={s.railSec}>Only you</h3>
+        <h3 className={s.railSec}>{own ? "Only you" : "Yours"}</h3>
         <input type="search" className={s.findBox} value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search your conversations" aria-label="Search your conversations" />
         {first ? (
           <Session project={project} x={first} on={!room && !session} onOpen={() => onPick(false, "")} onGone={() => onGone("")} />
         ) : (
           <button type="button" className={s.conv} data-first="" aria-current={(!room && !session) || undefined} onClick={() => onPick(false, "")}>
             <b>Your first conversation</b>
-            <span>private — only you</span>
+            <span>{firstLeft ? (none ? HELD_THERE : WAITS_THERE) : none ? "opens the project room in this browser" : own ? "private — only you" : "say something to start it"}</span>
           </button>
         )}
         {/* A conversation just started has said nothing yet, so the server does not list it: it is
@@ -573,7 +618,7 @@ function Rail({
           <div key={id} className={s.convRow}>
             <button type="button" className={s.conv} aria-current={id === current || undefined} onClick={() => onPick(false, id)}>
               <b>New conversation</b>
-              <span>{id === current ? "say something to start it" : leftIn(project, id)}</span>
+              <span>{id === current ? (none ? "this browser cannot open it" : "say something to start it") : leftIn(project, id, none)}</span>
             </button>
           </div>
         ))}
@@ -582,7 +627,7 @@ function Rail({
             <Session key={x.session} project={project} x={x} on={!room && session === x.session} onOpen={() => onPick(false, x.session)} onGone={() => onGone(x.session)} />
         ))}
       </div>
-      <p className={s.railNote}>{room ? "The project room: everybody on the project reads and writes here, and the role answers what names it." : "Only you can read this conversation."}</p>
+      <p className={s.railNote}>{room ? "The project room: everybody on the project reads and writes here, and the role answers what names it." : reads === "own" ? "Only you can read this conversation." : reads === "project" ? "The project reads what is written here. What you write is held until you send it there." : "\u00a0"}</p>
     </aside>
   );
 }
@@ -591,12 +636,16 @@ function Rail({
  *  connection, so it goes once the conversation is opened again, and its row says so. */
 const WAITS_THERE = "A message waits to send: open it to send it";
 
+/** One left where opening it sends nothing. */
+const HELD_THERE = "A message is held: open it to send it or take it back";
+
 /** What a conversation with nothing said in it was left with. It has no title and no last line, so its
  *  draft's own words tell it from another. They are cut as the server cuts a last line. */
-function leftIn(project: string, session: string) {
+function leftIn(project: string, session: string, none: boolean) {
   const key = conversationKey(project, false, session);
   const draft = draftIn(key);
   if (!unsentIn(key).length) return `Draft: ${draft.slice(0, 160)}`;
+  if (none) return HELD_THERE;
   return draft ? "A message and a draft wait: open it to send them" : WAITS_THERE;
 }
 
@@ -681,6 +730,9 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
  *  dock is no second implementation. In the dock it is part of a dialog, not a region of the page. */
 export function Conversation({
   draftKey,
+  keyed,
+  onReads,
+  onRoom,
   project,
   agent,
   room,
@@ -695,6 +747,12 @@ export function Conversation({
   dock = false,
 }: {
   draftKey: string;
+  /** Whether the server said, with the list of conversations, that this browser has any of its own. */
+  keyed?: boolean;
+  /** Told who reads this conversation, as the server says it. */
+  onReads?: (at: string, reads: Readers) => void;
+  /** Opens the project's room. */
+  onRoom: () => void;
   project: string;
   agent: string;
   room: boolean;
@@ -714,6 +772,19 @@ export function Conversation({
   const chat = useProductConversation(project, room, session);
   const composer = useRef<HTMLTextAreaElement>(null);
   const client = useQueryClient();
+  // THE CONVERSATION ASKED FOR AS THE PERSON'S OWN IS NOT THEIRS: the server opened the project's room in
+  // its place, or opened nothing and says that this browser has none of its own.
+  const elsewhere = !room && chat.readers === "project";
+  const none = elsewhere || (!room && Boolean(chat.refusal) && keyed === false);
+  const reads: Readers = room || elsewhere ? "project" : none ? "" : chat.readers;
+  useEffect(() => onReads?.(draftKey, reads), [onReads, draftKey, reads]);
+  // The list says whether this browser has conversations of its own, and the page words the rail and New
+  // conversation by it: one that opened otherwise than the list said has it read again.
+  const doubted = !room && (chat.readers === "own" ? keyed === false : (elsewhere || Boolean(chat.refusal)) && keyed !== false);
+  useEffect(() => {
+    if (doubted) void client.invalidateQueries({ queryKey: ["product-act", "product_sessions", project] });
+  }, [client, project, doubted]);
+  const why = useId();
   // A conversation just started is listed once something was said in it. The list is read as a message
   // is sent, which can be before the server has stored it, so it is read again as the lines change,
   // for as long as the open conversation is not in it (the entry "New conversation" gives way then).
@@ -769,12 +840,13 @@ export function Conversation({
     const box = composer.current;
     if (!seed.n || !box || seed.n === seededRef.current) return;
     seededRef.current = seed.n;
-    // An unsent draft is kept; the start of the sentence goes after it.
-    box.value = box.value.trim() ? `${box.value.replace(/\s+$/, "")}\n${seed.text}` : seed.text;
-    drafts.set(draftKey, box.value);
-    box.focus();
+    addTo(box, draftKey, seed.text);
   }, [seed, seededRef, draftKey]);
-  const attachments = useAttachments(project, room, session);
+  // A FILE GOES UP ON THE SAME WORD A MESSAGE GOES ON: the server's, for this conversation, on the connection
+  // that is up. Not on the list's (`keyed`), nor on what was said before the connection dropped: a browser can
+  // have stopped keeping cookies since either, and a file that went to the project's room is not taken back.
+  const theirs = chat.readers === "own" && chat.presence.state !== "connecting";
+  const attachments = useAttachments(project, room, session, { open: room || theirs, shut: none ? ONLY_THE_ROOM : "" });
   const [dropping, setDropping] = useState(false);
   const [hint, setHint] = useState("");
   const thread = useRef<HTMLDivElement>(null);
@@ -944,8 +1016,7 @@ export function Conversation({
       return;
     }
     if (!text && !carried.length) return;
-    // In the room the role answers what names it; a message from this box is meant for it.
-    const said = room && !/(^|[^\w@])@(po|product)(?!\w)/i.test(text) ? `@po ${text}`.trim() : text;
+    const said = room ? forRoom(text) : text;
     // Never refused for the connection: without one it waits in the thread, and goes when it is back.
     chat.say(said, carried, pageContext(addressNow(), project));
     if (box) {
@@ -958,6 +1029,18 @@ export function Conversation({
     void client.invalidateQueries({ queryKey: ["product-act", "product_sessions", project] });
     // What this message carried is among the conversation's files now.
     void client.invalidateQueries({ queryKey: filesKey(project, room, session) });
+  };
+
+  // WHAT BECOMES OF A MESSAGE HELD HERE IS THE PERSON'S TO SAY: it was written for them and the role alone.
+  // Sent to the room, it is the room's message, on the room's own connection, and the room is what opens.
+  const toRoom = (t: Turn) => {
+    moveUnsent(t.id, conversationKey(project, room, session), conversationKey(project, true, ""), forRoom(t.text));
+    onRoom();
+  };
+  const takeBack = (t: Turn) => {
+    chat.withdraw(t.id);
+    if (t.attachments?.length) attachments.giveBack(t.attachments);
+    if (composer.current) addTo(composer.current, draftKey, t.text);
   };
 
   const link = useLive((st) => st.product);
@@ -992,8 +1075,8 @@ export function Conversation({
         {lead}
         {/* The head names the conversation open (#102), and says who reads it. */}
         <div className={s.titleBox}>
-          {dock ? <h2>{title}</h2> : <h1>{title}</h1>}
-          <span className={s.scope}>{room ? "Shared" : "Private"}</span>
+          {dock ? <h2>{elsewhere ? "Project room" : title}</h2> : <h1>{elsewhere ? "Project room" : title}</h1>}
+          {reads && <span className={s.scope}>{reads === "own" ? "Private" : "Shared"}</span>}
           {/* The page's own session first: a conversation the server ended, or one out of reconnect
               attempts, is said as that. Anything else is the role's presence (PresenceLine), which
               also says "connecting…" while the socket reopens. */}
@@ -1013,7 +1096,7 @@ export function Conversation({
             <Icon name="alert" size={14} />
             {link === "ended" ? sentence(endedWord(productEnded)) : link === "offline" ? "Offline" : "Reconnecting"}
           </b>
-          <span>What you send waits here and goes when the conversation is back. Keep this page open until then.</span>
+          <span>{none ? "What you write is held here. Keep this page open to keep it." : "What you send waits here and goes when the conversation is back. Keep this page open until then."}</span>
           {/* While it is trying by itself there is nothing to press. */}
           {link !== "reconnecting" && (
             <Button
@@ -1028,6 +1111,30 @@ export function Conversation({
               Reconnect now
             </Button>
           )}
+        </div>
+      )}
+      {none && (
+        <div className={s.linkRow} data-why="" role="group" aria-label="Who reads this conversation">
+          <b id={`${why}-what`} role="status">
+            <Icon name="alert" size={14} />
+            {elsewhere ? "The project reads what is written here" : "This browser has no conversation of its own"}
+          </b>
+          <span id={`${why}-why`}>
+            {elsewhere
+              ? "This browser keeps no cookies from this page, so the server cannot tell you from anybody else, and opened the project room. What you write is held until you send it there. For a conversation of your own, let the browser keep cookies for this page and try again."
+              : "It keeps no cookies from this page, so the server cannot tell you from anybody else. What you write is held here. Let the browser keep cookies for this page and try again, or write in the project room."}
+          </span>
+          <Button
+            size="sm"
+            icon="refresh"
+            onClick={() => {
+              chat.reconnect(true);
+              // The row goes while it is asked again: what the person came to do is write.
+              composer.current?.focus();
+            }}
+          >
+            Try again
+          </Button>
         </div>
       )}
       <div className={s.threadBox}>
@@ -1064,12 +1171,12 @@ export function Conversation({
             <Skeleton w="45%" h={40} style={{ alignSelf: "flex-end" }} />
           </div>
         ) : !lines.length ? (
-          <Empty agent={agent} room={room} onPick={(t) => { if (composer.current) { composer.current.value = t; drafts.set(draftKey, t); composer.current.focus(); } }} />
+          <Empty agent={agent} room={room || elsewhere} onPick={(t) => { if (composer.current) { composer.current.value = t; drafts.set(draftKey, t); composer.current.focus(); } }} />
         ) : (
           lines.map((t) => {
             const ask = t.outcome ? undefined : askOf(t);
             const strip = ask && <AskStrip ask={ask} notch onAnswer={press} onWaiting={setAskEl} />;
-            if (t.who !== "agent") return <Bubble key={t.id} t={t} agent={agent} now={now} at={{ project, room, session }} />;
+            if (t.who !== "agent") return <Bubble key={t.id} t={t} agent={agent} now={now} at={{ project, room, session }} held={none && t.waits ? { toRoom: t.attachments?.length ? undefined : () => toRoom(t), takeBack: () => takeBack(t) } : undefined} />;
             const said = t.inReplyTo || t.id;
             return (
               <Fragment key={t.id}>
@@ -1137,7 +1244,8 @@ export function Conversation({
           id="say"
           ref={composer}
           rows={1}
-          placeholder={room ? `Message the room — ${agent} answers what names it` : `Ask ${agent} anything about the product`}
+          aria-describedby={none ? `${why}-what ${why}-why` : undefined}
+          placeholder={none ? "What you write here is held, not sent" : room ? `Message the room — ${agent} answers what names it` : `Ask ${agent} anything about the product`}
           onInput={(e) => {
             const el = e.currentTarget;
             if (el.value) drafts.set(draftKey, el.value);
@@ -1229,9 +1337,12 @@ interface BubbleProps {
   onMoved?: (by: number) => void;
   /** What this reply asked the person, printed on it. */
   strip?: ReactNode;
+  /** A message this conversation will not send, and what the person can make of it. One with files has
+   *  no `toRoom`: the server keeps a file for the conversation it was attached in, and refuses it in another. */
+  held?: { toRoom?: () => void; takeBack: () => void };
 }
 
-function Bubble({ t, agent, now, at, open = false, onOpen = () => {}, onMoved = () => {}, strip }: BubbleProps) {
+function Bubble({ t, agent, now, at, open = false, onOpen = () => {}, onMoved = () => {}, strip, held }: BubbleProps) {
   return (
     <div className={s.bubble} data-who={t.mine ? "me" : t.who} data-sending={(t.sending && !t.waits) || undefined}>
       {!t.mine && (
@@ -1246,10 +1357,22 @@ function Bubble({ t, agent, now, at, open = false, onOpen = () => {}, onMoved = 
       {t.waits ? (
         <span className={s.when} data-waits="">
           <Icon name="clock" size={12} />
-          Waits to send: it goes when the conversation is back
+          {held ? `Not sent: ${ONLY_THE_ROOM}${held.toRoom ? "" : ", and its files were attached for you alone"}` : "Waits to send: it goes when the conversation is back"}
         </span>
       ) : (
         <span className={s.when}>{t.refused ? `Not delivered — ${t.refused}` : t.sending ? "sending…" : t.receipt ? `${ago(t.ts, now)} · ${t.receipt}` : ago(t.ts, now)}</span>
+      )}
+      {held && (
+        <div className={s.confirmRow}>
+          {held.toRoom && (
+            <Button size="sm" onClick={held.toRoom}>
+              Send it to the project room
+            </Button>
+          )}
+          <Button size="sm" tier="quiet" onClick={held.takeBack}>
+            Take it back
+          </Button>
+        </div>
       )}
     </div>
   );

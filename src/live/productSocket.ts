@@ -2,6 +2,7 @@
 // person moves between the project's room and their own conversations. Sent messages show at once
 // and are confirmed by the server's `ack`; what waits for a yes arrives as `staged`.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ensureVisitor } from "../api/http";
 import { askGate, backoff, type Ended, endedOf, HEALTHY_AFTER_MS, MAX_ATTEMPTS, PRODUCT_READ } from "./gate";
 import { useLive } from "./status";
 import { type LineRef, standsOn } from "./asked";
@@ -65,6 +66,10 @@ export interface Presence {
   stage?: string | null;
 }
 
+/** Who reads the conversation the server opened, in its own word (`subscribed`): the reader alone, or
+ *  the project. "" until it has said, whatever the page asked for. */
+export type Readers = "" | "own" | "project";
+
 /** The answer the role is writing now, as far as the server has told it (`reply_partial`). */
 export interface Writing {
   /** The message it answers: the `in_reply_to` its `reply` will carry. */
@@ -81,6 +86,10 @@ const mint = () => {
 /** What each reply that landed on this page asked about, by the message it answers: the history that
  *  replaces it carries no `options`, so without this the ask would leave its reply at a reconnect. */
 const asked = new Map<string, { asks: string; typed: string }>();
+
+/** The messages this page sent, by id. In the room the core cannot say whose a visitor's line is, and
+ *  this page can, for as long as it is open. */
+const sentHere = new Set<string>();
 
 function askOf(m: Record<string, unknown>): Pick<Turn, "asks" | "typed"> {
   const reply = String(m.in_reply_to ?? "");
@@ -103,7 +112,7 @@ function fromTurn(t: Record<string, unknown>, own: boolean): Turn {
     speaker: String(t.actor ?? ""),
     text: String(t.text ?? ""),
     ts: String(t.ts ?? ""),
-    mine: Boolean(t.mine) || (own && !agent),
+    mine: Boolean(t.mine) || (!agent && (own || sentHere.has(String(t.id ?? "")))),
     attachments: (t.attachments as Turn["attachments"]) ?? undefined,
     inReplyTo: String(t.in_reply_to ?? ""),
     ...(agent ? { ...askOf(t), proposes: titles(t) } : {}),
@@ -141,12 +150,15 @@ export function useProductConversation(project: string, room: boolean, session: 
   const [earlier, setEarlier] = useState("");
   const [ready, setReady] = useState(false);
   const [refusal, setRefusal] = useState("");
+  // Kept through a dropped connection: it is still what was said of the lines on screen.
+  const [readers, setReaders] = useState<Readers>("");
   const ws = useRef<WebSocket | null>(null);
+  // Whether what is said goes now: the conversation is open, and is the one the person writes in.
   const subscribed = useRef(false);
-  // The conversation was open and is not, or could not be opened: what is sent now waits, and says so.
+  // It was and is not, or could not be opened: what is sent now waits, and says so.
   // Not while it is being opened for the first time, which takes a moment and is no failure.
   const lost = useRef(false);
-  const reopen = useRef(() => {});
+  const reopen = useRef((_anew?: boolean) => {});
   // The text being written, as the last frame left it: read as its `reply` lands.
   const beingWritten = useRef<Writing | null>(null);
   useEffect(() => {
@@ -182,6 +194,9 @@ export function useProductConversation(project: string, room: boolean, session: 
     };
     const open = () => {
       if (stopped) return;
+      // A cookie that ran out or was cleared while the page was open is made again, so a browser the
+      // server still cannot tell from another is one that keeps none.
+      ensureVisitor();
       const u = new URL("/api/product/stream", location.href);
       u.protocol = location.protocol === "https:" ? "wss:" : "ws:";
       const sock = new WebSocket(u);
@@ -203,6 +218,10 @@ export function useProductConversation(project: string, room: boolean, session: 
         switch (m.kind) {
           case "subscribed":
             own = m.private === true;
+            // Asked for again on a connection already open: from this word on, not from the history after it.
+            if (!room && !own) subscribed.current = false;
+            setReaders(own ? "own" : "project");
+            setRefusal("");
             setPresence((p) => (p.state === "connecting" ? { state: "idle", ahead: 0 } : p));
             break;
           case "history": {
@@ -210,6 +229,11 @@ export function useProductConversation(project: string, room: boolean, session: 
             const stored = new Set(history.map((t) => String(t.id ?? "")));
             for (const u of unsentIn(key)) if (stored.has(u.turn.id)) settleUnsent(key, u.turn.id);
             const queued = unsentIn(key);
+            // WHAT IS WRITTEN IN ONE'S OWN CONVERSATION GOES ONLY WHERE THE SERVER SAYS IT IS ONE'S OWN.
+            // It opens the project's room to a browser it cannot tell from another, and there a message
+            // stays here until the person says what becomes of it. It costs a private conversation
+            // nothing: the server says which it opened before the history, and nothing went before that.
+            const goes = room || own;
             // A LINE SENT AND NOT YET STORED stays drawn (the history cannot hold it), and is drawn once:
             // the history's own row replaces it by identity when the server does hold it.
             const waiting = new Set(queued.map((q) => q.turn.id));
@@ -224,7 +248,7 @@ export function useProductConversation(project: string, room: boolean, session: 
                 read,
                 prev
                   .filter((t) => ((waiting.has(t.id) || (t.mine && t.sending)) && !stored.has(t.id)) || (t.local && (!(t.answers && answered.has(t.answers)) || standsOn(read, t))))
-                  .map((t) => (t.waits ? { ...t, waits: false } : t)),
+                  .map((t) => (waiting.has(t.id) ? { ...t, waits: !goes } : t)),
               ),
             );
             // The answer that was being written when the connection dropped, and has landed since.
@@ -233,8 +257,9 @@ export function useProductConversation(project: string, room: boolean, session: 
             setEarlier(String(m.earlier ?? ""));
             setReady(true);
             setPresence((p) => (p.state === "connecting" ? { state: "idle", ahead: 0 } : p));
-            subscribed.current = true;
-            lost.current = false;
+            subscribed.current = goes;
+            lost.current = !goes;
+            if (!goes) break;
             // WHAT THE SERVER DID NOT CONFIRM GOES NOW, in the order it was written: what was never
             // sent, and what went on a connection that dropped, where nobody can say whether it
             // arrived. One already on its way on this connection is left to it.
@@ -260,7 +285,7 @@ export function useProductConversation(project: string, room: boolean, session: 
           case "said": {
             const id = String(m.id ?? "");
             // Said in another tab of the same browser, where this page did not draw it itself.
-            const mine = own || Boolean(m.mine);
+            const mine = own || Boolean(m.mine) || sentHere.has(id);
             settleUnsent(key, id);
             setTurns((t) =>
               t.some((x) => x.id === id)
@@ -312,6 +337,14 @@ export function useProductConversation(project: string, room: boolean, session: 
               setTurns((t) => t.map((x) => (x.id === m.id ? { ...x, sending: false, waits: false, refused: String(m.why ?? "refused") } : x)));
             } else {
               allWait();
+              // The conversation asked for was not opened, so nobody has said whose it is: neither what was said
+              // of it before the connection dropped nor the word on one still open stands. A page of earlier
+              // lines that broke is told the same way, and names the conversation, which is open still.
+              if (!m.conversation) {
+                own = false;
+                subscribed.current = false;
+                setReaders("");
+              }
               setRefusal(String(m.why ?? "The conversation was refused."));
               setPresence((p) => (p.state === "connecting" ? { state: "idle", ahead: 0 } : p));
             }
@@ -361,12 +394,21 @@ export function useProductConversation(project: string, room: boolean, session: 
     };
     // ASKED FOR, OR THE NETWORK IS BACK: open now, with the attempts counted from the start. The tries
     // end after a few minutes, and a message that waits would otherwise wait for a reload that loses it.
-    reopen.current = () => {
-      if (stopped || (ws.current && ws.current.readyState <= WebSocket.OPEN)) return;
+    // `anew`: the one that is open is given up for another, because who this browser is may have changed,
+    // and the server asks that of a connection once. What it said of the last one is said no more.
+    reopen.current = (anew = false) => {
+      const last = ws.current;
+      if (stopped || (!anew && last && last.readyState <= WebSocket.OPEN)) return;
       window.clearTimeout(timer);
       tries = 0;
-      useLive.getState().set({ product: "reconnecting" });
+      if (anew) {
+        subscribed.current = false;
+        setReaders("");
+        setRefusal("");
+        setPresence({ state: "connecting", ahead: 0 });
+      } else useLive.getState().set({ product: "reconnecting" });
       open();
+      last?.close();
     };
     const online = () => reopen.current();
     window.addEventListener("online", online);
@@ -390,9 +432,16 @@ export function useProductConversation(project: string, room: boolean, session: 
     const live = sock && sock.readyState === WebSocket.OPEN && subscribed.current ? sock : null;
     const turn: Turn = { id, who: "person", speaker: "you", text, ts: new Date().toISOString(), mine: true, sending: true, waits: !live && lost.current, ...(attachments.length ? { attachments } : {}) };
     setTurns((t) => [...t, turn]);
+    sentHere.add(id);
     // NEVER REFUSED FOR THE CONNECTION: held until the server answers for it, and sent now if it can be.
     holdUnsent(key, { turn, frame, on: live });
     live?.send(frame);
+  }, [key]);
+
+  /** Takes a message that has not gone out of the conversation. */
+  const withdraw = useCallback((id: string) => {
+    settleUnsent(key, id);
+    setTurns((t) => t.filter((x) => x.id !== id));
   }, [key]);
 
   const loadEarlier = useCallback(() => {
@@ -409,9 +458,9 @@ export function useProductConversation(project: string, room: boolean, session: 
     );
   }, []);
 
-  const reconnect = useCallback(() => reopen.current(), []);
+  const reconnect = useCallback((anew = false) => reopen.current(anew), []);
 
-  return { turns, writing, staged, setStaged, presence, earlier, loadEarlier, say, note, ready, refusal, reconnect };
+  return { turns, writing, staged, setStaged, presence, earlier, loadEarlier, say, note, withdraw, ready, refusal, readers, reconnect };
 }
 
 export const newSession = mint;
