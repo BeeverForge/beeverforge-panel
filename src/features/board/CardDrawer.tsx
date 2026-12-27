@@ -11,7 +11,7 @@ import { ago, exactly, useNow } from "../../live/clock";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Markdown } from "../../ui/Markdown";
-import { EngineLink } from "../../ui/EngineLink";
+import { EngineLink, engineReadOf } from "../../ui/EngineLink";
 import { useEngine, useInbox } from "../../live/useLiveQueries";
 import { useBoardWrites } from "./useBoard";
 import { RereadNote } from "./RereadNote";
@@ -128,7 +128,7 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
               ) : (
                 <span className={s.sub}>{c.finished ? "Finished by the factory" : "A job holds this card"}</span>
               ))}
-            {c.started && floor && <EngineLink href={run?.temporal_url} hint={engine.data?.ui_hint} what={`run #${ref}`} label="Engine" iconAfter size={12} className={s.engineChip} offClassName={s.engineOff} />}
+            {c.started && floor && <EngineLink href={run?.temporal_url} hint={engine.data?.ui_hint} read={engineReadOf(engine)} what={`run #${ref}`} label="Engine" iconAfter size={12} className={s.engineChip} offClassName={s.engineOff} />}
           </div>
 
           {readOnly && <ParkedStop project={project} cardRef={ref} />}
