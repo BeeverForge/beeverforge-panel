@@ -69,6 +69,7 @@ exist.
 | `holds` | the first run and the core's recovery passes stop without finishing, with no question | `on_hold`; Retry from the top starts a run that delivers, Skip ends the job |
 | `fails` | the first run's change does not pass the project's check, and no repair mends it | `on_hold` with the check's output; Retry from the top starts a run that delivers |
 | `refines` | the run changes nothing and says which material the card lacks | the job ends at `needs_refinement` |
+| `collides` | as `delivers`, and somebody else commits the same file to the base meanwhile, so the forge refuses the merge | the merge gate; after a person's Merge, `on_hold` with its pull request open, where the job hears `adjust` |
 | `hangs` | the pass does not end: it waits in a process of the box | `running`, called stuck after 36 seconds (`BEEVERFORGE_STUCK_AFTER_HOURS`); Stop ends it |
 
 **A message to the product role chooses its answer the same way**, with the same line in the message:

@@ -46,6 +46,48 @@ test("a person can send a pull request back with what should change", async ({ p
   await expect.poll(async () => (await inboxItem(request, card))?.kind, { timeout: 60_000 }).toBe("merge");
 });
 
+// BeeverForge/beeverforge-panel#407. A stop with its pull request open is not the merge gate, and its
+// job says on its own row whether it can be sent back from there. The forge refuses this merge: the
+// base gained the same file while the card was built (`collides`).
+test("a person can send a job back from a stop that hears it: one pass on the same pull request, and one fewer left", async ({ page, request, stage }) => {
+  test.setTimeout(240_000);
+  const card = await stage({ project, title: `Refused by the forge ${Date.now()}`, outcome: "collides" });
+  const parked = async () => {
+    const { jobs } = (await (await request.get("/api/v1/temporal/jobs")).json()) as { jobs: { project: string; issue: string; state: string; action?: { hears_adjust?: boolean; adjusts_left?: number; pr_url?: string } }[] | null };
+    return jobs?.find((j) => j.project === project && j.issue === card.issue)?.action;
+  };
+  const ask = await askAt(page, card, "awaiting_your_merge");
+  const merge = () => answered(page, /^\/api\/act\/merge$/, () => ask.getByRole("button", { name: "Merge", exact: true }).click());
+  await merge();
+  await expect.poll(async () => card.state(), { timeout: 60_000 }).toBe("on_hold");
+  const before = (await parked())!;
+  expect(before.hears_adjust, "the core says this stop hears an adjustment").toBe(true);
+  expect(before.pr_url).toBeTruthy();
+  const passes = async () => (await journal(request, card)).filter((e) => e.kind === "pr").length;
+  expect(await passes()).toBe(1);
+
+  const instruction = "Keep the line that is on the base too.";
+  const { sent } = await answered(page, /^\/api\/act\/adjust$/, async () => {
+    await expect(ask.getByRole("button", { name: "Retry from the top" })).toBeVisible();
+    await ask.getByRole("button", { name: "Adjust…" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText(`${before.adjusts_left} passes left.`);
+    await dialog.getByLabel("What should change").fill(instruction);
+    await dialog.getByRole("button", { name: "Send back" }).click();
+  });
+  expect(sent).toMatchObject({ params: { project, issue: card.issue, instruction } });
+
+  // One pass, pushed to the pull request that was open, and the gate is the person's again.
+  await expect.poll(passes, { timeout: 60_000 }).toBe(2);
+  await expect.poll(async () => card.state(), { timeout: 60_000 }).toBe("awaiting_your_merge");
+  // The base is as it was, so the forge refuses again, and the stop says what is left.
+  await expect(ask.getByRole("button", { name: "Merge", exact: true })).toBeVisible({ timeout: 30_000 });
+  await merge();
+  await expect.poll(async () => card.state(), { timeout: 60_000 }).toBe("on_hold");
+  expect(await parked()).toMatchObject({ hears_adjust: true, pr_url: before.pr_url, adjusts_left: before.adjusts_left! - 1 });
+  expect(await passes()).toBe(2);
+});
+
 test("a person can discard a pull request", async ({ page, stage }) => {
   const card = await stage({ project, title: `Discarded ${Date.now()}`, outcome: "delivers" });
   const ask = await askAt(page, card, "awaiting_your_merge");
