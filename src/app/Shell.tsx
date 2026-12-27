@@ -35,6 +35,7 @@ import { useProducts } from "./useProducts";
 import { MoreMenu } from "./MoreMenu";
 import { ProductRefused } from "./ProductRefused";
 import { SignOut } from "./SignOut";
+import { WhoUnread } from "./WhoUnread";
 import s from "./shell.module.css";
 
 function useTheme() {
@@ -167,7 +168,7 @@ export function Shell() {
           <Mark size={28} />
           {/* Inside a line the mark is the way back, and says so; a product credential has no floor
               to go back to. */}
-          {line === undefined ? <span>{brand}</span> : !productOnly && <span className={s.floorWord}>Floor</span>}
+          {line === undefined ? <span>{brand}</span> : !productOnly && !scope.unread && <span className={s.floorWord}>Floor</span>}
         </Link>
         {line === undefined ? <span className={s.spacer} /> : <LineBar line={line} path={path} productOnly={productOnly} />}
         {dockOffered && <ProductDock project={line!} open={dockOpen} onOpen={() => setDockOpen(true)} onClose={() => setDockOpen(false)} />}
@@ -191,7 +192,7 @@ export function Shell() {
           <span className={s.searchText}>{line === undefined ? "Find a card or project" : "Find"}</span>
           <kbd>{navigator.platform.includes("Mac") ? "⌘K" : "Ctrl K"}</kbd>
         </button>
-        {more && <MoreMenu themeLabel={themeLabel} onTheme={toggleTheme} logout={logout} identity={identity} floor={more === "line" && !productOnly} onProduct={dockOffered ? () => setDockOpen(true) : undefined} className={s.moreBtn} />}
+        {more && <MoreMenu themeLabel={themeLabel} onTheme={toggleTheme} logout={logout} identity={identity} floor={more === "line" && !productOnly && !scope.unread} onProduct={dockOffered ? () => setDockOpen(true) : undefined} className={s.moreBtn} />}
       </header>
       {/* A PAGE THAT IS READ STOPS AT ONE WIDTH (#103), centred under the bar; the floor, the board and the product room fill the screen, and say so (`fillsTheScreen`). */}
       <div className={s.page} data-fill={fillsTheScreen(path) || undefined}>
@@ -208,12 +209,16 @@ export function Shell() {
           </div>
         )}
         <AskingAgain />
-        <main id="main" className={s.main} aria-busy={!scope.known || undefined}>
+        <main id="main" className={s.main} aria-busy={(!scope.known && !scope.unread) || undefined}>
           {/* NO PAGE BEFORE THE SERVER SAYS WHO THIS IS: a page opened first asks for what it shows,
               and for a product credential on the floor's address that was a column of 403s before
               the move to the product room. `whoami` is asked beside the words (main.tsx), so this
-              is seldom seen. */}
-          {!scope.known || (productOnly && isProductAddress(path) && !isProductAddress(shown)) || (scope.noProduct && !isProductRoom(path) && isProductRoom(shown)) ? (
+              is seldom seen. NOR WHEN IT COULD NOT SAY (#456): the page tells it, and stays while it is
+              asked again. The board alone is drawn, read only: a floor and a product credential
+              both read one, and it says the same itself (#302). */}
+          {scope.unread && !isBoardAddress(path) ? (
+            <WhoUnread so="so this page is not opened until it is read again: what it may show depends on it." />
+          ) : (!scope.known && !(scope.unread && isBoardAddress(shown))) || (productOnly && isProductAddress(path) && !isProductAddress(shown)) || (scope.noProduct && !isProductRoom(path) && isProductRoom(shown)) ? (
             <Skeleton w="100%" h={300} />
           ) : productOnly && !isProductAddress(path) ? (
             <Navigate to="/product" replace />

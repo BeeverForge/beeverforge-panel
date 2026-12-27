@@ -24,6 +24,8 @@ vi.mock("../../api/http", async (original) => {
   return {
     ...http,
     get: async (path: string) => {
+      // A pull request is asked for only once the server has said who this is (#456).
+      if (path === "/api/v1/whoami") return { id: "t", scopes: null };
       if (path !== "/api/v1/board/acme?pr=12") throw new Error(`no stand-in for ${path}`);
       if (server.fails) throw new http.Refusal(500, { detail: server.fails });
       return { board: true, pr: server.pr };
