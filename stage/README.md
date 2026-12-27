@@ -69,6 +69,7 @@ exist.
 | `holds` | the first run and the core's recovery passes stop without finishing, with no question | `on_hold`; Retry from the top starts a run that delivers, Skip ends the job |
 | `fails` | the first run's change does not pass the project's check, and no repair mends it | `on_hold` with the check's output; Retry from the top starts a run that delivers |
 | `refines` | the run changes nothing and says which material the card lacks | the job ends at `needs_refinement` |
+| `collides` | as `delivers`, and somebody else commits the same file to the base meanwhile, so the forge refuses the merge | the merge gate; after a person's Merge, `on_hold` with its pull request open, where the job hears `adjust` |
 | `hangs` | the pass does not end: it waits in a process of the box | `running`, called stuck after 36 seconds (`BEEVERFORGE_STUCK_AFTER_HOURS`); Stop ends it |
 
 **A message to the product role chooses its answer the same way**, with the same line in the message:
@@ -142,6 +143,8 @@ the core sends, and says so.
 - **A line of the product conversation that is "mine" once it is read again**: for the same reason the
   core hands every line back as nobody's.
 - **A preview**: one runs in Docker, and this deployment names no runtime for them.
+- **A person signed in**, and so a release approved as one or a sign-in made again: the panel is open, and
+  its core takes a release only from an approver's login and password (`approval.spec.ts` answers these).
 - **A comment with a person's name on it**: the panel is open, so the core has no name to write.
 - **Anything old**: a card delivered before the board's two-week window, a cost of last month. The
   stage is minutes old and the core dates its own records.

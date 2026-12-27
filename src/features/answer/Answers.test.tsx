@@ -2,18 +2,19 @@
 // BeeverForge/beeverforge-panel#7: why a card needs a person, and with what it is answered, are the
 // server's to say, on the inbox's item or on the job's own row. The panel works out neither.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EngineJob, InboxItem } from "../../api/types";
 import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { Answers, kindOf } from "./Answers";
 
-const server = vi.hoisted(() => ({ answered: [] as string[] }));
+const server = vi.hoisted(() => ({ answered: [] as string[], instructions: [] as (string | undefined)[] }));
 vi.mock("../../api/actions", () => ({
   // Never answers: the card stays on its way, which is what a person reads while it travels.
-  answerGate: (_project: string, _issue: string, answer: string) => {
+  answerGate: (_project: string, _issue: string, answer: string, instruction?: string) => {
     server.answered.push(answer);
+    server.instructions.push(instruction);
     return new Promise(() => {});
   },
 }));
@@ -43,6 +44,7 @@ const buttons = () => screen.queryAllByRole("button").map((b) => b.textContent);
 afterEach(() => {
   cleanup();
   server.answered.length = 0;
+  server.instructions.length = 0;
 });
 
 describe("why a card needs a person", () => {
@@ -93,6 +95,52 @@ describe("a merge gate", () => {
     fireEvent.click(screen.getByRole("button", { name: "Merge" }));
     expect((await screen.findByRole("status")).textContent).toBe(`${WORDS.gate.get("merge")!.doing}…`);
     expect(server.answered).toEqual(["merge"]);
+  });
+});
+
+// BeeverForge/beeverforge-panel#407. A job parked with its pull request open says on its own row
+// whether it can be sent back from there with a person's words, and how many passes it has left.
+describe("a parked job", () => {
+  const decision = { question: "The check only you can settle is red.", options: [{ key: "A", label: "Look again" }] };
+  // A card of each test's own: an answer that travels is drawn instead of the card's answers.
+  const park = (issue: string, kind: "decision" | "impediment", action: EngineJob["action"], compact = false) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <WordsContext.Provider value={WORDS}>
+          <Answers project="acme" issue={issue} kind={kind} compact={compact} job={{ project: "acme", issue, status: "running", state: "blocked", need: kind, action: { ...action, ...(kind === "decision" ? { decision } : {}) } }} />
+        </WordsContext.Provider>
+      </QueryClientProvider>,
+    );
+  const label = `${WORDS.gate.get("adjust")!.label}…`;
+
+  it.each([
+    ["a question", "decision", false],
+    ["a question on a strip", "decision", true],
+    ["a stop", "impediment", false],
+  ] as const)("that hears an adjustment and has a pass left is offered one, beside its own answers: %s", (_what, kind, compact) => {
+    park("21", kind, { hears_adjust: true, adjusts_left: 1 }, compact);
+    expect(buttons()).toEqual([kind === "decision" ? "A · Look again" : "Retry from the top", label, "Skip"]);
+  });
+
+  it("is sent back with what was typed, as the merge gate's own answer", async () => {
+    park("22", "decision", { hears_adjust: true, adjusts_left: 1 });
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    expect(await screen.findByText(/1 pass left\./)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("What should change"), { target: { value: "  Keep the header row. " } });
+    fireEvent.click(screen.getByRole("button", { name: "Send back" }));
+    await waitFor(() => expect(server.answered).toEqual(["adjust"]));
+    expect(server.instructions).toEqual(["Keep the header row."]);
+  });
+
+  it.each([
+    ["has no pass left", { hears_adjust: true, adjusts_left: 0 }],
+    ["does not say how many are left", { hears_adjust: true }],
+    ["hears none", { hears_adjust: false, adjusts_left: 2 }],
+    ["does not say it hears one", { adjusts_left: 2 }],
+  ])("is offered none where it %s", (_what, action) => {
+    park("23", "decision", action);
+    park("24", "impediment", action);
+    expect(buttons()).toEqual(["A · Look again", "Skip", "Retry from the top", "Skip"]);
   });
 });
 

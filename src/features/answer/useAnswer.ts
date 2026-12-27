@@ -79,10 +79,10 @@ export function useAnswer() {
       (client, v) => followGate(client, words, v),
     ),
     stop: useRun<Target & { reason: string }>(() => "Stopping", (v) => api.stopJob(v.project, v.issue, v.reason)),
-    approve: useRun<Target & { approver: string; password: string; version: string; comment: string }>(
+    approve: useRun<Target & api.Approval>(
       (v) => `Releasing ${v.version}`,
       // The approval answers `{ok, signaled}` with no sentence of its own; the label says it.
-      (v) => api.approveRelease(v.project, v.issue, v).then(() => ({})),
+      ({ project, issue, ...body }) => api.approveRelease(project, issue, body).then(() => ({})),
     ),
   };
 }

@@ -3,12 +3,20 @@
 import { type Page } from "@playwright/test";
 import { expect, test } from "../test";
 import { seriousViolations } from "../a11y";
+import { REGISTERS } from "../../src/features/floor/lineOffer";
 
 async function openForm(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "New production line" }).click();
   return page.getByRole("dialog", { name: "New production line" });
 }
+
+// BeeverForge/beeverforge-panel#487. An empty floor offers this form only to who holds the role the
+// core's own catalogue asks of the act behind it.
+test("the role an empty floor offers registration by is the one the core asks of it", async ({ request }) => {
+  const rows = (await (await request.get("/api/v1/actions")).json()) as { name: string; role: string; installation: boolean }[];
+  expect(rows.find(({ name }) => name === "project_add")).toMatchObject({ role: REGISTERS, installation: true });
+});
 
 test("the server reads each address, and a refusal is said before Register can be pressed", async ({ page }) => {
   const form = await openForm(page);

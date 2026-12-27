@@ -7,6 +7,7 @@ import { Cabinet } from "./Cabinet";
 import { NeedsYou } from "./NeedsYou";
 import { Shipped } from "./Shipped";
 import { RegisterProject } from "./RegisterProject";
+import { NEW_LINE, useLineOffer } from "./lineOffer";
 import { Button } from "../../ui/Button";
 import s from "./page.module.css";
 
@@ -33,6 +34,10 @@ export function FloorPage() {
   const settled = useSettled(!loading && !engine.isPending && !inbox.isPending && !floor.isPending);
   const jobs = jobsReadOf(engine);
   const [adding, setAdding] = useState(false);
+  // On a floor with lines the button stays for everyone, as before: which control each person is
+  // offered there is the server's to say, and is not asked yet (#329, #332).
+  const offer = useLineOffer();
+  const offered = lines.length > 0 || Boolean(projectsError) || offer === "may" || offer === "unread";
   return (
     <div className={s.grid}>
       <div className={s.main}>
@@ -40,11 +45,13 @@ export function FloorPage() {
         <Cabinet lines={lines} loading={loading || !settled} error={projectsError} />
         {/* Read meanwhile, and shown where it will stay. */}
         <div hidden={!settled}>
-          <div className={s.lineActions}>
-            <Button size="sm" tier="quiet" icon="plus" onClick={() => setAdding(true)}>
-              New production line
-            </Button>
-          </div>
+          {offered && (
+            <div className={s.lineActions}>
+              <Button size="sm" tier="quiet" icon="plus" onClick={() => setAdding(true)}>
+                {NEW_LINE}
+              </Button>
+            </div>
+          )}
           <Shipped />
         </div>
       </div>

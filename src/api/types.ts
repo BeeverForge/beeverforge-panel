@@ -8,6 +8,8 @@ type Schemas = components["schemas"];
 type N<T> = T | null | undefined;
 
 export type WhoamiRead = Schemas["WhoamiRead"];
+export type ActionRow = Schemas["ActionRow"];
+export type MayRead = Schemas["MayRead"];
 export type PromoteRead = Schemas["PromoteRead"];
 export type BudgetRead = Schemas["BudgetRead"];
 export type VersionRead = Schemas["VersionRead"];
@@ -181,6 +183,8 @@ export interface JobAction {
   can_address?: boolean;
   adjust_passes?: number;
   adjusts_left?: number;
+  /** On a parked job: its pull request can be sent back for a pass, with `adjust`, from this park. */
+  hears_adjust?: boolean;
 }
 
 /** One row of `/api/v1/temporal/jobs` (`view._enriched`). */

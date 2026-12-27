@@ -7,6 +7,7 @@ import { act } from "./actions";
 import { get, seg } from "./http";
 import { readWords, type VocabularyRead } from "./words";
 import type {
+  ActionRow,
   BoardRead,
   BudgetRead,
   Cockpit,
@@ -17,6 +18,7 @@ import type {
   JobDetail,
   JournalEvent,
   JournalJob,
+  MayRead,
   MessagesRead,
   MetricsRead,
   PreviewRead,
@@ -78,6 +80,8 @@ export const keys = {
   task: (project: string, ref: string) => ["task", project, ref] as const,
   vocabulary: ["vocabulary"] as const,
   whoami: ["whoami"] as const,
+  actions: ["actions"] as const,
+  may: (project: string) => ["may", project] as const,
   projects: ["projects"] as const,
   engine: ["engine"] as const,
   floor: (project = "") => ["floor", project] as const,
@@ -107,6 +111,12 @@ const FLOOR_KEYS = new Set<unknown>(["projects", "engine", "floor", "inbox", "co
  *  floor, even one read before the credential under the page changed (#247). */
 export const isFloorRead = (key: readonly unknown[]) => FLOOR_KEYS.has(key[0]) || (key[0] === "board" && Boolean(key[3]));
 
+/** A list the core answers bare, or as `{items, confined_to}` to a credential confined to some
+ *  projects (its `_list_answer`). Every page takes `.data` as a list, and the floor of a confined
+ *  person threw while it drew (#468). What confines them is in `whoami.projects`. */
+const listed = <T>(answer: T[] | { items?: unknown; confined_to?: unknown }): T[] =>
+  !Array.isArray(answer) && Array.isArray(answer?.items) && Array.isArray(answer.confined_to) ? (answer.items as T[]) : (answer as T[]);
+
 export const q = {
   // The words change when the deployment does, so one read lasts the visit.
   vocabulary: () =>
@@ -124,7 +134,22 @@ export const q = {
       // to its skeleton and unmounts, and its next mount asked again, without end (#302).
       retryOnMount: false,
     }),
-  projects: () => queryOptions({ queryKey: keys.projects, queryFn: ({ signal }) => get<ProjectRow[]>("/api/v1/projects", signal) }),
+  // The catalogue: which parameters each action takes. It changes when the deployment does, as the
+  // words do, so one read lasts the visit. Anything but a list is a read that failed.
+  actions: () =>
+    queryOptions({
+      queryKey: keys.actions,
+      queryFn: async ({ signal }) => {
+        const answer = await get<unknown>("/api/v1/actions", signal);
+        if (!Array.isArray(answer)) throw new Error("the API answered something that is not a list of actions");
+        return answer as ActionRow[];
+      },
+      staleTime: Infinity,
+      gcTime: Infinity,
+    }),
+  may: (project: string) =>
+    queryOptions({ queryKey: keys.may(project), queryFn: ({ signal }) => get<MayRead>(`/api/v1/may?project=${seg(project)}`, signal), staleTime: 60_000 }),
+  projects: () => queryOptions({ queryKey: keys.projects, queryFn: async ({ signal }) => listed(await get<ProjectRow[]>("/api/v1/projects", signal)) }),
   // A read is merged the way a stream frame is: one that could not read the jobs (`jobs: null`)
   // keeps the list the engine last gave, marked as that, instead of emptying the floor (#64).
   engine: () =>
@@ -142,9 +167,9 @@ export const q = {
       queryKey: keys.floor(project),
       queryFn: ({ signal }) => get<FloorRead>(project ? `/api/v1/floor/${seg(project)}` : "/api/v1/floor", signal),
     }),
-  inbox: () => queryOptions({ queryKey: keys.inbox, queryFn: ({ signal }) => get<InboxItem[]>("/api/v1/inbox", signal) }),
+  inbox: () => queryOptions({ queryKey: keys.inbox, queryFn: async ({ signal }) => listed(await get<InboxItem[]>("/api/v1/inbox", signal)) }),
   coordinator: () =>
-    queryOptions({ queryKey: keys.coordinator, queryFn: ({ signal }) => get<CoordinatorMessage[]>("/api/v1/coordinator/messages", signal) }),
+    queryOptions({ queryKey: keys.coordinator, queryFn: async ({ signal }) => listed(await get<CoordinatorMessage[]>("/api/v1/coordinator/messages", signal)) }),
   budget: () => queryOptions({ queryKey: keys.budget, queryFn: ({ signal }) => get<BudgetRead>("/api/v1/budget", signal), staleTime: 60_000 }),
   cockpit: (project: string) =>
     queryOptions({ queryKey: keys.cockpit(project), queryFn: ({ signal }) => get<Cockpit>(`/api/factory/${seg(project)}`, signal), staleTime: 30_000 }),
@@ -179,7 +204,7 @@ export const q = {
     queryOptions({
       queryKey: keys.journal,
       queryFn: async ({ signal }) => {
-        const answer = await get<unknown>("/api/v1/jobs", signal);
+        const answer: unknown = listed(await get<JournalJob[]>("/api/v1/jobs", signal));
         if (!Array.isArray(answer)) {
           throw new Error("the API answered something that is not a list of runs — check that no proxy answers in its place, and that the API and this panel are of one release");
         }
@@ -225,5 +250,5 @@ export const q = {
     queryOptions({ queryKey: keys.preview(project, unit), queryFn: ({ signal }) => get<PreviewRead>(`/api/v1/preview/${seg(project)}/${seg(unit)}`, signal) }),
   // The projects that have a product role: what a product credential may list.
   productProjects: () =>
-    queryOptions({ queryKey: keys.productProjects, queryFn: ({ signal }) => get<ProductProject[]>("/api/v1/product/projects", signal), staleTime: 60_000 }),
+    queryOptions({ queryKey: keys.productProjects, queryFn: async ({ signal }) => listed(await get<ProductProject[]>("/api/v1/product/projects", signal)), staleTime: 60_000 }),
 };

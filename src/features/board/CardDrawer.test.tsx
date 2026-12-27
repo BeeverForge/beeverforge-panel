@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CardComment } from "../../api/types";
 import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
+import { ENGINE_LINK_UNREAD } from "../../ui/EngineLink";
 import { BoardPage } from "./BoardPage";
 
 const server = vi.hoisted(() => ({
@@ -24,10 +25,15 @@ const server = vi.hoisted(() => ({
   refuse: null as null | ((why: Error) => void),
   /** The inbox's items; `null` is an inbox that could not be read. */
   inbox: [] as unknown[] | null,
+  /** The engine's own rows, where a job says what its stop hears. */
+  jobs: [] as unknown[],
   scopes: undefined as string[] | undefined,
   acts: [] as { name: string; params: Record<string, unknown> }[],
   /** What `product_board` answers as a card's `parked`, by card; `"fails"` is a read that could not be made. */
   parked: {} as Record<string, unknown>,
+  /** The engine's jobs, given at once unless a test holds them back or fails them. */
+  engine: null as null | (() => Promise<unknown>),
+  started: false,
 }));
 
 import { usePending } from "../answer/pending";
@@ -38,14 +44,14 @@ vi.mock("../../api/http", async (original) => ({
     if (url.pathname === "/api/v1/board/acme") {
       const card = url.searchParams.get("card")?.replace(/^#/, "");
       if (!card) return { board: true, columns: ["To Do"], column_keys: ["backlog"], backlog_column: "To Do", cards: [] };
-      return { board: true, card: { ref: `#${card}`, readable: true, title: `Card ${card}`, body: "", state: "open", open: true, comments: card in server.comments ? server.comments[card] : [], words: {} } };
+      return { board: true, card: { ref: `#${card}`, readable: true, title: `Card ${card}`, body: "", state: "open", open: true, started: server.started, comments: card in server.comments ? server.comments[card] : [], words: {} } };
     }
     if (url.pathname === "/api/v1/whoami") return { id: "t", scopes: server.scopes };
     if (url.pathname === "/api/v1/inbox") {
       if (!server.inbox) throw new Error("the inbox could not be read");
       return server.inbox;
     }
-    if (url.pathname === "/api/v1/temporal/jobs") return { connected: true, jobs: [] };
+    if (url.pathname === "/api/v1/temporal/jobs") return server.engine ? server.engine() : { connected: true, jobs: server.jobs };
     if (url.pathname.startsWith("/api/v1/preview/")) return { unit: "x", live: false, can_start: false };
     return [];
   },
@@ -110,13 +116,45 @@ beforeEach(() => {
   server.posts.length = 0;
   server.land = server.refuse = null;
   server.inbox = [];
+  server.jobs = [];
   server.scopes = undefined;
   server.acts.length = 0;
   server.parked = {};
+  server.engine = null;
+  server.started = false;
   usePending.setState({ byJob: {} });
   ({ rerender } = render(page()));
 });
 afterEach(cleanup);
+
+// BeeverForge/beeverforge-panel#467. "Nobody said where" is an answer's to give: while the jobs are still
+// being read, and when they could not be, the card's link into the engine says that instead.
+describe("a started card's way into the engine", () => {
+  const nobody = "Nobody said where this deployment's engine UI is.";
+  const drawn = async (engine: () => Promise<unknown>) => {
+    cleanup();
+    client.clear();
+    server.engine = engine;
+    server.started = true;
+    ({ rerender } = render(page()));
+    await openCard("7");
+  };
+
+  it("does not say that nobody said where it is before the engine has answered", async () => {
+    let land!: (answer: unknown) => void;
+    await drawn(() => new Promise((resolve) => (land = resolve)));
+    expect(await screen.findByTitle("Reading where the engine's UI is.")).toBeTruthy();
+    expect(screen.queryByTitle(nobody)).toBeNull();
+    land({ connected: true, jobs: [] });
+    expect(await screen.findByTitle(nobody)).toBeTruthy();
+  });
+
+  it("says that the engine could not be read", async () => {
+    await drawn(() => Promise.reject(new Error("the engine is away")));
+    expect(await screen.findByTitle(ENGINE_LINK_UNREAD)).toBeTruthy();
+    expect(screen.queryByTitle(nobody)).toBeNull();
+  });
+});
 
 describe("a draft belongs to its card", () => {
   it("does not follow to another card, nor come back with Back", async () => {
@@ -275,6 +313,19 @@ describe("a card's waiting job is answered from its drawer", () => {
     await openCard("7");
     expect(await screen.findByRole("button", { name: /Retry from the top/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Skip/ })).toBeTruthy();
+  });
+
+  // #407: the inbox item does not say what a stop hears; the job's own row does, so the drawer reads it.
+  it("offers Adjust on a parked job whose row says it hears one, and not on another project's", async () => {
+    const row = (project: string) => ({ project, issue: "7", status: "running", state: "on_hold", action: { kind: "impediment", hears_adjust: true, adjusts_left: 2 } });
+    server.inbox = [{ project: "acme", issue: "7", title: "Card", options: [] }];
+    server.jobs = [row("acme")];
+    await openCard("7");
+    expect(await screen.findByRole("button", { name: "Adjust…" })).toBeTruthy();
+    server.jobs = [row("other")];
+    await client.refetchQueries();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Adjust…" })).toBeNull());
+    expect(screen.getByRole("button", { name: /Retry from the top/ })).toBeTruthy();
   });
 
   it("shows no answer for a card that has no item in the inbox", async () => {

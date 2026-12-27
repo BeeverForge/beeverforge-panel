@@ -6,18 +6,18 @@
 // briefing is the real one; the server is a stand-in with the core's shapes (`view.job_detail`,
 // `contracts/checks.py::as_rows`, `contracts/review.py`).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CiCheck, JobDetail, JournalEvent } from "../../api/types";
 import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
-import { ENGINE_LINK_UNREADABLE } from "../../ui/EngineLink";
+import { ENGINE_LINK_UNREAD, ENGINE_LINK_UNREADABLE } from "../../ui/EngineLink";
 import { Line } from "../logs/LogFeed";
 import { WORKER_OUTPUT } from "../logs/workerOutput";
 import { RunBriefing } from "./RunBriefing";
 
-const server = vi.hoisted(() => ({ detail: {} as unknown, events: [] as unknown[] | Error, previews: [] as string[], hold: null as Promise<void> | null }));
+const server = vi.hoisted(() => ({ detail: {} as unknown, events: [] as unknown[] | Error, previews: [] as string[], hold: null as Promise<void> | null, jobs: "read" as "read" | "pending" | "fails" }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
@@ -31,7 +31,11 @@ vi.mock("../../api/http", async (original) => ({
       server.previews.push(path);
       return { unit: "7", state: "", live: false, headline: "A preview of this change can be started — it takes minutes.", can_start: true };
     }
-    if (path === "/api/v1/temporal/jobs") return { connected: true, jobs: [] };
+    if (path === "/api/v1/temporal/jobs") {
+      if (server.jobs === "pending") return new Promise(() => {});
+      if (server.jobs === "fails") throw new Error("the engine did not answer");
+      return { connected: true, jobs: [] };
+    }
     return [];
   },
 }));
@@ -173,6 +177,27 @@ describe("the run's links", () => {
     expect(screen.getByText("The pull request's link could not be read, so it cannot be opened from here.")).toBeTruthy();
     expect(screen.queryByRole("link", { name: /^Open in the engine/ })).toBeNull();
     expect(screen.getByTitle(ENGINE_LINK_UNREADABLE)).toBeTruthy();
+  });
+
+  // BeeverForge/beeverforge-panel#467.
+  it("say nobody said where the engine is only once the read that would say it answered", async () => {
+    const engine = () => screen.getByText(/^Open in the engine/);
+    try {
+      server.jobs = "pending";
+      await brief(DETAIL);
+      expect(engine().getAttribute("aria-busy")).toBe("true");
+      expect(engine().textContent).not.toMatch(/unavailable|Nobody said/);
+      cleanup();
+      server.jobs = "fails";
+      await brief(DETAIL);
+      await waitFor(() => expect(engine().textContent).toContain(ENGINE_LINK_UNREAD));
+      cleanup();
+      server.jobs = "read";
+      await brief(DETAIL);
+      await waitFor(() => expect(engine().textContent).toContain("Nobody said where this deployment's engine UI is."));
+    } finally {
+      server.jobs = "read";
+    }
   });
 
   it("in the log, a pull request's line at a web address links to it", () => {

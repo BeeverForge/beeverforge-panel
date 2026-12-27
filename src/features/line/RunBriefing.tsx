@@ -9,7 +9,7 @@ import { useWords } from "../../api/words";
 import { duration, money } from "../../live/clock";
 import { Dialog } from "../../ui/Dialog";
 import { Dot, Note, Skeleton, type Tone } from "../../ui/Button";
-import { EngineLink } from "../../ui/EngineLink";
+import { EngineLink, engineReadOf } from "../../ui/EngineLink";
 import { safeHref } from "../../ui/safeHref";
 import { useEngine } from "../../live/useLiveQueries";
 import { Said } from "../../ui/text";
@@ -177,7 +177,7 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
             <Link to="/p/$project/logs/$issue" params={{ project, issue }} onClick={onClose}>
               The full log
             </Link>
-            <EngineLink href={d.temporal_url} hint={engine.data?.ui_hint} what={`run #${issue}`} label="Open in the engine" iconAfter size={12} className={s.briefEngine} offClassName={s.briefEngineOff} />
+            <EngineLink href={d.temporal_url} hint={engine.data?.ui_hint} read={engineReadOf(engine)} what={`run #${issue}`} label="Open in the engine" iconAfter size={12} className={s.briefEngine} offClassName={s.briefEngineOff} />
           </div>
           {/* A run with a pull request has a change to try: its preview is offered here as on its
               card, so the change can be tried where its review and checks are read. */}
