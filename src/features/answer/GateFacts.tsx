@@ -105,14 +105,18 @@ export function GateFacts({ project, issue, need, job, atMerge, ground = "page" 
 /** The answer given here last, and what became of it: this stays when its toast has gone (#466). */
 function GateRunLine({ run }: { run: GateRun }) {
   const word = useWords().gate.get(run.answer);
+  const label = word?.label ?? run.answer;
+  const at = clockTime(run.at);
+  const said = {
+    running: `${word?.doing ?? run.answer}, asked at ${at}.`,
+    unanswered: `${label} got no clear answer at ${at}, so it is not known whether it was taken. ${run.said}`,
+    refused: `${label} was refused at ${at}. ${run.said}`,
+    ended: `${label} ended at ${at}. ${run.said}`,
+  };
   return (
     <p className={s.line} data-tone={run.tone === "warn" ? "warn" : undefined} data-gate-run={run.phase}>
       <Icon name={run.phase === "running" ? "clock" : run.tone === "warn" ? "alert" : "check"} size={12} />
-      <span>
-        {run.phase === "running"
-          ? `${word?.doing ?? run.answer}, asked at ${clockTime(run.at)}.`
-          : `${word?.label ?? run.answer} ${run.phase === "refused" ? "was refused" : "ended"} at ${clockTime(run.at)}. ${run.said}`}
-      </span>
+      <span>{said[run.phase]}</span>
     </p>
   );
 }

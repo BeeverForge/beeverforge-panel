@@ -64,15 +64,15 @@ export function Evidence({ need, job, onPlate }: { need?: InboxItem; job?: Engin
   if (!lines.length) return cut;
   return (
     <>
-    {cut}
-    <pre className={s.evidence} data-park-evidence data-plate={onPlate || undefined}>
-      {lines.map((line, i) => (
-        <Fragment key={i}>
-          {i > 0 && "\n"}
-          <Words line={line} />
-        </Fragment>
-      ))}
-    </pre>
+      {cut}
+      <pre className={s.evidence} data-park-evidence data-plate={onPlate || undefined}>
+        {lines.map((line, i) => (
+          <Fragment key={i}>
+            {i > 0 && "\n"}
+            <Words line={line} />
+          </Fragment>
+        ))}
+      </pre>
     </>
   );
 }

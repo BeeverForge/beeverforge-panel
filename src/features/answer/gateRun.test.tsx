@@ -25,9 +25,11 @@ const OPTIONS = [
   { key: "merge", label: "Merge" },
   { key: "review", label: "Re-review" },
   { key: "address", label: "Address comments" },
+  { key: "adjust", label: "Adjust" },
+  { key: "discard", label: "Discard" },
 ];
 
-const server = vi.hoisted(() => ({ review: undefined as unknown, readings: 1, refuse: null as Error | null, asked: [] as string[] }));
+const server = vi.hoisted(() => ({ review: undefined as unknown, readings: 1, refuse: null as Error | null, journal: null as Promise<void> | null, asked: [] as string[] }));
 vi.mock("../../api/actions", () => ({
   answerGate: async (_p: string, _i: string, answer: string) => {
     if (server.refuse) throw server.refuse;
@@ -39,6 +41,7 @@ vi.mock("../../api/http", async (original) => ({
   get: async (path: string) => {
     server.asked.push(path);
     if (path === "/api/v1/inbox") return [{ project: "acme", issue: "7", kind: "merge", options: OPTIONS, review: server.review }];
+    if (path.endsWith("/events")) await server.journal;
     if (path.endsWith("/events")) return Array.from({ length: server.readings }, () => ({ kind: "review", message: "read" }));
     if (path.startsWith("/api/v1/preview/")) return { unit: "7", state: "", live: false };
     throw new Error("not asked here: " + path);
@@ -79,7 +82,7 @@ const toasts = () => within(screen.getByRole("region", { name: "Notifications" }
 
 beforeEach(async () => {
   vi.useFakeTimers();
-  Object.assign(server, { review: APPROVED, readings: 1, refuse: null, asked: [] });
+  Object.assign(server, { review: APPROVED, readings: 1, refuse: null, journal: null, asked: [] });
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(keys.engine, { connected: true, jobs: [GATE] });
   client.setQueryData(keys.inbox, [{ project: "acme", issue: "7", kind: "merge", options: OPTIONS, review: APPROVED }]);
@@ -189,6 +192,142 @@ describe("a re-review", () => {
     await press("Re-review");
     await pass(25_000);
     expect(line()!.getAttribute("data-gate-run")).toBe("running");
+  });
+});
+
+/** Gives an answer as a person does: Adjust says what to change, and Discard asks twice. */
+const give = async (name: string) => {
+  await press(name === "Adjust" ? "Adjust\u2026" : name);
+  if (name === "Discard") await press("Close the PR unmerged");
+  if (name !== "Adjust") return;
+  fireEvent.change(screen.getByLabelText("What should change"), { target: { value: "Keep the header row." } });
+  await press("Send back");
+};
+const REFUSED = { ...GATE, action: { ...GATE.action, refused: "the head moved", note: "your last answer was not acted on: the head moved" } };
+
+describe.each(["Adjust", "Address comments"])("%s, once the server took it", (name) => {
+  it("ends when its pass brings the job back to the gate, with the verdict beside the one before", async () => {
+    await give(name);
+    expect(line()!.getAttribute("data-gate-run")).toBe("running");
+    await frame(WORKING);
+    expect(line()!.getAttribute("data-gate-run")).toBe("running");
+    server.review = REJECTED;
+    await frame(GATE);
+    expect(line()!.textContent).toMatch(new RegExp(`^${name} ended at .*The pass ended and the gate asks again\\. The verdict changed: Review approved it became Review rejected it\\.$`));
+    expect(line()!.getAttribute("data-tone")).toBeNull();
+  });
+});
+
+describe("a discard, once the server took it", () => {
+  it("ends well when the run ends", async () => {
+    await give("Discard");
+    await frame({ ...GATE, status: "completed", state: "skipped", need: null, action: null });
+    expect(line()!.textContent).toMatch(/^Discard ended at .*The run ended: /);
+    expect(line()!.getAttribute("data-tone")).toBeNull();
+  });
+
+  it("was not done when the gate asks again", async () => {
+    await give("Discard");
+    await frame({ ...GATE, state: "merging", need: null, action: { kind: "merge_wait", working: true } });
+    await frame(GATE);
+    expect(line()!.textContent).toContain("It was not discarded, and the server did not say why.");
+    expect(line()!.getAttribute("data-tone")).toBe("warn");
+  });
+});
+
+describe.each(["Adjust", "Address comments", "Discard", "Re-review"])("%s, turned away by the job", (name) => {
+  const saysSo = () => {
+    expect(line()!.textContent).toMatch(new RegExp(`^${name} ended at .*It was not acted on: the head moved$`));
+    expect(line()!.getAttribute("data-tone")).toBe("warn");
+    expect(toasts().at(-1)).toContain("It was not acted on: the head moved");
+  };
+
+  it("is a warning with the job's reason", async () => {
+    await give(name);
+    await frame(REFUSED);
+    saysSo();
+  });
+
+  it("is one too when an older refusal, in the same words, still stands after 20 seconds", async () => {
+    await frame(REFUSED);
+    await give(name);
+    await pass(15_000);
+    expect(line()!.getAttribute("data-gate-run")).toBe("running");
+    await pass(5_000);
+    saysSo();
+  });
+
+  it("is one at once when the older refusal went and the same words came back", async () => {
+    await frame(REFUSED);
+    await give(name);
+    await frame(GATE);
+    expect(line()!.getAttribute("data-gate-run")).toBe("running");
+    await frame(REFUSED);
+    saysSo();
+  });
+});
+
+describe("a re-review whose journal is slow or cannot be read", () => {
+  it("does not claim a new reading when the journal could not be read", async () => {
+    await press("Re-review");
+    await frame(WORKING);
+    server.journal = Promise.reject(new Error("no log"));
+    server.journal.catch(() => {});
+    await frame(GATE);
+    expect(line()!.textContent).toContain("it is not known whether a new reading was made. The verdict did not change");
+    expect(line()!.textContent).not.toContain("It was reviewed again");
+    expect(line()!.getAttribute("data-tone")).toBe("warn");
+  });
+
+  it("ends when the gate asks again while the 20-second look waits for the journal", async () => {
+    await press("Re-review");
+    let answer = () => {};
+    server.journal = new Promise<void>((done) => (answer = done));
+    await pass(20_000);
+    await frame({ ...GATE, action: { ...GATE.action, can_review: false, note: "no reviewer is configured" } });
+    expect(line()!.getAttribute("data-gate-run")).toBe("running");
+    answer();
+    await pass(50);
+    expect(line()!.textContent).toContain("It came back without a new verdict: no reviewer is configured");
+  });
+});
+
+describe("an answer nobody replied to", () => {
+  const MERGED = { ...GATE, status: "completed", state: "merged", need: null, action: null };
+
+  it.each([
+    ["the connection dropped", new Unreachable(new Error("down"))],
+    ["the request ran out of time", new Error("the panel stopped waiting")],
+    ["the server failed", new Refusal(500, null)],
+  ])("is not called refused when %s, and a merge that went through is announced", async (_, error) => {
+    server.refuse = error;
+    await press("Merge");
+    expect(line()!.textContent).toMatch(/^Merge got no clear answer at .*it is not known whether it was taken\./);
+    expect(line()!.textContent).toContain(error.message);
+    expect(line()!.textContent).not.toContain("refused");
+    expect(toasts().join()).not.toContain("not done");
+    await frame({ ...GATE, state: "merging", need: null, action: { kind: "merge_wait", auto: true } });
+    await frame(MERGED);
+    expect(line()!.textContent).toMatch(/^Merge ended at .*The pull request was merged\.$/);
+    expect(toasts().at(-1)).toContain("acme #7: Merge endedThe pull request was merged.");
+  });
+
+  it("is still announced when Merge was pressed again and refused", async () => {
+    server.refuse = new Unreachable(new Error("down"));
+    await press("Merge");
+    server.refuse = new Refusal(409, { ok: false, code: "conflict", message: "#7 is not waiting for a merge" });
+    await press("Merge");
+    expect(line()!.textContent).toContain("Merge was refused");
+    await frame(MERGED);
+    expect(line()!.textContent).toContain("The pull request was merged.");
+  });
+
+  it("does not take an older refusal for its own", async () => {
+    await frame(REFUSED);
+    server.refuse = new Unreachable(new Error("down"));
+    await press("Merge");
+    await pass(25_000);
+    expect(line()!.getAttribute("data-gate-run")).toBe("unanswered");
   });
 });
 

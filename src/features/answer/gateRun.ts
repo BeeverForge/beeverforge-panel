@@ -14,8 +14,9 @@ export interface GateRun {
   answer: string;
   /** The run it was given to: another run of the same card owes it nothing. */
   runId: string | null;
-  phase: "running" | "ended" | "refused";
-  /** What it ended with, or the server's sentence for refusing it. */
+  /** `unanswered`: the request got no answer, so nobody here knows whether it was taken. */
+  phase: "running" | "unanswered" | "ended" | "refused";
+  /** What it ended with, the server's sentence for refusing it, or why no answer came. */
   said: string;
   tone: "ok" | "warn";
   /** When it began, and once it ended when that was (ms). */
@@ -73,7 +74,8 @@ export function comparedVerdict(before: ReviewVerdict | undefined, after: Review
   return same ? `The verdict did not change: ${after.word}.` : `The verdict is still ${after.word}, and what it says changed.`;
 }
 
-/** Follows one answer from the press to its end. `accepted` and `refused` are the server's reply. */
+/** Follows one answer from the press to its end. `accepted` and `refused` are the server's reply, and
+ *  `unanswered` is that there was none: it is followed all the same, since it may have been taken. */
 export function followGate(client: QueryClient, words: Words, v: Target) {
   const key = jobKey(v.project, v.issue);
   const card = `${v.project} #${v.issue}`;
@@ -83,47 +85,68 @@ export function followGate(client: QueryClient, words: Words, v: Target) {
   const verdict = reviewOf(client.getQueryData<InboxItem[]>(keys.inbox), v);
   const reads = v.answer === "review";
   const readBefore = reads ? readings(client, v) : null;
-  const mine: GateRun = { answer: v.answer, runId, phase: "running", said: "", tone: "ok", at: Date.now() };
+  let mine: GateRun = { answer: v.answer, runId, phase: "running", said: "", tone: "ok", at: Date.now() };
   useGateRuns.getState().put(key, mine);
 
   // It left the gate, so what brings it back is an end.
   let moved = false;
   let over = false;
   let looking = false;
-  let stop = () => {};
+  // The gate was seen to ask again, or to turn this answer away: a look then is not a guess.
+  let seen = false;
+  // Nothing ends before the server's reply, or before it is known that there is none.
+  let replied = false;
+  // The refusal of the answer before this one stands at the gate until this one is taken.
+  let stale = asked?.action?.refused;
+  let unseen: number | undefined;
 
   const end = (said: string, tone: "ok" | "warn") => {
     if (over) return;
     over = true;
     stop();
-    // A later answer on the same card is the one on show.
-    if (useGateRuns.getState().byJob[key] !== mine) return;
+    // A later answer on the same card is the one on show, unless it was refused while nobody knew what
+    // had become of this one: pressing Merge again must not hide that the first one merged.
+    const shown = useGateRuns.getState().byJob[key];
+    if (shown !== mine && !(mine.phase === "unanswered" && shown?.phase === "refused")) return;
     useGateRuns.getState().put(key, { ...mine, phase: "ended", said, tone, at: Date.now() });
     toast[tone](`${card}: ${label} ended`, said);
   };
 
   /** The job is at its gate again: what it came to is asked, not guessed. */
   const backAtTheGate = async (sure: boolean) => {
+    seen ||= sure;
     if (looking || over) return;
     looking = true;
     const [was, is] = reads ? await Promise.all([readBefore, readings(client, v)]) : [null, null];
     const readAgain = was === null || is === null ? null : is > was;
-    // Never seen to leave, and no new reading on record: it has not been taken yet.
-    if (!sure && !readAgain) {
+    // Never seen to leave, and no new reading on record: it has not been taken yet. What the frames
+    // said meanwhile is not lost: the journal was asked too early for them, so it is asked again.
+    if (!sure && (moved || !readAgain)) {
       looking = false;
+      if (seen) await backAtTheGate(true);
       return;
     }
     const items = await client.fetchQuery({ ...q.inbox(), staleTime: 0, retry: false }).catch(() => undefined);
-    const note = jobOf(client, v, runId)?.action?.note;
-    if (reads && readAgain === false) end(`It came back without a new verdict${note ? `: ${note}` : "."}`, "warn");
+    const { note, refused } = jobOf(client, v, runId)?.action ?? {};
+    const compared = comparedVerdict(verdict, reviewOf(items, v));
+    // The gate says "refused" only of an answer it did not act on, so nothing below it happened.
+    if (refused && v.answer !== "merge") end(`It was not acted on: ${refused}`, "warn");
+    else if (reads && readAgain === false) end(`It came back without a new verdict${note ? `: ${note}` : "."}`, "warn");
     else if (v.answer === "merge") end(`It was not merged${note ? `: ${note}` : ", and the server did not say why."}`, "warn");
-    else end(`${reads ? "It was reviewed again." : "The pass ended and the gate asks again."} ${comparedVerdict(verdict, reviewOf(items, v))}`, "ok");
+    else if (v.answer === "discard") end(`It was not discarded${note ? `: ${note}` : ", and the server did not say why."}`, "warn");
+    else if (reads && readAgain === null) end(`The gate asks again, but the run's log could not be read, so it is not known whether a new reading was made. ${compared}`, "warn");
+    else end(`${reads ? "It was reviewed again." : "The pass ended and the gate asks again."} ${compared}`, "ok");
   };
 
   const look = () => {
     if (over) return;
     const job = jobOf(client, v, runId);
     if (!job || job.unread) return;
+    if (!job.action?.refused) stale = undefined;
+    if (!replied) {
+      moved ||= Boolean(job.action?.working || !job.need);
+      return;
+    }
     const state = words.states.get(job.state ?? "");
     const landed = Boolean(state?.pastTheMerge);
     if (landed) return end("The pull request was merged.", "ok");
@@ -134,31 +157,45 @@ export function followGate(client: QueryClient, words: Words, v: Target) {
       return;
     }
     if (job.need !== "merge") return end(`It stopped and asks for you${action?.note ? `: ${action.note.split("\n")[0]}` : "."}`, "warn");
-    // An answer refused by the job itself, and a re-review it will not run, leave it at the gate. The
-    // refusal of the answer before this one stands there too until this one is taken.
-    const turnedAway = Boolean(action?.refused && action.refused !== asked?.action?.refused) || (reads && asked?.action?.can_review !== false && action?.can_review === false);
+    // An answer refused by the job itself, and a re-review it will not run, leave it at the gate.
+    const turnedAway = Boolean(action?.refused && action.refused !== stale) || (reads && asked?.action?.can_review !== false && action?.can_review === false);
     if (moved || turnedAway) void backAtTheGate(true);
   };
 
+  const unsubscribe = client.getQueryCache().subscribe((event) => {
+    if (event.type === "updated" && event.action.type === "success" && event.query.queryKey[0] === keys.engine[0]) look();
+  });
+  function stop() {
+    unsubscribe();
+    window.clearTimeout(unseen);
+  }
+  const follow = () => {
+    replied = true;
+    unseen = window.setTimeout(() => {
+      if (moved) return;
+      if (jobOf(client, v, runId)?.action?.refused) {
+        // Still the words of the one before. That is this one's end only if the server took this one.
+        if (mine.phase === "running") void backAtTheGate(true);
+      } else if (reads) void backAtTheGate(false);
+    }, UNSEEN_MS);
+    look();
+  };
+  const show = (phase: "unanswered" | "refused", said: string) => {
+    const next: GateRun = { ...mine, phase, said, tone: "warn", at: Date.now() };
+    if (useGateRuns.getState().byJob[key] === mine) useGateRuns.getState().put(key, next);
+    mine = next;
+  };
+
   return {
-    accepted() {
-      const unsubscribe = client.getQueryCache().subscribe((event) => {
-        if (event.type === "updated" && event.action.type === "success" && event.query.queryKey[0] === keys.engine[0]) look();
-      });
-      const unseen = window.setTimeout(() => {
-        if (moved) return;
-        if (reads) void backAtTheGate(false);
-        else if (jobOf(client, v, runId)?.action?.refused) void backAtTheGate(true);
-      }, UNSEEN_MS);
-      stop = () => {
-        unsubscribe();
-        window.clearTimeout(unseen);
-      };
-      look();
+    accepted: follow,
+    unanswered(said: string) {
+      show("unanswered", said);
+      follow();
     },
     refused(said: string) {
       over = true;
-      if (useGateRuns.getState().byJob[key] === mine) useGateRuns.getState().put(key, { ...mine, phase: "refused", said, tone: "warn", at: Date.now() });
+      stop();
+      show("refused", said);
     },
   };
 }

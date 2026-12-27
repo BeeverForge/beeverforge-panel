@@ -52,9 +52,16 @@ function useRun<V extends Target>(label: (v: V) => string, send: (v: V) => Promi
     },
     onError: (e, v, followed) => {
       usePending.getState().clear(jobKey(v.project, v.issue));
-      followed?.refused(said(e));
-      // The gate keeps the refusal beside its buttons (`GateFacts`), so its toast leaves by itself.
-      (followed && saidNo(e) ? toast.refused : toast.alarm)(`${v.project} #${v.issue} — not done`, said(e));
+      const card = `${v.project} #${v.issue}`;
+      if (!followed) return void toast.alarm(`${card} — not done`, said(e));
+      if (saidNo(e)) {
+        // The gate keeps the refusal beside its buttons (`GateFacts`), so its toast leaves by itself.
+        followed.refused(said(e));
+        toast.refused(`${card} — not done`, said(e));
+      } else {
+        toast.alarm(`${card}: it is not known whether the answer was taken`, said(e));
+        followed.unanswered(said(e));
+      }
     },
   });
 }
