@@ -1,8 +1,9 @@
 // What a person deciding at a merge gate is told beside Merge: what this platform's own review
 // found (the verdict, the server's sentence and every point it sent), whether the requester has
 // tried the change and accepted it, and whether a preview of it is up or out of date. One piece,
-// drawn the same on the red plate, on a strip, in the Needs you column and on a line's page, so
-// that a pull request the review rejected and one it approved are never the same pixels (#65).
+// drawn the same on the red plate, on a strip, in the Needs you column, on a line's page and in the
+// card's drawer, so that a pull request the review rejected and one it approved are never the same
+// pixels (#65).
 // Every word is the server's: this decides nothing, and shows what it was sent.
 import { Link } from "@tanstack/react-router";
 import type { EngineJob, InboxItem } from "../../api/types";
@@ -22,6 +23,8 @@ interface Props {
   job?: EngineJob;
   /** Whether Merge is on offer here: the preview is only asked about at a gate. */
   atMerge: boolean;
+  /** Drawn on the card itself, whose own Preview section says all this would of it: not asked, not said. */
+  onCard?: boolean;
   ground?: Ground;
 }
 
@@ -35,10 +38,10 @@ function prOf(need?: InboxItem, job?: EngineJob): { href: string } | { unreadabl
   return href ? { href } : { unreadable: true };
 }
 
-export function GateFacts({ project, issue, need, job, atMerge, ground = "page" }: Props) {
+export function GateFacts({ project, issue, need, job, atMerge, onCard = false, ground = "page" }: Props) {
   const review = need?.review;
   const accepted = acceptedOf(need, job);
-  const preview = usePreviewAtGate(project, issue, atMerge);
+  const preview = usePreviewAtGate(project, issue, atMerge && !onCard);
   const run = useGateRun(project, issue, job);
   const points = review?.points ?? [];
   const pr = atMerge ? prOf(need, job) : null;

@@ -21,7 +21,8 @@ export const acceptedOf = (need: InboxItem | undefined, job: EngineJob | undefin
  *  fails says nothing: a line is drawn only for what was read, never for what is absent. */
 export function usePreviewAtGate(project: string, issue: string, enabled: boolean) {
   const read = useQuery({ ...q.preview(project, issue), staleTime: 60_000, enabled: enabled && Boolean(project && issue) });
-  const p = read.data;
+  // Not asked is not said either: another part of the page may have read it, and that answer is here too.
+  const p = enabled ? read.data : undefined;
   if (!p) return null;
   if (p.stale?.length) return { kind: "stale" as const, said: p.stale[0]!, all: p.stale.join(" ") };
   if (p.live) return { kind: "up" as const, said: "", all: "" };
