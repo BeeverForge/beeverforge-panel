@@ -2,26 +2,36 @@
 // travels, and the server's own sentence when it lands or is refused.
 import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../api/actions";
+import { Refusal } from "../../api/http";
 import { keys, q } from "../../api/queries";
 import type { ProjectRow } from "../../api/types";
 import { useWords } from "../../api/words";
 import { toast } from "../../ui/toast";
 import { pickupOnSentence } from "../board/columns";
+import { followGate } from "./gateRun";
 import { jobKey, usePending } from "./pending";
 
 const said = (e: unknown) => (e instanceof Error ? e.message : "it did not say why");
+
+/** The server heard the question and said no. One it could not carry out ("unavailable", "failed"), or
+ *  never answered, is an error and not an answer. */
+const saidNo = (e: unknown) => e instanceof Refusal && e.status < 500 && !["unavailable", "failed"].includes(String((e.body as { code?: unknown } | null)?.code ?? ""));
 
 interface Target {
   project: string;
   issue: string;
 }
 
-function useRun<V extends Target>(label: (v: V) => string, send: (v: V) => Promise<{ message?: string }>) {
+function useRun<V extends Target>(label: (v: V) => string, send: (v: V) => Promise<{ message?: string }>, follow?: (client: QueryClient, v: V) => ReturnType<typeof followGate>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: send,
-    onMutate: (v: V) => usePending.getState().start(jobKey(v.project, v.issue), label(v)),
-    onSuccess: (out, v) => {
+    onMutate: (v: V) => {
+      usePending.getState().start(jobKey(v.project, v.issue), label(v));
+      return follow?.(client, v);
+    },
+    onSuccess: (out, v, followed) => {
+      followed?.accepted();
       toast.ok(`${v.project} #${v.issue}`, out?.message || label(v));
       const read = () => {
         void client.invalidateQueries({ queryKey: keys.inbox });
@@ -40,9 +50,18 @@ function useRun<V extends Target>(label: (v: V) => string, send: (v: V) => Promi
         read();
       }, 20_000);
     },
-    onError: (e, v) => {
+    onError: (e, v, followed) => {
       usePending.getState().clear(jobKey(v.project, v.issue));
-      toast.alarm(`${v.project} #${v.issue} — not done`, said(e));
+      const card = `${v.project} #${v.issue}`;
+      if (!followed) return void toast.alarm(`${card} — not done`, said(e));
+      if (saidNo(e)) {
+        // The gate keeps the refusal beside its buttons (`GateFacts`), so its toast leaves by itself.
+        followed.refused(said(e));
+        toast.refused(`${card} — not done`, said(e));
+      } else {
+        toast.alarm(`${card}: it is not known whether the answer was taken`, said(e));
+        followed.unanswered(said(e));
+      }
     },
   });
 }
@@ -57,6 +76,7 @@ export function useAnswer() {
     gate: useRun<Target & { answer: string; instruction?: string }>(
       (v) => words.gate.get(v.answer)?.doing ?? v.answer,
       (v) => api.answerGate(v.project, v.issue, v.answer, v.instruction),
+      (client, v) => followGate(client, words, v),
     ),
     stop: useRun<Target & { reason: string }>(() => "Stopping", (v) => api.stopJob(v.project, v.issue, v.reason)),
     approve: useRun<Target & { approver: string; password: string; version: string; comment: string }>(
