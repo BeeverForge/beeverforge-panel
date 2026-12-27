@@ -285,7 +285,7 @@ the two builds can differ. The `arm64` image is not tested.
   read. It is a bypass actor of `release tag creation` and of no other ruleset: its pull requests
   merge under `main`'s rules like anybody's.
 - **The BVL's App**, `bvl-beeverforge`, installed on this repository by an organisation owner, with
-  its reviewer in **Gate** mode and the check named `BVL review`: `REVIEW` and `REVIEW_APP` in
+  its reviewer in **Gate** mode and the check named `BVL PANEL Review`: `REVIEW` and `REVIEW_APP` in
   `scripts/nightly-release.ts` are those two names, and the release waits for that check from that
   App alone.
 - **The environment `release`**, deployed from `main` only, holds the App's id as the variable

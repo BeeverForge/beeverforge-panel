@@ -697,7 +697,7 @@ describe("waiting for the checks", () => {
 
   it("stops at its deadline, naming what it still waited for", () => {
     const { run } = answers(everything());
-    expect(() => waitGreen(7, "abc", { repo: REPO, run, ...timing([]) })).toThrow(/within 100 seconds; still waited for: BVL review/);
+    expect(() => waitGreen(7, "abc", { repo: REPO, run, ...timing([]) })).toThrow(/within 100 seconds; still waited for: BVL PANEL Review/);
   });
 });
 
