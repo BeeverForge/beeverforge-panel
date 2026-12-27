@@ -224,9 +224,11 @@ test("on a line at 1200px the identity is reachable from More", async ({ page })
   await page.goto("/p/tidepool-mobile");
   await expect(picker(page, "tidepool-mobile")).toBeVisible();
   await expect(page.getByTestId("signed-in-as")).toBeHidden();
+  await expect(banner(page).getByTestId("your-role")).toBeVisible();
   await banner(page).getByRole("button", { name: "More" }).click();
   const menu = page.getByRole("dialog", { name: "More" });
-  await expect(menu).toContainText(`Signed in as ${LONG_WHO} · floor, product`);
+  // By name alone: on a line the role in its bar stands in the place of the areas (#339).
+  await expect(menu.getByText(/^Signed in as/)).toHaveText(`Signed in as ${LONG_WHO}`);
   await page.keyboard.press("Escape");
   await page.unrouteAll({ behavior: "wait" });
 });

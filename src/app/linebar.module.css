@@ -97,6 +97,22 @@
     background: none;
   }
 
+  /* What the person is on this line (#339). One role shows whole at every width; several are cut where the
+     bar is full, before the line's name or the person's is, and the title has them whole. */
+  .role {
+    position: relative;
+    display: flex;
+    flex: none;
+    max-width: clamp(80px, 9vw, 200px);
+  }
+  .role > span {
+    min-width: 0;
+  }
+  .roles {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   /* the narrow bar's two lists */
   .pages,
   .more {
@@ -223,6 +239,9 @@
   }
 
   @media (max-width: 899px) {
+    .role {
+      max-width: 180px;
+    }
     .tabs,
     .rule {
       display: none;
@@ -231,11 +250,21 @@
       display: inline-flex;
     }
   }
-  /* Six pages since the requirements have their own (#225): up to 1100px, where the bar is fullest
-     for its width, they keep their names and drop their icons, so the line's name keeps its room. */
-  @media (min-width: 900px) and (max-width: 1100px) {
+  /* Six pages since the requirements have their own (#225), and the person's role beside them (#339): up to
+     1359px, where the bar is fullest for its width, they keep their names and drop their icons, so the
+     line's name keeps its room and, from 1280px, the person's. */
+  @media (min-width: 900px) and (max-width: 1359px) {
     .tab > svg {
       display: none;
+    }
+  }
+  /* A phone's bar is the line's name and its pages: the role has a row of its own, whole. */
+  @media (max-width: 700px) {
+    .role {
+      order: 1;
+      flex-basis: 100%;
+      max-width: none;
+      margin-bottom: 8px;
     }
   }
   @media (max-width: 420px) {

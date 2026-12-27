@@ -100,6 +100,15 @@ export function useMay(project: string | undefined, action: string, { card = "" 
  *  none flashes up for one that may not, and none is offered on a guess (#302). */
 export const useAllowed = (project: string, action: string, on?: { card?: string }): boolean => useMay(project, action, on).state === "allowed";
 
+/** Every role the server says this person holds on `project`, by its own names and in its order, for the one
+ *  place that shows them (#339). Undefined where it named none: while it is asked, when it could not be read,
+ *  and on a core that does not serve the answer. With `asks` false it is what is known, and nothing is asked. */
+export function useRoles(project: string, asks = true): string[] | undefined {
+  const { who, served, before } = useGround(asks);
+  const roles = useQuery({ ...q.may({ project, who }), enabled: asks && served }).data?.roles;
+  return !before && roles?.length ? roles : undefined;
+}
+
 /** Those of `projects` on which `useMay` answers "allowed", for one place that offers an action on many (the
  *  find box, #337). One read for each, the one its own page keeps; with no project nothing is asked. */
 export function useMayOn(projects: string[], action: string): string[] {

@@ -11,7 +11,7 @@ interface Props {
   onTheme: () => void;
   /** The sign-out address; null when the server named one that cannot be followed (#228). */
   logout: string | null | undefined;
-  /** Who is signed in and a narrowed credential's scopes; empty when not known. */
+  /** Who is signed in, and a narrowed credential's scopes where the bar shows no role; empty when not known. */
   identity?: string;
   floor: boolean;
   /** Where the project's pages offer the product role (#96) and the bar has no room for its button. */
