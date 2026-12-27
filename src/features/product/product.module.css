@@ -517,6 +517,12 @@
     resize: none;
     outline: none;
   }
+  /* Not this person's to write in, or it could not be read whether it is: faded as anything disabled is. One
+     the server has not answered about yet is not, or every conversation would open dim. */
+  .composer textarea[aria-disabled="true"]:not([aria-busy="true"]) {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
   .composerRow {
     display: flex;
     align-items: center;
@@ -544,9 +550,21 @@
     background: var(--text);
     color: var(--ground);
   }
+  .send:disabled:not([aria-busy="true"]) {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
   .hint {
     font-size: var(--t-11);
     color: var(--text-3);
+  }
+  .notSaid {
+    min-width: 0;
+    margin: 0;
+    color: var(--text-2);
+    font-size: var(--t-12);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
   }
   .files {
     display: flex;
@@ -740,6 +758,11 @@
     gap: 2px;
     margin-left: auto;
   }
+  /* What a drawer says of its own reads, over the conversation; no room is taken while there is nothing. */
+  .dockUnread:not(:empty) {
+    flex: none;
+    padding: 12px 16px 0;
+  }
   /* The dock's choice of conversation: the room or one's own, two of the switch's buttons. */
   .dockChoice {
     display: flex;
@@ -914,6 +937,10 @@
     display: flex;
     gap: 6px;
     margin-top: 4px;
+  }
+  .reqActs:empty,
+  .hereActs:empty {
+    display: none;
   }
   .findings {
     display: flex;

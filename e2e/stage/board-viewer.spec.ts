@@ -99,6 +99,8 @@ test.describe("the board's controls", () => {
       await expect(drawer(page).getByRole("heading", { name: "Thread" })).toBeVisible();
       await expect(drawer(page).getByText("nothing starts it")).toBeVisible();
       await expect(controls(page)).toHaveCount(0);
+      // Nor the way to a conversation they may not write in (#335).
+      await expect(drawer(page).getByRole("button", { name: /^Ask the product/ })).toHaveCount(0);
       await expect(drawer(page).getByRole("textbox")).toHaveCount(0);
       // Nor is what Close and Remove do explained to a person who has neither.
       await expect(drawer(page).getByText(/^Close takes the card off the list/)).toHaveCount(0);

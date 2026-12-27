@@ -9,6 +9,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductPage } from "./ProductPage";
+import { mayDoAll } from "../../testing/mayDoAll";
 
 const server = vi.hoisted(() => ({ sessions: [] as unknown[] | null }));
 vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => ({}) }));
@@ -66,7 +67,7 @@ async function started() {
 }
 async function opened() {
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }))}>
       <ProductPage />
     </QueryClientProvider>,
   );

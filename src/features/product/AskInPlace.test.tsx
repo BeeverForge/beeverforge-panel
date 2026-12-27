@@ -9,6 +9,7 @@ import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { useToasts } from "../../ui/toast";
 import { ProductPage } from "./ProductPage";
+import { mayDoAll } from "../../testing/mayDoAll";
 
 const server = vi.hoisted(() => ({
   reqs: [] as Record<string, unknown>[],
@@ -45,7 +46,7 @@ vi.mock("@tanstack/react-router", () => ({
 /** The room with its Requirements open, and the row of the requirement with this title. */
 const rowOf = async (title: string) => {
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }))}>
       <WordsContext.Provider value={WORDS}>
         <ProductPage />
       </WordsContext.Provider>

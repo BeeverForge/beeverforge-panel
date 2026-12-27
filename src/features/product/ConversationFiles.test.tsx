@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useToasts } from "../../ui/toast";
 import { ConversationFiles } from "./ConversationFiles";
 import { discardedKey, useDiscarded } from "./discarded";
+import { mayDoAll } from "../../testing/mayDoAll";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
@@ -37,7 +38,7 @@ vi.mock("../../api/actions", () => ({
 
 let client: QueryClient;
 const show = (room = false) => {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   return render(
     <QueryClientProvider client={client}>
       <ConversationFiles project="books" room={room} session="s1" agent="Nina" />

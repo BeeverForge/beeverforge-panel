@@ -38,6 +38,12 @@ async function edited(page: Page, path: string | RegExp, edit: (body: Frame) => 
   });
 }
 
+/** A product owner, whose it is to settle a requirement and to have it broken down. The stage's administrator is
+ *  none, and the core says so in `/api/v1/may`: of these three acts the test answers, over what the core says of
+ *  the rest (#335). */
+const asProductOwner = (page: Page) =>
+  edited(page, "/api/v1/may", (body) => ({ ...body, actions: { ...(body.actions as Frame), ...Object.fromEntries(["product_accept", "product_break_down", "product_drop"].map((name) => [name, { allowed: true }])) } }));
+
 /** No script ran and no image the data named was drawn: the alert would be a dialog. */
 function noScript(page: Page) {
   const dialogs: string[] = [];
@@ -50,6 +56,7 @@ function noScript(page: Page) {
 // Core: tests/test_a_front_not_filed_stays_where_the_requirement_is.py (the rows read again after a
 // breakdown; what was not filed is not drawn yet: see the pull request).
 test("a breakdown asked from the room reads the requirements again", async ({ page }) => {
+  await asProductOwner(page);
   // Answered here as the core does when it filed: a real breakdown would leave cards on the line's board.
   await page.route("**/api/act/product_break_down", (r) => r.fulfill({ json: { ok: true, message: "Filed 2 cards for requirement 1.", data: {} } }));
   await page.goto(`/p/${PRODUCT}/product`);
@@ -68,6 +75,7 @@ test("a breakdown asked from the room reads the requirements again", async ({ pa
 // Core: tests/test_a_front_not_filed_stays_where_the_requirement_is.py (what was not filed, on the
 // room's row beside the retry, #265)
 test("the room's row, where a breakdown is retried, says which fronts its last breakdown left out", async ({ page }) => {
+  await asProductOwner(page);
   const LEFT = [
     { front: "Export the audit trail", why: "the review refused the card: it has no criterion", found: "no acceptance criterion" },
     { front: "Mail the export to finance", why: "the breakdown ran out of time" },
@@ -94,6 +102,7 @@ test("the room's row, where a breakdown is retried, says which fronts its last b
 // allows is the vocabulary's `requirement_statuses`, read from the stage's core: the room draws each
 // row's buttons and the legend from it, and has no rule of its own for a status.
 test("the room's Requirements offer what each status allows, as the core's vocabulary says it, and a legend says what each means", async ({ page }) => {
+  await asProductOwner(page);
   const words = ((await (await page.request.get("/api/v1/vocabulary")).json()) as { requirement_statuses: { status: string; meaning: string; allows: string; acts: string[] }[] }).requirement_statuses;
   const offered = (acts: string[]) => ["Ask", ...(acts.includes("product_break_down") ? [/^Break down/] : []), ...(acts.includes("product_accept") ? ["Accept"] : []), ...(acts.includes("product_drop") ? ["Drop"] : [])];
   // THE SEED DOES NOT HOLD A REQUIREMENT OF EVERY STATUS, so the read's rows are given one each,
@@ -213,6 +222,7 @@ test("For you draws the agenda, read when the page opens and never on a clock", 
 
 // Core: tests/test_accepting_what_the_code_already_does_files_nothing.py (#102): the yes says what it does
 test("accepting a requirement read from the code says no work is filed, and the button says how many are written down", async ({ page }) => {
+  await asProductOwner(page);
   await page.goto(`/p/${PRODUCT}/product`);
   await expect(viewButton(page, "Requirements")).toHaveAccessibleName(/^Requirements \d+ written down$/);
   const requirements = await part(page, "Requirements");

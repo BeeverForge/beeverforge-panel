@@ -5,6 +5,7 @@
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { act } from "../../api/actions";
+import { MayUnread } from "../../app/MayUnread";
 import { newSession } from "../../live/productSocket";
 import { Dialog } from "../../ui/Dialog";
 import { Conversation } from "./ProductPage";
@@ -47,6 +48,10 @@ export default function DockDrawer({ project, onClose }: { project: string; onCl
   );
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} title={`${project}'s product`} description="Talk to the product role from this page" variant="drawer" fill>
+      {/* The page's own is under the drawer, where nothing can be pressed. */}
+      <div className={s.dockUnread}>
+        <MayUnread />
+      </div>
       <Conversation
         key={`${project}:${room ? "#room" : session}`}
         dock

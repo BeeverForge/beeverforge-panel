@@ -9,13 +9,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { keys } from "../../api/queries";
 import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { AskTheProductContext } from "../../app/askTheProductContext";
 import { ProductDock } from "../../app/ProductDock";
 import { CardDrawer } from "./CardDrawer";
 import { PrDrawer } from "./PrDrawer";
+import { mayDoAll } from "../../testing/mayDoAll";
 
+/** What the server says of writing in the product's conversation. */
+const server = vi.hoisted(() => ({ maySay: true }));
 vi.mock("../../api/http", async (original) => {
   const http = await original<typeof import("../../api/http")>();
   return {
@@ -27,6 +31,7 @@ vi.mock("../../api/http", async (original) => {
         if (url.searchParams.get("card")) return { board: true, card: { ref: "#7", readable: true, title: "T", body: "", state: "open", open: true, comments: [], words: {} } };
         return { board: true, columns: ["To Do"], column_keys: ["backlog"], backlog_column: "To Do", cards: [] };
       }
+      if (url.pathname === "/api/v1/may") return { actions: { product_say: { allowed: server.maySay } } };
       if (url.pathname === "/api/v1/temporal/jobs") return { connected: true, jobs: [] };
       if (url.pathname.startsWith("/api/v1/preview/")) return { unit: "x", live: false, can_start: false };
       return [];
@@ -83,7 +88,8 @@ const carried = (chat: HTMLElement) => JSON.parse(within(chat).getByRole("status
 
 beforeEach(() => {
   localStorage.clear();
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  server.maySay = true;
 });
 afterEach(() => {
   cleanup();
@@ -123,6 +129,31 @@ describe("a card's drawer", () => {
     const drawer = await screen.findByRole("dialog", { name: /^#7/ });
     await within(drawer).findByText("Thread");
     expect(within(drawer).queryByRole("button", { name: /^Ask the product/ })).toBeNull();
+  });
+});
+
+// It opens a box to write in, so it is for who may write there (#335).
+describe.each([
+  ["a card's", "?card=7", <CardDrawer key="card" project="acme" cardRef="7" preview={false} onClose={() => {}} />, /^#7/],
+  ["a pull request's", "?pr=12", <PrDrawer key="pr" project="acme" pr="12" onClose={() => {}} />, /^Pull request/],
+])("%s drawer, by who may write to the product role", (_which, search, drawer, name) => {
+  beforeEach(() => window.history.replaceState(null, "", `/p/acme/board${search}`));
+  const offered = async () => {
+    show(drawer);
+    const open = await screen.findByRole("dialog", { name });
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    return within(open).queryByRole("button", { name: /^Ask the product about/ }) !== null;
+  };
+
+  it.each([true, false])("offers the way to it only where the server allows it (%s)", async (maySay) => {
+    server.maySay = maySay;
+    client.setQueryData(keys.version, { version: "1", reads: ["may"] });
+    expect(await offered()).toBe(maySay);
+  });
+
+  it("offers it to a credential for the product area alone, as before the server could say", async () => {
+    client.setQueryData(keys.whoami, { id: "ana", scopes: ["product"] });
+    expect(await offered()).toBe(true);
   });
 });
 

@@ -7,7 +7,7 @@
 // stays on the card; an empty board says so. The page is the real one, opened on its Cards view;
 // the server is a stand-in with the shapes of `catalog._product_board` and the module's views.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoomCard } from "./ProductCard";
@@ -23,10 +23,26 @@ const server = vi.hoisted(() => ({
   after: {} as Record<string, () => void>,
   /** A refused press leaves a card the next read cannot find. */
   lose: false,
+  /** The server says of every act that this person may not do it. */
+  refusesAll: false,
+  /** It refuses closing and removing alone, on these cards: it answers of each card. */
+  keeps: [] as string[],
 }));
 
 const ROWS = ["product_withdraw_card", "product_accept_change", "product_adjust", "product_promote", "product_resume_parked"];
-vi.mock("../../api/http", async (original) => ({ ...(await original<typeof import("../../api/http")>()), get: async () => ({}) }));
+vi.mock("../../api/http", async (original) => ({
+  ...(await original<typeof import("../../api/http")>()),
+  get: async (path: string) => {
+    if (!server.refusesAll && !server.keeps.length) return {};
+    if (path === "/api/v1/version") return { version: "1", reads: ["may", "may_card"] };
+    if (path.startsWith("/api/v1/may")) {
+      const card = new URL(path, "http://panel.invalid").searchParams.get("card") ?? "";
+      const kept = (name: string) => name === "product_withdraw_card" && server.keeps.includes(card);
+      return { actions: Object.fromEntries([...ROWS, "product_say"].map((name) => [name, server.refusesAll || kept(name) ? { allowed: false, why: "ask somebody who holds the role" } : { allowed: true, per_card: name === "product_withdraw_card" }])) };
+    }
+    return {};
+  },
+}));
 vi.mock("../../api/actions", async () => {
   const { Refusal } = await import("../../api/http");
   return {
@@ -94,12 +110,14 @@ const STARTED: RoomCard = {
   adjust: { offered: true, corrects: false, criteria: ["the CSV has a header"], words: { note: "One pass left.", adjust: "Send back for another pass", ask: "What is still wrong?", instruction: "What is still wrong", criteria: "What it must meet", send: "Send", cancel: "Cancel" } },
 };
 
+let client: QueryClient;
 function open() {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   localStorage.setItem("bf.prod.room", "0");
   // The room opens on the view left open: its Cards (#225).
   localStorage.setItem("bf.prod.panel", "cards");
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <ProductPage />
     </QueryClientProvider>,
   );
@@ -128,6 +146,8 @@ beforeEach(() => {
   server.refuse = {};
   server.after = {};
   server.lose = false;
+  server.refusesAll = false;
+  server.keeps = [];
 });
 afterEach(cleanup);
 
@@ -145,6 +165,27 @@ describe("the cards", () => {
 });
 
 describe("a card opened in the room", () => {
+  // Whether this person may queue the card, accept its change or send it back the core has already worked out in
+  // the view it hands over, of the card and the person both: what it says of a person and a project (#335) is not
+  // laid over it a second time. Of closing and removing the view says what the card allows and not who may, so
+  // those two alone go with what the server says of the person.
+  it.each([
+    ["not started", CARD, ["Close card", "Remove from the board", "Queue it (To Do)"]],
+    ["in review", STARTED, ["Close card", "This is it — accept", "Send back for another pass"]],
+    ["with nothing offered to this person", { ...STARTED, accept: { offered: false, note: "Ana tries it." }, adjust: { offered: false, note: "Ana sends it back." } }, ["Close card"]],
+    ["closed", { ...CARD, state: "closed", open: false }, []],
+  ])("%s, has the controls its own view offers, and those alone; closing and removing it only for who may", async (_which, view, names) => {
+    const controls = (card: HTMLElement) => within(card).queryAllByRole("button").map((b) => b.textContent).filter((name) => name !== "All cards");
+    const usual = controls(await openCard(view as RoomCard));
+    expect([...usual].sort()).toEqual([...names].sort());
+    cleanup();
+    server.refusesAll = true;
+    const card = await openCard(view as RoomCard);
+    await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Message the product role").getAttribute("aria-describedby")).toBeTruthy());
+    expect(controls(card)).toEqual(usual.filter((name) => !/^(Close|Remove)/.test(name ?? "")));
+    expect(within(card).queryByText(WORDS.note)).toBeNull();
+  });
+
   it("shows its title, column, text and what is owed, and goes back to the list", async () => {
     const card = await openCard(CARD);
     expect(within(card).getByRole("heading", { name: "#7 Export the weekly report" })).toBeTruthy();
@@ -192,6 +233,34 @@ describe("closing and removing", () => {
     await said("product_withdraw_card said it was done");
     expect(screen.queryByText(/could not be read/)).toBeNull();
     expect(sent("product_withdraw_card")).toEqual([{ project: "borea", number: "7", reason: "a duplicate of #3", remove: true }]);
+  });
+
+  it("is offered by what the server says of this card, not of another", async () => {
+    server.keeps = ["9"];
+    const card = await openCard(CARD);
+    expect(await within(card).findByRole("button", { name: "Close card" })).toBeTruthy();
+    cleanup();
+    server.keeps = ["7"];
+    const kept = await openCard(CARD);
+    // Another control of the card is there, and the server has answered of the person and of the card.
+    await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Message the product role").readOnly).toBe(false));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(within(kept).getByRole("button", { name: "Queue it (To Do)" })).toBeTruthy();
+    expect(within(kept).queryByRole("button", { name: /^(Close|Remove)/ })).toBeNull();
+  });
+
+  it("is asked no more once it stops being theirs, and does not ask again by itself", async () => {
+    server.keeps = ["9"];
+    const card = await openCard(CARD);
+    fireEvent.click(await within(card).findByRole("button", { name: "Close card" }));
+    expect(within(card).getByText(WORDS.ask_close)).toBeTruthy();
+    server.keeps = ["7"];
+    await act(async () => void (await client.invalidateQueries({ queryKey: ["may"] })));
+    await waitFor(() => expect(within(card).queryByText(WORDS.ask_close)).toBeNull());
+    server.keeps = ["9"];
+    await act(async () => void (await client.invalidateQueries({ queryKey: ["may"] })));
+    expect(await within(card).findByRole("button", { name: "Close card" })).toBeTruthy();
+    expect(within(card).queryByText(WORDS.ask_close)).toBeNull();
   });
 
   it("offers no removal of a card the factory started", async () => {

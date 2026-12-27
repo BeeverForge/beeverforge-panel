@@ -58,6 +58,9 @@ export interface Staged {
   reject: string;
   /** The requirement it would write down, where it is one. */
   proposal?: { title?: string } | null;
+  /** The card it is about. The core names none yet (`contract/events.schema.json`); with one, who may answer is
+   *  asked of that card where the answer depends on it (#335). */
+  card?: string;
 }
 
 export interface Presence {

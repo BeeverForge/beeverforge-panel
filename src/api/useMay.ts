@@ -83,17 +83,25 @@ function useGround(asks = true) {
  *
  *  Give `card` for a control on one card. It costs a read of its own, and a call to the tracker, only for
  *  an action whose answer depends on the card. */
-export function useMay(project: string | undefined, action: string, { card = "" }: { card?: string } = {}): May {
+export const useMay = (project: string | undefined, action: string, { card = "" }: { card?: string } = {}): May => useMayOfCards(project, action, [card])(card);
+
+/** `useMay` of one action on each of several cards, for a list that offers it on every row (For you, #335): what
+ *  it answers of a card of `cards`, "" for a row that names none. One read of the project, and one of each card
+ *  only where the answer depends on it. */
+export function useMayOfCards(project: string | undefined, action: string, cards: string[]): (card: string) => May {
   const { who, reads, served, failed, before } = useGround();
   const answer = useQuery({ ...q.may({ project, who }), enabled: served });
-  const byCard = card !== "" && answer.data?.actions?.[action]?.per_card === true;
-  const onCard = useQuery({ ...q.may({ project, card, who }), enabled: served && byCard && reads.includes("may_card") });
-
-  if (before) return before;
-  if (!answer.data) return nothingStands(answer) ? failed : { state: "unknown" };
-  if (!byCard) return decided(answer.data, action);
-  if (!onCard.data) return nothingStands(onCard) ? failed : { state: "unknown" };
-  return decided(onCard.data, action);
+  const perCard = answer.data?.actions?.[action]?.per_card === true;
+  const asked = [...new Set(cards)].filter(Boolean);
+  const onCards = useQueries({ queries: asked.map((card) => ({ ...q.may({ project, card, who }), enabled: served && perCard && reads.includes("may_card") })) });
+  return (card) => {
+    if (before) return before;
+    if (!answer.data) return nothingStands(answer) ? failed : { state: "unknown" };
+    if (!card || !perCard) return decided(answer.data, action);
+    const onCard = onCards[asked.indexOf(card)];
+    if (!onCard?.data) return onCard && nothingStands(onCard) ? failed : { state: "unknown" };
+    return decided(onCard.data, action);
+  };
 }
 
 /** Whether to draw a control that does `action`: only once the server has said that this person may, so
