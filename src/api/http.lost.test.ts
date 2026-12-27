@@ -49,6 +49,9 @@ describe("a read that is never answered", () => {
     ["/api/v1/whoami", 8_000, "8 seconds"],
     ["/api/v1/floor", MINUTE, "a minute"],
     ["/api/v1/board/acme?card=7", 2 * MINUTE, "2 minutes"],
+    // On a card the core reads that card from its tracker first.
+    ["/api/v1/may?project=acme", 30_000, "30 seconds"],
+    ["/api/v1/may?project=acme&card=7", 2 * MINUTE, "2 minutes"],
   ])("is given up: %s after %i ms, and its request ended", async (path, ms, said) => {
     serve(lost);
     const read = follow(get(path));

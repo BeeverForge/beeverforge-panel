@@ -1,0 +1,83 @@
+// THE ONE SOURCE OF PERMISSION (#329, #330): what the server says this person may do, on a project and
+// on a card of it (`/api/v1/may`). A control that changes something asks here and is drawn on "allowed"
+// alone. No role is named and no list of actions is kept in the panel: the core decides, and refuses
+// by its own rule whatever is pressed.
+import { useQuery, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
+import { keys, q } from "./queries";
+import { useScope } from "./scope";
+import type { MayRead, WhoamiRead } from "./types";
+
+export type May =
+  /** `stepUp`: whether the server may ask this person to prove it is them again before it counts; absent
+   *  where nobody said, on a core that does not serve the answer. */
+  | { state: "allowed"; stepUp?: boolean }
+  /** `why` is the server's sentence, and absent where it gave none. */
+  | { state: "refused"; why?: string }
+  /** Not answered: it is being read, or the server said nothing of this action. */
+  | { state: "unknown" }
+  /** Who this is, what the server serves or the answer could not be read. `retry` asks for all three. */
+  | { state: "failed"; retry: () => void };
+
+/** What the core keeps for the product area among its actions, by the gate's own rule
+ *  (`/api/act/product_…`, `app._scope_of_path` at `contract/core-ref`). */
+const PRODUCT_AREA = "product_";
+
+const nothingStands = (state: { data?: unknown; errorUpdateCount: number }) => state.data === undefined && state.errorUpdateCount > 0;
+
+/** Whether a cached read is one the answer is made of. `whoami` is not among them: its failure is said
+ *  by `WhoUnread`. */
+export const isMayRead = (query: Query) => query.queryKey[0] === keys.version[0] || query.queryKey[0] === "may";
+
+/** Such a read that failed and has nothing earlier to stand on. Counted, and not its error alone: asked
+ *  again, a read with no answer goes back to pending and forgets that it failed. */
+export const isMayUnread = (query: Query) => isMayRead(query) && nothingStands(query.state);
+
+/** Asks again who this is, and each read of the answer that failed. The person asks; nothing does on a
+ *  clock. An answer for somebody the page no longer has is left under their key. */
+export const readMayAgain = (client: QueryClient) =>
+  Promise.all([client.refetchQueries({ queryKey: keys.whoami, type: "active" }), client.refetchQueries({ type: "active", predicate: isMayUnread })]);
+
+/** Whom an answer is about: another person, or the same one with other areas or roles, is asked for anew. */
+const whoIs = (me: WhoamiRead | undefined) => (me ? JSON.stringify([me.id, me.scopes, me.roles, me.projects]) : "");
+
+/** Whether the server marks this action as one that changes nothing. */
+export const isRead = (answer: MayRead | undefined, action: string) => answer?.actions?.[action]?.reads === true;
+
+function decided(answer: MayRead, action: string): May {
+  const row = answer.actions?.[action];
+  if (row?.allowed === true) return { state: "allowed", stepUp: row.step_up === true };
+  if (row?.allowed === false) return { state: "refused", ...(row.why ? { why: row.why } : {}) };
+  return { state: "unknown" };
+}
+
+/** Whether this person may do `action`, a name of the core's catalogue, on `project`; with no project,
+ *  one that acts on none. "unknown" and "failed" are never drawn as "allowed".
+ *
+ *  Give `card` for a control on one card. It costs a read of its own, and a call to the tracker, only for
+ *  an action whose answer depends on the card. */
+export function useMay(project: string | undefined, action: string, { card = "" }: { card?: string } = {}): May {
+  const client = useQueryClient();
+  const scope = useScope();
+  const who = whoIs(useQuery(q.whoami()).data);
+  // The core keeps the version read for the floor and refuses it to a credential for the product area
+  // alone, so that one cannot learn that the answer exists and is not asked for it (#247). Once a core
+  // lets it read the version, this condition and the rule below go.
+  const version = useQuery({ ...q.version(), enabled: scope.known && !scope.productOnly });
+  const reads = version.data?.reads ?? [];
+  const served = scope.known && !scope.productOnly && reads.includes("may");
+  const answer = useQuery({ ...q.may({ project, who }), enabled: served });
+  const byCard = card !== "" && answer.data?.actions?.[action]?.per_card === true;
+  const onCard = useQuery({ ...q.may({ project, card, who }), enabled: served && byCard && reads.includes("may_card") });
+
+  const failed: May = { state: "failed", retry: () => void readMayAgain(client) };
+  if (scope.unread) return failed;
+  if (!scope.known) return { state: "unknown" };
+  if (scope.productOnly) return { state: action.startsWith(PRODUCT_AREA) ? "allowed" : "refused" };
+  if (!version.data) return nothingStands(version) ? failed : { state: "unknown" };
+  // An older core: what is pressed is refused there, as it was before the panel could ask.
+  if (!served) return { state: "allowed" };
+  if (!answer.data) return nothingStands(answer) ? failed : { state: "unknown" };
+  if (!byCard) return decided(answer.data, action);
+  if (!onCard.data) return nothingStands(onCard) ? failed : { state: "unknown" };
+  return decided(onCard.data, action);
+}

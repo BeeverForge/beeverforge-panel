@@ -19,6 +19,7 @@ vi.mock("../../api/http", async (original) => ({
     if (url.pathname === "/api/v1/board/acme") {
       return { board: true, card: { ref: "#7", readable: true, title: "Card 7", body: "", state: "open", open: true, comments: [], words: {}, ...server.card } };
     }
+    if (url.pathname === "/api/v1/version") return { version: "1" };
     if (url.pathname === "/api/v1/temporal/jobs") return { connected: true, jobs: [] };
     if (url.pathname.startsWith("/api/v1/preview/")) return { unit: "x", live: false, can_start: false };
     return [];
@@ -43,6 +44,8 @@ async function open(card: Record<string, unknown>) {
     </QueryClientProvider>,
   );
   await screen.findByRole("heading", { name: /^#7 — Card 7$/ });
+  // Drawn with the others, once the server has said that this person may change the board.
+  await screen.findByLabelText("Comment on #7");
 }
 const has = (name: string) => screen.queryByRole("button", { name }) !== null;
 afterEach(cleanup);

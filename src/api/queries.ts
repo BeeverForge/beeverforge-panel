@@ -27,6 +27,7 @@ import type {
   PromoteRead,
   TaskRead,
   TasksRead,
+  VersionRead,
   WhoamiRead,
 } from "./types";
 
@@ -59,7 +60,9 @@ export const keys = {
   vocabulary: ["vocabulary"] as const,
   whoami: ["whoami"] as const,
   actions: ["actions"] as const,
-  may: (project: string) => ["may", project] as const,
+  version: ["version"] as const,
+  // `who` last, so that `["may", project]` still names every answer about a project, its cards' included.
+  may: (project = "", card = "", who = "") => ["may", project, card, who] as const,
   projects: ["projects"] as const,
   engine: ["engine"] as const,
   floor: (project = "") => ["floor", project] as const,
@@ -95,6 +98,8 @@ export const isFloorRead = (key: readonly unknown[]) => FLOOR_KEYS.has(key[0]) |
 const listed = <T>(answer: T[] | { items?: unknown; confined_to?: unknown }): T[] =>
   !Array.isArray(answer) && Array.isArray(answer?.items) && Array.isArray(answer.confined_to) ? (answer.items as T[]) : (answer as T[]);
 
+const isObject = (answer: unknown): answer is Record<string, unknown> => typeof answer === "object" && answer !== null && !Array.isArray(answer);
+
 export const q = {
   // The words change when the deployment does, so one read lasts the visit.
   vocabulary: () =>
@@ -125,8 +130,39 @@ export const q = {
       staleTime: Infinity,
       gcTime: Infinity,
     }),
-  may: (project: string) =>
-    queryOptions({ queryKey: keys.may(project), queryFn: ({ signal }) => get<MayRead>(`/api/v1/may?project=${seg(project)}`, signal), staleTime: 60_000 }),
+  // Which typed reads this core serves (`reads`). It changes when the deployment does, so one read lasts
+  // the visit. A core without the list is an older one; an answer of another shape is a read that failed,
+  // or a proxy's page would read as an old core, and as permission (#330).
+  version: () =>
+    queryOptions({
+      queryKey: keys.version,
+      queryFn: async ({ signal }) => {
+        const answer = await get<unknown>("/api/v1/version", signal);
+        const reads = isObject(answer) ? (answer.reads ?? []) : null;
+        if (!Array.isArray(reads)) throw new Error("the API answered something that is not its version");
+        return answer as VersionRead;
+      },
+      staleTime: Infinity,
+      gcTime: Infinity,
+      retryOnMount: false,
+    }),
+  // What this person may do on a project, or on one card of it; with no project, what acts on none. One
+  // read for every control that asks (`useMay`), under the name of whom it is about (`who`). One that
+  // failed is asked again by the person, not by each control that mounts, as `whoami`'s is.
+  may: ({ project = "", card = "", who = "" }: { project?: string; card?: string; who?: string } = {}) =>
+    queryOptions({
+      queryKey: keys.may(project, card, who),
+      queryFn: async ({ signal }) => {
+        const search = new URLSearchParams();
+        if (project) search.set("project", project);
+        if (card) search.set("card", card);
+        const answer = await get<unknown>(`/api/v1/may${search.size ? `?${search}` : ""}`, signal);
+        if (!isObject(answer) || !isObject(answer.actions)) throw new Error("the API answered something that is not what you may do");
+        return answer as MayRead;
+      },
+      staleTime: 60_000,
+      retryOnMount: false,
+    }),
   projects: () => queryOptions({ queryKey: keys.projects, queryFn: async ({ signal }) => listed(await get<ProjectRow[]>("/api/v1/projects", signal)) }),
   // A read is merged the way a stream frame is: one that could not read the jobs (`jobs: null`)
   // keeps the list the engine last gave, marked as that, instead of emptying the floor (#64).

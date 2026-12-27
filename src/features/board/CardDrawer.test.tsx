@@ -53,6 +53,7 @@ vi.mock("../../api/http", async (original) => ({
       return { board: true, card: { ref: `#${card}`, readable: true, title: `Card ${card}`, body: "", state: "open", open: true, started: server.started, comments: card in server.comments ? server.comments[card] : [], words: {} } };
     }
     if (url.pathname === "/api/v1/whoami") return { id: "t", scopes: server.scopes };
+    if (url.pathname === "/api/v1/version") return { version: "1" };
     if (url.pathname === "/api/v1/inbox") {
       if (!server.inbox) throw new Error("the inbox could not be read");
       return server.inbox;

@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from "react";
 import { type Query, useQueryClient } from "@tanstack/react-query";
 import { isGatewayFailure, Unanswered, type Refusal } from "../api/http";
+import { isMayRead } from "../api/useMay";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { capitalise } from "../ui/text";
@@ -21,7 +22,8 @@ function failing(query: Query): Refusal | Unanswered | null {
 /** The failure of a read nobody answered, given up. */
 const givenUp = ({ state }: Query): Unanswered | null => (state.fetchStatus === "idle" && state.status === "error" && state.error instanceof Unanswered ? state.error : null);
 
-function useFailure<T>(of: (query: Query) => T | null): T | null {
+/** The first thing `of` says of a read somebody on the page is looking at. */
+export function useFailure<T>(of: (query: Query) => T | null): T | null {
   const cache = useQueryClient().getQueryCache();
   return useSyncExternalStore(
     (notify) => cache.subscribe(notify),
@@ -38,7 +40,8 @@ function useFailure<T>(of: (query: Query) => T | null): T | null {
 export function AskingAgain() {
   const client = useQueryClient();
   const failure = useFailure(failing);
-  const lost = useFailure(givenUp);
+  // What a person may do is said by name, with a button of its own (`MayUnread`).
+  const lost = useFailure((query) => (isMayRead(query) ? null : givenUp(query)));
   if (failure instanceof Unanswered) return <Asking>{capitalise(failure.why)}. Asking again.</Asking>;
   if (failure) {
     // A gateway with nothing to say reads as the status alone, not as the status said twice.

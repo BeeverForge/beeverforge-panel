@@ -53,6 +53,11 @@ const READS: { path: RegExp; ms: number; again: number }[] = [
   { path: /^\/api\/act\/(project_board_columns|product_(board|triage))$|^\/api\/v1\/(board|promote|preview)\//, ms: 2 * MINUTE, again: 0 },
 ];
 
+/** What a person may do on ONE CARD, which reads that card from its tracker first (the core gives that
+ *  60 s); on a project it is answered from the core's own records, as any other read. Told by the query,
+ *  because the route is the same. */
+const MAY_ON_A_CARD = /^\/api\/v1\/may\?(.*&)?card=/;
+
 /** The actions whose answer is the work itself, done while the page waits: the tech lead reading a
  *  repository to answer (the core gives it 6 minutes), a proposal's answer (12 minutes: it may draft
  *  cards), a project set up on its host step by step, and a file read and committed into the product (90 s for the
@@ -63,6 +68,7 @@ const LONG_MS = 15 * MINUTE;
 export function limitOf(address: string, method = "GET"): Limit {
   const path = address.split("?", 1)[0]!;
   if (method.toUpperCase() !== "GET" && !READING_ROWS.test(path)) return LONG_ACTIONS.test(path) ? { ...ACTION, ms: LONG_MS } : ACTION;
+  if (MAY_ON_A_CARD.test(address)) return { ms: 2 * MINUTE, again: 0, reads: true };
   const own = READS.find((read) => read.path.test(path));
   return own ? { ms: own.ms, again: own.again, reads: true } : READ;
 }

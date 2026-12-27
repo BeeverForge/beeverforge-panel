@@ -10,7 +10,6 @@ import type { EngineJob } from "../../api/types";
 import { WordsContext } from "../../api/words";
 import { AuthGate } from "../../app/AuthGate";
 import { WORDS } from "../../testing/words";
-import { keys } from "../../api/queries";
 import { Answers } from "./Answers";
 import { usePending } from "./pending";
 
@@ -50,6 +49,7 @@ beforeEach(() => {
     let answer = ok([]);
     if (path === "/api/v1/actions") answer = server.actions;
     else if (path === "/api/v1/whoami") answer = server.whoami;
+    else if (path === "/api/v1/version") answer = ok({ version: "1", reads: ["may", "may_card"] });
     else if (path === "/api/v1/may?project=acme") answer = server.may;
     else if (path === "/api/v1/promote/acme/7") answer = await server.promote();
     else if (path === "/api/temporal/approve/acme/7") {
@@ -81,7 +81,7 @@ const draw = (...issues: string[]) => {
   );
 };
 /** What this person may do has been answered: the dialog says and asks nothing more for it. */
-const mayRead = () => waitFor(() => expect(client.getQueryState(keys.may("acme"))?.status).toBe("success"));
+const mayRead = () => waitFor(() => expect(client.getQueriesData({ queryKey: ["may", "acme"] }).some(([, answer]) => answer)).toBe(true));
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 const open = () => {
   draw();
@@ -205,7 +205,8 @@ describe("a proof that it is you again", () => {
     server.approve = { status: 403, body: { detail: WANTS_PASSWORD } };
     open();
     await fill();
-    await screen.findByText(/prove it is you again/);
+    // Not said beforehand where nobody knows who this is: what they may do is not known either.
+    if (who.status === 200) await screen.findByText(/prove it is you again/);
     expect(screen.queryByLabelText(PROOF)).toBeNull();
     press("Release v1.2.9");
     fireEvent.change(await screen.findByLabelText(PROOF), { target: { value: "s3cret" } });

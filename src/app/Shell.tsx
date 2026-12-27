@@ -24,6 +24,7 @@ import { AlsoCauses, CensusStrip, Command, commandBeside, FactoryCauses, Meta, M
 const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ default: m.CommandPalette })));
 import type { FloorRead } from "../api/types";
 import { AskingAgain } from "./AskingAgain";
+import { MayUnread } from "./MayUnread";
 import { useLandingFocus, usePageTitle } from "./arrival";
 import { Narration } from "./Narration";
 import { dockReadsProducts, fillsTheScreen, isBoardAddress, isProductAddress, sessionChanged, isProductRoom, productDockOffered, roomLine } from "./lines";
@@ -209,6 +210,7 @@ export function Shell() {
           </div>
         )}
         <AskingAgain />
+        <MayUnread frame />
         <main id="main" className={s.main} aria-busy={(!scope.known && !scope.unread) || undefined}>
           {/* NO PAGE BEFORE THE SERVER SAYS WHO THIS IS: a page opened first asks for what it shows,
               and for a product credential on the floor's address that was a column of 403s before

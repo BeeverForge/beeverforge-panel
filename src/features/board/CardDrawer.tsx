@@ -7,6 +7,7 @@ import { noAnswer } from "../../api/http";
 import { q } from "../../api/queries";
 import type { BoardCard } from "../../api/types";
 import { useScope } from "../../api/scope";
+import { MayUnread } from "../../app/MayUnread";
 import { WhoUnread } from "../../app/WhoUnread";
 import { ago, exactly, useNow } from "../../live/clock";
 import { Dialog, DialogActions } from "../../ui/Dialog";
@@ -104,6 +105,7 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={c?.title ? `#${ref} — ${c.title}` : `#${ref}`} tools={<AskTheProduct about={`#${ref}`} />}>
       <WhoUnread so="so this card is read only, and what the floor knows of it is not asked for, until it is read again." />
+      <MayUnread />
       <RereadNote read={read} what="card" />
       {read.isPending ? (
         <div className={s.drawerBody}>
@@ -141,7 +143,10 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
             {c.started && floor && <EngineLink href={run?.temporal_url} hint={engine.data?.ui_hint} read={engineReadOf(engine)} what={`run #${ref}`} label="Engine" iconAfter size={12} className={s.engineChip} offClassName={s.engineOff} />}
           </div>
 
-          {readOnly && <ParkedStop project={project} cardRef={ref} />}
+          {/* For whoever is not shown the floor, where a stop is said and answered. Not for everybody the
+              board is read only for: that is anybody while what they may do is being read, and each
+              ask lists the product's cards again. */}
+          {!floor && <ParkedStop project={project} cardRef={ref} />}
 
           {areas && (
             <p className={s.areas} data-part="areas">

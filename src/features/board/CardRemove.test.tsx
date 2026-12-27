@@ -20,6 +20,7 @@ vi.mock("../../api/http", async (original) => ({
     if (url.pathname === "/api/v1/board/acme") {
       return { board: true, card: { ref: "#7", readable: true, title: "Card 7", body: "", state: "open", open: true, started: false, removes: true, comments: [], words: {} } };
     }
+    if (url.pathname === "/api/v1/version") return { version: "1" };
     if (url.pathname === "/api/v1/temporal/jobs") return { connected: true, jobs: [] };
     if (url.pathname.startsWith("/api/v1/preview/")) return { unit: "x", live: false, can_start: false };
     return [];

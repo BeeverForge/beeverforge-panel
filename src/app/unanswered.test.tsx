@@ -27,6 +27,8 @@ import { SentFiles } from "../features/product/SentFiles";
 import { WORDS } from "../testing/words";
 import { useToasts } from "../ui/toast";
 import { AskingAgain } from "./AskingAgain";
+import { MayUnread } from "./MayUnread";
+import { useMay } from "../api/useMay";
 import { queryClient } from "./queryClient";
 
 vi.mock("../live/productSocket", () => ({
@@ -154,6 +156,32 @@ describe("a read nobody answers", () => {
     await pass(1_000);
     expect(times("POST /api/act/product_status")).toBe(2);
     expect(part()).toBe("read");
+  });
+
+  // What a person may do is said by its own name, with its own button (#330): once, and not as "a part
+  // of this page" beside it.
+  it("is said once where it is what a person may do", async () => {
+    answers["GET /api/v1/whoami"] = json({ id: "ana", scopes: null });
+    answers["GET /api/v1/version"] = json({ version: "1", reads: ["may"] });
+    answers["GET /api/v1/may"] = lost;
+    const Create = () => <p data-testid="part">{useMay("acme", "card_create").state}</p>;
+    open(
+      <>
+        <MayUnread frame />
+        <Create />
+      </>,
+    );
+    await pass(61_000);
+    expect(times("GET /api/v1/may")).toBe(2);
+    expect(part()).toBe("failed");
+    expect(screen.getAllByRole("status").map((s) => s.textContent)).toEqual([
+      "What you may do could not be read (the API did not answer in 30 seconds: check that the deployment is running), so what depends on it is not offered until it is read again.Read what you may do again",
+    ]);
+    answers["GET /api/v1/may"] = json({ project: "acme", actions: { card_create: { allowed: true } } });
+    fireEvent.click(screen.getByRole("button", { name: "Read what you may do again" }));
+    await pass(10);
+    expect(part()).toBe("allowed");
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("is dropped in silence when the page that asked is left", async () => {
