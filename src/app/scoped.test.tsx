@@ -479,10 +479,16 @@ describe("what a person may do on a line", () => {
     expect(screen.queryByText(SAID)).toBeNull();
   });
 
-  it("is not asked by a page with no control that needs it: the floor, whose lines are many, asks for none", async () => {
+  it("is asked once for each line of the floor, whose switch is one line's, and not at all by a page with no control that needs it", async () => {
+    const reads = () => asked.filter((a) => a === "/api/v1/version" || a.startsWith("/api/v1/may"));
     await open("/");
-    await settled((a) => a === "/api/v1/projects");
-    expect(asked.filter((a) => a === "/api/v1/version" || a.startsWith("/api/v1/may"))).toEqual([]);
+    await settled((a) => a === MAY);
+    expect(reads().sort()).toEqual([MAY, "/api/v1/may?project=ceres", "/api/v1/version"]);
+    cleanup();
+    asked.length = 0;
+    await open("/logs");
+    await settled((a) => a === "/api/v1/jobs");
+    expect(reads()).toEqual([]);
   });
 
   it("leaves a person of the floor who may change nothing a board to read, and says nothing failed", async () => {

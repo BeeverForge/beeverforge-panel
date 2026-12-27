@@ -1,6 +1,7 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import s from "./ui.module.css";
 import { Icon, type IconName } from "./Icon";
+import { useReason } from "./useReason";
 
 type Tier = "primary" | "plain" | "quiet";
 
@@ -9,14 +10,20 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: "sm" | "md";
   icon?: IconName;
   busy?: boolean;
+  /** Why this person may not use it, in the server's words (#332). For a button whose absence would mislead:
+   *  it stays in its place and in the tab order, does nothing, and says this. Any other is not drawn. */
+  refused?: string;
   children?: ReactNode;
 }
 
 /** Three tiers, never more: primary decides, plain redirects, quiet ends or dismisses. */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { tier = "plain", size = "md", icon, busy, className, children, disabled, ...rest },
+  { tier = "plain", size = "md", icon, busy, refused, className, children, disabled, ...rest },
   ref,
 ) {
+  const reason = useReason(refused);
+  // None of what it would do, a menu it would open on the press included, and no title over its reason.
+  const does = refused === undefined ? rest : Object.fromEntries(Object.entries(rest).filter(([name]) => !/^(on[A-Z]|title$)/.test(name)));
   const cls = [
     s.btn,
     tier === "primary" && s.primary,
@@ -29,10 +36,13 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     .filter(Boolean)
     .join(" ");
   return (
-    <button ref={ref} type="button" className={cls} disabled={disabled || busy} aria-busy={busy || undefined} {...rest}>
-      {busy ? <span className={s.spinner} aria-hidden="true" /> : icon ? <Icon name={icon} size={14} /> : null}
-      {children}
-    </button>
+    <>
+      <button ref={ref} type="button" className={cls} disabled={refused === undefined && (disabled || busy)} aria-busy={busy || undefined} {...does} {...reason.props}>
+        {busy ? <span className={s.spinner} aria-hidden="true" /> : icon ? <Icon name={icon} size={14} /> : null}
+        {children}
+      </button>
+      {reason.said}
+    </>
   );
 });
 

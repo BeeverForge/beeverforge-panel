@@ -24,6 +24,10 @@ const server = vi.hoisted(() => ({
   build: null as Record<string, unknown> | null,
   floorFails: false,
   scopes: null as string[] | null,
+  /** What may be done on a line (`/api/v1/may`); a line it does not name could not be read. */
+  may: {} as Record<string, Record<string, unknown>>,
+  /** What was sent. */
+  sent: [] as string[],
   /** Every read asked, in order. */
   asked: [] as string[],
 }));
@@ -34,8 +38,15 @@ vi.mock("../api/http", async (original) => {
   const http = await original<typeof import("../api/http")>();
   return {
     ...http,
+    post: async (path: string) => (server.sent.push(path), { ok: true, message: "" }),
     get: async (path: string) => {
       server.asked.push(path);
+      if (path === "/api/v1/version") return { version: "1", reads: ["may"] };
+      if (path.startsWith("/api/v1/may?project=")) {
+        const project = path.split("=")[1]!;
+        if (!server.may[project]) throw new http.Refusal(500, { detail: "the grants could not be read" });
+        return { project, card: null, roles: [], actions: server.may[project] };
+      }
       if (path === "/api/v1/whoami") return { id: "tester", scopes: server.scopes, logout: null };
       // As the core's gate answers a product credential the floor's routes (`app._scope_of_path`).
       const productOnly = server.scopes?.includes("product") && !server.scopes.includes("floor");
@@ -92,6 +103,8 @@ beforeEach(() => {
   };
   Element.prototype.scrollIntoView = () => {};
   server.asked = [];
+  server.sent = [];
+  server.may = {};
   server.floor = ARMED;
   server.budget = { summary: { state: "not_reported", kind: "local" }, rows: [] };
   server.build = { agree: true, stamp: "abc123", others: {} };
@@ -184,6 +197,38 @@ describe("the floor's verdict, beside its sentence", () => {
     expect([tone("Stopped"), tone("Needs you"), tone("Working")]).toEqual(["alarm", "alarm", "run"]);
     // The server's count of what it left out comes after the lines, and counts causes of every kind.
     expect(lines.compareDocumentPosition(within(frame()).getByText("and 2 more")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+// BeeverForge/beeverforge-panel#332. The server names the lines a press would turn on; who may press is its answer too.
+describe("the buttons that turn a stopped line on", () => {
+  const TURN_ON = { allowed: true };
+  const turnOn = (name: string) => within(frame()).queryByRole("button", { name });
+
+  beforeEach(() => {
+    server.floor = {
+      ...ARMED,
+      word: "Stopped",
+      level: "err",
+      clause: "no line here takes a card",
+      actions: ["acme", "borea", "cedar"].map((project) => ({ key: "enable", project, label: `Turn ${project} on` })),
+    };
+  });
+
+  it("are drawn for the lines this person may turn on, and for no other", async () => {
+    server.may = { acme: { enable: TURN_ON }, borea: { enable: { allowed: false, why: "not yours" } }, cedar: { scan: TURN_ON } };
+    open("/");
+    await waitFor(() => expect(turnOn("Turn acme on")).toBeTruthy());
+    expect([turnOn("Turn borea on"), turnOn("Turn cedar on")]).toEqual([null, null]);
+    act(() => turnOn("Turn acme on")!.click());
+    await waitFor(() => expect(server.sent).toEqual(["/api/projects/acme/enabled"]));
+  });
+
+  it("are not drawn on a guess, which is said once above the page", async () => {
+    open("/");
+    expect(await screen.findByText(/^What you may do could not be read/)).toBeTruthy();
+    expect(within(frame()).getByRole("heading").textContent).toContain("no line here takes a card");
+    expect(within(frame()).queryByRole("button", { name: /^Turn/ })).toBeNull();
   });
 });
 
