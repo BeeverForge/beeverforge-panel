@@ -2,7 +2,7 @@
 // BeeverForge/beeverforge-panel#247. The page opens only once the server has said who this is, and
 // the browser would wait minutes on a request lost on its way: on Windows CI a `whoami` was never
 // answered and the page sat on its skeleton. The read is given up and asked again, and a `whoami`
-// that never answers ends as one that failed, which opens the page as unscoped. These run the
+// that never answers ends as one that failed, which the page says (#456). These run the
 // panel's own request and retry rules over a `fetch` that does not answer.
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen } from "@testing-library/react";
@@ -28,7 +28,7 @@ function serve(...answers: Answer[]) {
 
 function Probe() {
   const scope = useScope();
-  return <p data-testid="scope">{scope.known ? (scope.productOnly ? "product" : "unscoped") : "unknown"}</p>;
+  return <p data-testid="scope">{scope.unread ? `unread, floor ${scope.floor}` : scope.known ? (scope.productOnly ? "product" : "unscoped") : "unknown"}</p>;
 }
 
 const open = () =>
@@ -66,7 +66,7 @@ describe("a whoami that gets no answer", () => {
     expect(shown()).toBe("product");
   });
 
-  it("ends as a read that failed, so the page opens, after its last try", async () => {
+  it("ends as a read that failed, which is no credential, after its last try, and stays so while it is asked again", async () => {
     serve(lost);
     open();
     // three tries of the limit each, with the panel's two retry delays between them
@@ -74,6 +74,22 @@ describe("a whoami that gets no answer", () => {
     expect(shown()).toBe("unknown");
     await pass(20);
     expect(sent).toHaveLength(3);
-    expect(shown()).toBe("unscoped");
+    expect(shown()).toBe("unread, floor false");
+    // Asked again, the query is pending with no error: that it failed is remembered, until an answer.
+    act(() => void queryClient.refetchQueries({ queryKey: ["whoami"] }));
+    await pass(WAITED_FOR_MS - 1);
+    expect(sent).toHaveLength(4);
+    expect(queryClient.getQueryState(["whoami"])?.status).toBe("pending");
+    expect(shown()).toBe("unread, floor false");
+  });
+
+  it("follows the answer that comes after the failure", async () => {
+    serve(lost, lost, lost, product);
+    open();
+    await pass(3 * WAITED_FOR_MS + 800 + 1600 + 20);
+    expect(shown()).toBe("unread, floor false");
+    act(() => void queryClient.refetchQueries({ queryKey: ["whoami"] }));
+    await pass(20);
+    expect(shown()).toBe("product");
   });
 });

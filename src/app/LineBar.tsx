@@ -24,8 +24,12 @@ export function LineBar({ line, path, productOnly }: { line: string; path: strin
   // neither the floor nor its list is asked for it, nor before the credential is known (#247).
   const asked = scope.floor;
   const floor = useFloor("", asked);
+  // Who this is could not be read (#456): the board, which a floor and a product credential both read,
+  // and the page the address names. The others are neither offered nor refused on a guess; the page says why.
   const offered = LINE_PAGES.filter((p) =>
-    isProductPage(p.page)
+    scope.unread
+      ? p.page === "board" || p.page === page
+      : isProductPage(p.page)
       ? !scope.noProduct && (productOnly || isProductPage(page) || mayHaveProduct(line, products.names))
       : !productOnly || p.page === "board",
   );
@@ -110,6 +114,13 @@ function Lines({ current, page, productOnly, close }: { current: string; page: L
   const floor = useFloor("", asked);
   const read = productOnly ? products.read : projects;
   const names = productOnly ? products.names : projects.data?.map((p) => p.name ?? "").filter(Boolean);
+  if (scope.unread) {
+    return (
+      <div className={s.unread}>
+        <Note tone="alarm">The lines are not asked for - who you are could not be read.</Note>
+      </div>
+    );
+  }
   if (!names) {
     return read.isError ? (
       <div className={s.unread}>

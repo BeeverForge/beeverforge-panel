@@ -44,6 +44,8 @@ const server = {
   products: ["borea"],
   /** Held until a test lets `whoami` answer. */
   whoami: null as Promise<void> | null,
+  /** What the server answers instead of who this is, while it cannot say. */
+  whoamiFails: "",
   /** The read of card 7's preview, or "fail" for one the server could not answer. */
   preview: {} as Record<string, unknown> | "fail",
 };
@@ -108,6 +110,7 @@ async function answer(address: string, init?: RequestInit): Promise<Response> {
   const path = url.pathname;
   if (path === "/api/v1/whoami") {
     await server.whoami;
+    if (server.whoamiFails) return json({ detail: server.whoamiFails }, 500);
     return json({ id: "ana", display: "Ana", scopes: server.scopes, logout: null });
   }
   // The core's answer to a route outside this credential's areas.
@@ -170,6 +173,7 @@ beforeEach(() => {
   server.scopes = ["product"];
   server.products = ["borea"];
   server.whoami = null;
+  server.whoamiFails = "";
   server.preview = {};
   left.length = 0;
   localStorage.clear();
@@ -307,6 +311,128 @@ describe("a credential that may read the floor", () => {
     expect(floorAsked()).toEqual([]);
     // Kept, so not asked again.
     expect(asked.filter((a) => a.startsWith("/api/v1/board/"))).toEqual([]);
+  });
+});
+
+// BeeverForge/beeverforge-panel#456. A `whoami` that could not be read is no credential: nothing of the
+// floor or of the product area is asked or offered on a guess, the page says so once with the board's
+// way to ask again, and what is on screen stays while it is asked.
+describe("a credential that could not be read", () => {
+  const LOCKED = "the credential store is locked";
+  const said = () => screen.findAllByText(new RegExp(`^Who you are could not be read \\(${LOCKED}\\)`), undefined, { timeout: 5000 });
+  const again = () => screen.getByRole("button", { name: "Read who you are again" });
+  const pages = () => within(within(screen.getAllByRole("banner")[0]!).getByRole("navigation", { name: "Pages of borea" })).getAllByRole("link").map((a) => a.textContent);
+
+  beforeEach(() => {
+    server.whoamiFails = LOCKED;
+    server.scopes = ["floor", "product"];
+  });
+
+  it.each(["/", "/logs", "/costs", "/p/borea", "/p/borea/logs", "/p/borea/product", "/p/borea/product/requirements", "/product", "/p/borea/card/7", "/p/borea/preview/7", "/p/borea/pr/12"])("at %s says so once, and asks nothing else", async (address) => {
+    const router = await open(address);
+    expect(await said()).toHaveLength(1);
+    expect(again()).toBeTruthy();
+    await act(() => new Promise((r) => setTimeout(r, 80)));
+    expect(asked).toEqual(["/api/v1/whoami"]);
+    expect(router.state.location.pathname).toBe(address);
+    expect(headerState()).toBeNull();
+    expect(screen.getByRole("main").getAttribute("aria-busy")).toBeNull();
+    expect(screen.queryByText("Floor")).toBeNull();
+  });
+
+  it.each([
+    ["/p/borea/board", "/api/v1/board/borea"],
+    ["/p/borea/board?card=7", "/api/v1/board/borea?card=7"],
+    ["/p/borea/board?pr=12", "/api/v1/board/borea"],
+  ])("at %s draws the board, says so once, and asks nothing of the floor", async (address, until) => {
+    await open(address);
+    await settled((a) => a === until);
+    expect(await said()).toHaveLength(1);
+    expect(floorAsked()).toEqual([]);
+    expect(screen.queryByRole("button", { name: "New card" })).toBeNull();
+  });
+
+  it("offers the board and the page the address names in the top bar, and says why the lines are not listed", async () => {
+    await open("/p/borea/logs");
+    await said();
+    expect(pages()).toEqual(["Board", "Logs"]);
+    fireEvent.click(screen.getByRole("button", { name: /^borea . choose another line$/ }));
+    expect(await screen.findByText("The lines are not asked for - who you are could not be read.")).toBeTruthy();
+    expect(asked).toEqual(["/api/v1/whoami"]);
+  });
+
+  it("offers in the find box neither the floor nor a product, only to ask again", async () => {
+    await open("/p/borea/logs");
+    await said();
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const box = await screen.findByPlaceholderText(/Find a card/, undefined, { timeout: 5000 });
+    expect(screen.getAllByRole("option").map((o) => o.textContent?.trim())).toEqual(["Read who you are again"]);
+    fireEvent.change(box, { target: { value: "borea" } });
+    expect(await screen.findByText("Nothing is looked for: who you are could not be read.")).toBeTruthy();
+    fireEvent.change(box, { target: { value: "" } });
+    expect(asked).toEqual(["/api/v1/whoami"]);
+    server.whoamiFails = "";
+    fireEvent.click(await screen.findByRole("option", { name: "Read who you are again" }));
+    await settled((a) => a === "/api/v1/projects");
+    expect(screen.queryByText(/Who you are could not be read/)).toBeNull();
+  });
+
+  it.each([
+    ["/p/borea/logs", false],
+    ["/p/borea/board", true],
+  ])("keeps %s on screen, its button busy, while it is asked again, and says so still when that fails", async (address, board) => {
+    await open(address);
+    await said();
+    const region = board ? await screen.findByRole("region", { name: /^Ready for Work/ }, { timeout: 5000 }) : null;
+    const line = (await said())[0]!;
+    let release = () => {};
+    server.whoami = new Promise((r) => (release = r));
+    fireEvent.click(again());
+    await waitFor(() => expect(client.getQueryState(["whoami"])?.status).toBe("pending"));
+    await waitFor(() => expect(again().getAttribute("aria-busy")).toBe("true"));
+    expect(line.isConnected && line.textContent!.includes(LOCKED), "the sentence went away while whoami was asked again").toBe(true);
+    expect(screen.getByRole("main").getAttribute("aria-busy")).toBeNull();
+    if (region) expect(region.isConnected, "the board was taken away while whoami was asked again").toBe(true);
+    release();
+    await waitFor(() => expect(again().getAttribute("aria-busy")).not.toBe("true"));
+    expect(line.isConnected).toBe(true);
+    expect(floorAsked()).toEqual([]);
+  });
+
+  it("opens the page and both streams once it answers, as for any floor credential", async () => {
+    await open("/p/borea/logs");
+    await said();
+    server.whoamiFails = "";
+    fireEvent.click(again());
+    await settled((a) => a === "/api/v1/projects");
+    expect(screen.queryByText(/Who you are could not be read/)).toBeNull();
+    expect([Source.all.length, Socket.all.length]).toEqual([1, 1]);
+    expect(pages()).toHaveLength(6);
+  });
+
+  it.each([
+    [["floor", "product"], "/p/borea/board"],
+    [["product"], "/p/borea/product"],
+  ])("a card's link waits for the answer, and for %j lands where it always did", async (scopes, path) => {
+    const router = await open("/p/borea/card/7");
+    await said();
+    server.whoamiFails = "";
+    server.scopes = scopes;
+    fireEvent.click(again());
+    await waitFor(() => expect(router.state.location.pathname).toBe(path), { timeout: 5000 });
+    expect(router.state.location.search).toEqual({ card: "7" });
+  });
+
+  it("is not said while an earlier answer stands", async () => {
+    server.whoamiFails = "";
+    await open("/p/borea/board");
+    await settled((a) => a === "/api/v1/projects");
+    server.whoamiFails = LOCKED;
+    await act(() => client.invalidateQueries({ queryKey: ["whoami"] }));
+    expect(client.getQueryState(["whoami"])?.status).toBe("error");
+    expect(screen.queryByText(/Who you are could not be read/)).toBeNull();
+    expect(headerState()).toBeTruthy();
+    expect(Socket.all.map((x) => x.closed)).toEqual([false]);
   });
 });
 

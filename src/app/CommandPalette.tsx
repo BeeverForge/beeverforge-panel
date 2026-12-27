@@ -1,11 +1,11 @@
 // Find anything by typing: a line, any page of a line, a card on any board, or something to do.
 import { Command } from "cmdk";
 import * as D from "@radix-ui/react-dialog";
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { rememberOpener, restoreFocus, type Opener } from "../ui/returnFocus";
-import { q } from "../api/queries";
+import { keys, q } from "../api/queries";
 import { useScope } from "../api/scope";
 import { scanOffered, useJobsRead } from "../live/jobsRead";
 import { useProjects } from "../live/useLiveQueries";
@@ -18,6 +18,7 @@ import s from "./palette.module.css";
 
 export function CommandPalette({ open, onOpenChange, productOnly }: { open: boolean; onOpenChange: (o: boolean) => void; productOnly: boolean }) {
   const navigate = useNavigate();
+  const client = useQueryClient();
   // The lines and the jobs are the floor's: a product credential is offered its products alone,
   // and neither is asked for it (#247).
   const scope = useScope();
@@ -71,8 +72,20 @@ export function CommandPalette({ open, onOpenChange, productOnly }: { open: bool
               <Command.Input className={s.input} placeholder="Find a card, a project or an action…" value={term} onValueChange={setTerm} />
             </div>
             <Command.List className={s.list}>
-              <Command.Empty className={s.empty}>Nothing matches. Card numbers work too: try “#3”.</Command.Empty>
-              {!productOnly && (
+              <Command.Empty className={s.empty}>{scope.unread ? "Nothing is looked for: who you are could not be read." : 'Nothing matches. Card numbers work too: try “#3”.'}</Command.Empty>
+              {/* Neither the floor nor the products are offered on a guess (#456): only the way to ask again, which the page behind shows being asked. */}
+              {scope.unread && (
+                <Command.Item
+                  className={s.item}
+                  onSelect={() => {
+                    change(false);
+                    void client.refetchQueries({ queryKey: keys.whoami });
+                  }}
+                >
+                  <Icon name="refresh" size={14} /> Read who you are again
+                </Command.Item>
+              )}
+              {!productOnly && !scope.unread && (
                 <Command.Group heading="Pages" className={s.group}>
                   <Command.Item className={s.item} onSelect={() => go("/")}>
                     <Icon name="board" size={14} /> The floor
