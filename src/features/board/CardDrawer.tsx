@@ -22,6 +22,7 @@ import { CardForm } from "./CardForm";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
 import { Evidence } from "../answer/Evidence";
 import { DecisionFacts } from "../answer/DecisionFacts";
+import { GateFacts } from "../answer/GateFacts";
 import { ParkedStop } from "./ParkedStop";
 import { Preview } from "./Preview";
 import { previewUnit } from "./previewUnit";
@@ -166,6 +167,7 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
               <p className={s.sub}>{questionOf(needKind, need, waitingJob)}</p>
               <Evidence need={need} job={waitingJob} />
               {needKind === "decision" && <DecisionFacts need={need} job={waitingJob} />}
+              <GateFacts project={project} issue={ref} need={need} job={waitingJob} atMerge={needKind === "merge"} onCard />
               <Answers project={project} issue={ref} kind={needKind} need={need} job={waitingJob} />
             </div>
           )}

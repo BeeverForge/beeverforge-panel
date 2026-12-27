@@ -6,13 +6,16 @@
 // back. Each comment shows who wrote it, a bot marked as one, exactly when, and its line breaks.
 // The board and its drawer are the real ones; the server is a stand-in.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Refusal } from "../../api/http";
 import type { CardComment } from "../../api/types";
 import { WordsContext } from "../../api/words";
 import { WORDS } from "../../testing/words";
 import { ENGINE_LINK_UNREAD } from "../../ui/EngineLink";
+import { useToasts } from "../../ui/toast";
+import { useGateRuns } from "../answer/gateRun";
 import { BoardPage } from "./BoardPage";
 
 const server = vi.hoisted(() => ({
@@ -34,6 +37,9 @@ const server = vi.hoisted(() => ({
   /** The engine's jobs, given at once unless a test holds them back or fails them. */
   engine: null as null | (() => Promise<unknown>),
   started: false,
+  /** What the server refuses an answer at a merge gate with. */
+  refuseGate: null as Error | null,
+  preview: {} as Record<string, unknown>,
 }));
 
 import { usePending } from "../answer/pending";
@@ -52,14 +58,14 @@ vi.mock("../../api/http", async (original) => ({
       return server.inbox;
     }
     if (url.pathname === "/api/v1/temporal/jobs") return server.engine ? server.engine() : { connected: true, jobs: server.jobs };
-    if (url.pathname.startsWith("/api/v1/preview/")) return { unit: "x", live: false, can_start: false };
+    if (url.pathname.startsWith("/api/v1/preview/")) return { unit: "x", live: false, can_start: false, ...server.preview };
     return [];
   },
 }));
 vi.mock("../../api/actions", () => ({
   answerGate: (project: string, issue: string, answer: string) => {
     server.acts.push({ name: answer, params: { project, issue } });
-    return Promise.resolve({ ok: true, message: "" });
+    return server.refuseGate ? Promise.reject(server.refuseGate) : Promise.resolve({ ok: true, message: "" });
   },
   act: (name: string, params: { issue: string; message: string; [k: string]: unknown }) => {
     server.acts.push({ name, params });
@@ -122,6 +128,9 @@ beforeEach(() => {
   server.parked = {};
   server.engine = null;
   server.started = false;
+  server.refuseGate = null;
+  server.preview = {};
+  useGateRuns.setState({ byJob: {} });
   usePending.setState({ byJob: {} });
   ({ rerender } = render(page()));
 });
@@ -326,6 +335,39 @@ describe("a card's waiting job is answered from its drawer", () => {
     await client.refetchQueries();
     await waitFor(() => expect(screen.queryByRole("button", { name: "Adjust…" })).toBeNull());
     expect(screen.getByRole("button", { name: /Retry from the top/ })).toBeTruthy();
+  });
+
+  // The drawer offers Merge, so it says what every other place that does says beside it (#65), and keeps
+  // the server's refusal once its toast has gone (#466).
+  it("shows what the review found and who accepted beside Merge, and leaves the preview to its own section", async () => {
+    server.inbox = [
+      {
+        ...item("acme", "7"),
+        pr_url: "https://forge.test/pr/7",
+        review: { word: "Changes requested", clause: "one criterion is not met", level: "alarm", points: ["The total is rounded twice."] },
+        accepted: { said: "Ana accepted an earlier version of this change.", current: false },
+      },
+    ];
+    server.preview = { live: true };
+    await openCard("7");
+    await screen.findByRole("button", { name: "Merge" });
+    expect(screen.getByText("Changes requested").parentElement!.textContent).toContain("one criterion is not met");
+    expect(within(screen.getByRole("list", { name: "What the review found" })).getByText("The total is rounded twice.")).toBeTruthy();
+    expect(screen.getByText("Ana accepted an earlier version of this change.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /^Open the pull request/ }).getAttribute("href")).toBe("https://forge.test/pr/7");
+    expect(screen.getByRole("heading", { name: "Preview" })).toBeTruthy();
+    expect(screen.queryByText(/open it from the card/), "a way from the card to the card").toBeNull();
+  });
+
+  it("keeps the server's refusal of an answer beside the buttons, however long ago its toast left", async () => {
+    server.inbox = [item("acme", "7")];
+    server.refuseGate = new Refusal(403, { detail: "You may not merge on acme." });
+    await openCard("7");
+    fireEvent.click(await screen.findByRole("button", { name: "Merge" }));
+    const kept = await screen.findByText(/^Merge was refused at .* You may not merge on acme\.$/);
+    useToasts.setState({ toasts: [] });
+    expect(screen.getByRole("dialog").contains(kept)).toBe(true);
+    expect(await screen.findByRole("button", { name: "Merge" })).toBeTruthy();
   });
 
   it("shows no answer for a card that has no item in the inbox", async () => {
