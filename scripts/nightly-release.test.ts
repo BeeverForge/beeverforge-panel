@@ -672,6 +672,18 @@ describe("waiting for the checks", () => {
     expect(lines().filter((line) => line.startsWith("gh run rerun"))).toHaveLength(1);
   });
 
+  // #311: the BVL reviews once `check` has passed, and while it is red its own check stays queued,
+  // with no verdict. So the rerun that turns `check` green is what gets the change reviewed, and no
+  // answer given on the red attempt is left to stop the night.
+  it("merges what the rerun turned green, with the review waiting while `check` was red", () => {
+    const waiting = reviewed(null);
+    const red = [...everything(), ran("check", 20, "failure", "2026-07-10T01:30:00Z"), { ...waiting, status: "queued" }];
+    const green = [...everything(), ran("check", 21, "success", "2026-07-10T02:10:00Z")];
+    const { run, lines } = answers(red, [...green, { ...waiting, status: "queued" }], [...green, reviewed("success", "2026-07-10T02:20:00Z", 91)]);
+    waitGreen(7, "abc", { repo: REPO, run, ...timing([]) });
+    expect(lines().filter((line) => line.startsWith("gh run rerun"))).toEqual([`gh run rerun 2000 --repo ${REPO} --failed`]);
+  });
+
   it("stops at its deadline, naming what it still waited for", () => {
     const { run } = answers(everything());
     expect(() => waitGreen(7, "abc", { repo: REPO, run, ...timing([]) })).toThrow(/within 100 seconds; still waited for: BVL review/);
