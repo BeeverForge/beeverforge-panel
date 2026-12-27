@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineJob } from "../../api/types";
 import { WordsContext } from "../../api/words";
 import { keys } from "../../api/queries";
+import { mayDoAll } from "../../testing/may";
 import { WORDS } from "../../testing/words";
 import { ENGINE_LINK_UNREAD, ENGINE_LINK_UNREADABLE } from "../../ui/EngineLink";
 import { useGateRuns } from "../answer/gateRun";
@@ -85,7 +86,7 @@ function open() {
   const line = createRoute({ getParentRoute: () => root, path: "/p/$project", component: LinePage });
   const log = createRoute({ getParentRoute: () => root, path: "/p/$project/logs/$issue", component: () => <p>the log of the run</p> });
   const router = createRouter({ routeTree: root.addChildren([line, log]), history: createMemoryHistory({ initialEntries: ["/p/acme"] }) });
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   render(
     <QueryClientProvider client={client}>
       <WordsContext.Provider value={WORDS}>

@@ -7,7 +7,7 @@ import type { Approval } from "../../api/actions";
 import type { DecisionOption, EngineJob, InboxItem } from "../../api/types";
 import { Refusal as Refused } from "../../api/http";
 import { q } from "../../api/queries";
-import { useMay } from "../../api/useMay";
+import { useMay, type May } from "../../api/useMay";
 import { useWords } from "../../api/words";
 import { cameTo } from "../../app/notDone";
 import { SIGN_IN, signInAt, stepUpAt } from "../../app/signIn";
@@ -88,6 +88,37 @@ function ConfirmInline({ label, confirm, note, title, onConfirm, disabled }: { l
   );
 }
 
+interface Asked {
+  project: string;
+  issue: string;
+}
+
+/** An answer, for whoever the server says may give it: `action` is the row it runs. While that is being
+ *  read, could not be read (the page says so once, `MayUnread`) or is a no, nothing is drawn (#333). */
+function IfMay({ project, issue, action, children }: Asked & { action: string; children: React.ReactNode }) {
+  return useMay(project, action, { card: issue }).state === "allowed" ? children : null;
+}
+
+/** The release, for whoever may ask for it. The core's answer is about the person signed in. Where nobody
+ *  is, it is a no, and the core still takes an approver's own login and password with the release
+ *  (`_old_way_approval` in `actions/__init__.py`, at `contract/core-ref`). So where nobody is signed in,
+ *  the dialog is offered for as long as it leads somewhere: to a sign-in this deployment has, or to that
+ *  login, while the catalogue lists the two. A catalogue that could not be read is the dialog's to say,
+ *  and it offers no form for one. `asked` keeps that read for a card that waits for a release. */
+function useRelease({ project, issue }: Asked, asked: boolean): May {
+  const may = useMay(project, "approve_prod", { card: issue });
+  const me = useQuery(q.whoami()).data;
+  const nobody = may.state === "refused" && me?.known === false;
+  const catalogue = useQuery({ ...q.actions(), enabled: asked && nobody && !me?.logout });
+  if (!nobody) return may;
+  // Counted, and not its error alone: the dialog asks again as it opens, and the read forgets that it failed.
+  if (me?.logout || (!catalogue.data && catalogue.errorUpdateCount > 0)) return { state: "allowed" };
+  if (!catalogue.data) return { state: "unknown" };
+  const row = catalogue.data.find((r) => r.name === "approve_prod");
+  const takes = [...(row?.required ?? []), ...(row?.optional ?? [])];
+  return LOGIN.every((p) => takes.includes(p)) ? { state: "allowed" } : may;
+}
+
 interface Props {
   project: string;
   issue: string;
@@ -108,29 +139,43 @@ export function Answers({ project, issue, kind, need, job, onPlate, compact }: P
   const uid = useId();
   const [dialog, setDialog] = useState<null | "adjust" | "approve" | "stop">(null);
   const [kept, setKept] = useState<KeptRelease | null>(null);
+  const t = { project, issue };
+  const release = useRelease(t, kind === "approval" || dialog === "approve");
+  const adjust = useMay(project, "adjust", { card: issue });
+  const stop = useMay(project, "stop", { card: issue });
   const openRelease = () => {
     setKept(takeKept(project, issue));
     setDialog("approve");
   };
-  // Back from signing in again for a release: its dialog opens once more, as it was left. Taken by the
+  // Back from signing in again for a release: its dialog opens once more, as it was left, once the server
+  // has said that this person may ask for it, and what was kept is dropped if they may not. Taken by the
   // first place that draws this job's answers, so the card and Needs you do not both open it.
+  const mayRelease = release.state;
   useEffect(() => {
-    if (kind !== "approval" || !isKept(project, issue)) return;
+    if (kind !== "approval" || (mayRelease !== "allowed" && mayRelease !== "refused") || !isKept(project, issue)) return;
+    const left = takeKept(project, issue);
+    if (mayRelease === "refused") return;
     // Not a state derived from another: it is read out of the tab's storage, once.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setKept(takeKept(project, issue));
+    setKept(left);
     setDialog("approve");
-  }, [kind, project, issue]);
-  const t = { project, issue };
+  }, [kind, project, issue, mayRelease]);
+  // A no that comes while a dialog is open takes it down, with what was typed in it. An answer already
+  // sent goes on, and its outcome is said as ever. While the answer is only being read again, the dialog
+  // stays, and what was typed with it.
+  if (dialog && { adjust, approve: release, stop }[dialog].state === "refused") {
+    setDialog(null);
+    setKept(null);
+  }
   const busy = Boolean(pending);
 
   // The dialogs stay drawn while an answer travels: closed at once, one that is refused would lose
   // what was typed in it (#66), and the sentence the server refuses with has nowhere to be said.
   const dialogs = (
     <>
-      {dialog === "adjust" && <AdjustDialog {...t} left={job?.action?.adjusts_left} onClose={() => setDialog(null)} />}
+      {dialog === "adjust" && <AdjustDialog {...t} may={adjust.state === "allowed"} left={job?.action?.adjusts_left} onClose={() => setDialog(null)} />}
       {dialog === "approve" && <ApproveDialog {...t} title={need?.title ?? job?.title ?? ""} kept={kept} onClose={() => setDialog(null)} />}
-      {dialog === "stop" && <StopDialog {...t} onClose={() => setDialog(null)} />}
+      {dialog === "stop" && <StopDialog {...t} may={stop.state === "allowed"} onClose={() => setDialog(null)} />}
     </>
   );
   if (pending) {
@@ -150,10 +195,16 @@ export function Answers({ project, issue, kind, need, job, onPlate, compact }: P
 
   // A park is not the merge gate and brings no list with `adjust` in it: the job says on its own row
   // that it hears one there, and how many passes are left. Any other park refuses it.
-  const sendBack = job?.action?.hears_adjust === true && (job.action.adjusts_left ?? 0) > 0 && (
+  const sendBack = adjust.state === "allowed" && job?.action?.hears_adjust === true && (job.action.adjusts_left ?? 0) > 0 && (
     <Button size="sm" title="one more agent pass on the same branch and pull request, against your own words" data-focus-key={`answer:${project}#${issue}:adjust`} onClick={() => setDialog("adjust")}>
       {words.gate.get("adjust")?.label ?? "Adjust"}…
     </Button>
+  );
+
+  const skip = (
+    <IfMay {...t} action="skip">
+      <ConfirmInline label="Skip" confirm="Skip — free the floor" onConfirm={() => a.decide.mutate({ ...t, action: "skip" })} />
+    </IfMay>
   );
 
   let body: React.ReactNode = null;
@@ -165,7 +216,6 @@ export function Answers({ project, issue, kind, need, job, onPlate, compact }: P
     case "decision": {
       const opts = need?.decision?.options ?? job?.action?.decision?.options ?? [];
       const rec = need?.decision?.default ?? job?.action?.decision?.default;
-      const skip = <ConfirmInline label="Skip" confirm="Skip — free the floor" onConfirm={() => a.decide.mutate({ ...t, action: "skip" })} />;
       const option = (o: DecisionOption, described?: string) => {
         const recommended = o.recommended || o.key === rec;
         return (
@@ -186,28 +236,32 @@ export function Answers({ project, issue, kind, need, job, onPlate, compact }: P
       // a touch screen and a keyboard read it too. A hover title reached neither (#77).
       body = compact ? (
         <>
-          {opts.map((o) => option(o))}
+          <IfMay {...t} action="resume">
+            {opts.map((o) => option(o))}
+          </IfMay>
           {sendBack}
           {skip}
         </>
       ) : (
         <>
-          <ul className={s.options}>
-            {opts.map((o, i) => {
-              const said = o.consequence?.trim();
-              const id = `${uid}-consequence-${i}`;
-              return (
-                <li key={o.key} className={s.option}>
-                  {option(o, said ? id : undefined)}
-                  {said && (
-                    <span id={id} className={s.consequence}>
-                      {said}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <IfMay {...t} action="resume">
+            <ul className={s.options}>
+              {opts.map((o, i) => {
+                const said = o.consequence?.trim();
+                const id = `${uid}-consequence-${i}`;
+                return (
+                  <li key={o.key} className={s.option}>
+                    {option(o, said ? id : undefined)}
+                    {said && (
+                      <span id={id} className={s.consequence}>
+                        {said}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </IfMay>
           {sendBack}
           {skip}
         </>
@@ -221,50 +275,69 @@ export function Answers({ project, issue, kind, need, job, onPlate, compact }: P
       body = opts.map((o) => {
         const key = o.key;
         const label = o.label ?? words.gate.get(key)?.label ?? key;
-        if (key === "discard")
-          return (
+        const answer =
+          key === "discard" ? (
             <ConfirmInline
-              key={key}
               label={label}
               title={o.consequence}
               confirm="Close the PR unmerged"
               note="Nothing is deleted: the branch and its commits stay, so this can be picked up again."
               onConfirm={() => a.gate.mutate({ ...t, answer: key })}
             />
-          );
-        if (key === "adjust")
-          return (
-            <Button key={key} size="sm" title={o.consequence} data-focus-key={`answer:${project}#${issue}:adjust`} onClick={() => setDialog("adjust")}>
+          ) : key === "adjust" ? (
+            <Button size="sm" title={o.consequence} data-focus-key={`answer:${project}#${issue}:adjust`} onClick={() => setDialog("adjust")}>
               {label}…
             </Button>
+          ) : (
+            <Button size="sm" tier={key === "merge" ? "primary" : "plain"} title={o.consequence} onClick={() => a.gate.mutate({ ...t, answer: key })}>
+              {label}
+            </Button>
           );
+        // The name the server offered is the action it runs (`/api/act/<answer>`), and the one asked about.
         return (
-          <Button key={key} size="sm" tier={key === "merge" ? "primary" : "plain"} title={o.consequence} onClick={() => a.gate.mutate({ ...t, answer: key })}>
-            {label}
-          </Button>
+          <IfMay key={key} {...t} action={key}>
+            {answer}
+          </IfMay>
         );
       });
       break;
     }
     case "approval":
-      body = (
-        <Button size="sm" tier="primary" data-focus-key={`answer:${project}#${issue}:approve`} onClick={openRelease}>
-          Review and release…
-        </Button>
-      );
+      if (release.state === "allowed")
+        body = (
+          <Button size="sm" tier="primary" className={s.wraps} data-focus-key={`answer:${project}#${issue}:approve`} onClick={openRelease}>
+            {/* "May", as the dialog says it: somebody whose last proof is recent enough is asked for none. */}
+            Review and release…{release.stepUp && " (may ask for proof it is you)"}
+          </Button>
+        );
+      // Drawn, where any other refused answer is not: the card says that production waits, and this says
+      // that somebody else gives it. Reached by the keyboard, so that the reason is read with it.
+      else if (release.state === "refused")
+        body = (
+          <>
+            <Button size="sm" aria-disabled="true" aria-describedby={`${uid}-refused`} data-focus-key={`answer:${project}#${issue}:approve`}>
+              Review and release…
+            </Button>
+            <span id={`${uid}-refused`} className={s.why}>
+              {release.why ?? "The server does not let you approve this release, and gave no reason."}
+            </span>
+          </>
+        );
       break;
     case "rate_limit":
       body = (
         <>
-          <Button size="sm" tier="primary" onClick={() => a.decide.mutate({ ...t, action: "resume" })}>
-            Retry now
-          </Button>
-          <ConfirmInline label="Skip" confirm="Skip — free the floor" onConfirm={() => a.decide.mutate({ ...t, action: "skip" })} />
+          <IfMay {...t} action="resume">
+            <Button size="sm" tier="primary" onClick={() => a.decide.mutate({ ...t, action: "resume" })}>
+              Retry now
+            </Button>
+          </IfMay>
+          {skip}
         </>
       );
       break;
     case "wedged":
-      body = (
+      body = stop.state === "allowed" && (
         <Button size="sm" tier="primary" data-focus-key={`answer:${project}#${issue}:stop`} onClick={() => setDialog("stop")}>
           Stop…
         </Button>
@@ -273,18 +346,20 @@ export function Answers({ project, issue, kind, need, job, onPlate, compact }: P
     default:
       body = (
         <>
-          <Button size="sm" tier="primary" title="re-run the card from the top — fix the card first if it said why" onClick={() => a.decide.mutate({ ...t, action: "resume" })}>
-            Retry from the top
-          </Button>
+          <IfMay {...t} action="resume">
+            <Button size="sm" tier="primary" title="re-run the card from the top — fix the card first if it said why" onClick={() => a.decide.mutate({ ...t, action: "resume" })}>
+              Retry from the top
+            </Button>
+          </IfMay>
           {sendBack}
-          <ConfirmInline label="Skip" confirm="Skip — free the floor" onConfirm={() => a.decide.mutate({ ...t, action: "skip" })} />
+          {skip}
         </>
       );
   }
 
   return (
     <>
-      <div className={s.row} data-plate={onPlate}>
+      <div className={s.row} data-plate={onPlate} data-compact={compact}>
         {body}
       </div>
       {dialogs}
@@ -292,7 +367,8 @@ export function Answers({ project, issue, kind, need, job, onPlate, compact }: P
   );
 }
 
-function AdjustDialog({ project, issue, left, onClose }: { project: string; issue: string; left?: number; onClose: () => void }) {
+/** `may` is false while what this person may do is read again: what is typed stays, and nothing is sent. */
+function AdjustDialog({ project, issue, may, left, onClose }: Asked & { may: boolean; left?: number; onClose: () => void }) {
   const a = useAnswer();
   const [text, setText] = useState("");
   return (
@@ -305,7 +381,7 @@ function AdjustDialog({ project, issue, left, onClose }: { project: string; issu
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (!text.trim() || a.gate.isPending) return;
+          if (!may || !text.trim() || a.gate.isPending) return;
           // Closed only once the server has taken it: a refusal leaves the words where they were.
           a.gate.mutate({ project, issue, answer: "adjust", instruction: text.trim() }, { onSuccess: onClose });
         }}
@@ -334,7 +410,7 @@ function AdjustDialog({ project, issue, left, onClose }: { project: string; issu
           <Button tier="quiet" onClick={onClose}>
             Cancel
           </Button>
-          <Button tier="primary" type="submit" disabled={!text.trim()} busy={a.gate.isPending}>
+          <Button tier="primary" type="submit" disabled={!may || !text.trim()} busy={a.gate.isPending}>
             Send back
           </Button>
         </DialogActions>
@@ -355,7 +431,7 @@ function Refusal({ error, children }: { error: unknown; children?: React.ReactNo
   );
 }
 
-function StopDialog({ project, issue, onClose }: { project: string; issue: string; onClose: () => void }) {
+function StopDialog({ project, issue, may, onClose }: Asked & { may: boolean; onClose: () => void }) {
   const a = useAnswer();
   const [why, setWhy] = useState("");
   return (
@@ -368,6 +444,7 @@ function StopDialog({ project, issue, onClose }: { project: string; issue: strin
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (!may) return;
           a.stop.mutate({ project, issue, reason: why.trim() });
           onClose();
         }}
@@ -380,7 +457,7 @@ function StopDialog({ project, issue, onClose }: { project: string; issue: strin
           <Button tier="quiet" onClick={onClose}>
             Keep it running
           </Button>
-          <Button tier="primary" type="submit">
+          <Button tier="primary" type="submit" disabled={!may}>
             Stop the job
           </Button>
         </DialogActions>

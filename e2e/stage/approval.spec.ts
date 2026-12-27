@@ -2,12 +2,13 @@
 // sent, a sign-in made again on the way with nothing typed lost, a catalogue that could not be read,
 // and the dialog's own accessibility.
 // The stage signs nobody in and its core takes no release from nobody, so these answer for it who is
-// signed in, the card that waits, and the approval. The catalogue that decides the form, the versions
-// and everything else on the page are the core's. The release a real job ends with is
-// `release.spec.ts`'s. No wait here is on time, and the file runs in under 30 seconds.
+// signed in, that they are an approver, the card that waits, and the approval. The catalogue that decides
+// the form, the versions and everything else on the page are the core's. The release a real job ends with
+// is `release.spec.ts`'s. No wait here is on time, and the file runs in under 30 seconds.
 import type { Page } from "@playwright/test";
 import { expect, test } from "../test";
 import { seriousViolations } from "../a11y";
+import { asAna } from "./stage";
 
 const project = "release";
 const issue = "9341";
@@ -23,10 +24,7 @@ const RELEASED: Answer = { status: 200, json: { ok: true, signaled: true } };
  *  returned is every body the panel sent for one. */
 async function anaApproves(page: Page, answers: Answer[] = []) {
   const sent: unknown[] = [];
-  await page.route("**/api/v1/whoami", async (route) => {
-    const who = (await (await route.fetch()).json()) as Record<string, unknown>;
-    await route.fulfill({ json: { ...who, id: "ana", display: "Ana Lima", known: true, logout: "/auth/logout" } });
-  });
+  await asAna(page);
   let released = false;
   await page.route("**/api/v1/inbox", async (route) => {
     const items = (await (await route.fetch()).json()) as unknown[];

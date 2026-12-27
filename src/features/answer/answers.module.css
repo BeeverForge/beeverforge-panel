@@ -5,6 +5,10 @@
     align-items: center;
     gap: 6px;
   }
+  /* None of a card's answers is this person's to give: no row, and no gap where it would stand. */
+  .row:empty {
+    display: none;
+  }
   /* On the red plate: cream outline buttons, the recommended answer in cream. */
   .row[data-plate="true"] button {
     border-color: color-mix(in srgb, var(--plate-text) 70%, transparent);
@@ -58,7 +62,8 @@
     min-width: 0;
   }
   /* A long label wraps inside its button rather than running past a phone's edge. */
-  .option > button {
+  .option > button,
+  .row .wraps {
     flex: none;
     max-width: 100%;
     height: auto;
@@ -78,6 +83,30 @@
   }
   .row[data-plate="true"] .consequence {
     color: var(--plate-2);
+  }
+  /* An answer somebody else gives: it is off, and still reached by the keyboard, which `disabled` would
+     take it from. Under a pointer it stays as it is, on every ground. */
+  .row button[aria-disabled="true"],
+  .row button[aria-disabled="true"][aria-describedby]:hover:not(:disabled) {
+    background: transparent;
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  /* Why it is off, beside it, in the print of whatever it stands on. */
+  .why {
+    flex: 1 1 16em;
+    min-width: 0;
+    max-width: 80ch;
+    font-size: var(--t-12);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  /* A strip gives its answers the room they ask for, and its question what is left. */
+  .row[data-compact="true"] .why {
+    max-width: 34ch;
+  }
+  .row[data-compact="true"] .wraps {
+    max-width: 26ch;
   }
   .sending {
     display: inline-flex;

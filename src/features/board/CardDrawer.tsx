@@ -167,7 +167,8 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
               <AskAgain read={inbox} />
             </p>
           )}
-          {!readOnly && need && needKind && (
+          {/* The question for whoever reads the card, and each answer for who may give it (`Answers`). */}
+          {need && needKind && (
             <div className={s.needAsk}>
               <p className={s.sub}>{questionOf(needKind, need, waitingJob)}</p>
               <Evidence need={need} job={waitingJob} />

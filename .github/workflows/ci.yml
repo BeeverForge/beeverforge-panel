@@ -199,6 +199,7 @@ jobs:
           - part: 6
             specs: >-
               e2e/stage/addresses.spec.ts
+              e2e/stage/answers-viewer.spec.ts
               e2e/stage/board-reads.spec.ts
               e2e/stage/board.spec.ts
               e2e/stage/image.spec.ts

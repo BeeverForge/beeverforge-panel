@@ -12,6 +12,7 @@ import { keys } from "../../api/queries";
 import type { EngineJob, EngineRead, InboxItem, ReviewVerdict } from "../../api/types";
 import { WordsContext } from "../../api/words";
 import { mergeEngineFrame } from "../../live/engineFrame";
+import { mayDoAll } from "../../testing/may";
 import { WORDS } from "../../testing/words";
 import { Toaster, useToasts } from "../../ui/toast";
 import { Answers } from "./Answers";
@@ -84,7 +85,7 @@ const toasts = () => within(screen.getByRole("region", { name: "Notifications" }
 beforeEach(async () => {
   vi.useFakeTimers();
   Object.assign(server, { review: APPROVED, readings: 1, refuse: null, journal: null, asked: [] });
-  client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  client = mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } }));
   client.setQueryData(keys.engine, { connected: true, jobs: [GATE] });
   client.setQueryData(keys.inbox, [{ project: "acme", issue: "7", kind: "merge", options: OPTIONS, review: APPROVED }]);
   render(

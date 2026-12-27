@@ -206,6 +206,7 @@ export interface InboxItem {
   review?: { word?: string; clause?: string };
   options?: { key: string; label: string; consequence?: string }[];
   decision?: {
+    question?: string;
     context?: string;
     options?: { key: string; label: string; consequence?: string }[];
     advice?: { summary?: string; recommend?: string; rationale?: string; watch_outs?: string } | null;
@@ -236,6 +237,19 @@ interface JournalLine {
 /** What the run wrote in its journal, oldest first. */
 export async function journal(request: APIRequestContext, card: StagedCard): Promise<JournalLine[]> {
   return (await request.get(`/api/jobs/${card.project}/${card.issue}/events`)).json() as Promise<JournalLine[]>;
+}
+
+/** Has the page's person be Ana, signed in and an approver. The stage's core signs nobody in and calls
+ *  nobody an approver, so these two are answered for it; everything else it says of them is its own. */
+export async function asAna(page: Page) {
+  type Said = Record<string, unknown> & { actions?: Record<string, unknown> };
+  const change = (path: string, more: (said: Said) => Said) =>
+    page.route((url) => url.pathname === path, async (route) => {
+      const said = (await (await route.fetch()).json()) as Said;
+      await route.fulfill({ json: more(said) });
+    });
+  await change("/api/v1/whoami", (who) => ({ ...who, id: "ana", display: "Ana Lima", known: true, logout: "/auth/logout" }));
+  await change("/api/v1/may", (may) => ({ ...may, actions: { ...may.actions, approve_prod: { allowed: true } } }));
 }
 
 /** The card's ask in the Needs you column. */

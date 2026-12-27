@@ -9,6 +9,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineJob } from "../../api/types";
 import { WordsContext } from "../../api/words";
+import { mayDoAll } from "../../testing/may";
 import { WORDS } from "../../testing/words";
 import { Answers } from "./Answers";
 import { usePending } from "./pending";
@@ -65,7 +66,7 @@ const release: EngineJob = { project: "acme", issue: "7", status: "running", sta
 
 const draw = (kind: "merge" | "approval") => {
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }))}>
       <WordsContext.Provider value={WORDS}>
         <Answers project="acme" issue="7" kind={kind} job={kind === "merge" ? gate : release} />
       </WordsContext.Provider>

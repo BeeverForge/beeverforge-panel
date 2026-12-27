@@ -7,6 +7,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EngineJob } from "../../api/types";
 import { WordsContext } from "../../api/words";
+import { mayDoAll } from "../../testing/may";
 import { WORDS } from "../../testing/words";
 import { Answers } from "./Answers";
 import { usePending } from "./pending";
@@ -30,7 +31,7 @@ afterEach(() => {
 describe("Stop on a job nothing can reach", () => {
   it("asks first, and says the job does not resume", () => {
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={mayDoAll(new QueryClient())}>
         <WordsContext.Provider value={WORDS}>
           <Answers project="acme" issue="42" kind="wedged" job={wedged} />
         </WordsContext.Provider>
