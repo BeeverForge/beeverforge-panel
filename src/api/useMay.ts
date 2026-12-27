@@ -2,7 +2,7 @@
 // on a card of it (`/api/v1/may`). A control that changes something asks here and is drawn on "allowed"
 // alone. No role is named and no list of actions is kept in the panel: the core decides, and refuses
 // by its own rule whatever is pressed.
-import { useQuery, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
 import { keys, q } from "./queries";
 import { useScope } from "./scope";
 import type { MayRead, WhoamiRead } from "./types";
@@ -52,34 +52,44 @@ function decided(answer: MayRead, action: string): May {
   return { state: "unknown" };
 }
 
-/** Whether this person may do `action`, a name of the core's catalogue, on `project`; with no project,
- *  one that acts on none. "unknown" and "failed" are never drawn as "allowed".
- *
- *  Give `card` for a control on one card. It costs a read of its own, and a call to the tracker, only for
- *  an action whose answer depends on the card. */
-export function useMay(project: string | undefined, action: string, { card = "" }: { card?: string } = {}): May {
+/** What every answer rests on: who asks, and whether the server says at all what they may do. `before` is what
+ *  is known with no answer of the server's to any action, and undefined where such an answer is what says. */
+function useGround(asks = true) {
   const client = useQueryClient();
   const scope = useScope();
   const who = whoIs(useQuery(q.whoami()).data);
   // The core keeps the version read for the floor and refuses it to a credential for the product area
   // alone, so that one cannot learn that the answer exists and is not asked for it (#247). Once a core
   // lets it read the version, this condition and the rule below go.
-  const version = useQuery({ ...q.version(), enabled: scope.known && !scope.productOnly });
+  const version = useQuery({ ...q.version(), enabled: asks && scope.known && !scope.productOnly });
   const reads = version.data?.reads ?? [];
   const served = scope.known && !scope.productOnly && reads.includes("may");
+  const failed: May = { state: "failed", retry: () => void readMayAgain(client) };
+  const before = (): May | undefined => {
+    if (scope.unread) return failed;
+    if (!scope.known) return { state: "unknown" };
+    // Today's rule for every action, the product's own among them: nobody has said that this one may, and
+    // the panel keeps no list of what the core gives the product area.
+    if (scope.productOnly) return { state: "refused" };
+    if (!version.data) return nothingStands(version) ? failed : { state: "unknown" };
+    // An older core: what is pressed is refused there, as it was before the panel could ask.
+    return served ? undefined : { state: "allowed" };
+  };
+  return { who, reads, served, failed, before: before() };
+}
+
+/** Whether this person may do `action`, a name of the core's catalogue, on `project`; with no project,
+ *  one that acts on none. "unknown" and "failed" are never drawn as "allowed".
+ *
+ *  Give `card` for a control on one card. It costs a read of its own, and a call to the tracker, only for
+ *  an action whose answer depends on the card. */
+export function useMay(project: string | undefined, action: string, { card = "" }: { card?: string } = {}): May {
+  const { who, reads, served, failed, before } = useGround();
   const answer = useQuery({ ...q.may({ project, who }), enabled: served });
   const byCard = card !== "" && answer.data?.actions?.[action]?.per_card === true;
   const onCard = useQuery({ ...q.may({ project, card, who }), enabled: served && byCard && reads.includes("may_card") });
 
-  const failed: May = { state: "failed", retry: () => void readMayAgain(client) };
-  if (scope.unread) return failed;
-  if (!scope.known) return { state: "unknown" };
-  // Today's rule for every action, the product's own among them: nobody has said that this one may, and
-  // the panel keeps no list of what the core gives the product area.
-  if (scope.productOnly) return { state: "refused" };
-  if (!version.data) return nothingStands(version) ? failed : { state: "unknown" };
-  // An older core: what is pressed is refused there, as it was before the panel could ask.
-  if (!served) return { state: "allowed" };
+  if (before) return before;
   if (!answer.data) return nothingStands(answer) ? failed : { state: "unknown" };
   if (!byCard) return decided(answer.data, action);
   if (!onCard.data) return nothingStands(onCard) ? failed : { state: "unknown" };
@@ -89,3 +99,14 @@ export function useMay(project: string | undefined, action: string, { card = "" 
 /** Whether to draw a control that does `action`: only once the server has said that this person may, so
  *  none flashes up for one that may not, and none is offered on a guess (#302). */
 export const useAllowed = (project: string, action: string, on?: { card?: string }): boolean => useMay(project, action, on).state === "allowed";
+
+/** Those of `projects` on which `useMay` answers "allowed", for one place that offers an action on many (the
+ *  find box, #337). One read for each, the one its own page keeps; with no project nothing is asked. */
+export function useMayOn(projects: string[], action: string): string[] {
+  const { who, served, before } = useGround(projects.length > 0);
+  const answers = useQueries({ queries: projects.map((project) => ({ ...q.may({ project, who }), enabled: served })) });
+  return projects.filter((_, i) => {
+    const answer = answers[i]?.data;
+    return (before ?? (answer && decided(answer, action)))?.state === "allowed";
+  });
+}

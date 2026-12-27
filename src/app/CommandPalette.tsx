@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import { rememberOpener, restoreFocus, type Opener } from "../ui/returnFocus";
 import { keys, q } from "../api/queries";
 import { useScope } from "../api/scope";
+import { useMayOn } from "../api/useMay";
 import { scanOffered, useJobsRead } from "../live/jobsRead";
 import { useProjects } from "../live/useLiveQueries";
 import { Icon } from "../ui/Icon";
@@ -36,6 +37,9 @@ export function CommandPalette({ open, onOpenChange, productOnly }: { open: bool
   const boards = useQueries({ queries: names.map((n) => ({ ...q.board(n), enabled: open, staleTime: 15_000 })) });
   const scan = useScan();
   const jobsRead = useJobsRead(asked);
+  // Only where a scan could start something: over a job list the engine answered, on a line no job holds. And only
+  // where the server lets this person ask for one (#337): it is asked of those lines, once the box is open.
+  const scannable = useMayOn(open ? names.filter((n) => scanOffered(jobsRead, n)) : [], "scan");
   const [term, setTerm] = useState("");
   const opener = useRef<Opener | null>(null);
 
@@ -146,22 +150,23 @@ export function CommandPalette({ open, onOpenChange, productOnly }: { open: bool
                   )),
                 )}
               </Command.Group>
-              <Command.Group heading="Do" className={s.group}>
-                {/* Only where a scan could start something: over a job list the engine answered, on a line no job holds. */}
-                {names.filter((n) => scanOffered(jobsRead, n)).map((n) => (
-                  <Command.Item
-                    key={`scan ${n}`}
-                    className={s.item}
-                    value={`scan to-do ${n}`}
-                    onSelect={() => {
-                      change(false);
-                      scan.mutate(n);
-                    }}
-                  >
-                    <Icon name="scan" size={14} /> Pick up the next card on {n} now
-                  </Command.Item>
-                ))}
-              </Command.Group>
+              {scannable.length > 0 && (
+                <Command.Group heading="Do" className={s.group}>
+                  {scannable.map((n) => (
+                    <Command.Item
+                      key={`scan ${n}`}
+                      className={s.item}
+                      value={`scan to-do ${n}`}
+                      onSelect={() => {
+                        change(false);
+                        scan.mutate(n);
+                      }}
+                    >
+                      <Icon name="scan" size={14} /> Pick up the next card on {n} now
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              )}
             </Command.List>
           </Command>
         </D.Content>
