@@ -5,13 +5,13 @@ import { Link, Navigate, Outlet, useMatch, useRouterState } from "@tanstack/reac
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../api/queries";
 import { useScope } from "../api/scope";
-import { useMay } from "../api/useMay";
+import { useMay, useRoles } from "../api/useMay";
 import { useWords } from "../api/words";
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { endedWord } from "../live/gate";
 import { useLive, STALE_AFTER_MS } from "../live/status";
 import { useFloorHeard } from "../live/heard";
-import { useEngine, useFloor } from "../live/useLiveQueries";
+import { useEngine, useFloor, useProjects } from "../live/useLiveQueries";
 import { ago, exactly, useNow } from "../live/clock";
 import { Dot, Skeleton } from "../ui/Button";
 import { Icon, Mark } from "../ui/Icon";
@@ -31,6 +31,7 @@ import { Narration } from "./Narration";
 import { dockReadsProducts, fillsTheScreen, isBoardAddress, isProductAddress, sessionChanged, isProductRoom, productDockOffered, roomLine } from "./lines";
 import { LineBar } from "./LineBar";
 import { ProductDock } from "./ProductDock";
+import { RoleChip } from "./RoleChip";
 import { AskTheProductContext } from "./askTheProductContext";
 import { useDockOpen } from "./useDockOpen";
 import { useProducts } from "./useProducts";
@@ -118,7 +119,15 @@ export function Shell() {
   const onFloor = path === "/" && scope.floor;
   const who = me.data ? String(me.data.display ?? me.data.id ?? "") : "";
   const narrowed = Array.isArray(scopes) ? scopes : undefined;
-  const identity = who ? (narrowed ? `${who} · ${narrowed.join(", ") || "no area"}` : who) : "";
+  // On a line's pages the person's roles there stand in the place of the areas, once the server has said
+  // them (#339); where it has not, the areas are all that is known of what this credential enters. The chip is
+  // what asks, and only on a line the floor lists: a removed one still opens its runs and costs, and nobody
+  // has a role on it.
+  const lines = useProjects(scope.floor && line !== undefined);
+  const stands = line !== undefined && scope.floor && (lines.data ? lines.data.some((p) => p.name === line) : lines.isError);
+  const known = useRoles(line ?? "", false);
+  const roles = stands ? known : undefined;
+  const identity = who ? (narrowed && !roles ? `${who} · ${narrowed.join(", ") || "no area"}` : who) : "";
   // A line's bar runs out of room sooner than the floor's, which needs "More" only on a phone: to
   // keep signing out in words, and to say who is signed in where the bar has no room for it.
   const more = line !== undefined ? "line" : logout !== undefined || identity ? "floor" : undefined;
@@ -173,6 +182,7 @@ export function Shell() {
           {line === undefined ? <span>{brand}</span> : !productOnly && !scope.unread && <span className={s.floorWord}>Floor</span>}
         </Link>
         {line === undefined ? <span className={s.spacer} /> : <LineBar line={line} path={path} productOnly={productOnly} />}
+        {stands && <RoleChip key={line} line={line} />}
         {dockOffered && <ProductDock project={line!} open={dockOpen} onOpen={() => setDockOpen(true)} onClose={() => setDockOpen(false)} />}
         {scope.floor && <LiveState />}
         {identity && (

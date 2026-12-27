@@ -375,11 +375,14 @@
     padding: 0 24px 40px;
   }
 
-  @media (max-width: 1279px) {
-    /* Signed in, a line's bar is full here: Find gives room to the line's name. */
+  @media (max-width: 1599px) {
+    /* Signed in, a line's bar is full here: Find gives room to the line's name, and to the person's role
+       there and their own name (#339). */
     .top[data-line] .search {
       width: 130px;
     }
+  }
+  @media (max-width: 1279px) {
     /* The line's name needs the room. A line's bar keeps the identity, the theme and signing out
        under "More", by name, so More takes no room the line's name needs. */
     .top[data-more="line"] .wide {
