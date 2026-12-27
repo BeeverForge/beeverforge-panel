@@ -1,0 +1,116 @@
+@layer components {
+  /* The floor's ask strip (floor.module.css, .strip), in the conversation: card stock, a 3px band, and a
+     notch that points up at the reply that asked. The band is red while it waits, and then says what the
+     answer came to: green for recorded, grey for not recorded, red for refused. */
+  .strip {
+    --band: var(--plate);
+    position: relative;
+    align-self: stretch;
+    padding: 8px 8px 8px 12px;
+    border-top: 3px solid var(--band);
+    border-radius: 0 0 var(--r-1) var(--r-1);
+    background: var(--card);
+    color: var(--card-ink);
+    /* The edge is for the light theme, where the stock is nearly the ground's colour. */
+    box-shadow:
+      0 0 0 1px var(--rule),
+      0 1px 0 rgb(0 0 0 / 0.25);
+    font-size: var(--t-13);
+    line-height: 1.35;
+    font-stretch: var(--stock);
+    overflow-wrap: anywhere;
+    scroll-margin: 60px;
+  }
+  .strip[data-state="recorded"] {
+    --band: var(--card-ok);
+  }
+  .strip[data-state="declined"] {
+    --band: var(--card-3);
+  }
+  .strip[data-notch] {
+    margin-top: 9px;
+  }
+  .strip[data-notch]::before {
+    content: "";
+    position: absolute;
+    top: -11px;
+    left: 22px;
+    width: 14px;
+    height: 8px;
+    background: var(--band);
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+  }
+  .what {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    margin-right: auto;
+  }
+  .strip b {
+    font-weight: 700;
+  }
+  .what b,
+  .strip:is([data-state="refused"], [data-state="unknown"]) b {
+    color: var(--plate);
+  }
+  .strip :is(small, .what span) {
+    display: block;
+    font-size: var(--t-12);
+    color: var(--card-3);
+  }
+  .btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  /* A long word of the server's wraps inside its button rather than run past a phone's edge. */
+  .btns button {
+    height: auto;
+    min-height: var(--btn-sm);
+    padding-block: 4px;
+    white-space: normal;
+    color: var(--card-ink);
+    border-color: color-mix(in srgb, var(--card-ink) 35%, transparent);
+    font-stretch: 100%;
+  }
+  .btns button:not([class*="primary"]):hover:not(:disabled) {
+    background: color-mix(in srgb, var(--card-ink) 8%, transparent);
+    border-color: var(--card-ink);
+  }
+  .btns button[class*="primary"] {
+    background: var(--card-ink);
+    border-color: var(--card-ink);
+    color: var(--card);
+  }
+  .btns button[class*="primary"]:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--card-ink) 84%, var(--card));
+  }
+  .said {
+    display: flex;
+    gap: 8px;
+  }
+  .said > div {
+    min-width: 0;
+  }
+  .said > svg {
+    flex: none;
+    margin-top: 2px;
+  }
+  /* Asked again under what came of the last answer. */
+  .said + .row {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid color-mix(in srgb, var(--card-ink) 18%, transparent);
+  }
+  /* The ink's blue fails on cream, so card stock has its own. */
+  .strip a {
+    color: var(--card-link);
+  }
+}

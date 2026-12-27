@@ -26,6 +26,10 @@ describe.each(["dark", "light"] as const)("in the %s theme", (theme) => {
     expect(contrast(token(theme, "field-edge"), token(theme, surface))).toBeGreaterThanOrEqual(3);
   });
 
+  // What the ask strip prints on its stock, in the conversation: its bands' words, and a link (#315).
+  it.each(["card-ink", "card-3", "plate", "card-link"])("--%s holds 4.5:1 on card stock", (ink) => {
+    expect(contrast(token(theme, ink), token(theme, "card"))).toBeGreaterThanOrEqual(4.5);
+  });
   // While the red plate is answered the other rows step back, and can still be read and answered.
   describe("a row beside the plate being answered", () => {
     const css = readFileSync("src/features/floor/floor.module.css", "utf8");
@@ -62,4 +66,16 @@ it("the live dot moves by transform and opacity alone", () => {
   expect(css).toMatch(/\.dot\[data-pulse="true"\]::after \{[^}]*animation: breathe /);
   const frames = /@keyframes breathe \{([\s\S]*?)\n {2}\}/.exec(css)?.[1] ?? "";
   expect(new Set([...frames.matchAll(/([\w-]+): /g)].map((m) => m[1]))).toEqual(new Set(["opacity", "transform"]));
+});
+
+// The reading measure (#315): 57ch are about 75 characters of Archivo, and ch is of the element's own
+// size, so the bubble and its text are the same 14px. That a line holds them is measured in a browser
+// (e2e/stage/product-conversation.spec.ts).
+it("a line of the conversation holds the reading measure, whoever wrote it", () => {
+  expect(readFileSync("src/styles/tokens.css", "utf8")).toMatch(/--measure: 57ch;/);
+  const css = readFileSync("src/features/product/product.module.css", "utf8");
+  const widths = [...css.matchAll(/\n {2}\.bubble[^{]*\{([^}]*)\}/g)].flatMap((m) => [...m[1]!.matchAll(/max-width: ([^;]+);/g)].map((w) => w[1]));
+  expect(widths.length).toBeGreaterThan(0);
+  for (const width of widths) expect(width).toMatch(/^min\(calc\(var\(--measure\) \+ 30px\), \d+%\)$/);
+  expect(/\n {2}\.thread \{([^}]*)\}/.exec(css)?.[1]).toContain("font-size: var(--t-14);");
 });

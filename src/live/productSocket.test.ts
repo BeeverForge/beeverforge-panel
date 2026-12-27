@@ -9,10 +9,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HEALTHY_AFTER_MS, MAX_ATTEMPTS } from "./gate";
 import { useProductConversation } from "./productSocket";
 import { useLive } from "./status";
+import { conversationKey, forgetUnsent } from "./unsent";
 
 class Socket {
   static last: Socket | null = null;
   static OPEN = 1;
+  /** Whether a connection made now is answered. */
+  static answered = true;
   readyState = Socket.OPEN;
   sent: string[] = [];
   onopen: (() => void) | null = null;
@@ -20,7 +23,7 @@ class Socket {
   onclose: (() => void) | null = null;
   constructor() {
     Socket.last = this;
-    queueMicrotask(() => this.onopen?.());
+    if (Socket.answered) queueMicrotask(() => this.onopen?.());
   }
   send(frame: string) {
     this.sent.push(frame);
@@ -35,6 +38,8 @@ class Socket {
 const turn = (role: string, text: string, id: string, in_reply_to = "") => ({ role, text, id, in_reply_to, actor: role === "agent" ? "Nina" : "you", ts: "2026-12-04T10:00:00Z", mine: role !== "agent" });
 
 beforeEach(() => vi.stubGlobal("WebSocket", Socket));
+// What one test said and the server never confirmed is kept past its hook, as past a conversation left.
+afterEach(() => forgetUnsent(conversationKey("borea", false, "s1")));
 afterEach(() => vi.unstubAllGlobals());
 
 async function open() {
@@ -499,5 +504,154 @@ describe("the answer being written", () => {
     hear({ kind: "history", turns: [turn("person", "And the totals?", "m2"), turn("agent", "The export is built.", "r2", "m2")], staged: null });
     expect(result.current.writing).toBeNull();
     expect(result.current.turns.filter((t) => t.text.startsWith("The export"))).toHaveLength(1);
+  });
+});
+
+// BeeverForge/beeverforge-panel#315. What is sent while the conversation is not there waits in the
+// thread and goes when it is back, once: under the id it was first given, which the core keeps one of.
+describe("a message sent while the conversation is not there", () => {
+  const says = (sock: Socket) => sock.sent.map((f) => JSON.parse(f) as { kind: string; id: string; text: string }).filter((f) => f.kind === "say");
+  const drop = () => {
+    const sock = Socket.last!;
+    sock.readyState = 3;
+    act(() => sock.onclose!());
+    return sock;
+  };
+  const back = async (turns: unknown[] = []) => {
+    await act(async () => void (await vi.advanceTimersByTimeAsync(40_000)));
+    act(() => Socket.last!.hear({ kind: "history", turns, staged: null }));
+    return Socket.last!;
+  };
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("is kept as waiting, and goes once when it is back", async () => {
+    const { result } = await open();
+    const before = drop();
+    act(() => void result.current.say("Are you there?"));
+    expect(result.current.turns.at(-1)).toMatchObject({ text: "Are you there?", mine: true, waits: true });
+    expect(says(before)).toHaveLength(0);
+    const after = await back();
+    expect(after).not.toBe(before);
+    expect(says(after)).toMatchObject([{ id: result.current.turns.at(-1)!.id, text: "Are you there?" }]);
+    expect(result.current.turns.at(-1)).toMatchObject({ waits: false, sending: true });
+    // Read again on the same connection, before its receipt: it is on its way already.
+    act(() => after.hear({ kind: "history", turns: [], staged: null }));
+    expect(says(after)).toHaveLength(1);
+    act(() => after.hear({ kind: "ack", id: result.current.turns.at(-1)!.id, ok: true, text: "Received" }));
+    expect(result.current.turns.at(-1)).toMatchObject({ sending: false, waits: false, receipt: "Received" });
+  });
+
+  it("goes in the order it was written", async () => {
+    const { result } = await open();
+    drop();
+    act(() => void result.current.say("first"));
+    act(() => void result.current.say("second"));
+    expect(says(await back()).map((f) => f.text)).toEqual(["first", "second"]);
+  });
+
+  it("goes again, under the same id, when the connection dropped before the server confirmed it", async () => {
+    const { result } = await open();
+    act(() => void result.current.say("Are you there?"));
+    const [sent] = says(Socket.last!);
+    expect(result.current.turns.at(-1)?.waits).toBe(false);
+    drop();
+    expect(result.current.turns.at(-1)?.waits).toBe(true);
+    expect(says(await back())).toMatchObject([{ id: sent!.id }]);
+  });
+
+  it("does not go again once the server confirmed it, or its history holds it", async () => {
+    const { result } = await open();
+    act(() => void result.current.say("confirmed"));
+    act(() => void result.current.say("stored"));
+    const [confirmed, stored] = says(Socket.last!);
+    act(() => Socket.last!.hear({ kind: "ack", id: confirmed!.id, ok: true }));
+    drop();
+    // The core writes a line down when its turn begins, so the history can be read before it holds one
+    // that was confirmed: the receipt alone is enough.
+    const after = await back([turn("person", "stored", stored!.id)]);
+    expect(says(after)).toEqual([]);
+    expect(result.current.turns.find((t) => t.text === "stored")?.waits).toBeFalsy();
+  });
+
+  it("is still there, and goes, when the person comes back from another conversation", async () => {
+    const first = await open();
+    drop();
+    act(() => void first.result.current.say("Are you there?"));
+    const id = first.result.current.turns.at(-1)!.id;
+    first.unmount();
+    const again = renderHook(() => useProductConversation("borea", false, "s1"));
+    await act(async () => {});
+    expect(again.result.current.turns).toMatchObject([{ id, text: "Are you there?", waits: true }]);
+    act(() => Socket.last!.hear({ kind: "history", turns: [], staged: null }));
+    expect(says(Socket.last!)).toMatchObject([{ id }]);
+  });
+
+  it("is on its way, not waiting, while the conversation is opened for the first time", async () => {
+    const { result } = renderHook(() => useProductConversation("borea", false, "s1"));
+    act(() => void result.current.say("Are you there?"));
+    expect(result.current.turns.at(-1)).toMatchObject({ sending: true, waits: false });
+    await act(async () => {});
+    act(() => Socket.last!.hear({ kind: "history", turns: [], staged: null }));
+    expect(says(Socket.last!)).toHaveLength(1);
+  });
+
+  it.each([
+    ["the person asks", (hook: Awaited<ReturnType<typeof open>>) => hook.result.current.reconnect()],
+    ["the network is back", () => void window.dispatchEvent(new Event("online"))],
+  ])("goes once %s, after the page ran out of tries", async (_when, ask) => {
+    const hook = await open();
+    act(() => void hook.result.current.say("Are you there?"));
+    Socket.answered = false;
+    for (let i = 0; i <= MAX_ATTEMPTS; i++) {
+      drop();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(40_000)));
+    }
+    Socket.answered = true;
+    expect(useLive.getState().product).toBe("offline");
+    const gone = Socket.last!;
+    await act(async () => ask(hook));
+    expect(Socket.last).not.toBe(gone);
+    act(() => Socket.last!.hear({ kind: "history", turns: [], staged: null }));
+    expect(says(Socket.last!)).toHaveLength(1);
+    expect(useLive.getState().product).toBe("live");
+    // One conversation, one connection: asked again while it is open, it stays.
+    const open_ = Socket.last!;
+    await act(async () => ask(hook));
+    expect(Socket.last).toBe(open_);
+  });
+});
+
+// BeeverForge/beeverforge-panel#315. Which reply asked is told by the reply itself, and kept when the
+// history, which does not say it, takes that reply's place.
+describe("the reply that asked", () => {
+  const reply = { kind: "reply", id: "12.0", text: "Shall I record it?", in_reply_to: "m1", options: { token: "t1", approve: "Yes", reject: "No", typed: "Say yes to record it." } };
+
+  it("names what it asked about, before and after the conversation is read again", async () => {
+    const { result } = await open();
+    act(() => Socket.last!.hear(reply));
+    expect(result.current.turns.at(-1)).toMatchObject({ id: "12.0", asks: "t1", typed: "Say yes to record it.", inReplyTo: "m1" });
+    act(() => Socket.last!.hear({ kind: "history", turns: [turn("person", "I need an export", "m1"), turn("agent", "Shall I record it?", "row-7", "m1")], staged: null }));
+    expect(result.current.turns.at(-1)).toMatchObject({ id: "row-7", asks: "t1", typed: "Say yes to record it." });
+  });
+
+  it("keeps what the answer came to, though the history holds the answer, unless nobody could confirm it", async () => {
+    const { result } = await open();
+    act(() => Socket.last!.hear(reply));
+    const on = { id: "12.0", reply: "m1" };
+    act(() => result.current.note("Recorded: a proposed requirement", { answers: "click-6", outcome: "recorded", on }));
+    act(() => result.current.note("Whether your answer was recorded is not known.", { answers: "click-7", outcome: "unknown", on }));
+    const pair = (click: string) => [turn("person", "sim", click), turn("agent", "Recorded: a proposed requirement", `r-${click}`, click)];
+    act(() => Socket.last!.hear({ kind: "history", turns: [turn("person", "I need an export", "m1"), turn("agent", "Shall I record it?", "row-7", "m1"), ...pair("click-6"), ...pair("click-7")], staged: null }));
+    expect(result.current.turns.filter((t) => t.local).map((t) => t.answers)).toEqual(["click-6"]);
+  });
+
+  it("is marked as read while it was written, when it was", async () => {
+    const { result } = await open();
+    act(() => Socket.last!.hear({ kind: "reply_partial", turn: "m1", text: "Shall I" }));
+    act(() => Socket.last!.hear(reply));
+    expect(result.current.turns.at(-1)?.watched).toBe(true);
+    act(() => Socket.last!.hear({ ...reply, id: "13.0", in_reply_to: "m2" }));
+    expect(result.current.turns.at(-1)?.watched).toBe(false);
   });
 });

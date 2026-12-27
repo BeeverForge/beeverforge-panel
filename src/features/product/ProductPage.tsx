@@ -1,7 +1,7 @@
 // The product owner's room: talk to the product role in plain words, see what was written down,
 // what waits on you, the documents it reads, the cards being built, and the system it knows. The
 // conversation is the page (#225); the rest opens beside it, one view at a time, when asked for.
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { act } from "../../api/actions";
@@ -10,7 +10,11 @@ import { q } from "../../api/queries";
 import { useScope } from "../../api/scope";
 import { landingLine } from "../../app/lines";
 import type { ActResult } from "../../api/types";
-import { newSession, type Presence, useProductConversation, type Turn } from "../../live/productSocket";
+import { newSession, type Presence, type Staged, useProductConversation, type Turn } from "../../live/productSocket";
+import { askedOn, type LineRef, lineOf, refOf } from "../../live/asked";
+import { conversationKey, forgetUnsent, unsentIn } from "../../live/unsent";
+import { Answer } from "./Answer";
+import { type Ask, AskStrip } from "./AskStrip";
 import { isFilesPlaceholder, withoutSignOff } from "./bubbleText";
 import { endedWord } from "../../live/gate";
 import { useLive } from "../../live/status";
@@ -277,8 +281,9 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
           onNew={() => pick(false, newSession())}
           onHide={toggleRail}
           onGone={(id) => {
-            // What was half typed in a conversation does not outlive it, open or not.
+            // What was half typed in a conversation does not outlive it, open or not, nor what waits to be sent.
             drafts.delete(`${project}:${id}`);
+            forgetUnsent(conversationKey(project, false, id));
             if (session !== id) return;
             // The one kept is forgotten wherever it was deleted from, the room included: a kept id
             // the server has erased would open later as a conversation nobody can find in the list.
@@ -514,7 +519,7 @@ function Rail({
         <h3 className={s.railSec}>Shared with the project</h3>
         <button type="button" className={s.conv} aria-current={room || undefined} onClick={() => onPick(true, "")}>
           <b># Project room</b>
-          <span>{said?.text ? `${said.text}${said.ts ? ` · ${ago(said.ts, now)}` : ""}` : "everybody on the project"}</span>
+          <span>{!room && unsentIn(conversationKey(project, true, "")).length ? WAITS_THERE : said?.text ? `${said.text}${said.ts ? ` · ${ago(said.ts, now)}` : ""}` : "everybody on the project"}</span>
         </button>
         <h3 className={s.railSec}>Only you</h3>
         <input type="search" className={s.findBox} value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search your conversations" aria-label="Search your conversations" />
@@ -546,6 +551,10 @@ function Rail({
     </aside>
   );
 }
+
+/** A message left in a conversation the person went away from: it is sent by that conversation's own
+ *  connection, so it goes once the conversation is opened again, and its row says so. */
+const WAITS_THERE = "A message waits to send: open it to send it";
 
 /** The rail's own button, by the key the focus finds it with. */
 const NEW_CONVERSATION = "conversation:new";
@@ -598,9 +607,7 @@ function Session({ project, x, on, onOpen, onGone }: { project: string; x: { ses
       ) : (
         <button type="button" className={s.conv} data-first={x.session ? undefined : ""} aria-current={on || undefined} onClick={onOpen}>
           <b>{shown}</b>
-          <span>
-            {x.last} · {ago(x.last_ts, now)}
-          </span>
+          <span>{!on && unsentIn(conversationKey(project, false, x.session)).length ? WAITS_THERE : `${x.last} · ${ago(x.last_ts, now)}`}</span>
         </button>
       )}
       {question.asked ? (
@@ -722,10 +729,12 @@ export function Conversation({
   // when the conversation is read again. The server sends no frame for it, so this is the only way
   // a person sees what their click came to before a reconnect.
   const answer = useMutation({
-    mutationFn: (v: { yes: boolean; token: string; id: string }) => act("product_answer", { project, token: v.token, answer: v.yes ? "approve" : "reject", yes: true, message_id: v.id }),
-    onMutate: () => chat.setStaged(null),
+    mutationFn: (v: Click) => act("product_answer", { project, token: v.staged.token, answer: v.yes ? "approve" : "reject", yes: true, message_id: v.id }),
     onSuccess: (out, v) => {
-      chat.note(out.message || "Done.", { answers: v.id });
+      // Answered, so it waits no more; what the server has said waits since then is another one, and
+      // stays. After a refusal, what still waits is the server's to say.
+      chat.setStaged((now) => (now?.token === v.staged.token ? null : now));
+      chat.note(out.message || "Done.", { ...cameTo(v), outcome: v.yes ? "recorded" : "declined" });
       void client.invalidateQueries({ queryKey: ["product-act"] });
     },
     // A REFUSAL IS THE SERVER'S ANSWER; A GATEWAY OR A DROPPED CONNECTION IS NOT ONE. Only the
@@ -735,9 +744,64 @@ export function Conversation({
     onError: (e, v) => {
       const refused = e instanceof Refusal && !isGatewayFailure(e);
       const said = (e as Error).message || "it did not say why";
-      chat.note(refused ? said : `Whether your answer was recorded is not known: ${said}. The conversation will show it once it is read again.`, { answers: v.id, label: refused ? "Refused" : "Not confirmed" });
+      chat.note(refused ? said : `Whether your answer was recorded is not known: ${said}. The conversation will show it once it is read again.`, { ...cameTo(v), outcome: refused ? "refused" : "unknown" });
     },
   });
+
+  // THE ASK IS DRAWN ON THE REPLY THAT ASKED (#315): what waits, the answer on its way, and then what
+  // it came to. An outcome that stands on its reply is the click and its recorded answer, so the lines
+  // the history holds for the two are not drawn again under it.
+  const onReply = new Map<string, Turn>();
+  const told = new Set<string>();
+  for (const note of chat.turns) {
+    const line = note.outcome && note.on && lineOf(chat.turns, note.on);
+    if (!line) continue;
+    onReply.set(line.id, note);
+    told.add(note.id);
+    if (note.answers) told.add(note.answers);
+  }
+  const lines = chat.turns.filter((t) => !told.has(t.id) && !(t.inReplyTo && told.has(t.inReplyTo)));
+  const click = answer.isPending ? answer.variables : undefined;
+  const asking = click?.staged ?? chat.staged;
+  const askingLine = click?.on ? lineOf(lines, click.on) : asking ? askedOn(lines, asking) : undefined;
+  const press = (yes: boolean) => {
+    if (!chat.staged) return;
+    answer.mutate({ yes, id: newSession(), staged: chat.staged, on: askingLine && refOf(askingLine) });
+    // On no reply, the strip goes with the answer: the focus stays in the conversation it was in.
+    if (!askingLine) thread.current?.focus({ preventScroll: true });
+  };
+  const askOf = (line: Turn | undefined, note = line && onReply.get(line.id)): Ask | undefined => {
+    const here = line && asking && askingLine === line;
+    if (!here && !note) return undefined;
+    return {
+      ...(here && (click ? { sending: buttonOf(click) } : { staged: asking, about: line?.typed || asking.proposal?.title })),
+      // A newer proposal on the same reply is a question of its own, not what came of the last one.
+      ...(note && (!here || note.token === asking.token) ? { said: { outcome: note.outcome!, text: note.text, pressed: note.pressed ?? "", when: ago(note.ts, now) } } : {}),
+    };
+  };
+
+  // WHERE THE ASK IS, WHEN IT IS NOT ON SCREEN: the pill that leads back to it points there.
+  const [askEl, setAskEl] = useState<HTMLElement | null>(null);
+  const [askOut, setAskOut] = useState<"" | "above" | "below">("");
+  useEffect(() => {
+    if (!askEl || typeof IntersectionObserver !== "function") return;
+    const seen = new IntersectionObserver(
+      (entries) => {
+        const e = entries.at(-1)!;
+        setAskOut(e.isIntersecting ? "" : e.boundingClientRect.top < (e.rootBounds?.top ?? 0) ? "above" : "below");
+      },
+      { root: thread.current, threshold: 0.5 },
+    );
+    seen.observe(askEl);
+    return () => {
+      seen.disconnect();
+      setAskOut("");
+    };
+  }, [askEl]);
+
+  // Which long answers are open. By what each answers, where it says: a reply that landed gets another
+  // id when the conversation is read again, and stays as the person left it.
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
 
   // THE THREAD FOLLOWS ONLY A READER WHO IS AT ITS END. Where the reader stood is noted as they
   // scroll; a new message moves the view only from the end, and earlier messages put before the
@@ -766,7 +830,19 @@ export function Conversation({
       el.scrollTo({ top: el.scrollHeight, behavior: written && newest === before.newest ? "instant" : "smooth" });
     }
     seen.current = { first, newest, height: el.scrollHeight };
-  }, [chat.turns, chat.presence.state, written]);
+    // What waits is told after the reply that asks it: the ask takes room under it, and is followed too.
+  }, [chat.turns, chat.presence.state, written, chat.staged]);
+  // An answer opened or closed changes where the end is, with no scroll of the reader's to say so.
+  const moved = (by: number) => {
+    const el = thread.current;
+    if (!el) return;
+    own.current = false;
+    if (by) el.scrollTop += by;
+    seen.current.height = el.scrollHeight;
+    const end = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    atEnd.current = end;
+    setAway((was) => (end ? null : (was ?? newestLine)));
+  };
   const toNewest = () => {
     const el = thread.current;
     if (!el) return;
@@ -776,6 +852,13 @@ export function Conversation({
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
     // The pill goes as it is pressed: the focus stays with what it brought the person to.
     el.focus({ preventScroll: true });
+  };
+  const toAsk = () => {
+    // The page's own scroll to the newest line, if one is running, ends here: this is the person's.
+    own.current = false;
+    askEl?.scrollIntoView({ block: "center", behavior: "smooth" });
+    // On the strip and not on a button of it: Enter pressed again must not be a yes.
+    askEl?.focus({ preventScroll: true });
   };
 
   useEffect(() => {
@@ -804,20 +887,18 @@ export function Conversation({
     if (!text && !carried.length) return;
     // In the room the role answers what names it; a message from this box is meant for it.
     const said = room && !/(^|[^\w@])@(po|product)(?!\w)/i.test(text) ? `@po ${text}`.trim() : text;
-    if (chat.say(said, carried, pageContext(addressNow(), project))) {
-      if (box) {
-        box.value = "";
-        box.style.height = "";
-      }
-      drafts.delete(draftKey);
-      attachments.clear();
-      setHint("");
-      void client.invalidateQueries({ queryKey: ["product-act", "product_sessions", project] });
-      // What this message carried is among the conversation's files now.
-      void client.invalidateQueries({ queryKey: filesKey(project, room, session) });
-    } else {
-      toast.alarm("Not sent", "The conversation is reconnecting — try again in a moment.");
+    // Never refused for the connection: without one it waits in the thread, and goes when it is back.
+    chat.say(said, carried, pageContext(addressNow(), project));
+    if (box) {
+      box.value = "";
+      box.style.height = "";
     }
+    drafts.delete(draftKey);
+    attachments.clear();
+    setHint("");
+    void client.invalidateQueries({ queryKey: ["product-act", "product_sessions", project] });
+    // What this message carried is among the conversation's files now.
+    void client.invalidateQueries({ queryKey: filesKey(project, room, session) });
   };
 
   const link = useLive((st) => st.product);
@@ -867,6 +948,29 @@ export function Conversation({
         </div>
         {tools}
       </header>
+      {(link === "reconnecting" || link === "offline" || link === "ended") && (
+        <div className={s.linkRow} role="group" aria-label="The connection">
+          <b>
+            <Icon name="alert" size={14} />
+            {link === "ended" ? sentence(endedWord(productEnded)) : link === "offline" ? "Offline" : "Reconnecting"}
+          </b>
+          <span>What you send waits here and goes when the conversation is back. Keep this page open until then.</span>
+          {/* While it is trying by itself there is nothing to press. */}
+          {link !== "reconnecting" && (
+            <Button
+              size="sm"
+              icon="refresh"
+              onClick={() => {
+                chat.reconnect();
+                // The button goes as it is pressed: what the person came to do is write.
+                composer.current?.focus();
+              }}
+            >
+              Reconnect now
+            </Button>
+          )}
+        </div>
+      )}
       <div className={s.threadBox}>
       {/* A log: a line that lands is said once, whole, and what is being written is said by nobody
           until it lands (BeingWritten). A keyboard reaches it to scroll it (WCAG 2.1.1). */}
@@ -900,28 +1004,45 @@ export function Conversation({
             <Skeleton w="60%" h={40} />
             <Skeleton w="45%" h={40} style={{ alignSelf: "flex-end" }} />
           </div>
-        ) : !chat.turns.length ? (
+        ) : !lines.length ? (
           <Empty agent={agent} room={room} onPick={(t) => { if (composer.current) { composer.current.value = t; drafts.set(draftKey, t); composer.current.focus(); } }} />
         ) : (
-          chat.turns.map((t) => <Bubble key={t.id} t={t} agent={agent} now={now} at={{ project, room, session }} />)
+          lines.map((t) => {
+            const ask = t.outcome ? undefined : askOf(t);
+            const strip = ask && <AskStrip ask={ask} notch onAnswer={press} onWaiting={setAskEl} />;
+            if (t.who !== "agent") return <Bubble key={t.id} t={t} agent={agent} now={now} at={{ project, room, session }} />;
+            const said = t.inReplyTo || t.id;
+            return (
+              <Fragment key={t.id}>
+                {t.outcome ? (
+                  // What was answered on no reply that could be told stands where it was answered.
+                  <div className={s.loose} data-who="agent">
+                    <AskStrip ask={askOf(undefined, t)!} notch={false} />
+                  </div>
+                ) : (
+                  <Bubble t={t} agent={agent} now={now} at={{ project, room, session }} open={opened[said] ?? Boolean(t.watched)} onOpen={(open) => setOpened((was) => ({ ...was, [said]: open }))} onMoved={moved} strip={strip} />
+                )}
+              </Fragment>
+            );
+          })
         )}
         {/* Somebody else's answer, or the one before a queued message, is read as it is written; that
             the role is at work on another's is said only by the place in the queue, in the head. */}
         {(written || (atWork(chat.presence) && !(chat.presence.ahead > 0))) && <BeingWritten agent={agent} presence={chat.presence} text={written ?? ""} />}
-        {chat.staged && (
-          <div className={s.staged} role="group" aria-label="Waiting for your answer">
-            <span>Waiting for your answer</span>
-            <div>
-              <Button tier="primary" size="sm" onClick={() => answer.mutate({ yes: true, token: chat.staged!.token, id: newSession() })}>
-                {chat.staged.approve}
-              </Button>
-              <Button size="sm" onClick={() => answer.mutate({ yes: false, token: chat.staged!.token, id: newSession() })}>
-                {chat.staged.reject}
-              </Button>
-            </div>
+        {/* Which reply asked cannot always be told (`askedOn`): then the ask is under what was said last. */}
+        {asking && !askingLine && (
+          <div className={s.loose}>
+            <AskStrip ask={click ? { sending: buttonOf(click) } : { staged: asking, about: asking.proposal?.title }} notch={false} onAnswer={press} onWaiting={setAskEl} />
           </div>
         )}
       </div>
+      {askOut && (
+        <button type="button" className={`${s.toNewest} ${s.toAsk}`} onClick={toAsk}>
+          <Dot tone="alarm" />
+          {agent} waits for your answer
+          <Icon name={askOut === "above" ? "arrowUp" : "arrowDown"} size={14} />
+        </button>
+      )}
       {away !== null && (written || newestLine !== away) && (
         <button type="button" className={s.toNewest} onClick={toNewest}>
           <Icon name="arrowDown" size={14} />
@@ -1004,6 +1125,19 @@ export function Conversation({
   );
 }
 
+/** A click on a proposal: which button, on what, and the reply it stood on. */
+interface Click {
+  yes: boolean;
+  id: string;
+  staged: Staged;
+  on?: LineRef;
+}
+
+const buttonOf = (c: Click) => (c.yes ? c.staged.approve : c.staged.reject);
+const cameTo = (c: Click) => ({ answers: c.id, token: c.staged.token, pressed: buttonOf(c), ...(c.on ? { on: c.on } : {}) });
+
+const sentence = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+
 const atWork = (presence: Presence) => presence.state === "thinking" || presence.state === "answering";
 
 /** THE ANSWER BEING WRITTEN (#317): what the role is doing, then its words as they come. It is no line
@@ -1019,7 +1153,9 @@ function BeingWritten({ agent, presence, text }: { agent: string; presence: Pres
         {text ? (moving ? " · answering…" : " · not finished") : ""}
       </span>
       {text ? (
-        <Markdown caret={moving}>{withoutSignOff(text, agent)}</Markdown>
+        <div className={s.said}>
+          <Markdown breaks caret={moving}>{withoutSignOff(text, agent)}</Markdown>
+        </div>
       ) : (
         <p className={s.stage}>
           {agent} is {presence.stage ?? presence.state}
@@ -1034,18 +1170,39 @@ function BeingWritten({ agent, presence, text }: { agent: string; presence: Pres
   );
 }
 
-function Bubble({ t, agent, now, at }: { t: Turn; agent: string; now: number; at: Where }) {
+interface BubbleProps {
+  t: Turn;
+  agent: string;
+  now: number;
+  at: Where;
+  /** Whether a long answer is shown whole, and what is told when that changes. */
+  open?: boolean;
+  onOpen?: (open: boolean) => void;
+  onMoved?: (by: number) => void;
+  /** What this reply asked the person, printed on it. */
+  strip?: ReactNode;
+}
+
+function Bubble({ t, agent, now, at, open = false, onOpen = () => {}, onMoved = () => {}, strip }: BubbleProps) {
   return (
-    <div className={s.bubble} data-who={t.mine ? "me" : t.who} data-sending={t.sending || undefined} data-refused={t.label === "Refused" || undefined}>
+    <div className={s.bubble} data-who={t.mine ? "me" : t.who} data-sending={(t.sending && !t.waits) || undefined}>
       {!t.mine && (
         <span className={s.speaker}>
           {t.who === "agent" ? agent : t.speaker || "someone"}
           {t.label ? ` · ${t.label}` : ""}
         </span>
       )}
-      {t.who === "agent" ? <Markdown>{withoutSignOff(t.text, agent)}</Markdown> : t.text && !isFilesPlaceholder(t.text, t.attachments) ? <p>{t.text}</p> : null}
+      {t.who === "agent" ? <Answer text={withoutSignOff(t.text, agent)} open={open} onOpen={onOpen} onMoved={onMoved} /> : t.text && !isFilesPlaceholder(t.text, t.attachments) ? <p>{t.text}</p> : null}
       {!!t.attachments?.length && <SentFiles files={t.attachments} at={at} />}
-      <span className={s.when}>{t.refused ? `Not delivered — ${t.refused}` : t.sending ? "sending…" : t.receipt ? `${ago(t.ts, now)} · ${t.receipt}` : ago(t.ts, now)}</span>
+      {strip}
+      {t.waits ? (
+        <span className={s.when} data-waits="">
+          <Icon name="clock" size={12} />
+          Waits to send: it goes when the conversation is back
+        </span>
+      ) : (
+        <span className={s.when}>{t.refused ? `Not delivered — ${t.refused}` : t.sending ? "sending…" : t.receipt ? `${ago(t.ts, now)} · ${t.receipt}` : ago(t.ts, now)}</span>
+      )}
     </div>
   );
 }
