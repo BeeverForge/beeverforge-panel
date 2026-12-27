@@ -19,6 +19,10 @@ export interface FloorSocket {
   close: () => void;
 }
 
+/** When the newest row of a conversation was written. The server keeps the newest rows and lets the
+ *  oldest go, so of two reads of one conversation the older one ends earlier. */
+const newest = (chat: MessagesRead | undefined): string => (chat?.messages ?? []).reduce((last, m) => ((m.ts ?? "") > last ? (m.ts ?? "") : last), "");
+
 export function startFloorSocket(client: QueryClient): FloorSocket {
   let ws: WebSocket | null = null;
   let project = "";
@@ -72,7 +76,14 @@ export function startFloorSocket(client: QueryClient): FloorSocket {
         const f = frame as UpdateFrame;
         // `null` is a section the server could not read: the last list stands, never an empty one.
         if (Array.isArray(f.projects)) client.setQueryData(keys.projects, f.projects);
-        if (f.chat && f.project) client.setQueryData(keys.messages(f.project), f.chat);
+        if (f.chat && f.project) {
+          const key = keys.messages(f.project);
+          // Told which project is on screen, the server answers with what it read last, which can be
+          // older than the page's own read: drawn over it, a question just asked and its answer would
+          // go away until the next frame. The read is asked again instead, and what it says is drawn.
+          if (newest(f.chat) < newest(client.getQueryData<MessagesRead>(key))) void client.invalidateQueries({ queryKey: key });
+          else client.setQueryData(key, f.chat);
+        }
       } else if (frame.kind === "bye") {
         ended = endedOf(frame);
         useLive.getState().set(ended ? { floor: "ended", floorEnded: ended } : { floor: "reconnecting" });
