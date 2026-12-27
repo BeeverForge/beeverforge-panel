@@ -4,7 +4,7 @@ import { seriousViolations } from "../a11y";
 
 // BeeverForge/beeverforge-panel#49. The top bar inside a line, and the floor's without page links.
 // A product's requirements are a page of the line beside its room (#225, decision 7).
-const PAGES = ["Line", "Board", "Logs", "Costs", "Product", "Requirements"];
+const PAGES = ["Line", "Board", "Logs", "Costs", "Room", "Requirements"];
 
 const banner = (page: Page) => page.getByRole("banner");
 const tabs = (page: Page, line: string) => banner(page).getByRole("navigation", { name: `Pages of ${line}` });

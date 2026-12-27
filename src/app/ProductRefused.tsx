@@ -9,7 +9,7 @@ export function ProductRefused({ project, board }: { project: string | undefined
   return (
     <div style={{ maxWidth: 720, marginTop: 24 }}>
       <Note icon="alert">
-        This credential {board ? "is for the board" : "is scoped to no area"}, and the product owner's page is refused to it: it needs a product credential, or the
+        This credential {board ? "is for the board" : "is scoped to no area"}, and the product owner's room is refused to it: it needs a product credential, or the
         administrator's.
         {board && project && (
           <>

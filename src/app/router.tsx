@@ -94,7 +94,7 @@ const lineProduct = createRoute({
   validateSearch: productSearch,
   component: lazyRouteComponent(() => import("../features/product/ProductPage"), "ProductRoute"),
 });
-// UNDER THE PRODUCT'S ADDRESS, so the top bar marks the Product page and a product credential, which
+// UNDER THE PRODUCT'S ADDRESS, so the top bar marks the room and a product credential, which
 // may open the product's addresses only, opens it too (`isProductAddress`).
 const lineRequirements = createRoute({
   getParentRoute: () => line,
