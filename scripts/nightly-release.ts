@@ -74,7 +74,7 @@ export const RELEASE_WORKFLOW = "release.yml";
 
 /** The check `main`'s ruleset requires from the BeeverForge Verification Lab (BVL), and the GitHub App
  *  that writes it: a check of that name from anybody else is not the review. */
-export const REVIEW = "BVL review";
+export const REVIEW = "BVL PANEL Review";
 export const REVIEW_APP = "bvl-beeverforge";
 /** The check a release's pull request waits for BY NAME, so it is not called green before CI has
  *  started: `ci.yml`'s `check`, which passes only when every job of CI did. */
