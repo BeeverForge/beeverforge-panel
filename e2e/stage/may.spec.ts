@@ -1,10 +1,12 @@
 import { type Page } from "@playwright/test";
 import { seriousViolations } from "../a11y";
 import { expect, test } from "../test";
+import { asViewer } from "../viewer";
 
 // BeeverForge/beeverforge-panel#330. What a person may do is the server's to say (`/api/v1/may`), asked
 // once for a project; once it could not be read, the page says so, offers nothing on a guess, and asks
-// again when the person says so. The stage's core is open, so whoever asks is an administrator.
+// again when the person says so. The stage's core is open, so whoever asks is an administrator, but for
+// the tests of a person who may only read: a second core answers those (e2e/viewer.ts).
 const BOARD = "/p/harbour-ledger/board";
 const ASKS = "**/api/v1/may?*";
 const CARD = /Flag duplicate supplier invoices/;
@@ -83,4 +85,44 @@ test("the core's own 404 is a read that failed, and never permission", async ({ 
   expect([refused.status(), code]).toEqual([404, "no_such_project"]);
   await expect(said(page)).toContainText(detail);
   await offersNothing(page);
+});
+
+// Whoever is signed in here is known to the core, holds the one role `viewer` and is refused every change
+// by it. Nothing of what they may do is this test's to say, but for the one read that is made to fail.
+for (const width of [360, 768, 1440]) {
+  test(`a person who may only read is offered no change of the board, also after a read that failed, at ${width}px`, async ({ page }) => {
+    await asViewer(page);
+    await page.setViewportSize({ width, height: 900 });
+    const answer = page.waitForResponse(ASKS);
+    await page.goto(BOARD);
+    const { roles, actions } = (await (await answer).json()) as { roles: string[]; actions: Record<string, { allowed: boolean }> };
+    expect([roles, actions.card_move?.allowed, actions.card_create?.allowed]).toEqual([["viewer"], false, false]);
+    await offersNothing(page);
+    // They were answered, so nothing is said to have failed.
+    await expect(said(page)).toHaveCount(0);
+    expect(await seriousViolations(page)).toEqual([]);
+
+    let failing = true;
+    await page.route(ASKS, (route) => (failing ? route.fulfill({ status: 500, json: { detail: "the grants could not be read" } }) : route.fallback()));
+    await page.reload();
+    await expect(said(page)).toContainText("the grants could not be read");
+    await offersNothing(page);
+    failing = false;
+    const read = page.waitForResponse(ASKS);
+    await again(page).click();
+    expect((await read).status()).toBe(200);
+    await expect(said(page)).toHaveCount(0);
+    await offersNothing(page);
+  });
+}
+
+test("a person who may only read opens a card to read it, with nothing on it to change", async ({ page }) => {
+  await asViewer(page);
+  await page.goto(BOARD);
+  await page.getByRole("button", { name: CARD }).click();
+  const drawer = page.getByRole("dialog");
+  await expect(drawer.getByRole("heading", { name: "Thread" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: /^(Close card|Remove from the board|Edit|Add to )/ })).toHaveCount(0);
+  await expect(drawer.getByRole("textbox")).toHaveCount(0);
+  await expect(said(page)).toHaveCount(0);
 });

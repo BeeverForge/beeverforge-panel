@@ -47,6 +47,15 @@ it is invented: no customer, no real code.
 - **A spec that needs a run on one of them starts its own card by name** (`/api/act/start`), which
   needs no pickup. `stage()` below does it.
 
+## The person who may only read
+
+The stage's core asks for no sign-in, so whoever opens the panel is an administrator there. A second
+core on port 18788, over the same projects and board, knows one person: `vera`, whose only role is
+`viewer`. `asViewer(page)` (`e2e/viewer.ts`) signs them in with that core's own login and has the page
+ask it instead of the first. It keeps its records in a file of its own, so the runs and the
+conversations of the first are not in it. A spec that answers a read itself on such a page passes the
+others on with `route.fallback()`: `route.continue()` would ask the first core, as an administrator.
+
 ## The scripted harness
 
 `harness-scripted/` is a plugin on the core's public `harness` axis (the entry point
@@ -143,8 +152,9 @@ the core sends, and says so.
 - **A line of the product conversation that is "mine" once it is read again**: for the same reason the
   core hands every line back as nobody's.
 - **A preview**: one runs in Docker, and this deployment names no runtime for them.
-- **A person signed in**, and so a release approved as one or a sign-in made again: the panel is open, and
-  its core takes a release only from an approver's login and password (`approval.spec.ts` answers these).
+- **A person signed in who may change something**, and so a release approved as one or a sign-in made
+  again: the panel is open, and its core takes a release only from an approver's login and password
+  (`approval.spec.ts` answers these). The one person who signs in may only read.
 - **A comment with a person's name on it**: the panel is open, so the core has no name to write.
 - **Anything old**: a card delivered before the board's two-week window, a cost of last month. The
   stage is minutes old and the core dates its own records.

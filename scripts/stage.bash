@@ -15,6 +15,7 @@
 #   person merges it, and one of `release` then waits for a person to approve its production;
 #   the four projects of the synthetic world (stage/world), set up the same way;
 #   `beeverforge up`: the engine, the worker and `serve`;
+#   a second `serve` over the same projects, for a person who may only read;
 #   the world's cards, written through the public API, with pickup off on its four lines and the
 #   cards of its Done delivered and merged (stage/world/seed.py says why).
 #
@@ -26,9 +27,9 @@
 #
 # STAGE_CORE_REF names another commit of the core than contract/core-ref (a full commit hash).
 # STAGE_DIR (default ${TMPDIR:-/tmp}/panel-stage) is everything it owns; STAGE_API_PORT (18787),
-# STAGE_ENGINE_PORT (17233) and STAGE_UI_PORT (18233) move the three listeners, none of them a port
-# the panel or a core deployment uses by default. STAGE_PYTHON names the interpreter
-# (python3, 3.12 or later).
+# STAGE_VIEWER_PORT (18788), STAGE_ENGINE_PORT (17233) and STAGE_UI_PORT (18233) move the four
+# listeners, none of them a port the panel or a core deployment uses by default. STAGE_PYTHON names
+# the interpreter (python3, 3.12 or later).
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -40,6 +41,7 @@ else core_ref=$(tr -d '[:space:]' < "$here/contract/core-ref"); core_source="con
 
 stage=${STAGE_DIR:-${TMPDIR:-/tmp}/panel-stage}
 api_port=${STAGE_API_PORT:-18787}
+viewer_port=${STAGE_VIEWER_PORT:-18788}
 engine_port=${STAGE_ENGINE_PORT:-17233}
 ui_port=${STAGE_UI_PORT:-18233}
 python=${STAGE_PYTHON:-python3}
@@ -269,6 +271,43 @@ start() {
   printf '%s\n' "$api" > "$stage/api"
 }
 
+# A SECOND CORE, FOR A PERSON WHO MAY ONLY READ (BeeverForge/beeverforge-panel#330). The stage's own
+# asks for no sign-in, so whoever opens the panel is an administrator there, and the first person
+# registered in it would close it to every other spec. This one shares the projects, the board, the
+# repositories and the engine, and keeps its records in a file of its own, where the core keeps its
+# people too. So what the first recorded of a run is not in it.
+#
+# Its one person is `vera`, with the role `viewer`. `beeverforge people invite` makes an
+# administrator, a requester or an operator and no viewer, so the invitation is written with the call
+# that command ends in: the core reads an invitation's group that has a role's name as that role.
+# The person registers and signs in as anybody does, on the core's own pages (e2e/viewer.ts).
+start_the_viewers_core() {
+  local dir="$stage/viewer" api="http://127.0.0.1:$viewer_port" tries=0 invitation answered
+  mkdir -p "$dir"
+  local env_args
+  stage_env
+  env_args+=("BEEVERFORGE_METRICS_DB=$dir/metrics.db")
+  invitation=$(env -i "${env_args[@]}" python -I -c '
+from beeverforge.cli import _load_environment
+_load_environment()
+from beeverforge.identity.people import PeopleStore
+invited = PeopleStore().invite("vera", display="Vera", groups=("viewer",), by="stage")
+if isinstance(invited, str):
+    raise SystemExit(invited)
+print(invited[0])') || die "the stage's viewer was not invited"
+  env -i "${env_args[@]}" setsid beeverforge serve --port "$viewer_port" > "$dir/serve.log" 2>&1 < /dev/null &
+  echo $! > "$dir/pid"
+  until curl -fsS -m 3 -o /dev/null "$api/healthz" 2>/dev/null; do
+    tries=$((tries + 1))
+    kill -0 "$(cat "$dir/pid")" 2>/dev/null || { tail -n 40 "$dir/serve.log" >&2; die "the viewer's core exited before it was ready"; }
+    [ "$tries" -le 60 ] || { tail -n 40 "$dir/serve.log" >&2; die "the viewer's core did not answer within 60 seconds at $api"; }
+    sleep 1
+  done
+  answered=$(curl -sS -m 30 -o /dev/null -w '%{http_code}' --data-urlencode "invite=$invitation" --data-urlencode display=Vera \
+    --data-urlencode password=test-password --data-urlencode again=test-password "$api/auth/register")
+  [ "$answered" = 303 ] || die "the stage's viewer was not registered: the core answered $answered"
+}
+
 # A command of a box runs in a process group of its own, and the worker ends a stopped job's some
 # seconds after the Stop (22 measured): a `down` before that would leave it running. Whatever still
 # works inside the stage is ended.
@@ -302,8 +341,8 @@ up() {
   fi
   [ ! -e "$stage" ] || die "$stage exists: bash scripts/stage.bash down removes it"
   local port
-  for port in "$api_port" "$engine_port" "$ui_port"; do
-    port_is_free "$port" || die "port $port is in use: STAGE_API_PORT, STAGE_ENGINE_PORT and STAGE_UI_PORT move the stage's three"
+  for port in "$api_port" "$viewer_port" "$engine_port" "$ui_port"; do
+    port_is_free "$port" || die "port $port is in use: STAGE_API_PORT, STAGE_VIEWER_PORT, STAGE_ENGINE_PORT and STAGE_UI_PORT move the stage's four"
   done
   mkdir -p "$stage/tmp"
   # A stage that fails to come up leaves nothing behind it.
@@ -314,11 +353,14 @@ up() {
   make_the_deployment
   start
   stage_run python -I "$here/stage/world/seed.py" "$(cat "$stage/api")"
+  start_the_viewers_core
   trap - EXIT
   printf 'STAGE_API=%s\n' "$(cat "$stage/api")"
 }
 
 down() {
+  # A group of its own as well, and nothing of it is kept.
+  if [ -f "$stage/viewer/pid" ]; then kill -KILL -- "-$(cat "$stage/viewer/pid")" 2>/dev/null || true; fi
   if [ -f "$stage/up.pid" ]; then
     local pid
     pid=$(cat "$stage/up.pid")
