@@ -54,7 +54,13 @@ export function placeOf(words: Words, job: EngineJob | undefined, stations: Stat
 
 /** The time each station of the current run took, from its `state` lines; the last one runs on.
  *  A run held at a station by a state that names none (a decision parks as `on_hold`) is timed
- *  at `at` from the moment it entered that state. */
+ *  at `here` from the moment it entered that state.
+ *
+ *  The engine can place the card past the newest line. At Merge it always does: the core writes no
+ *  line for that gate, and `pr_open` is the one that hands the card to it. So that line ends PR and
+ *  begins Merge, as it begins the wait the gate shows (`waitedFrom`). Anywhere else the line that says
+ *  so has not been read yet, and neither station is given a time: a station left with `to: null`
+ *  that is not the card's own has none (#463). */
 export function stationTimes(words: Words, events: JournalEvent[] | undefined, stations: Station[], here?: number) {
   const out = new Map<number, { from: number; to: number | null }>();
   if (!events?.length) return out;
@@ -72,10 +78,16 @@ export function stationTimes(words: Words, events: JournalEvent[] | undefined, s
     const prev = out.get(idx);
     out.set(idx, { from: prev?.from ?? from, to });
   });
-  if (here !== undefined && here >= 0 && !out.has(here)) {
-    const entered = enteredAt(events);
-    if (entered) out.set(here, { from: entered, to: null });
-  }
+  if (here === undefined || here < 0) return out;
+  const entered = enteredAt(events);
+  if (!entered) return out;
+  const last = stationAt(words, stations, states.at(-1)?.message);
+  if (last >= 0 && last < here) {
+    // Merge is the line's last station, and PR the one before it.
+    if (here !== stations.length - 1 || last !== here - 1) return out;
+    out.set(last, { from: entered, to: entered });
+    out.set(here, { from: entered, to: null });
+  } else if (!out.has(here)) out.set(here, { from: entered, to: null });
   return out;
 }
 

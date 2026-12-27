@@ -1,23 +1,27 @@
 // Find anything by typing: a line, any page of a line, a card on any board, or something to do.
 import { Command } from "cmdk";
 import * as D from "@radix-ui/react-dialog";
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { rememberOpener, restoreFocus, type Opener } from "../ui/returnFocus";
-import { q } from "../api/queries";
+import { keys, q } from "../api/queries";
 import { useScope } from "../api/scope";
 import { scanOffered, useJobsRead } from "../live/jobsRead";
 import { useProjects } from "../live/useLiveQueries";
 import { Icon } from "../ui/Icon";
 import { keepOpenForToasts } from "../ui/toastPlace";
 import { useScan } from "../features/answer/useAnswer";
-import { LINE_PAGES, mayHaveProduct } from "./lines";
+import { LINE_PAGES, linePage, mayHaveProduct } from "./lines";
 import { useProducts } from "./useProducts";
 import s from "./palette.module.css";
 
+/** What the product owner's room was called before (#367): typed, it still finds the room. */
+const FOUND_BY = ["product"];
+
 export function CommandPalette({ open, onOpenChange, productOnly }: { open: boolean; onOpenChange: (o: boolean) => void; productOnly: boolean }) {
   const navigate = useNavigate();
+  const client = useQueryClient();
   // The lines and the jobs are the floor's: a product credential is offered its products alone,
   // and neither is asked for it (#247).
   const scope = useScope();
@@ -71,8 +75,20 @@ export function CommandPalette({ open, onOpenChange, productOnly }: { open: bool
               <Command.Input className={s.input} placeholder="Find a card, a project or an action…" value={term} onValueChange={setTerm} />
             </div>
             <Command.List className={s.list}>
-              <Command.Empty className={s.empty}>Nothing matches. Card numbers work too: try “#3”.</Command.Empty>
-              {!productOnly && (
+              <Command.Empty className={s.empty}>{scope.unread ? "Nothing is looked for: who you are could not be read." : 'Nothing matches. Card numbers work too: try “#3”.'}</Command.Empty>
+              {/* Neither the floor nor the products are offered on a guess (#456): only the way to ask again, which the page behind shows being asked. */}
+              {scope.unread && (
+                <Command.Item
+                  className={s.item}
+                  onSelect={() => {
+                    change(false);
+                    void client.refetchQueries({ queryKey: keys.whoami });
+                  }}
+                >
+                  <Icon name="refresh" size={14} /> Read who you are again
+                </Command.Item>
+              )}
+              {!productOnly && !scope.unread && (
                 <Command.Group heading="Pages" className={s.group}>
                   <Command.Item className={s.item} onSelect={() => go("/")}>
                     <Icon name="board" size={14} /> The floor
@@ -93,15 +109,15 @@ export function CommandPalette({ open, onOpenChange, productOnly }: { open: bool
                   names.flatMap((n) =>
                     // The requirements are offered below, wherever the room is, at their own address.
                     LINE_PAGES.filter((p) => p.page !== "line" && p.page !== "requirements" && (p.page !== "product" || offersRoom(n))).map((p) => (
-                      <Command.Item key={`${n} ${p.page}`} className={s.item} value={`${n} ${p.label}`} onSelect={() => at(n, `/${p.page}`)}>
+                      <Command.Item key={`${n} ${p.page}`} className={s.item} value={`${n} ${p.label}`} keywords={p.page === "product" ? FOUND_BY : undefined} onSelect={() => at(n, `/${p.page}`)}>
                         <Icon name={p.icon} size={14} /> {n} · {p.label}
                       </Command.Item>
                     )),
                   )}
                 {productOnly &&
                   (products.names ?? []).map((n) => (
-                    <Command.Item key={n} className={s.item} value={`${n} Product`} onSelect={() => at(n, "/product")}>
-                      <Icon name="product" size={14} /> {n} · Product
+                    <Command.Item key={n} className={s.item} value={`${n} ${linePage("product").label}`} keywords={FOUND_BY} onSelect={() => at(n, "/product")}>
+                      <Icon name="product" size={14} /> {n} · {linePage("product").label}
                     </Command.Item>
                   ))}
                 {/* The product's requirements, a page of the product's own, wherever its room is offered. */}

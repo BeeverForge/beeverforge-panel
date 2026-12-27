@@ -9,8 +9,14 @@ import { q } from "./queries";
 import type { WhoamiRead } from "./types";
 
 export interface Scope {
-  /** `whoami` has answered, or could not be read. */
+  /** `whoami` has answered. */
   known: boolean;
+  /**
+   * `whoami` could not be read, and nothing it answered stands. Neither kind of credential is guessed
+   * at: the floor is not asked, no page but the board is opened, and the page says so, with a way to
+   * ask again (#456). It stays so while it is asked again, so that what is on screen stays too.
+   */
+  unread: boolean;
   /** The credential is for the product area alone: the product room and a board, read only. */
   productOnly: boolean;
   /**
@@ -24,25 +30,27 @@ export interface Scope {
   /**
    * Whether the floor is asked: once the credential is known, for any credential but a product-only
    * one. A credential scoped to no area is asked too, and the floor's own sentence says it was
-   * refused (#64). A `whoami` that could not be read counts as unscoped, as the core's page took
-   * it: a 401 is the sign-in's to answer, and the floor's reads raise it.
+   * refused (#64). Never on a `whoami` that could not be read, which the core's page took as
+   * unscoped (#456): a 401 is the sign-in's to answer, and that read raises it itself.
    */
   floor: boolean;
 }
 
-const UNKNOWN: Scope = { known: false, productOnly: false, noProduct: false, board: false, floor: false };
+const UNKNOWN: Scope = { known: false, unread: false, productOnly: false, noProduct: false, board: false, floor: false };
 
 export function scopeOf(me: WhoamiRead | undefined, failed: boolean): Scope {
-  if (!me) return failed ? { known: true, productOnly: false, noProduct: false, board: false, floor: true } : UNKNOWN;
+  if (!me) return failed ? { ...UNKNOWN, unread: true } : UNKNOWN;
   // `scopes: null` is unscoped, every ordinary token, and is not a list that lacks "floor".
   const scopes = me.scopes;
   const listed = Array.isArray(scopes);
   const productOnly = listed && scopes.includes("product") && !scopes.includes("floor");
   const noProduct = listed && !scopes.includes("product");
-  return { known: true, productOnly, noProduct, board: noProduct && scopes.includes("floor"), floor: !productOnly };
+  return { known: true, unread: false, productOnly, noProduct, board: noProduct && scopes.includes("floor"), floor: !productOnly };
 }
 
 export function useScope(): Scope {
   const me = useQuery(q.whoami());
-  return scopeOf(me.data, me.isError);
+  // Counted, and not `isError` alone: asked again, a query with no answer goes back to pending and
+  // forgets that it failed, and the page behind it would go back to its skeleton.
+  return scopeOf(me.data, me.isError || me.errorUpdateCount > 0);
 }

@@ -124,6 +124,10 @@ relevant source and these maps:
 | [docs/PARITY.md](docs/PARITY.md) | Every capability of the core's `panel.html`, where it is here, and the issue for each gap |
 | [docs/RELEASING.md](docs/RELEASING.md) | How the panel and its image are released |
 
+After adding a row to an area table of `docs/PARITY.md` or changing its outcome, run
+`node scripts/parity-summary.ts --write`: it counts the Summary table again, and a unit test fails when
+the two disagree. A merge conflict in the Summary is resolved by running it too, never by hand.
+
 ## The house rules, short
 
 - **Run typecheck and lint before the tests.** Investigate failures rather than rerunning them

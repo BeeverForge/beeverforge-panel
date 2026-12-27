@@ -9,7 +9,7 @@ describe("the browser's title", () => {
   it.each([
     ["/", "Acme"],
     ["/logs", "All runs · Acme"],
-    ["/product", "Product · Acme"],
+    ["/product", "Room · Acme"],
     ["/p/borea", "borea · Acme"],
     ["/p/borea/board", "Board · borea · Acme"],
     ["/p/borea/card/7", "borea · Acme"],
@@ -18,7 +18,7 @@ describe("the browser's title", () => {
     ["/p/borea/costs", "Costs · borea · Acme"],
     ["/p/borea/costs/tasks", "Tasks that went badly · borea · Acme"],
     ["/p/borea/costs/tasks/12", "Task #12 · borea · Acme"],
-    ["/p/borea/product", "Product · borea · Acme"],
+    ["/p/borea/product", "Room · borea · Acme"],
     ["/p/borea/product/requirements", "Requirements · borea · Acme"],
     ["/p/two%20words/board/", "Board · two words · Acme"],
     ["/p/100%/board", "Board · 100% · Acme"],

@@ -6,6 +6,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { LINE_PAGES } from "../src/app/lines.ts";
+import { said as words, screens as shipped } from "./one-language.ts";
 import {
   ALLOWED,
   CORE_COPIES,
@@ -269,6 +271,44 @@ describe("a vendor's address (test_a_local_deployment_names_no_vendor.py)", () =
     ["a dependency in the build", "dist/assets/x.js", 'var u="https://github.com/syntax-tree/hast-util-to-jsx-runtime";'],
   ])("is not read in %s", (_what, path, source) => {
     expect(by("vendor-host", path, source)).toEqual([]);
+  });
+});
+
+// BeeverForge/beeverforge-panel#367. The product owner's page is called the room: "Product" is the thing
+// being built, and a page of that name could not be told from it. This rule is the panel's own; the
+// core's guards say nothing of it. A name is refused where one is given: a heading, the last word of a
+// find box's entry or a tab ("borea · Product"), and a sentence that sends somebody to a "product page".
+describe("the product owner's page is not called Product (#367)", () => {
+  const named = (path: string, source: string, props?: HeadingProps) => [
+    ...headings(path, source, props).map((h) => h.text.trim()).filter((text) => /^(the )?product( page)?$/i.test(text)),
+    ...words(path, source).map((s) => s.text.trim()).filter((text) => /(^|\s)Product$/.test(text) || /\bproduct( owner['’]s)? page\b/i.test(text)),
+  ];
+
+  it.each([
+    ["a heading", "const A = () => <h1>Product</h1>;"],
+    ["a tab's label", 'const p = { page: "product", label: "Product" };'],
+    ["a find box's entry", "const A = () => <p>{n} · Product</p>;"],
+    ["an entry's value", "const v = `${n} Product`;"],
+    ["a sentence", 'const t = "Open it on the product page";'],
+    ["a sentence about whose it is", "const A = () => <p>the product owner's page is refused to it</p>;"],
+  ])("refuses it in %s", (_where, source) => {
+    expect(named("src/x.tsx", source)).not.toEqual([]);
+  });
+
+  it.each([
+    ["the room", "const A = () => <h1>Room</h1>;"],
+    ["the thing being built", 'const t = "What the product promises";'],
+    ["the word that still finds the page", 'const k = ["product"];'],
+    ["a comment", "// the Product page\nconst a = 1;"],
+  ])("does not read %s as it", (_what, source) => {
+    expect(named("src/x.tsx", source)).toEqual([]);
+  });
+
+  it("holds the panel's screens, and the line's page at that address is the room", () => {
+    const read = shipped();
+    expect(read).toEqual(expect.arrayContaining(["src/app/lines.ts", "src/app/CommandPalette.tsx", "src/features/product/ProductPage.tsx"]));
+    expect(read.flatMap((path) => named(path, readFileSync(path, "utf8"), screens).map((text) => `${path}: ${text}`))).toEqual([]);
+    expect(LINE_PAGES.filter((p) => p.to === "/p/$project/product").map((p) => p.label)).toEqual(["Room"]);
   });
 });
 

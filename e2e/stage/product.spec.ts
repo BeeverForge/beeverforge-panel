@@ -31,6 +31,7 @@ for (const choice of [
 // conversation (its session named), and the message that carries it shows it at once.
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 test("a file attached in a new conversation is kept for it and goes with the message", async ({ page }) => {
+  const stream = await productStream(page);
   await page.goto("/p/tidepool-mobile/product");
   await page.getByRole("button", { name: "New conversation", exact: true }).click();
   const upload = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/product/tidepool-mobile/attachments");
@@ -44,6 +45,19 @@ test("a file attached in a new conversation is kept for it and goes with the mes
   await page.getByLabel(/^Message /).press("Enter");
   await expect(page.getByRole("main").getByRole("list", { name: "Files" }).getByText("trail-map.png")).toBeVisible();
   await expect(page.getByRole("list", { name: "Files for this message" })).toHaveCount(0);
+
+  // #129. That bubble is the page's own, drawn before the core answers: a message of files alone is
+  // one the core takes only when it says so, and keeps only when its history holds it with its file.
+  await expect.poll(() => stream.says().length, { message: "the message never went out" }).toBe(1);
+  const said = stream.says()[0]!;
+  expect(said).toMatchObject({ text: "", attachments: [expect.any(String)] });
+  const ack = () => stream.received.find((f) => f.kind === "ack" && f.id === said.id);
+  await expect.poll(ack, { message: "the core never acknowledged a message of files alone" }).toBeTruthy();
+  expect(ack(), "the core refused a message of files alone").toMatchObject({ ok: true });
+  // The core says it took the message before it has written it down; once the role answered, it has.
+  await expect.poll(() => stream.received.some((f) => f.kind === "reply" && f.in_reply_to === said.id), { message: "the role never answered a message of files alone" }).toBe(true);
+  const kept = ((await stream.drop()).turns as Record<string, unknown>[]).find((t) => t.id === said.id);
+  expect(kept, "the conversation does not hold the message with its file").toMatchObject({ attachments: [{ id: (said.attachments as string[])[0], name: "trail-map.png" }] });
 });
 
 // BeeverForge/beeverforge-panel#94. Core: tests/test_the_product_owner_s_page.py. A file sent in a

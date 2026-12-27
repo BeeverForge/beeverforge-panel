@@ -130,6 +130,7 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
               <ul className={s.checks}>
                 {d.ci_checks.map((c, i) => {
                   const state = checkState(c);
+                  const page = safeHref(c.url, { rooted: false });
                   return (
                     <li key={`${c.name}-${i}`}>
                       <span className={s.checkHead}>
@@ -137,6 +138,13 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
                       </span>
                       {c.advisory && <span className={s.sub}>Advisory: it does not block the merge.</span>}
                       {c.kind === "process" && <span className={s.sub}>Settled by a person on the forge, not by a change to the code.</span>}
+                      {/* What a check came to is the forge's to explain: its reason is not in what the
+                          core publishes, so the way to it is (#469). */}
+                      {page && (
+                        <a className={s.sub} href={page} target="_blank" rel="noreferrer" aria-label={`Open ${c.name} on the forge (in a new tab)`}>
+                          Open it on the forge
+                        </a>
+                      )}
                       {c.remedy && <span className={s.sub}>{c.remedy}</span>}
                     </li>
                   );

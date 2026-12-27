@@ -252,3 +252,13 @@ describe("a log that could not be read", () => {
     server.events = [];
   });
 });
+
+// BeeverForge/beeverforge-panel#469. The core publishes no reason for a check, so what is given to act
+// on is the way to it on its forge: only at a web address, as every link a server sends.
+describe("a check's page on its forge", () => {
+  it("is linked where the core gave its address, and never at one that is not a web one", async () => {
+    await brief({ ...DETAIL, ci_checks: [check("gates", { bucket: "fail", advisory: true, blocking: false, url: "https://forge.example/runs/9" }), check("odd", { bucket: "fail", url: "javascript:alert(1)" }), check("bare", { bucket: "fail" })] });
+    expect(screen.getByRole("link", { name: /^Open gates on the forge/ }).getAttribute("href")).toBe("https://forge.example/runs/9");
+    expect(screen.queryAllByRole("link", { name: /on the forge/ })).toHaveLength(1);
+  });
+});

@@ -383,7 +383,7 @@ describe("a credential for the product area alone", () => {
   it("is offered the board, the product room and its requirements, and no other page", async () => {
     await open("/p/ceres/product");
     await opened("product ceres");
-    await waitFor(() => expect(pages().map((a) => a.textContent)).toEqual(["Board", "Product", "Requirements"]));
+    await waitFor(() => expect(pages().map((a) => a.textContent)).toEqual(["Board", "Room", "Requirements"]));
   });
 
   it("opens the requirements of its line, and is not taken to the product room", async () => {
@@ -426,7 +426,7 @@ describe("the top bar inside a line", () => {
       ["Board", "/p/borea/board"],
       ["Logs", "/p/borea/logs"],
       ["Costs", "/p/borea/costs"],
-      ["Product", "/p/borea/product"],
+      ["Room", "/p/borea/product"],
       ["Requirements", "/p/borea/product/requirements"],
     ]);
     expect(pages().filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.textContent)).toEqual(["Board"]);
@@ -438,7 +438,7 @@ describe("the top bar inside a line", () => {
     ["/p/borea/logs/3", "Logs"],
     ["/p/borea/board?card=7", "Board"],
     ["/p/borea/costs", "Costs"],
-    ["/p/borea/product", "Product"],
+    ["/p/borea/product", "Room"],
     // The requirements lie under the product's address, and only they are marked.
     ["/p/borea/product/requirements", "Requirements"],
   ])("marks the page of %s", async (address, label) => {
@@ -457,14 +457,14 @@ describe("the top bar inside a line", () => {
     await open("/p/acme");
     await opened("line acme");
     await waitFor(() => expect(client.getQueryState(["product-projects"])?.status).toBe("error"));
-    expect(pages().map((a) => a.textContent)).toContain("Product");
+    expect(pages().map((a) => a.textContent)).toContain("Room");
   });
 
   it("keeps the product room named while it is the page on screen", async () => {
     await open("/p/acme/product");
     await opened("product acme");
     await waitFor(() => expect(client.getQueryData(["product-projects"])).toBeDefined());
-    expect(pages().map((a) => a.textContent)).toContain("Product");
+    expect(pages().map((a) => a.textContent)).toContain("Room");
   });
 
   it("lists the same pages under the current one, where the narrow bar shows that", async () => {
@@ -473,7 +473,7 @@ describe("the top bar inside a line", () => {
     await listRead();
     fireEvent.click(screen.getByRole("button", { name: "Board — choose another page" }));
     const list = await screen.findByRole("dialog", { name: "Pages of borea" });
-    expect(within(list).getAllByRole("link").map((a) => a.textContent)).toEqual(["Line", "Board", "Logs", "Costs", "Product", "Requirements"]);
+    expect(within(list).getAllByRole("link").map((a) => a.textContent)).toEqual(["Line", "Board", "Logs", "Costs", "Room", "Requirements"]);
     fireEvent.click(within(list).getByRole("link", { name: "Costs" }));
     await opened("costs borea");
     expect(router.state.location.pathname).toBe("/p/borea/costs");
@@ -867,7 +867,7 @@ describe("the command palette", () => {
     await find("");
     await waitFor(() => expect(offered()).toContain("acme"));
     expect(offered()).toContain("All runs");
-    for (const old of ["Board", "Logs", "Costs", "Product room"]) expect(offered()).not.toContain(old);
+    for (const old of ["Board", "Logs", "Costs", "Room"]) expect(offered()).not.toContain(old);
     expect(offered()).not.toContain("acme · Board");
   });
 
@@ -875,8 +875,28 @@ describe("the command palette", () => {
     await open("/");
     await opened("floor");
     await find("product");
-    await waitFor(() => expect(offered()).toContain("borea · Product"));
-    await waitFor(() => expect(offered()).not.toContain("acme · Product"));
+    await waitFor(() => expect(offered()).toContain("borea · Room"));
+    await waitFor(() => expect(offered()).not.toContain("acme · Room"));
+  });
+
+  // BeeverForge/beeverforge-panel#367. "Product" names no page, and what somebody types from habit
+  // still finds the room, at the address it always had.
+  it.each(["borea product", "product", "borea room"])("finds the product owner's room by %j, and opens it at its address", async (term) => {
+    const router = await open("/");
+    await opened("floor");
+    await find(term);
+    fireEvent.click(await screen.findByRole("option", { name: "borea · Room" }));
+    await opened("product borea");
+    expect(router.state.location.pathname).toBe("/p/borea/product");
+  });
+
+  it("finds a product credential's room by its old name too", async () => {
+    server.scopes = ["product"];
+    server.refuseProjects = true;
+    await open("/p/ceres/product");
+    await opened("product ceres");
+    await find("borea product");
+    await waitFor(() => expect(offered()).toContain("borea · Room"));
   });
 
   it("offers a product credential its products and no other page", async () => {
@@ -885,7 +905,7 @@ describe("the command palette", () => {
     await open("/p/ceres/product");
     await opened("product ceres");
     await find("");
-    await waitFor(() => expect(screen.getAllByRole("option").map((o) => o.textContent?.trim())).toEqual(["borea · Product", "ceres · Product"]));
+    await waitFor(() => expect(screen.getAllByRole("option").map((o) => o.textContent?.trim())).toEqual(["borea · Room", "ceres · Room"]));
   });
 });
 
