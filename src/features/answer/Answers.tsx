@@ -128,6 +128,14 @@ export function Answers({ project, issue, kind, need, job, onPlate, compact }: P
     );
   }
 
+  // A park is not the merge gate and brings no list with `adjust` in it: the job says on its own row
+  // that it hears one there, and how many passes are left. Any other park refuses it.
+  const sendBack = job?.action?.hears_adjust === true && (job.action.adjusts_left ?? 0) > 0 && (
+    <Button size="sm" title="one more agent pass on the same branch and pull request, against your own words" data-focus-key={`answer:${project}#${issue}:adjust`} onClick={() => setDialog("adjust")}>
+      {words.gate.get("adjust")?.label ?? "Adjust"}…
+    </Button>
+  );
+
   let body: React.ReactNode = null;
   switch (kind) {
     // A running job that did not answer: whether it waits for a person is not known, and the
@@ -159,6 +167,7 @@ export function Answers({ project, issue, kind, need, job, onPlate, compact }: P
       body = compact ? (
         <>
           {opts.map((o) => option(o))}
+          {sendBack}
           {skip}
         </>
       ) : (
@@ -179,6 +188,7 @@ export function Answers({ project, issue, kind, need, job, onPlate, compact }: P
               );
             })}
           </ul>
+          {sendBack}
           {skip}
         </>
       );
@@ -246,6 +256,7 @@ export function Answers({ project, issue, kind, need, job, onPlate, compact }: P
           <Button size="sm" tier="primary" title="re-run the card from the top — fix the card first if it said why" onClick={() => a.decide.mutate({ ...t, action: "resume" })}>
             Retry from the top
           </Button>
+          {sendBack}
           <ConfirmInline label="Skip" confirm="Skip — free the floor" onConfirm={() => a.decide.mutate({ ...t, action: "skip" })} />
         </>
       );

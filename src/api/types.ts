@@ -179,6 +179,8 @@ export interface JobAction {
   can_address?: boolean;
   adjust_passes?: number;
   adjusts_left?: number;
+  /** On a parked job: its pull request can be sent back for a pass, with `adjust`, from this park. */
+  hears_adjust?: boolean;
 }
 
 /** One row of `/api/v1/temporal/jobs` (`view._enriched`). */
