@@ -3,8 +3,8 @@ alone: the calls a person makes from the panel (BeeverForge/beeverforge-panel#22
 
     python -I stage/world/seed.py http://127.0.0.1:18787     (scripts/stage.bash up runs it)
 
-PICKUP IS OFF ON THESE LINES, before their first card exists. The worker would otherwise take a
-card of TO-DO at the poller's next tick, up to three minutes later and in the middle of whichever
+PICKUP IS OFF ON THESE LINES, since before there was a worker (scripts/stage.bash). It would otherwise
+take a card of TO-DO at the poller's next tick, up to three minutes later and in the middle of whichever
 spec was running. A spec that wants a run starts its own card by name (`act start`), which needs no
 pickup; the projects `stage` and `release` keep theirs on, and `scan` takes their cards.
 
@@ -21,7 +21,6 @@ import sys
 import threading
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -100,7 +99,6 @@ def deliver(api: str, project: str, issue: str) -> None:
 
 def seed(api: str, project: dict) -> None:
     name = project["name"]
-    ask(api, f"/api/projects/{urllib.parse.quote(name)}/enabled", {"enabled": False})
     for card in project["cards"]:
         done = card["column"] == "Done"
         made = act(api, "card_create", project=name, title=card["title"], body="\n".join(card["body"]),

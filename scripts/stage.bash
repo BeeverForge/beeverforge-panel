@@ -199,6 +199,17 @@ make_the_deployment() {
   # written first is such a read, of an empty repository (BeeverForge/beeverforge-oss#238).
   local dir name
   for name in harbour-ledger tidepool-mobile quarry-api atlas-docs; do make_a_project "$name" ''; done
+  # THEIR PICKUP IS OFF BEFORE THERE IS A WORKER. Its first round lists the lines that are on as it comes up,
+  # and reads their cards after: switched off through the API once it served, a line could be on that list
+  # still, and the first card filed in its TO-DO was taken and left at the merge gate.
+  stage_run python -I -c '
+import sys
+from beeverforge.cli import _load_environment
+_load_environment()
+from beeverforge.registry import ProjectRegistry
+for name in sys.argv[1:]:
+    ProjectRegistry().set_enabled(name, False)' harbour-ledger tidepool-mobile quarry-api atlas-docs ||
+    die "the pickup of the synthetic world's projects was not switched off"
   for dir in "$here"/stage/world/requirements/*/; do commit_the_requirements "$(basename "$dir")" "$dir"; done
   # `approver add` asks for the password twice. `setsid` leaves it no terminal to ask on, so it
   # reads the two lines it is piped.

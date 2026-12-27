@@ -294,16 +294,19 @@ test.describe("the product role's reading buttons", () => {
       let drop = true;
       await page.route(`**/api/act/${row}`, (r) => (drop ? r.abort("failed") : r.fulfill({ json: { ok: true, message: `${row} answered`, data: {} } })));
       await page.goto(`/p/${PRODUCT}/product`);
-      const press = (await part(page, "Cards")).getByRole("button", { name: button });
+      const cards = await part(page, "Cards");
+      const press = cards.getByRole("button", { name: button });
       const first = page.waitForRequest((r) => pathOf(r.url()) === `/api/act/${row}`);
       await press.click();
       await first;
-      await expect(page.getByRole("region", { name: "Notifications" }).locator('[data-tone="alarm"]')).toBeVisible();
+      // Said under the buttons, where it stays, and not in a toast (#338).
+      await expect(cards.getByRole("alert")).toContainText("the panel could not reach its API");
       await expect(press, "a failed read left the button busy").toBeEnabled();
       drop = false;
       const again = page.waitForRequest((r) => pathOf(r.url()) === `/api/act/${row}`);
       await press.click();
       await again;
+      await expect(cards.getByRole("alert")).toHaveCount(0);
       // The report is a line of the conversation, which stays: a toast left after a few seconds (#97).
       await expect(bubbles(page, "agent", `${row} answered`)).toBeVisible();
       await viewButton(page, "Requirements").click();
