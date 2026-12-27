@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import * as Switch from "@radix-ui/react-switch";
 import { q } from "../../api/queries";
+import { useMay } from "../../api/useMay";
 import type { EngineJob, JobAction } from "../../api/types";
 import { useEngine, useFloor, useInbox, useProjects } from "../../live/useLiveQueries";
 import { useJobLog } from "../../live/jobLog";
@@ -17,7 +17,7 @@ import { JobsStale } from "../../live/JobsStale";
 import { needLabel, useWords } from "../../api/words";
 import { nowOf, positionFromLog, stationsFor, toneOf } from "../../live/pipeline";
 import { ago, duration, exactly, money, useNow } from "../../live/clock";
-import { Button, Dot, Note, Skeleton, uiStyles } from "../../ui/Button";
+import { Button, Dot, Note, Skeleton } from "../../ui/Button";
 import { Said } from "../../ui/text";
 import { EngineLink, engineReadOf } from "../../ui/EngineLink";
 import { safeHref } from "../../ui/safeHref";
@@ -26,10 +26,11 @@ import { Evidence } from "../answer/Evidence";
 import { WaitedFor } from "../answer/WaitedFor";
 import { waitedFrom } from "../answer/waiting";
 import { useGateRun } from "../answer/gateRun";
-import { usePickup, useScan } from "../answer/useAnswer";
+import { useScan } from "../answer/useAnswer";
 import { placeOf, stationTimes } from "../floor/model";
 import { AlsoCauses, Command, commandBeside, Meta } from "../floor/Verdict";
 import { boxOf, UNREAD_BOX } from "../floor/box";
+import { PickupSwitch } from "../floor/PickupSwitch";
 import { LogFeed } from "../logs/LogFeed";
 import { StationStrip } from "./StationStrip";
 import { TechLead } from "./TechLead";
@@ -46,8 +47,8 @@ export function LinePage() {
   const engine = useEngine();
   const inbox = useInbox();
   const cockpit = useQuery(q.cockpit(project));
-  const pickup = usePickup();
   const scan = useScan();
+  const mayScan = useMay(project, "scan").state === "allowed";
   const [brief, setBrief] = useState<string | null>(null);
 
   const words = useWords();
@@ -99,13 +100,8 @@ export function LinePage() {
           <AlsoCauses also={f?.also} more={f?.also_more} />
         </div>
         <div className={s.headerActions}>
-          <label className={s.pickup} title={pickupWord === "unknown" ? `The project list ${projects.isError ? `could not be read — ${(projects.error as Error).message}` : "has not been read yet"}, so this line's pickup is not known.` : undefined}>
-            <Switch.Root className={uiStyles.switch} checked={pickupWord === "on"} disabled={pickup.isPending || pickupWord === "unknown"} onCheckedChange={(v) => pickup.mutate({ project, enabled: v })} aria-label={`Pickup for ${project}${pickupWord === "unknown" ? " is unknown" : ""}`}>
-              <Switch.Thumb className={uiStyles.thumb} />
-            </Switch.Root>
-            {pickupWord === "on" ? "Pickup on" : pickupWord === "off" ? "Pickup off" : "Pickup unknown"}
-          </label>
-          {scanOffered(jobsRead, project, heard?.refused) && (
+          <PickupSwitch project={project} enabled={pickupWord === "unknown" ? undefined : pickupWord === "on"} className={s.pickup} title={pickupWord === "unknown" ? `The project list ${projects.isError ? `could not be read — ${(projects.error as Error).message}` : "has not been read yet"}, so this line's pickup is not known.` : undefined} />
+          {mayScan && scanOffered(jobsRead, project, heard?.refused) && (
             <Button icon="scan" busy={scan.isPending} onClick={() => scan.mutate(project)} title="Read this line's queue now instead of waiting for the next pickup">
               Pick up the next card now
             </Button>

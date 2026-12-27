@@ -1,4 +1,4 @@
-// Whether an empty floor offers its first line, and by what name.
+// Whether the floor offers a new line, and by what name.
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
 import type { WhoamiRead } from "../../api/types";
@@ -10,7 +10,7 @@ export const NEW_LINE = "New production line";
  *  does not hold it is refused. `e2e/stage/register.spec.ts` holds this to the real catalogue. */
 export const REGISTERS = "admin";
 
-/** Whether an empty floor offers its first line to this person, from what `whoami` says:
+/** Whether the floor offers a new line to this person, from what `whoami` says:
  *
  *  - `confined`: the credential reaches only the projects it lists (`projects`, null for everybody
  *    else), and the core refuses it every act on the installation;
@@ -19,8 +19,10 @@ export const REGISTERS = "admin";
  *  - `may`: neither. The server still decides when the form is sent;
  *  - `pending`, `unread`: nobody has said.
  *
- *  Read from the role because `GET /api/v1/may` answers no row that names a project unless it is asked
- *  of one, and here there is none to ask of. Every other control is that read's (#329, #332). */
+ *  THE ONE CONTROL `useMay` DOES NOT DECIDE YET (#332). It waits for the core to answer `project_add` from
+ *  `GET /api/v1/may` asked with no project. That read leaves out every row that names one, and the project
+ *  this row names is the one it would make, so there is none to ask of. Once the core answers it, the floor
+ *  asks `useMay(undefined, "project_add")`, and `REGISTERS` goes. */
 export type LineOffer = "may" | "may-not" | "confined" | "pending" | "unread";
 
 export function offerOf(me: WhoamiRead | undefined, failed: boolean): LineOffer {

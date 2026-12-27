@@ -11,9 +11,9 @@ async function openForm(page: Page) {
   return page.getByRole("dialog", { name: "New production line" });
 }
 
-// BeeverForge/beeverforge-panel#487. An empty floor offers this form only to who holds the role the
+// BeeverForge/beeverforge-panel#487, #332. The floor offers this form only to who holds the role the
 // core's own catalogue asks of the act behind it.
-test("the role an empty floor offers registration by is the one the core asks of it", async ({ request }) => {
+test("the role the floor offers registration by is the one the core asks of it", async ({ request }) => {
   const rows = (await (await request.get("/api/v1/actions")).json()) as { name: string; role: string; installation: boolean }[];
   expect(rows.find(({ name }) => name === "project_add")).toMatchObject({ role: REGISTERS, installation: true });
 });

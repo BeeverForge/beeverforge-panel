@@ -5,6 +5,7 @@ import { Link, Navigate, Outlet, useMatch, useRouterState } from "@tanstack/reac
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../api/queries";
 import { useScope } from "../api/scope";
+import { useMay } from "../api/useMay";
 import { useWords } from "../api/words";
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { endedWord } from "../live/gate";
@@ -346,6 +347,18 @@ function Headline({ children, text }: { children: ReactNode; text: string }) {
   );
 }
 
+/** Turns a stopped line on, for whoever may (#332). It says no state, so it is not drawn for anybody else: the
+ *  line's own switch, on its row, does. */
+function TurnOn({ project, children }: { project: string; children: ReactNode }) {
+  const pickup = usePickup();
+  if (useMay(project, "enable").state !== "allowed") return null;
+  return (
+    <button type="button" className={s.floorAction} onClick={() => pickup.mutate({ project, enabled: true })}>
+      {children}
+    </button>
+  );
+}
+
 /** The factory's verdict, as the server words it: the sentence, the command that fixes what it
  *  names, what the poller last did and the causes it demoted (#81); how fresh this page's view of it
  *  is, and the trackers' budget, which can hold a card in TO-DO when nothing else does. */
@@ -354,7 +367,6 @@ function FloorBar({ project }: { project: string }) {
   const engineAt = useLive((st) => st.engineAt);
   const link = useLive((st) => st.engine);
   const now = useNow();
-  const pickup = usePickup();
   // The newest read of the floor failed: the verdict the server gave before is not repeated, whether
   // it is still in hand or not. After a refusal it was given to somebody else (#64).
   const heard = useFloorHeard(floor);
@@ -401,9 +413,9 @@ function FloorBar({ project }: { project: string }) {
             {f.actions
               .filter((a) => a.key === "enable" && a.project)
               .map((a) => (
-                <button key={a.project} type="button" className={s.floorAction} onClick={() => pickup.mutate({ project: a.project!, enabled: true })}>
+                <TurnOn key={a.project} project={a.project!}>
                   {a.label}
-                </button>
+                </TurnOn>
               ))}
           </div>
         )}

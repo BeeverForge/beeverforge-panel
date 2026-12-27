@@ -4,12 +4,11 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { AnimatePresence, LayoutGroup, m, useReducedMotion } from "motion/react";
-import * as Switch from "@radix-ui/react-switch";
 import type { JournalEvent } from "../../api/types";
 import { needLabel, useWords, type Station } from "../../api/words";
 import { nowOf } from "../../live/pipeline";
 import { duration, money, short, useNow } from "../../live/clock";
-import { Skeleton, Note, uiStyles } from "../../ui/Button";
+import { Skeleton, Note } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { capitalise, Said } from "../../ui/text";
 import { EngineLink } from "../../ui/EngineLink";
@@ -20,12 +19,12 @@ import { CutReason, Evidence } from "../answer/Evidence";
 import { DecisionFacts } from "../answer/DecisionFacts";
 import { GateFacts } from "../answer/GateFacts";
 import { runStartedAt } from "../../live/runClock";
-import { usePickup } from "../answer/useAnswer";
 import { WaitedFor } from "../answer/WaitedFor";
 import { waitedFrom } from "../answer/waiting";
 import { useGateRun } from "../answer/gateRun";
 import { placeOf, stationTimes, useLineLog, type Line } from "./model";
 import { NoLines } from "./NoLines";
+import { PickupSwitch } from "./PickupSwitch";
 import s from "./floor.module.css";
 
 const STREAM_CAP = 4;
@@ -184,10 +183,8 @@ function LineRow({ line, stream, reduce }: { line: Line; stream: boolean; reduce
 }
 
 function LineLabel({ line, atLabel, running, pips }: { line: Line; atLabel?: string; running: boolean; pips: { key: string; label: string; state: string; took: number | null }[] | null }) {
-  const pickup = usePickup();
   // The project list's newest read failed: this row is the last one read, and pickup is not known.
   const known = line.pickupKnown;
-  const enabled = known && line.row.enabled !== false;
   const level = line.verdict?.level ?? "unknown";
   const box = boxOf(line.row.box, known);
   // An idle line says its sentence across the stations; a card on the line takes those, so the
@@ -232,18 +229,7 @@ function LineLabel({ line, atLabel, running, pips }: { line: Line; atLabel?: str
         </ol>
       )}
       <div className={s.labelFoot}>
-        <label className={s.pickup}>
-          <Switch.Root
-            className={uiStyles.switch}
-            checked={enabled}
-            disabled={pickup.isPending || !known}
-            onCheckedChange={(v) => pickup.mutate({ project: line.name, enabled: v })}
-            aria-label={`Pickup for ${line.name}${known ? "" : " is unknown"}`}
-          >
-            <Switch.Thumb className={uiStyles.thumb} />
-          </Switch.Root>
-          <span>{!known ? "Pickup unknown" : enabled ? "Pickup on" : "Pickup off"}</span>
-        </label>
+        <PickupSwitch project={line.name} enabled={known ? line.row.enabled !== false : undefined} className={s.pickup} />
         {box && <BoxMark box={box} />}
         <EngineLink href={line.engineUrl} hint={line.engineHint} read={line.engineRead} what={`${line.name}'s workflows`} size={12} className={s.projEngine} offClassName={s.engineOff} />
       </div>

@@ -34,10 +34,10 @@ export function FloorPage() {
   const settled = useSettled(!loading && !engine.isPending && !inbox.isPending && !floor.isPending);
   const jobs = jobsReadOf(engine);
   const [adding, setAdding] = useState(false);
-  // On a floor with lines the button stays for everyone, as before: which control each person is
-  // offered there is the server's to say, and is not asked yet (#329, #332).
-  const offer = useLineOffer();
-  const offered = lines.length > 0 || Boolean(projectsError) || offer === "may" || offer === "unread";
+  // With lines on the floor or with none, and never on a guess: `lineOffer.ts` says whose word this is.
+  const offered = useLineOffer() === "may";
+  // An open form goes with what let it be opened, and nothing typed in it is sent (#332).
+  if (adding && !offered) setAdding(false);
   return (
     <div className={s.grid}>
       <div className={s.main}>

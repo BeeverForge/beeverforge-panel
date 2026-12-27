@@ -21,14 +21,15 @@
       color var(--dur-1) var(--ease-out),
       opacity var(--dur-1);
   }
-  .btn:hover:not(:disabled) {
+  .btn:hover:not(:disabled, [aria-disabled="true"]) {
     background: color-mix(in srgb, var(--text) 8%, transparent);
     border-color: var(--text-3);
   }
-  .btn:active:not(:disabled) {
+  .btn:active:not(:disabled, [aria-disabled="true"]) {
     transform: translateY(1px);
   }
-  .btn:disabled {
+  .btn:disabled,
+  .btn[aria-disabled="true"] {
     opacity: 0.45;
     cursor: not-allowed;
   }
@@ -37,7 +38,7 @@
     border-color: var(--text);
     color: var(--ground);
   }
-  .primary:hover:not(:disabled) {
+  .primary:hover:not(:disabled, [aria-disabled="true"]) {
     background: color-mix(in srgb, var(--text) 86%, var(--ground));
     border-color: transparent;
   }
@@ -45,7 +46,7 @@
     border-color: transparent;
     color: var(--text-2);
   }
-  .quiet:hover:not(:disabled) {
+  .quiet:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--text);
   }
   .sm {
@@ -72,6 +73,26 @@
     to {
       transform: rotate(1turn);
     }
+  }
+
+  /* Why a control that is drawn does nothing (useReason), which places it. */
+  .reason {
+    position: fixed;
+    inset: auto;
+    width: max-content;
+    max-width: min(320px, calc(100vw - 24px));
+    margin: 0;
+    padding: 8px 11px;
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--r-2);
+    background: var(--raised);
+    box-shadow: var(--shadow-pop);
+    color: var(--text);
+    font-size: var(--t-12);
+    font-weight: 400;
+    line-height: 1.45;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   /* ── dots and chips ───────────────────────────────────────────────────────────────────── */
@@ -200,6 +221,16 @@
   .switch[data-state="checked"] {
     background: var(--text);
     border-color: var(--text);
+  }
+  /* Not this person's to turn: faded as anything disabled is, and the word beside it says on or off at full
+     strength. One the server has not answered about yet is not faded, or every page would open dim. */
+  .switch[aria-disabled="true"] {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .switch[aria-busy="true"] {
+    opacity: 1;
+    cursor: progress;
   }
   .thumb {
     display: block;

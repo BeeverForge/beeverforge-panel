@@ -43,6 +43,8 @@ vi.mock("../../api/http", async (original) => {
     ...http,
     get: async (path: string) => {
       if (path === "/api/v1/whoami") return { id: "tester", logout: null };
+      // A core that does not say what a person may do: every control is offered, as before (LineMay.test.tsx).
+      if (path === "/api/v1/version") return { version: "1" };
       if (path === "/api/v1/projects") {
         if (server.projects === "pending") return new Promise(() => {});
         if (server.projects === "fails") throw new http.Refusal(500, { detail: "the registry is locked" });

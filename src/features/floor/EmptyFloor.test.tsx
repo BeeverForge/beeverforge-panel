@@ -135,13 +135,14 @@ describe("an identity the server lists no line for", () => {
     expect(newLine()).toBeNull();
   });
 
-  it("is not said to one that sees its line, whose floor is as it was", async () => {
+  it("is not said to one that sees its line, who is offered no other: the core would refuse it one", async () => {
     server.whoami = CONFINED;
     server.projects = [{ name: "borea", enabled: true }];
     open();
     expect(await screen.findByRole("link", { name: "borea" })).toBeTruthy();
     expect(screen.queryByText(NOT_THEIRS)).toBeNull();
-    expect(newLine()).toBeTruthy();
+    await finished();
+    expect(newLine()).toBeNull();
   });
 });
 
