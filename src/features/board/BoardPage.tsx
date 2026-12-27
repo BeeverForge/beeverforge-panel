@@ -8,7 +8,7 @@ import { DndContext, MouseSensor, TouchSensor, useDraggable, useDroppable, useSe
 import { q } from "../../api/queries";
 import type { BoardCard, ColumnWindow } from "../../api/types";
 import { WhoUnread } from "../../app/WhoUnread";
-import { useReadOnly } from "../../api/useReadOnly";
+import { useAllowed } from "../../api/useMay";
 import { useScope } from "../../api/scope";
 import { useWords } from "../../api/words";
 import { ago, useNow } from "../../live/clock";
@@ -42,10 +42,13 @@ export function BoardPage() {
     },
   });
   const writes = useBoardWrites(project);
-  const readOnly = useReadOnly(project);
+  // Each control asks for its own action (#331): a person may be let open a card and not move one.
+  const creates = useAllowed(project, "card_create");
+  const moves = useAllowed(project, "card_move");
   // Said only once the server has named a product-only credential: a board whose credential is
-  // still being asked is read-only too, and is not told it is (#435). Nor is a person the server lets
-  // change nothing here: what they may do is the server's answer, and it is not about their sign-in.
+  // still being asked offers nothing too, and is not told it is read only (#435). Nor is a person the
+  // server lets change nothing here: what they may do is the server's answer, and it is not about
+  // their sign-in.
   const { productOnly } = useScope();
   const words = useWords();
   const [asked, setAsked] = useState(false);
@@ -86,7 +89,7 @@ export function BoardPage() {
 
   const moved = useRef("");
   const onDragEnd = (e: DragEndEvent) => {
-    if (readOnly) return;
+    if (!moves) return;
     const ref = String(e.active.id);
     const to = e.over?.id ? String(e.over.id) : null;
     const card = cards?.find((c) => c.ref === ref);
@@ -96,7 +99,7 @@ export function BoardPage() {
   };
 
   const moveBy = (card: BoardCard, step: -1 | 1) => {
-    if (!columns || readOnly) return;
+    if (!columns || !moves) return;
     const i = columns.indexOf(card.column ?? "");
     const next = columns[i + step];
     if (next) moved.current = card.ref ?? "";
@@ -129,7 +132,7 @@ export function BoardPage() {
           <Button icon="refresh" tier="quiet" onClick={() => (setAsked(true), void board.refetch().finally(() => setAsked(false)))} busy={asked}>
             Read again
           </Button>
-          {!readOnly && (
+          {creates && (
             <Button icon="plus" tier="primary" onClick={() => void navigate({ search: { create: true } })}>
               New card
             </Button>
@@ -137,8 +140,8 @@ export function BoardPage() {
         </div>
       </header>
 
-      {/* A credential that could not be read is not guessed at either way (#302): the board is read-only
-          (`useReadOnly`), and says so, with a way to ask again. Not while an earlier answer still
+      {/* A credential that could not be read is not guessed at either way (#302): the board offers no
+          change (`useMay`), and says so, with a way to ask again. Not while an earlier answer still
           stands. An open drawer says it instead: it is modal, and this is inert under it. */}
       {!search.card && !search.pr && <WhoUnread so="so this board is read only: nothing on it can be moved, added or closed until it is read again." />}
       <RereadNote read={board} what="board" />
@@ -185,10 +188,10 @@ export function BoardPage() {
               )}
             </div>
           )}
-          <DndContext sensors={readOnly ? [] : sensors} onDragEnd={onDragEnd} accessibility={{ screenReaderInstructions: { draggable: "Enter opens the card. The left and right arrow keys move it to the next column." } }}>
+          <DndContext sensors={moves ? sensors : []} onDragEnd={onDragEnd} accessibility={{ screenReaderInstructions: { draggable: "Enter opens the card. The left and right arrow keys move it to the next column." } }}>
             <div className={s.columns}>
               {columns.map((col) => (
-                <Column key={col} name={col} role={roleOf(words, board.data, col)} cards={cards.filter((c) => c.column === col && visible(c))} total={cards.filter((c) => c.column === col).length} window={doneWindow} paging={{ busy: board.isPlaceholderData, read: readPage }} now={now} onOpen={open} onMove={moveBy} readOnly={readOnly} />
+                <Column key={col} name={col} role={roleOf(words, board.data, col)} cards={cards.filter((c) => c.column === col && visible(c))} total={cards.filter((c) => c.column === col).length} window={doneWindow} paging={{ busy: board.isPlaceholderData, read: readPage }} now={now} onOpen={open} onMove={moveBy} moves={moves} />
               ))}
             </div>
           </DndContext>
@@ -197,21 +200,21 @@ export function BoardPage() {
 
       {/* ONE DRAWER PER CARD: a draft, a reason or an edit belongs to the card it was begun on, so
           opening another card (from the find box, or Back) starts a drawer of its own. */}
-      {search.card && <CardDrawer key={`${project}\u0000${search.card}`} project={project} cardRef={search.card} listed={cards?.find((c) => c.ref === search.card)} preview={Boolean(search.preview)} onClose={closeDrawer} readOnly={readOnly} />}
-      {search.pr && <PrDrawer project={project} pr={search.pr} onClose={closeDrawer} readOnly={readOnly} />}
-      {search.create && !readOnly && <CardForm project={project} board={board.data} onClose={closeDrawer} onCreated={open} />}
+      {search.card && <CardDrawer key={`${project}\u0000${search.card}`} project={project} cardRef={search.card} listed={cards?.find((c) => c.ref === search.card)} preview={Boolean(search.preview)} onClose={closeDrawer} />}
+      {search.pr && <PrDrawer project={project} pr={search.pr} onClose={closeDrawer} />}
+      {search.create && <CardForm project={project} board={board.data} onClose={closeDrawer} onCreated={open} />}
     </div>
   );
 }
 
-function Column({ name, role, cards, total, window, paging, now, onOpen, onMove, readOnly }: { name: string; role: ColumnRole; cards: BoardCard[]; total: number; window?: DoneWindow | null; paging: { busy: boolean; read: (offset: number | null) => void }; now: number; onOpen: (ref: string) => void; onMove: (c: BoardCard, step: -1 | 1) => void; readOnly: boolean }) {
-  const { setNodeRef, isOver, active } = useDroppable({ id: name });
+function Column({ name, role, cards, total, window, paging, now, onOpen, onMove, moves }: { name: string; role: ColumnRole; cards: BoardCard[]; total: number; window?: DoneWindow | null; paging: { busy: boolean; read: (offset: number | null) => void }; now: number; onOpen: (ref: string) => void; onMove: (c: BoardCard, step: -1 | 1) => void; moves: boolean }) {
+  const { setNodeRef, isOver, active } = useDroppable({ id: name, disabled: !moves });
   const hidden = cards.length === 0 && total > 0;
   // Done is read through a window: the header says what the server says of it, and never a count
   // of what was read as if it were all there is. `undefined`: this server says nothing of a window.
   const windowed = role.key === "done" && window !== undefined;
   return (
-    <section ref={setNodeRef} className={s.column} data-stage={role.key || undefined} data-over={isOver || undefined} data-dragging={active ? (role.person ? "open" : "factory") : undefined} aria-label={windowed ? `${name}, ${window?.said ?? "delivered cards could not be counted"}` : hidden ? `${name}, ${total} cards, none shown by the label filter` : `${name}, ${cards.length} cards`}>
+    <section ref={setNodeRef} className={s.column} data-stage={role.key || undefined} data-over={isOver || undefined} data-dragging={moves && active ? (role.person ? "open" : "factory") : undefined} aria-label={windowed ? `${name}, ${window?.said ?? "delivered cards could not be counted"}` : hidden ? `${name}, ${total} cards, none shown by the label filter` : `${name}, ${cards.length} cards`}>
       <header className={s.colHead} title={role.hint || undefined}>
         <span className={s.colDot} />
         <h2>{name}</h2>
@@ -224,12 +227,12 @@ function Column({ name, role, cards, total, window, paging, now, onOpen, onMove,
           <DonePaging window={window ?? null} paging={paging} />
         </div>
       )}
-      {!readOnly && active && !role.person && <p className={s.factoryHint}>{role.key ? "The factory moves cards here" : "Mapped to no stage — a card cannot be moved here"}</p>}
+      {moves && active && !role.person && <p className={s.factoryHint}>{role.key ? "The factory moves cards here" : "Mapped to no stage — a card cannot be moved here"}</p>}
       <ol className={s.cards}>
         {cards.length === 0 ? (
           <li className={s.colEmpty}>{hidden ? "No card in this column carries the chosen labels" : role.queue ? "Empty — the next pickup has nothing to take" : "Read fine — nothing here"}</li>
         ) : (
-          cards.map((c) => <Card key={c.ref} card={c} now={now} onOpen={onOpen} onMove={onMove} readOnly={readOnly} />)
+          cards.map((c) => <Card key={c.ref} card={c} now={now} onOpen={onOpen} onMove={onMove} moves={moves} />)
         )}
       </ol>
     </section>
@@ -273,8 +276,8 @@ function DonePaging({ window, paging }: { window: DoneWindow | null; paging: { b
   );
 }
 
-function Card({ card, now, onOpen, onMove, readOnly }: { card: BoardCard; now: number; onOpen: (ref: string) => void; onMove: (c: BoardCard, step: -1 | 1) => void; readOnly: boolean }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: card.ref ?? "", disabled: readOnly });
+function Card({ card, now, onOpen, onMove, moves }: { card: BoardCard; now: number; onOpen: (ref: string) => void; onMove: (c: BoardCard, step: -1 | 1) => void; moves: boolean }) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: card.ref ?? "", disabled: !moves });
   const style = transform ? { transform: `translate(${transform.x}px, ${transform.y}px)` } : undefined;
   return (
     <li ref={setNodeRef} style={style} className={s.card} data-dragging={isDragging || undefined}>
@@ -285,13 +288,13 @@ function Card({ card, now, onOpen, onMove, readOnly }: { card: BoardCard; now: n
         data-focus-key={`card:${card.ref}`}
         onClick={() => onOpen(card.ref ?? "")}
         onKeyDown={(e) => {
-          if (!readOnly && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+          if (moves && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
             e.preventDefault();
             onMove(card, e.key === "ArrowLeft" ? -1 : 1);
           }
         }}
-        {...(readOnly ? {} : attributes)}
-        {...(readOnly ? {} : listeners)}
+        {...(moves ? attributes : {})}
+        {...(moves ? listeners : {})}
       >
         <span className={s.cardTop}>
           <span className={s.ref}>#{card.ref}</span>

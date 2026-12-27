@@ -271,7 +271,7 @@ describe("a card's areas in its drawer", () => {
 
   it("says nothing of areas when the server has none to say", async () => {
     open({ ...card(7, "To Do"), areas: [], areas_said: "" });
-    await screen.findByText("Preview");
+    await screen.findByText("Thread");
     expect(document.querySelector('[data-part="areas"]')).toBeNull();
   });
 });

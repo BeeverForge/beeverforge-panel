@@ -6,6 +6,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WordsContext } from "../../api/words";
+import { mayDoAll } from "../../testing/mayDoAll";
 import { WORDS } from "../../testing/words";
 import { CardDrawer } from "./CardDrawer";
 import { previewUnit } from "./previewUnit";
@@ -33,7 +34,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 const drawer = (cardRef: string) => (
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+  <QueryClientProvider client={mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }))}>
     <WordsContext.Provider value={WORDS}>
       <CardDrawer project="acme" cardRef={cardRef} preview={false} onClose={() => {}} />
     </WordsContext.Provider>

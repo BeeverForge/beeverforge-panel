@@ -357,6 +357,8 @@ describe("a card's waiting job is answered from its drawer", () => {
     expect(screen.getByText("Ana accepted an earlier version of this change.")).toBeTruthy();
     expect(screen.getByRole("link", { name: /^Open the pull request/ }).getAttribute("href")).toBe("https://forge.test/pr/7");
     expect(screen.getByRole("heading", { name: "Preview" })).toBeTruthy();
+    // What the gate says of a preview it says once the preview has been read, and "Take it down" is drawn only then.
+    expect(await screen.findByRole("button", { name: "Take it down" })).toBeTruthy();
     expect(screen.queryByText(/open it from the card/), "a way from the card to the card").toBeNull();
   });
 

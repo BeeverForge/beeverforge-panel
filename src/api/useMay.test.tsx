@@ -322,8 +322,9 @@ describe("the policy", () => {
     return found;
   };
 
-  it("is the core's: the hook names no role", () => {
-    const said = ["src/api/useMay.ts", "src/api/useReadOnly.ts"].flatMap((path) => strings(readFileSync(path, "utf8")));
+  it("is the core's: neither the hook nor the board names a role", () => {
+    const board = ["BoardPage", "CardDrawer", "CardForm", "PrDrawer"].map((name) => `src/features/board/${name}.tsx`);
+    const said = ["src/api/useMay.ts", ...board].flatMap((path) => strings(readFileSync(path, "utf8")));
     expect(said).toContain("card_move");
     expect(said.filter((word) => ROLES.includes(word))).toEqual([]);
   });

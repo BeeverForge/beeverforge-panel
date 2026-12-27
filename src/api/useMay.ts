@@ -85,3 +85,7 @@ export function useMay(project: string | undefined, action: string, { card = "" 
   if (!onCard.data) return nothingStands(onCard) ? failed : { state: "unknown" };
   return decided(onCard.data, action);
 }
+
+/** Whether to draw a control that does `action`: only once the server has said that this person may, so
+ *  none flashes up for one that may not, and none is offered on a guess (#302). */
+export const useAllowed = (project: string, action: string, on?: { card?: string }): boolean => useMay(project, action, on).state === "allowed";

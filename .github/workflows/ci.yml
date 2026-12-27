@@ -145,6 +145,7 @@ jobs:
         include:
           - part: 1
             specs: >-
+              e2e/stage/board-viewer.spec.ts
               e2e/stage/floor-viewer.spec.ts
               e2e/stage/may.spec.ts
               e2e/stage/nav.spec.ts

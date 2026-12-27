@@ -455,7 +455,7 @@ describe("a credential that could not be read", () => {
 // not be read the page says so in its frame, offers nothing on a guess, and asks again when they say so.
 describe("what a person may do on a line", () => {
   const NOT_YOURS = { allowed: false, why: "ana does not hold the operator role" };
-  const EVERY = { card_move: { allowed: true }, card_create: { allowed: true } };
+  const EVERY = { card_move: { allowed: true }, card_create: { allowed: true }, card_close: { allowed: true } };
   const GONE = { status: 404, detail: "there is no project 'borea'" };
   const SAID = /^What you may do could not be read/;
   const said = () => screen.findByText(SAID, undefined, { timeout: 5000 });
