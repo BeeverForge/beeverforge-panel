@@ -8,7 +8,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
+import { ready } from "./ready.ts";
 
 if (process.platform !== "linux") {
   console.error("the stage runs on Linux (on Windows, inside WSL, where this is run too)");
@@ -35,20 +35,6 @@ for (const name of ["TMPDIR", "STAGE_DIR", "STAGE_API_PORT", "STAGE_VIEWER_PORT"
 
 function stage(verb) {
   return spawnSync("env", ["-i", ...Object.entries(clean).map(([k, v]) => `${k}=${v}`), "bash", "scripts/stage.bash", verb], { stdio: "inherit" });
-}
-
-async function ready(label, url, child) {
-  const deadline = Date.now() + 90_000;
-  while (Date.now() < deadline) {
-    if (child && (child.exitCode !== null || child.signalCode !== null)) throw new Error(`${label} exited before it was ready`);
-    try {
-      if ((await fetch(url, { signal: AbortSignal.timeout(2000) })).ok) return;
-    } catch {
-      // Still starting.
-    }
-    await delay(500);
-  }
-  throw new Error(`${label} did not answer at ${url} within 90 seconds`);
 }
 
 function start(label, bin, args, env = process.env) {
