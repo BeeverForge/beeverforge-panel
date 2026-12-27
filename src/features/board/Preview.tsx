@@ -15,6 +15,7 @@ import { capitalise, Said } from "../../ui/text";
 import { toast } from "../../ui/toast";
 import { leave } from "../product/leave";
 import type { PreviewRead } from "../../api/types";
+import { AskAgain } from "./AskAgain";
 import { RereadNote } from "./RereadNote";
 import { tryAddress } from "./tryAddress";
 import { safeHref } from "../../ui/safeHref";
@@ -107,7 +108,9 @@ export function Preview({ project, unit, autoOpen, walk = false }: { project: st
         <h3 id={`pv-${unit}`} className={s.h3}>
           Preview
         </h3>
-        <Note tone="alarm">The preview could not be read — {read.error.message}</Note>
+        <Note tone="alarm">The preview could not be read — {read.error.message}
+          <AskAgain read={read} />
+        </Note>
       </section>
     );
   }

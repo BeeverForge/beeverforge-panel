@@ -7,6 +7,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { act } from "../../api/actions";
+import { AskAgain } from "./AskAgain";
 import s from "./board.module.css";
 
 interface StopCard {
@@ -31,7 +32,13 @@ export function ParkedStop({ project, cardRef }: { project: string; cardRef: str
   if (read.isPending) return null;
   const none = "Whether this card is stopped could not be read just now.";
   if (read.data?.readable === false) return <p className={s.sub}>{none}</p>;
-  if (read.isError) return <p className={s.sub}>{read.error instanceof Error && read.error.message ? read.error.message : none}</p>;
+  if (read.isError)
+    return (
+      <p className={s.sub}>
+        {read.error instanceof Error && read.error.message ? read.error.message : none}
+        <AskAgain read={read} />
+      </p>
+    );
   const p = read.data?.parked;
   if (!p?.line) return null;
   return (

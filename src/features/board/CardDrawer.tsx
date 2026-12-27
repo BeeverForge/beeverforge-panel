@@ -155,7 +155,12 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
             </p>
           )}
 
-          {inbox.isError && <p className={s.sub}>What waits on this card could not be read.</p>}
+          {inbox.isError && (
+            <p className={s.sub}>
+              What waits on this card could not be read.
+              <AskAgain read={inbox} />
+            </p>
+          )}
           {!readOnly && need && needKind && (
             <div className={s.needAsk}>
               <p className={s.sub}>{questionOf(needKind, need, waitingJob)}</p>

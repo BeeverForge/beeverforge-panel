@@ -12,6 +12,7 @@ import { ago, duration, useNow } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { Markdown } from "../../ui/Markdown";
+import { AskAgain } from "../board/AskAgain";
 import { Waiting } from "./Waiting";
 import { toast } from "../../ui/toast";
 import { Proposal } from "./Proposal";
@@ -201,6 +202,7 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
           ) : (
             <>The tech lead's conversation could not be read — {unread}.</>
           )}
+          {inDrawer && <AskAgain read={msgs} />}
         </Note>
       )}
       <form

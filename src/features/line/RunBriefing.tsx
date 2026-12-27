@@ -15,6 +15,7 @@ import { useEngine } from "../../live/useLiveQueries";
 import { Said } from "../../ui/text";
 import { LogFeed } from "../logs/LogFeed";
 import { NO_JOURNAL } from "../logs/workerOutput";
+import { AskAgain } from "../board/AskAgain";
 import { Preview } from "../board/Preview";
 import { previewUnit } from "../board/previewUnit";
 import s from "./line.module.css";
@@ -185,7 +186,9 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
           <section>
             <h3 className={s.h3}>Log</h3>
             {events.isError ? (
-              <Note tone="alarm">This run's log could not be read — {(events.error as Error).message}</Note>
+              <Note tone="alarm">This run's log could not be read — {(events.error as Error).message}
+                <AskAgain read={events} />
+              </Note>
             ) : (
               <>
                 {(events.data?.length ?? 0) > 400 && (
@@ -199,7 +202,10 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
           </section>
         </div>
       ) : (
-        <Note tone="alarm">{(detail.error as Error | null)?.message ?? "This run could not be read."}</Note>
+        <Note tone="alarm">
+          {(detail.error as Error | null)?.message ?? "This run could not be read."}
+          <AskAgain read={detail} />
+        </Note>
       )}
     </Dialog>
   );

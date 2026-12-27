@@ -19,9 +19,11 @@ import { PrDrawer } from "../features/board/PrDrawer";
 import { Preview } from "../features/board/Preview";
 import { useBoardWrites } from "../features/board/useBoard";
 import { RegisterProject } from "../features/floor/RegisterProject";
+import { RunBriefing } from "../features/line/RunBriefing";
 import { TechLead } from "../features/line/TechLead";
 import { ConversationFiles } from "../features/product/ConversationFiles";
 import { ProductPage } from "../features/product/ProductPage";
+import { SentFiles } from "../features/product/SentFiles";
 import { WORDS } from "../testing/words";
 import { useToasts } from "../ui/toast";
 import { AskingAgain } from "./AskingAgain";
@@ -165,6 +167,9 @@ describe("a read nobody answers", () => {
     expect(toasts()).toEqual([]);
   });
 
+  const card7 = <CardDrawer key="7" project="acme" cardRef="7" preview={false} onClose={() => {}} />;
+  const run7 = <RunBriefing project="acme" issue="7" onClose={() => {}} />;
+  const techLead = <TechLead project="acme" inDrawer />;
   // The page under an open drawer cannot be pressed, so the drawer offers it itself.
   it.each([
     ["card", { card: { ref: "7", title: "Export", state: "open", readable: true, body: "" } }, <CardDrawer key="7" project="acme" cardRef="7" preview={false} onClose={() => {}} />],
@@ -187,10 +192,48 @@ describe("a read nobody answers", () => {
     expect(screen.getByRole("dialog").textContent).toContain(`The ${what} could not be read just now`);
     expect(screen.getAllByRole("button", { name: "Ask again" })).toHaveLength(1);
   });
+
+  it.each([
+    ["the preview", "GET /api/v1/preview/acme/7", json({ unit: "7", state: "offered", live: false, headline: "It can be tried" }), /The preview could not be read/, card7, 2 * MINUTE],
+    ["what waits on the card", "GET /api/v1/inbox", json([]), /What waits on this card could not be read/, card7, MINUTE],
+    ["a run", "GET /api/v1/jobs/acme/7/detail", json({ title: "Export", state: "running" }), /the API did not answer in 30 seconds/, run7, MINUTE],
+    ["a run's log", "GET /api/jobs/acme/7/events", json([]), /This run's log could not be read/, run7, MINUTE],
+    ["the tech lead's conversation", "GET /api/v1/messages/acme", json({ project: "acme", messages: [], pending: [], suggestion: null }), /The tech lead's conversation could not be read/, techLead, MINUTE],
+  ])("is offered again beside what a drawer could not read: %s", async (_, what, answer, said, drawer, given) => {
+    answers["GET /api/v1/inbox"] = json([]);
+    answers["GET /api/v1/board/acme"] = json({ board: true, card: { ref: "7", title: "Export", state: "open", readable: true, body: "" } });
+    answers["GET /api/v1/jobs/acme/7/detail"] = json({ title: "Export", state: "running" });
+    answers["GET /api/jobs/acme/7/events"] = json([]);
+    answers[what] = lost;
+    render(drawer, { wrapper });
+    // Its limit, and the second between its two tries.
+    await pass(given + 1_100);
+    expect(document.body.textContent).toMatch(said);
+    const asked = times(what);
+    answers[what] = answer;
+    fireEvent.click(screen.getByRole("button", { name: "Ask again" }));
+    await pass(100);
+    expect(times(what)).toBe(asked + 1);
+    expect(document.body.textContent).not.toMatch(said);
+    expect(screen.queryByRole("button", { name: "Ask again" })).toBeNull();
+  });
+
+  it("is asked again for the picture a message carried", async () => {
+    const picture = `GET /api/product/acme/attachments/${"a".repeat(64)}`;
+    URL.createObjectURL = () => "blob:made";
+    URL.revokeObjectURL = () => {};
+    answers[picture] = lost;
+    const { container } = render(<SentFiles at={{ project: "acme", room: false, session: "s1" }} files={[{ id: "a".repeat(64), name: "screen.png" }]} />);
+    await pass(29_900);
+    expect(times(picture)).toBe(1);
+    answers[picture] = async () => new Response("x");
+    await pass(200);
+    expect(times(picture)).toBe(2);
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("blob:made");
+  });
 });
 
-describe("an action nobody answers", () => {
-  const card = { project: "acme", issue: "7" };
+describe("an action nobody answers", () => {  const card = { project: "acme", issue: "7" };
   /** Past every limit, and then as long again as a retry could wait. */
   const longEnough = () => pass(40 * MINUTE);
 

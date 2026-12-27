@@ -4,7 +4,7 @@
 // header and shows or saves it from memory (the core's page does the same), so nothing a person
 // could copy or share holds a token.
 import { useEffect, useState } from "react";
-import { getFile } from "../../api/http";
+import { askedAgain, getFile } from "../../api/http";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toast";
 import { bytes, fileAddress } from "./attachments";
@@ -34,7 +34,7 @@ const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
 
 /** The file's bytes, or why it could not be had: the server's own sentence when it sent one. */
 async function fetchFile(at: Where, id: string): Promise<{ blob: Blob } | { why: string }> {
-  const res = await getFile(fileAddress(at, id)).catch((e: Error) => e);
+  const res = await askedAgain(() => getFile(fileAddress(at, id))).catch((e: Error) => e);
   if (res instanceof Error) return { why: res.message };
   if (res.ok) return { blob: await res.blob() };
   const body = (await res.json().catch(() => null)) as { detail?: unknown } | null;
