@@ -1,48 +1,86 @@
 // @vitest-environment jsdom
-// Whether a credential may only read a board: until `whoami` answers, and when it could not be
-// read, it is read only on no guess (#302); once it answers, the scopes decide.
+// Whether a board is only read: until the server has said what this person may do on it, and when who they
+// are or what they may do could not be read, it is read only on no guess (#302, #330); once it answers,
+// the board follows the answer. `features/board/BoardPage.test.tsx` holds what the page says of it.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { useReadOnly } from "./useReadOnly";
 
-const server = vi.hoisted(() => ({ answer: "full" as "full" | "product" | "fails" | "never" }));
+const server = vi.hoisted(() => ({
+  scopes: null as string[] | null,
+  move: true,
+  create: true,
+  /** The addresses that fail, and those never answered. */
+  fails: [] as string[],
+  never: [] as string[],
+}));
 vi.mock("./http", async (original) => ({
   ...(await original<typeof import("./http")>()),
-  get: async () => {
-    if (server.answer === "fails") throw new Error("the registry is locked");
-    if (server.answer === "never") return new Promise(() => undefined);
-    return { id: "t", scopes: server.answer === "product" ? ["product"] : ["floor", "product"] };
+  get: async (path: string) => {
+    if (server.fails.includes(path)) throw new Error("the registry is locked");
+    if (server.never.includes(path)) return new Promise(() => undefined);
+    if (path === "/api/v1/whoami") return { id: "t", scopes: server.scopes };
+    if (path === "/api/v1/version") return { version: "1", reads: ["may"] };
+    if (path === "/api/v1/may?project=acme") return { project: "acme", actions: { card_move: { allowed: server.move }, card_create: { allowed: server.create } } };
+    throw new Error(`nothing answers ${path}`);
   },
 }));
+afterEach(() => {
+  cleanup();
+  Object.assign(server, { scopes: null, move: true, create: true, fails: [], never: [] });
+});
 
-function read(answer: typeof server.answer) {
-  server.answer = answer;
+const READS = ["/api/v1/whoami", "/api/v1/version", "/api/v1/may?project=acme"];
+function read() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  return { client, ...renderHook(() => useReadOnly(), { wrapper }) };
+  return { client, ...renderHook(() => useReadOnly("acme"), { wrapper }) };
 }
-
-describe("useReadOnly", () => {
-  it("is read only while whoami is being asked", () => {
-    expect(read("never").result.current).toBe(true);
+/** Long enough for whatever is on its way to arrive, by turns of the event loop and not by the clock: the
+ *  stand-in answers in a few, so a slow machine passes no later request by. */
+const settled = () =>
+  act(async () => {
+    for (let turn = 0; turn < 20; turn++) await new Promise((r) => setTimeout(r, 0));
   });
 
-  it("is read only when whoami could not be read, not a guess that it may write", async () => {
-    const { client, result } = read("fails");
-    await waitFor(() => expect(client.getQueryState(["whoami"])?.status).toBe("error"));
+describe("useReadOnly", () => {
+  it.each(READS)("is read only while %s is being asked", async (path) => {
+    server.never = [path];
+    const { result } = read();
+    await settled();
     expect(result.current).toBe(true);
   });
 
-  it("may write for a credential that answered with the floor", async () => {
-    const { result } = read("full");
+  it.each(READS)("is read only when %s could not be read, not a guess that it may write, and follows the server once it answers", async (path) => {
+    server.fails = [path];
+    const { client, result } = read();
+    await waitFor(() => expect(client.getQueryCache().getAll().some((query) => query.state.status === "error")).toBe(true));
+    await settled();
+    expect(result.current).toBe(true);
+    server.fails = [];
+    await act(() => client.refetchQueries({ type: "active" }));
     await waitFor(() => expect(result.current).toBe(false));
   });
 
-  it("is read only for a credential that answered product-only", async () => {
-    const { client, result } = read("product");
+  it.each([
+    [true, true, false],
+    [true, false, false],
+    [false, true, false],
+    [false, false, true],
+  ])("with moving a card allowed %s and creating one %s, read only is %s", async (move, create, readOnly) => {
+    Object.assign(server, { move, create });
+    const { client, result } = read();
+    await waitFor(() => expect(client.getQueriesData({ queryKey: ["may", "acme"] }).some(([, answer]) => answer)).toBe(true));
+    expect(result.current).toBe(readOnly);
+  });
+
+  it("is read only for a credential for the product area alone", async () => {
+    server.scopes = ["product"];
+    const { client, result } = read();
     await waitFor(() => expect(client.getQueryState(["whoami"])?.status).toBe("success"));
+    await settled();
     expect(result.current).toBe(true);
   });
 });

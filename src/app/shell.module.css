@@ -308,6 +308,17 @@
     border-radius: var(--r-3);
     font-size: var(--t-13);
   }
+  .asking > svg {
+    flex: none;
+  }
+  /* A sentence with a button of its own: beside it where there is room, under it on a phone. */
+  .askingSaid {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    min-width: 0;
+  }
   /* The split builds' banner says more than a line: the halves, the commands, and Reload. */
   .buildSplit {
     align-items: flex-start;

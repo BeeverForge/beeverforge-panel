@@ -15,6 +15,7 @@ import { Markdown } from "../../ui/Markdown";
 import { useBoardWrites } from "./useBoard";
 import { AskAgain } from "./AskAgain";
 import { RereadNote } from "./RereadNote";
+import { MayUnread } from "../../app/MayUnread";
 import { WhoUnread } from "../../app/WhoUnread";
 import { AskTheProduct } from "../../app/AskTheProduct";
 import s from "./board.module.css";
@@ -36,6 +37,7 @@ export function PrDrawer({ project, pr, onClose, readOnly = false }: { project: 
   const name = `#${pr.replace(/^#/, "")}`;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={`Pull request ${name}`} width={720} tools={<AskTheProduct about={`pull request ${name}`} />}>
+      <MayUnread />
       <RereadNote read={read} what="pull request" />
       {scope.productOnly ? (
         <Note icon="alert">This credential is for the product area, and a pull request is the floor's: it can be read with a floor credential, or the administrator's.</Note>

@@ -30,6 +30,7 @@ vi.mock("../../api/http", async (original) => ({
     const url = new URL(path, "http://panel.invalid");
     if (url.pathname === "/api/v1/projects") return [{ name: "acme" }];
     if (url.pathname === "/api/v1/whoami") return { id: "t" };
+    if (url.pathname === "/api/v1/version") return { version: "1" };
     if (url.pathname === "/api/v1/board/acme") {
       const offset = url.searchParams.get("done") === "all" ? Number(url.searchParams.get("done_offset") ?? 0) : -1;
       if (server.paged && server.reread) await server.reread;
@@ -83,7 +84,8 @@ async function onALaterPage() {
   );
   fireEvent.click(within(await screen.findByRole("region", { name: /^Done/ })).getByRole("button", { name: "Show every delivered card" }));
   await screen.findByRole("region", { name: /^Done, 30 delivered shown/ });
-  expect(within(column("To Do")).getByText("Card 1")).toBeTruthy();
+  // Moved by the keyboard once the server has said that this person may.
+  await waitFor(() => expect(within(column("To Do")).getByText("Card 1").closest("button")!.getAttribute("aria-roledescription")).toBe("draggable"));
 }
 
 beforeEach(() => Object.assign(server, { column: "To Do", answer: null, refuse: "", reread: null, paged: false, asked: [] }));

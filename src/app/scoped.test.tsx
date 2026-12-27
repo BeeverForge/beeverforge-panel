@@ -46,6 +46,12 @@ const server = {
   whoami: null as Promise<void> | null,
   /** What the server answers instead of who this is, while it cannot say. */
   whoamiFails: "",
+  /** What this person may do on borea (`/api/v1/may`), or the refusal of the read; null is a core that does
+   *  not serve it. Its version read can be the one that fails. */
+  may: null as Record<string, { allowed: boolean; why?: string }> | { status: number; detail: string } | null,
+  versionFails: "",
+  /** Held until a test lets what this person may do be answered. */
+  mayHeld: null as Promise<void> | null,
   /** The read of card 7's preview, or "fail" for one the server could not answer. */
   preview: {} as Record<string, unknown> | "fail",
 };
@@ -119,6 +125,12 @@ async function answer(address: string, init?: RequestInit): Promise<Response> {
   if (isFloorRoute(address) && Array.isArray(server.scopes) && !server.scopes.includes("floor")) return json({ detail: "this credential may not read the floor" }, 403);
   if (isProductRoute(address) && Array.isArray(server.scopes) && !server.scopes.includes("product")) return json({ detail: "this credential may not reach the product owner's area" }, 403);
   if (path === "/api/v1/product/projects") return json(server.products.map((name) => ({ name })));
+  if (path === "/api/v1/version") return server.versionFails ? json({ detail: server.versionFails }, 500) : json({ version: "1", reads: server.may ? ["may", "may_card"] : undefined });
+  if (path === "/api/v1/may") {
+    await server.mayHeld;
+    if (typeof server.may?.status === "number") return json({ detail: server.may.detail }, server.may.status);
+    return json({ project: "borea", card: null, roles: [], actions: server.may });
+  }
   if (path === "/api/act/product_board") {
     const { params } = JSON.parse(String(init?.body ?? "{}")) as { params: { card?: string } };
     return json({ ok: true, message: "", data: params.card ? { card: { ...CARD, readable: true, body: "", open: true } } : { cards: [CARD] } });
@@ -174,6 +186,9 @@ beforeEach(() => {
   server.products = ["borea"];
   server.whoami = null;
   server.whoamiFails = "";
+  server.may = null;
+  server.versionFails = "";
+  server.mayHeld = null;
   server.preview = {};
   left.length = 0;
   localStorage.clear();
@@ -433,6 +448,122 @@ describe("a credential that could not be read", () => {
     expect(screen.queryByText(/Who you are could not be read/)).toBeNull();
     expect(headerState()).toBeTruthy();
     expect(Socket.all.map((x) => x.closed)).toEqual([false]);
+  });
+});
+
+// BeeverForge/beeverforge-panel#330. What a person may do is asked once for a project, and once that could
+// not be read the page says so in its frame, offers nothing on a guess, and asks again when they say so.
+describe("what a person may do on a line", () => {
+  const NOT_YOURS = { allowed: false, why: "ana does not hold the operator role" };
+  const EVERY = { card_move: { allowed: true }, card_create: { allowed: true } };
+  const GONE = { status: 404, detail: "there is no project 'borea'" };
+  const SAID = /^What you may do could not be read/;
+  const said = () => screen.findByText(SAID, undefined, { timeout: 5000 });
+  const again = () => screen.getByRole("button", { name: "Read what you may do again" });
+  const card = () => screen.findByRole("button", { name: /Export the ledger/ }, { timeout: 5000 });
+  const times = (address: string) => asked.filter((a) => a === address).length;
+  const MAY = "/api/v1/may?project=borea";
+
+  beforeEach(() => {
+    server.scopes = ["floor", "product"];
+    server.may = EVERY;
+  });
+
+  it("is what the board offers, from one read for the page and the drawers it opens", async () => {
+    const router = await open("/p/borea/board");
+    expect(await screen.findByRole("button", { name: "New card" }, { timeout: 5000 })).toBeTruthy();
+    expect((await card()).getAttribute("aria-roledescription")).toBe("draggable");
+    await act(() => router.navigate({ to: "/p/$project/board", params: { project: "borea" }, search: { card: "7" } }));
+    expect(await screen.findByRole("button", { name: "Close card" }, { timeout: 5000 })).toBeTruthy();
+    expect([times("/api/v1/version"), times(MAY), asked.filter((a) => a.startsWith("/api/v1/may")).length]).toEqual([1, 1, 1]);
+    expect(screen.queryByText(SAID)).toBeNull();
+  });
+
+  it("is not asked by a page with no control that needs it: the floor, whose lines are many, asks for none", async () => {
+    await open("/");
+    await settled((a) => a === "/api/v1/projects");
+    expect(asked.filter((a) => a === "/api/v1/version" || a.startsWith("/api/v1/may"))).toEqual([]);
+  });
+
+  it("leaves a person of the floor who may change nothing a board to read, and says nothing failed", async () => {
+    server.may = { card_move: NOT_YOURS, card_create: NOT_YOURS };
+    await open("/p/borea/board?card=7");
+    expect(await screen.findByText("Thread", undefined, { timeout: 5000 })).toBeTruthy();
+    await settled((a) => a === MAY);
+    expect(screen.queryByRole("button", { name: "Close card" })).toBeNull();
+    expect(screen.queryByLabelText("Comment on #7")).toBeNull();
+    expect(document.querySelector("[aria-roledescription]")).toBeNull();
+    expect(screen.queryByText(SAID)).toBeNull();
+    // A stop is said to them on the floor: the product side's read of the card is not theirs to wait for.
+    expect(asked).not.toContain("/api/act/product_board");
+  });
+
+  it.each([
+    ["the answer", () => (server.may = GONE), GONE.detail],
+    ["what the server serves", () => (server.versionFails = "the image could not be read"), "the image could not be read"],
+  ])("is said once, politely, when %s could not be read, with nothing offered", async (_what, fail, why) => {
+    fail();
+    await open("/p/borea/board");
+    const line = await said();
+    expect(line.textContent).toBe(`What you may do could not be read (${why}), so what depends on it is not offered until it is read again.`);
+    expect(line.closest('[role="status"]')).toBeTruthy();
+    expect(line.closest('[role="alert"]')).toBeNull();
+    await card();
+    expect(screen.getAllByText(SAID)).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "New card" })).toBeNull();
+    expect(document.querySelector('[aria-roledescription="draggable"]')).toBeNull();
+    // Who they are was read, so it is not said to have failed.
+    expect(screen.queryByText(/Who you are could not be read/)).toBeNull();
+  });
+
+  it("stays said, its button busy, while it is asked again, and the board then follows the answer", async () => {
+    server.may = GONE;
+    await open("/p/borea/board");
+    const line = await said();
+    await card();
+    expect(times(MAY)).toBe(1);
+    let release = () => {};
+    server.mayHeld = new Promise((r) => (release = r));
+    fireEvent.click(again());
+    await waitFor(() => expect(again().getAttribute("aria-busy")).toBe("true"));
+    expect(line.isConnected && line.textContent!.includes(GONE.detail), "the sentence went away while it was asked again").toBe(true);
+    expect(screen.queryByRole("button", { name: "New card" })).toBeNull();
+    server.may = EVERY;
+    release();
+    expect(await screen.findByRole("button", { name: "New card" }, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByText(SAID)).toBeNull();
+    // Who this is and what the server serves were asked again with it.
+    expect([times("/api/v1/whoami"), times("/api/v1/version"), times(MAY)]).toEqual([2, 2, 2]);
+  });
+
+  it("goes away once asked again of a core put in its place that does not serve the answer, and the board is offered as before the panel could ask", async () => {
+    server.may = GONE;
+    await open("/p/borea/board");
+    await said();
+    server.may = null;
+    fireEvent.click(again());
+    expect(await screen.findByRole("button", { name: "New card" }, { timeout: 5000 })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(SAID)).toBeNull());
+  });
+
+  it.each(["/p/borea/board?card=7", "/p/borea/board?pr=12"])("is said in the drawer as well at %s, where the frame cannot be pressed", async (address) => {
+    server.may = GONE;
+    await open(address);
+    const drawer = await screen.findByRole("dialog", undefined, { timeout: 5000 });
+    expect(await within(drawer).findByText(SAID, undefined, { timeout: 5000 })).toBeTruthy();
+    server.may = EVERY;
+    fireEvent.click(within(drawer).getByRole("button", { name: "Read what you may do again" }));
+    await waitFor(() => expect(screen.queryByText(SAID)).toBeNull());
+  });
+
+  it("is not said to a credential for the product area alone, which the core refuses the version read", async () => {
+    server.scopes = ["product"];
+    await open("/p/borea/board");
+    await card();
+    await settled((a) => a === "/api/v1/board/borea");
+    expect(screen.queryByText(SAID)).toBeNull();
+    expect(screen.getByText(/^Read only/)).toBeTruthy();
+    expect(floorAsked()).toEqual([]);
   });
 });
 

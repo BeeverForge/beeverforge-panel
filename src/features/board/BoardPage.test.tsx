@@ -139,6 +139,8 @@ describe("focus after a move", () => {
       </QueryClientProvider>,
     );
     await screen.findByRole("region", { name: "To Do, 2 cards" });
+    // Moved by the keyboard once the server has said that this person may.
+    await waitFor(() => expect(card("7").getAttribute("aria-roledescription")).toBe("draggable"));
     const before = card("7");
     fireEvent.keyDown(before, { key: "ArrowRight" });
     await screen.findByRole("region", { name: "Ready for Work, 1 cards" });

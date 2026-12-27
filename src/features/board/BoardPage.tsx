@@ -42,9 +42,10 @@ export function BoardPage() {
     },
   });
   const writes = useBoardWrites(project);
-  const readOnly = useReadOnly();
+  const readOnly = useReadOnly(project);
   // Said only once the server has named a product-only credential: a board whose credential is
-  // still being asked is read-only too, and is not told it is (#435).
+  // still being asked is read-only too, and is not told it is (#435). Nor is a person the server lets
+  // change nothing here: what they may do is the server's answer, and it is not about their sign-in.
   const { productOnly } = useScope();
   const words = useWords();
   const [asked, setAsked] = useState(false);

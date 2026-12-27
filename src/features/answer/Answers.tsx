@@ -7,6 +7,7 @@ import type { Approval } from "../../api/actions";
 import type { DecisionOption, EngineJob, InboxItem } from "../../api/types";
 import { Refusal as Refused } from "../../api/http";
 import { q } from "../../api/queries";
+import { useMay } from "../../api/useMay";
 import { useWords } from "../../api/words";
 import { cameTo } from "../../app/notDone";
 import { SIGN_IN, signInAt, stepUpAt } from "../../app/signIn";
@@ -450,7 +451,7 @@ function ReleaseForm({ project, issue, kept, as, onClose }: { project: string; i
   const a = useAnswer();
   const info = useQuery(q.promote(project, issue));
   const person = as.by === "person";
-  const may = useQuery({ ...q.may(project), enabled: person });
+  const may = useMay(project, "approve_prod");
   const [approver, setApprover] = useState("");
   const [password, setPassword] = useState("");
   const [picked, setVersion] = useState<string | null>(kept?.version || null);
@@ -464,7 +465,9 @@ function ReleaseForm({ project, issue, kept, as, onClose }: { project: string; i
   // The patch bump is the suggestion until the person picks or types another.
   const version = picked ?? held ?? bumps.patch ?? "";
   const keep = () => keepRelease({ project, issue, version, comment });
-  const stepUp = may.data?.actions?.approve_prod?.step_up === true;
+  const stepUp = may.state === "allowed" && may.stepUp === true;
+  // The server answered, and names no proof it could ask for: only an answer rules one out.
+  const noProof = may.state === "refused" || (may.state === "allowed" && may.stepUp === false);
   // The core's page reads this much of the sentence and no more: an answer of this route carries no
   // field that says it (`_raise_unless_ok` sends the sentence alone).
   const again = person && a.approve.error instanceof Error && a.approve.error.message.includes("step_up=1");
@@ -495,7 +498,7 @@ function ReleaseForm({ project, issue, kept, as, onClose }: { project: string; i
               if (error.status === 401 && (error.body as { login?: string } | null)?.login) keep();
               // Refused, and not for want of a newer sign-in: where a proof is asked for, it is a
               // password. Not offered where the server says it asks for none.
-              if (person && error.status === 403 && !error.message.includes("step_up=1") && (stepUp || !may.data)) setProving(true);
+              if (person && error.status === 403 && !error.message.includes("step_up=1") && !noProof) setProving(true);
             },
           },
         );
