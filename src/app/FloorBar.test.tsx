@@ -28,6 +28,8 @@ const server = vi.hoisted(() => ({
   may: {} as Record<string, Record<string, unknown>>,
   /** What was sent. */
   sent: [] as string[],
+  /** What it refuses each of those with, if it does. */
+  refuses: "",
   /** Every read asked, in order. */
   asked: [] as string[],
 }));
@@ -38,7 +40,11 @@ vi.mock("../api/http", async (original) => {
   const http = await original<typeof import("../api/http")>();
   return {
     ...http,
-    post: async (path: string) => (server.sent.push(path), { ok: true, message: "" }),
+    post: async (path: string) => {
+      server.sent.push(path);
+      if (server.refuses) throw new http.Refusal(403, { detail: server.refuses });
+      return { ok: true, message: "" };
+    },
     get: async (path: string) => {
       server.asked.push(path);
       if (path === "/api/v1/version") return { version: "1", reads: ["may"] };
@@ -104,6 +110,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => {};
   server.asked = [];
   server.sent = [];
+  server.refuses = "";
   server.may = {};
   server.floor = ARMED;
   server.budget = { summary: { state: "not_reported", kind: "local" }, rows: [] };
@@ -222,6 +229,22 @@ describe("the buttons that turn a stopped line on", () => {
     expect([turnOn("Turn borea on"), turnOn("Turn cedar on")]).toEqual([null, null]);
     act(() => turnOn("Turn acme on")!.click());
     await waitFor(() => expect(server.sent).toEqual(["/api/projects/acme/enabled"]));
+  });
+
+  // BeeverForge/beeverforge-panel#338.
+  it("say what the server refused one with, also once the button has gone", async () => {
+    server.may = { acme: { enable: TURN_ON }, borea: { enable: TURN_ON } };
+    server.refuses = "ana no longer operates acme";
+    open("/");
+    await waitFor(() => expect(turnOn("Turn acme on")).toBeTruthy());
+    act(() => turnOn("Turn acme on")!.click());
+    await waitFor(() => expect(within(frame()).getByRole("alert").textContent).toBe(server.refuses));
+    // Asked again, as `AuthGate` has it asked, the server says no.
+    server.may.acme = { enable: { allowed: false, why: "not yours" } };
+    await act(() => client.invalidateQueries({ queryKey: ["may", "acme"] }));
+    await waitFor(() => expect(turnOn("Turn acme on")).toBeNull());
+    expect(within(frame()).getByRole("alert").textContent).toBe(server.refuses);
+    expect(turnOn("Turn borea on")).toBeTruthy();
   });
 
   it("are not drawn on a guess, which is said once above the page", async () => {

@@ -121,6 +121,30 @@ describe("a refusal of who the person is", () => {
     expect(again()).toEqual([1, 1, 1, 0]);
   });
 
+  // The core answers a right taken away and a password not accepted with one 403, so both are asked about.
+  it.each([
+    ["the person's own password", { version: "v1", comment: "", proof: "test" }],
+    ["an approver's", { version: "v1", comment: "", approver: "bo", password: "test" }],
+  ])("asks again of a release sent with %s", async (_what, body) => {
+    await open();
+    refusal = { status: 403, body: { detail: "not an authorized approver / bad password" } };
+    may = { allowed: false };
+    await approveRelease("acme", "7", body).catch(() => {});
+    await waitFor(() => expect(states()).toBe("refused allowed refused"));
+    expect(again()).toEqual([1, 1, 1, 0]);
+  });
+
+  it.each([
+    ["a 403", () => outcome(403, "denied", "not_role")],
+    ["a 200", () => outcome(200, "denied", "not_role")],
+  ])("asks who this is and no more for a row that a page only reads, refused with %s", async (_what, answer) => {
+    await open();
+    refusal = answer();
+    await perform("product_sessions", { project: "acme" }, { reads: true }).catch(() => {});
+    await quiet();
+    expect(again()).toEqual([1, 0, 0, 0]);
+  });
+
   it("asks once for a burst, and again once the limit has passed on the clock", async () => {
     await open();
     await Promise.all([move(), move(), move(), move(), move()]);
@@ -189,16 +213,6 @@ describe("what does not ask", () => {
     expect(again()).toEqual([0, 0, 0, 0]);
   });
 
-  it.each([
-    ["the person's own", { version: "v1", comment: "", proof: "wrong" }],
-    ["an approver's", { version: "v1", comment: "", approver: "bo", password: "wrong" }],
-  ])("a password that was not accepted: %s", async (_what, body) => {
-    await open();
-    refusal = { status: 403, body: { detail: "not an authorized approver / bad password" } };
-    await approveRelease("acme", "7", body).catch(() => {});
-    await quiet();
-    expect(again()).toEqual([0, 0, 0, 0]);
-  });
 
   it("asks who this is and no more when a read is refused, that of what they may do included: no loop", async () => {
     await open();

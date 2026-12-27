@@ -11,6 +11,6 @@ export const wholeKey = (project: string, number?: number) => ["product-act", "p
 export const useWhole = (project: string, number: number) =>
   useQuery({
     queryKey: wholeKey(project, number),
-    queryFn: () => act("product_requirement", { project, number: String(number) }) as Promise<ActResult & { data?: RequirementWhole }>,
+    queryFn: () => act("product_requirement", { project, number: String(number) }, { reads: true }) as Promise<ActResult & { data?: RequirementWhole }>,
     staleTime: 10_000,
   });

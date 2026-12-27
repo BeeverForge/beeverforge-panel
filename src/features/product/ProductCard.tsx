@@ -79,7 +79,7 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
   const key = ["product-act", "product_board", project, { card: cardRef }];
   const read = useQuery({
     queryKey: key,
-    queryFn: async () => ((await act("product_board", { project, card: cardRef })).data?.card as RoomCard | undefined) ?? { ref: cardRef, readable: false },
+    queryFn: async () => ((await act("product_board", { project, card: cardRef }, { reads: true })).data?.card as RoomCard | undefined) ?? { ref: cardRef, readable: false },
   });
   const [said, setSaid] = useState<Said | null>(null);
   const [busy, setBusy] = useState("");

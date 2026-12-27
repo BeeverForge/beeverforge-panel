@@ -34,7 +34,7 @@ export function RequirementsPage() {
   const client = useQueryClient();
   const read = useQuery({
     queryKey: ["product-act", "product_requirements", project, {}],
-    queryFn: () => act("product_requirements", { project }) as Promise<ActResult & { data?: RequirementsRead }>,
+    queryFn: () => act("product_requirements", { project }, { reads: true }) as Promise<ActResult & { data?: RequirementsRead }>,
     staleTime: 10_000,
   });
   const [asked, setAsked] = useState(false);

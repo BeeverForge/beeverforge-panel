@@ -4,9 +4,10 @@ import type { components } from "./generated/openapi";
 import { post, Refusal, seg, told } from "./http";
 import type { ActResult, ChannelAnswerResult, PreviewActionResult, ProdApprovalResult, ScanResult, SuggestionResult } from "./types";
 
-/** `POST /api/act/{name}` — a catalogued action. A refusal is the action's whole outcome. */
-export async function act(name: string, params: Record<string, unknown>): Promise<ActResult> {
-  const about = { project: typeof params.project === "string" ? params.project : "" };
+/** `POST /api/act/{name}` — a catalogued action. A refusal is the action's whole outcome. `reads`: the row is one
+ *  a page draws itself from, and a refusal of it names no project, as that of any read (`refusalReread.ts`). */
+export async function act(name: string, params: Record<string, unknown>, { reads = false } = {}): Promise<ActResult> {
+  const about = reads ? undefined : { project: typeof params.project === "string" ? params.project : "" };
   const out = await post<ActResult>(`/api/act/${seg(name)}`, { params }, about);
   if (out && out.ok === false) throw told(new Refusal(409, out), about);
   return out;
@@ -31,7 +32,7 @@ export type Approval = { version: string; comment: string } & (
 );
 
 export const approveRelease = (project: string, issue: string, body: Approval) =>
-  post<ProdApprovalResult>(`/api/temporal/approve/${seg(project)}/${seg(issue)}`, body, { project, proof: Boolean(body.proof ?? body.password) });
+  post<ProdApprovalResult>(`/api/temporal/approve/${seg(project)}/${seg(issue)}`, body, { project });
 
 export const scan = (project: string) => post<ScanResult>(`/api/projects/${seg(project)}/scan`, undefined, { project });
 

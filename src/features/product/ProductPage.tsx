@@ -78,7 +78,7 @@ type Read<T> = UseQueryResult<ActResult & { data?: T }>;
 const useAct = <T,>(name: string, project: string, extra: Record<string, unknown> = {}, onMount: boolean | ((read: { state: { dataUpdatedAt: number } }) => boolean) = true): Read<T> =>
   useQuery({
     queryKey: ["product-act", name, project, extra],
-    queryFn: () => act(name, { project, ...extra }) as Promise<ActResult & { data?: T }>,
+    queryFn: () => act(name, { project, ...extra }, { reads: true }) as Promise<ActResult & { data?: T }>,
     enabled: Boolean(project),
     staleTime: 0,
     refetchOnMount: typeof onMount === "function" ? (query) => onMount(query) : onMount,

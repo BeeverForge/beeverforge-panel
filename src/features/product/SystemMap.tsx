@@ -281,7 +281,7 @@ function Readable({ project }: { project: string }) {
   const status = useQuery({
     // The key the page's own status sentence reads, so one request serves both.
     queryKey: ["product-act", "product_status", project, {}],
-    queryFn: () => act("product_status", { project }),
+    queryFn: () => act("product_status", { project }, { reads: true }),
     staleTime: 10_000,
   });
   const readable = (status.data?.data as { readable?: Readable } | undefined)?.readable;

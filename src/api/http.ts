@@ -134,16 +134,16 @@ const OF_THE_PERSON = new Set<unknown>(["not_role", "not_admin", "out_of_scope",
 export const mayNot = (e: unknown): e is Refusal =>
   e instanceof Refusal && (e.status === 403 || OF_THE_PERSON.has((e.body as { data?: { reason?: unknown } | null } | null)?.data?.reason));
 
-/** What an act was about. `proof`: a password went with it, and a 403 is then the password's as often as the
- *  person's, with nothing to tell which. */
+/** What an act was about, "" where it was on no project. */
 export interface About {
   project: string;
-  proof?: boolean;
 }
 
-/** `refusal`, once whoever asks again what the person may do is told of it (`refusalReread.ts`). */
+/** `refusal`, once whoever asks again what the person may do is told of it (`refusalReread.ts`). A password that
+ *  was not accepted is told of as well: its 403 is the same as the one for a right that was taken away, and to
+ *  ask once more costs less than an offer that stays. */
 export function told(refusal: Refusal, about?: About): Refusal {
-  if (mayNot(refusal) && !about?.proof) tell({ kind: "forbidden", project: about?.project });
+  if (mayNot(refusal)) tell({ kind: "forbidden", project: about?.project });
   return refusal;
 }
 
@@ -226,7 +226,8 @@ export async function askedAgain<T>(read: () => Promise<T>): Promise<T> {
   }
 }
 
-export const post = <T>(path: string, body: unknown, about: About) =>
+/** `about` is asked of every caller, so that no act forgets it: undefined for one that only reads. */
+export const post = <T>(path: string, body: unknown, about: About | undefined) =>
   request<T>(
     path,
     {

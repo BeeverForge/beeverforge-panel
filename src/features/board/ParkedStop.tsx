@@ -27,7 +27,7 @@ export function ParkedStop({ project, cardRef }: { project: string; cardRef: str
     queryKey: ["product-act", "product_board", project, { card: cardRef }],
     // An answer without the card is a read that told nothing, which React Query would call an error
     // with no sentence: it is said plainly, as the product room says it.
-    queryFn: async () => ((await act("product_board", { project, card: cardRef })).data?.card as StopCard | undefined) ?? { readable: false },
+    queryFn: async () => ((await act("product_board", { project, card: cardRef }, { reads: true })).data?.card as StopCard | undefined) ?? { readable: false },
   });
   if (read.isPending) return null;
   const none = "Whether this card is stopped could not be read just now.";
