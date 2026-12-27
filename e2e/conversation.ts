@@ -137,12 +137,30 @@ export async function sayInRoom(page: Page, product: string, lines: string[]) {
  *  and the reply to it in the histories that follow. A no is recorded nowhere. */
 export function aProposal() {
   const token = `e2e|${Date.now().toString(16)}`;
-  let waits: Frame | null = { token, approve: "Confirm and record", reject: "Do not record", proposal: null };
+  const STAGED: Frame = { token, approve: "Confirm and record", reject: "Do not record", proposal: null };
+  const TEXT = `Title: Export the trail list (${token})`;
+  let waits: Frame | null = STAGED;
   const recorded: Frame[] = [];
   const SAID = { approve: "Recorded: a proposed requirement.", reject: "Right, I've dropped the proposal. Nothing was recorded." };
   return {
     /** What the page is told of each answer. */
     SAID,
+    /** What waits, and the words For you lists it with. */
+    STAGED,
+    TEXT,
+    /** Has For you list it while it waits, as the core lists one of the person's own (`product/agenda.py::
+     *  from_the_proposals`), in the conversation the page last opened. Set before the page is opened,
+     *  which reads the list for its count. */
+    async inForYou(page: Page, stream: Stream) {
+      await page.route("**/api/act/product_agenda", async (route) => {
+        const response = await route.fetch();
+        const read = (await response.json()) as { data?: { items?: Frame[] } };
+        const session = String(stream.sent.findLast((f) => f.kind === "subscribe")?.session ?? "");
+        // Only once a conversation of the test's own is open: the first one is every test's.
+        const item = { kind: "proposal", subject: token, direction: "awaited", said: "your answer to a proposal", what: TEXT, text: TEXT, since: new Date().toISOString(), when: "since today", yours: true, to: "you", chip: "awaited from you", card: "", opens: "conversation", at: "own", session, thread: `person:e2e/${session}`, ...STAGED };
+        await route.fulfill({ response, json: { ...read, data: { ...read.data, items: [...(read.data?.items ?? []), ...(waits && session ? [item] : [])] } } });
+      });
+    },
     /** Has it wait on this page. Two pages given the same one share it, as two tabs do. */
     async on(page: Page, stream: Stream) {
       const through = stream.toPage;

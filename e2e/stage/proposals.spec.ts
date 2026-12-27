@@ -7,7 +7,8 @@
 // the answer and with the history after it, is what these tests hold.
 import { type APIRequestContext, type Page } from "@playwright/test";
 import { expect } from "../test";
-import { aProposal, bubbles, type Frame, newConversation as opened, productStream } from "../conversation";
+import { seriousViolations } from "../a11y";
+import { aProposal, bubbles, type Frame, newConversation as opened, productStream, productView } from "../conversation";
 import { act, outcomeLine, test } from "./stage";
 
 const PRODUCT = "tidepool-mobile";
@@ -147,6 +148,31 @@ test.describe("a proposal is offered only while the server says it waits", () =>
     await waiting.getByRole("button", { name: "Yes, file it" }).click();
     expect((await asked).postDataJSON()).toMatchObject({ params: { token: "tok-replaced", answer: "approve" } });
   });
+});
+
+// BeeverForge/beeverforge-panel#317. For you lists the proposals that wait, with the buttons of the reply
+// that asked: an answer given in one of the two places is drawn in both.
+test.describe("a proposal is in For you and on the reply that asked", () => {
+  for (const place of ["For you", "the reply"] as const) {
+    test(`answered in ${place}, it is answered in both`, async ({ page }) => {
+      const stream = await productStream(page);
+      const proposal = aProposal();
+      await proposal.inForYou(page, stream);
+      await newConversation(page);
+      await proposal.on(page, stream);
+      await expect.poll(() => stream.connections > 0 && stream.historyOn === stream.connections).toBe(true);
+      stream.tell({ kind: "staged", staged: proposal.STAGED });
+      stream.tell({ kind: "reply", seq: 1, id: "1.0", text: "Shall I record it?", type: "answer", in_reply_to: "p1", options: { ...proposal.STAGED, typed: "Or say yes, and I record it." }, final: true });
+      const reply = bubbles(page, "agent", "Shall I record it?");
+      const listed = (await productView(page, "For you")).getByRole("listitem").filter({ hasText: proposal.TEXT });
+      for (const at of [listed, reply]) await expect(at.getByRole("group", { name: "Waiting for your answer" }).getByRole("button")).toHaveText(["Confirm and record", "Do not record"]);
+      expect(await seriousViolations(page)).toEqual([]);
+
+      await (place === "For you" ? listed : reply).getByRole("button", { name: "Confirm and record" }).click();
+      for (const at of [listed, reply]) await expect(at.getByRole("group", { name: "Your answer" })).toContainText(proposal.SAID.approve);
+      await expect(page.getByRole("button", { name: "Confirm and record" })).toHaveCount(0);
+    });
+  }
 });
 
 // ── the tech lead ───────────────────────────────────────────────────────────────────────────────

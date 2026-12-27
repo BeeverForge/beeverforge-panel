@@ -389,7 +389,7 @@ export function useProductConversation(project: string, room: boolean, session: 
 
   /** What a click on a proposal came to, drawn at once: the server records it in the
    *  conversation and sends no frame for it, so without this it appeared only after a reconnect. */
-  const note = useCallback((text: string, how: Pick<Turn, "answers" | "label" | "outcome" | "pressed" | "token" | "on"> = {}) => {
+  const note = useCallback((text: string, how: Partial<Pick<Turn, "answers" | "label" | "outcome" | "pressed" | "token" | "on" | "ts">> = {}) => {
     const drawn: Turn = { id: mint(), who: "agent", speaker: "", text, ts: new Date().toISOString(), mine: false, local: true, ...how };
     setTurns((t) =>
       // A history read while the click was on its way may already hold the recorded reply to it.

@@ -860,6 +860,14 @@
     border: 1px solid var(--rule);
     border-radius: var(--r-3);
   }
+  /* What a proposal says is read on the item itself, not in a bubble of its own. */
+  .req .said {
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: var(--t-13);
+    overflow-wrap: anywhere;
+  }
   .reqHead {
     display: flex;
     gap: 8px;
@@ -934,6 +942,9 @@
     font-weight: 600;
     color: var(--text-2);
     margin-top: 8px;
+  }
+  .h3 + .reqs {
+    margin-top: 6px;
   }
   .docs {
     display: flex;
