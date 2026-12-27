@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WordsContext } from "../../api/words";
 import { nowOf } from "../../live/pipeline";
 import { WORDS } from "../../testing/words";
+import { useGateRuns } from "../answer/gateRun";
 import { FloorPage } from "./FloorPage";
 
 const server = vi.hoisted(() => ({
@@ -122,6 +123,26 @@ describe("a pass is rewriting the pull request", () => {
     expect(within(c).queryByText("a pass is rewriting the pull request")).toBeNull();
     // What it says instead is the server's sentence for the state.
     expect(within(c).getByText(nowOf(WORDS, "awaiting_your_merge"))).toBeTruthy();
+  });
+});
+
+// BeeverForge/beeverforge-panel#466: a re-review holds the gate as a pass does, and rewrites nothing.
+describe("a re-review this browser asked for", () => {
+  const asked = (runId: string) => useGateRuns.setState({ byJob: { "acme#7": { answer: "review", runId, phase: "running", said: "", tone: "ok", at: Date.now() } } });
+  afterEach(() => useGateRuns.setState({ byJob: {} }));
+
+  it("is not called a rewrite", async () => {
+    asked("run-7");
+    open();
+    const c = await card();
+    expect(within(c).getByText("the pull request is being reviewed again")).toBeTruthy();
+    expect(within(c).queryByText("a pass is rewriting the pull request")).toBeNull();
+  });
+
+  it("says nothing of another run of the card", async () => {
+    asked("run-6");
+    open();
+    expect(within(await card()).getByText("a pass is rewriting the pull request")).toBeTruthy();
   });
 });
 

@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import * as Switch from "@radix-ui/react-switch";
 import { q } from "../../api/queries";
-import type { JobAction } from "../../api/types";
+import type { EngineJob, JobAction } from "../../api/types";
 import { useEngine, useFloor, useInbox, useProjects } from "../../live/useLiveQueries";
 import { useJobLog } from "../../live/jobLog";
 import { runStartedAt } from "../../live/runClock";
@@ -25,6 +25,7 @@ import { Answers, kindOf, questionOf } from "../answer/Answers";
 import { Evidence } from "../answer/Evidence";
 import { WaitedFor } from "../answer/WaitedFor";
 import { waitedFrom } from "../answer/waiting";
+import { useGateRun } from "../answer/gateRun";
 import { usePickup, useScan } from "../answer/useAnswer";
 import { placeOf, stationTimes } from "../floor/model";
 import { AlsoCauses, Command, commandBeside, Meta } from "../floor/Verdict";
@@ -149,7 +150,7 @@ export function LinePage() {
                   )}
                 </p>
                 {kind && kind !== "rate_limit" && <Evidence need={need} job={job} />}
-                {job.action?.kind === "merge_wait" && (job.action.auto || job.action.working) && <MergeWatch action={job.action} />}
+                {job.action?.kind === "merge_wait" && (job.action.auto || job.action.working) && <MergeWatch project={project} job={job} action={job.action} />}
                 <StationStrip stations={stations} position={position} times={times} singleAgent={singleAgent} />
                 <dl className={s.tele}>
                   <div>
@@ -214,7 +215,9 @@ export function LinePage() {
 /** While the platform lands a pull request by itself, or an agent rewrites it for a pass a person
  *  asked for with Adjust, nothing is asked of anybody, and the page says what is being waited on,
  *  where the pull request is and why it is not Merge's to press (#65). The note is the server's. */
-function MergeWatch({ action }: { action: JobAction }) {
+function MergeWatch({ project, job, action }: { project: string; job: EngineJob; action: JobAction }) {
+  const asked = useGateRun(project, job.issue ?? "", job);
+  const reading = asked?.phase === "running" && asked.answer === "review";
   const pr = safeHref(action.pr_url);
   const number = pr && new URL(pr).pathname.split("/").filter(Boolean).pop();
   // Which pass, when the job says. The engine counts a pass before it starts it, so the budget less
@@ -225,7 +228,7 @@ function MergeWatch({ action }: { action: JobAction }) {
   const pass = typeof budget === "number" && typeof left === "number" && budget - left >= 1 && budget - left <= budget ? ` (pass ${budget - left} of ${budget})` : "";
   return (
     <div className={s.watch} data-working={action.working || undefined}>
-      <p>{action.working ? `A repair pass you asked for${pass} is rewriting this pull request — it will ask again when the pass ends.` : "Auto-merge is armed: nothing is asked of you."}</p>
+      <p>{action.working ? (reading ? "A fresh review you asked for is reading this pull request. It will ask again when it ends." : `A repair pass you asked for${pass} is rewriting this pull request — it will ask again when the pass ends.`) : "Auto-merge is armed: nothing is asked of you."}</p>
       {action.note && <p>{action.note}</p>}
       {pr ? (
         <a className={s.prLink} href={pr} target="_blank" rel="noreferrer">

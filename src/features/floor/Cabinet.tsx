@@ -2,6 +2,7 @@
 // the slot of the station it is at and travels to the next one when the server says it moved; a
 // card that needs a person turns over to its red side, with the answer on it.
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { AnimatePresence, LayoutGroup, m, useReducedMotion } from "motion/react";
 import * as Switch from "@radix-ui/react-switch";
 import type { JournalEvent } from "../../api/types";
@@ -15,13 +16,14 @@ import { EngineLink } from "../../ui/EngineLink";
 import { boxOf } from "./box";
 import { BoxMark } from "./BoxMark";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
-import { Evidence } from "../answer/Evidence";
+import { CutReason, Evidence } from "../answer/Evidence";
 import { DecisionFacts } from "../answer/DecisionFacts";
 import { GateFacts } from "../answer/GateFacts";
 import { runStartedAt } from "../../live/runClock";
 import { usePickup } from "../answer/useAnswer";
 import { WaitedFor } from "../answer/WaitedFor";
 import { waitedFrom } from "../answer/waiting";
+import { useGateRun } from "../answer/gateRun";
 import { placeOf, stationTimes, useLineLog, type Line } from "./model";
 import { NoLines } from "./NoLines";
 import s from "./floor.module.css";
@@ -65,6 +67,9 @@ export function Cabinet({ lines, loading, error }: { lines: Line[]; loading: boo
     </section>
   );
 }
+
+/** How long a finished station took; null while it runs, or when its log does not say. */
+const tookOf = (t: { from: number; to: number | null } | undefined) => (t?.to ? t.to - t.from : null);
 
 function SkeletonRow() {
   const { stations } = useWords();
@@ -120,7 +125,7 @@ function LineRow({ line, stream, reduce }: { line: Line; stream: boolean; reduce
           <i className={s.tick} role="img" aria-label={`${st.label} passed`}>
             <Icon name="check" size={11} strokeWidth={2.2} />
           </i>
-          {t?.to && <span className={s.took}>{duration(t.to - t.from)}</span>}
+          {tookOf(t) !== null && <span className={s.took}>{duration(tookOf(t))}</span>}
         </div>,
       );
       continue;
@@ -167,7 +172,7 @@ function LineRow({ line, stream, reduce }: { line: Line; stream: boolean; reduce
   }
 
   const pips = job && position
-    ? stations.map((st, i) => ({ key: st.key, label: st.label, state: i < position.at ? "passed" : i > position.at ? "ahead" : held ? "held" : "here" }))
+    ? stations.map((st, i) => ({ key: st.key, label: st.label, took: i < position.at ? tookOf(times.get(i)) : null, state: i < position.at ? "passed" : i > position.at ? "ahead" : held ? "held" : "here" }))
     : null;
 
   return (
@@ -178,7 +183,7 @@ function LineRow({ line, stream, reduce }: { line: Line; stream: boolean; reduce
   );
 }
 
-function LineLabel({ line, atLabel, running, pips }: { line: Line; atLabel?: string; running: boolean; pips: { key: string; label: string; state: string }[] | null }) {
+function LineLabel({ line, atLabel, running, pips }: { line: Line; atLabel?: string; running: boolean; pips: { key: string; label: string; state: string; took: number | null }[] | null }) {
   const pickup = usePickup();
   // The project list's newest read failed: this row is the last one read, and pickup is not known.
   const known = line.pickupKnown;
@@ -211,10 +216,18 @@ function LineLabel({ line, atLabel, running, pips }: { line: Line; atLabel?: str
         </p>
       )}
       {pips && (
-        // The cabinet's stations in small, for the narrow screen where the slots are folded away.
-        <ol className={s.pips} aria-hidden="true">
+        // The cabinet's stations in small, for the narrow screen where the slots are folded away, and
+        // with them the time each finished station took: it is printed here too (#463). Not drawn at all
+        // where the slots are, so nobody is read the stations twice.
+        <ol className={s.pips} aria-label={`Stations of ${line.name}`}>
           {pips.map((p) => (
-            <li key={p.key} data-state={p.state} title={p.label} />
+            <li key={p.key} data-state={p.state} title={p.label}>
+              <i aria-hidden="true" />
+              <span className="sr-only">
+                {p.label}: {p.state}
+              </span>
+              {p.took !== null && <span className={s.pipTook}>{short(p.took)}</span>}
+            </li>
           ))}
         </ol>
       )}
@@ -281,6 +294,10 @@ function Card({
   const here = since ? now - since : null;
   const detail = cardDetail(events, station.key);
   const paused = kind === "rate_limit";
+  // A re-review reads and rewrites nothing. The job does not say which of the two is working, but this
+  // browser knows what it asked for.
+  const asked = useGateRun(line.name, job.issue ?? "", job);
+  const reading = asked?.phase === "running" && asked.answer === "review";
   const merging = job.action?.kind === "merge_wait" && (job.action.auto || job.action.working);
   return (
     <m.article
@@ -313,7 +330,7 @@ function Card({
               <Icon name="clock" size={11} /> paused — retries by itself
             </span>
           ) : merging ? (
-            <span>{job.action?.working ? "a pass is rewriting the pull request" : nowOf(words, "merging")}</span>
+            <span>{job.action?.working ? (reading ? "the pull request is being reviewed again" : "a pass is rewriting the pull request") : nowOf(words, "merging")}</span>
           ) : detail.gates ? (
             <span className={s.gates}>
               {detail.gates.map((g) => (
@@ -372,6 +389,9 @@ function Plate({ line, kind, atLabel, events, reduce }: { line: Line; kind: stri
   );
 }
 
+/** What a strip's one line holds for certain on the narrowest cabinet that is not a phone's. */
+const ONE_LINE = 60;
+
 /** An ask waiting its turn: one line on the card's own stock — what, how long, the answers. */
 function Strip({ line, kind, atLabel, events, reduce }: { line: Line; kind: string; atLabel: string; events: JournalEvent[]; reduce: boolean }) {
   const label = needLabel(useWords(), kind);
@@ -383,6 +403,10 @@ function Strip({ line, kind, atLabel, events, reduce }: { line: Line; kind: stri
   const review = line.need?.review;
   const warning = kind === "merge" && review?.word && review.level !== "ok";
   const question = questionOf(kind, line.need, job);
+  // One line, whose end is out of sight when it is long: a title is no way to read it by touch or by
+  // keyboard, so a long one opens where it is (#465).
+  const [whole, setWhole] = useState(false);
+  const long = question.length > ONE_LINE;
   return (
     <m.article
       initial={reduce ? false : { opacity: 0, y: -4 }}
@@ -395,10 +419,16 @@ function Strip({ line, kind, atLabel, events, reduce }: { line: Line; kind: stri
         <p className={s.stripTitle}>
           #{job.issue} {job.title}
         </p>
-        <p className={s.stripText} title={question} data-warn={Boolean(warning) || undefined}>
+        <p className={s.stripText} title={question} data-warn={Boolean(warning) || undefined} data-whole={whole || undefined}>
           <b>{label}</b>
           {question}
         </p>
+        {long && (
+          <button type="button" className={s.stripMore} aria-expanded={whole} onClick={() => setWhole((w) => !w)}>
+            {whole ? "Show one line" : "Read all of it"}
+          </button>
+        )}
+        <CutReason need={line.need} job={job} />
         <GateFacts project={line.name} issue={job.issue ?? ""} need={line.need} job={job} atMerge={kind === "merge"} ground="card" />
         {kind === "decision" && <DecisionFacts need={line.need} job={job} ground="card" folded />}
       </div>

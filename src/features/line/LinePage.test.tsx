@@ -13,6 +13,7 @@ import { WordsContext } from "../../api/words";
 import { keys } from "../../api/queries";
 import { WORDS } from "../../testing/words";
 import { ENGINE_LINK_UNREAD, ENGINE_LINK_UNREADABLE } from "../../ui/EngineLink";
+import { useGateRuns } from "../answer/gateRun";
 import { LinePage } from "./LinePage";
 
 const DEADLINE = "the engine did not answer the job list within 3s (BEEVERFORGE_ENGINE_DEADLINE)";
@@ -468,6 +469,15 @@ describe("a pull request the platform is landing, or an agent is rewriting", () 
     expect(screen.queryByText(/Auto-merge is armed/)).toBeNull();
   });
 
+  it("says a re-review this browser asked for is reading it, not rewriting it (#466)", async () => {
+    useGateRuns.setState({ byJob: { "acme#7": { answer: "review", runId: null, phase: "running", said: "", tone: "ok", at: Date.now() } } });
+    server.jobs = [watching({ auto: false, working: true, note: "ana asked for a fresh review" })];
+    open();
+    expect(await screen.findByText("A fresh review you asked for is reading this pull request. It will ask again when it ends.")).toBeTruthy();
+    expect(screen.queryByText(/is rewriting this pull request/)).toBeNull();
+    useGateRuns.setState({ byJob: {} });
+  });
+
   it("says which pass it is when the job says how many it has and how many are left", async () => {
     server.jobs = [watching({ auto: false, working: true, note: "ana asked for a change", adjust_passes: 3, adjusts_left: 1 })];
     open();
@@ -715,5 +725,29 @@ describe("the header's link into the engine", () => {
     open();
     await waitFor(() => expect(header().textContent).toContain(ENGINE_LINK_UNREAD));
     expect(header().innerHTML).not.toContain("Nobody said");
+  });
+});
+
+// BeeverForge/beeverforge-panel#463: the strip here and the floor's read the same log the same way.
+describe("the time each station took", () => {
+  const ago = (s: number) => new Date(Date.now() - s * 1000).toISOString();
+  const states = (...at: [string, number][]) => at.map(([message, s]) => ({ kind: "state", message, ts: ago(s) }));
+  const drawn = async () => within(await screen.findByRole("list", { name: "Stations" })).getAllByRole("listitem").map((li) => li.textContent);
+
+  it("ends PR where the wait at Merge begins, so one clock runs and not two", async () => {
+    server.jobs = [atGate()];
+    server.events = states(["spec_validation", 700], ["preparing", 699], ["implementing", 689], ["validating", 682], ["reviewing", 673], ["pr_open", 662]);
+    open();
+    await screen.findByRole("button", { name: "Merge" });
+    const [spec, prep, code, test, review, pr, merge] = await drawn();
+    expect([spec, prep, code, test, review, pr]).toEqual(["Spec1s", "Prep10s", "Code7s", "Test9s", "Review11s", "PR0s"]);
+    expect(merge).toBe("Merge11m");
+  });
+
+  it("is not made up from the clock while the log has not said when the next station was entered", async () => {
+    server.jobs = [{ ...running, state: "validating" }];
+    server.events = states(["spec_validation", 700], ["preparing", 699], ["implementing", 689]);
+    open();
+    expect((await drawn()).slice(0, 4)).toEqual(["Spec1s", "Prep10s", "Code\u2014", "Test\u2014"]);
   });
 });
