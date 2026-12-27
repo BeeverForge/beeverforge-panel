@@ -40,7 +40,7 @@ export function ParkedStop({ project, cardRef }: { project: string; cardRef: str
       {p.may && <p data-parked-may>{p.may}</p>}
       <p>
         <Link to="/p/$project/product" params={{ project }} search={{ card: cardRef }} data-parked-open>
-          {p.open || "Open it on the product page"}
+          {p.open || "Open it in the product owner's room"}
         </Link>
       </p>
     </div>

@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { DndContext, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { q } from "../../api/queries";
 import type { BoardCard, ColumnWindow } from "../../api/types";
+import { WhoUnread } from "../../app/WhoUnread";
 import { useReadOnly } from "../../api/useReadOnly";
 import { useScope } from "../../api/scope";
 import { useWords } from "../../api/words";
@@ -45,10 +46,6 @@ export function BoardPage() {
   // Said only once the server has named a product-only credential: a board whose credential is
   // still being asked is read-only too, and is not told it is (#435).
   const { productOnly } = useScope();
-  // A credential that could not be read is not guessed at either way (#302): the board is read-only
-  // (`useReadOnly`), and says so, with a way to ask again. Not while an earlier answer still stands.
-  const me = useQuery(q.whoami());
-  const [askedMe, setAskedMe] = useState(false);
   const words = useWords();
   const [asked, setAsked] = useState(false);
   // Display only: which labels the person chose. Nothing here is written to a card.
@@ -139,16 +136,10 @@ export function BoardPage() {
         </div>
       </header>
 
-      {me.isError && !me.data && (
-        <Note tone="alarm" icon="alert">
-          <p>
-            Who you are could not be read ({me.error instanceof Error ? me.error.message : "it did not say why"}), so this board is read only: nothing on it can be moved, added or closed until it is read again.
-          </p>
-          <Button size="sm" tier="quiet" icon="refresh" onClick={() => (setAskedMe(true), void me.refetch().finally(() => setAskedMe(false)))} busy={askedMe}>
-            Read who you are again
-          </Button>
-        </Note>
-      )}
+      {/* A credential that could not be read is not guessed at either way (#302): the board is read-only
+          (`useReadOnly`), and says so, with a way to ask again. Not while an earlier answer still
+          stands. An open drawer says it instead: it is modal, and this is inert under it. */}
+      {!search.card && !search.pr && <WhoUnread so="so this board is read only: nothing on it can be moved, added or closed until it is read again." />}
       <RereadNote read={board} what="board" />
       {board.isPending ? (
         <div className={s.columns} aria-hidden="true">

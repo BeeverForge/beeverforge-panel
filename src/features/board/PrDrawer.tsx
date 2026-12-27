@@ -14,6 +14,7 @@ import { Button, Note, Skeleton } from "../../ui/Button";
 import { Markdown } from "../../ui/Markdown";
 import { useBoardWrites } from "./useBoard";
 import { RereadNote } from "./RereadNote";
+import { WhoUnread } from "../../app/WhoUnread";
 import { AskTheProduct } from "../../app/AskTheProduct";
 import s from "./board.module.css";
 
@@ -37,6 +38,9 @@ export function PrDrawer({ project, pr, onClose, readOnly = false }: { project: 
       <RereadNote read={read} what="pull request" />
       {scope.productOnly ? (
         <Note icon="alert">This credential is for the product area, and a pull request is the floor's: it can be read with a floor credential, or the administrator's.</Note>
+      ) : scope.unread ? (
+        // The read is not sent, so it would be waited for without end.
+        <WhoUnread so="so this pull request, which is the floor's, is not asked for until it is read again." />
       ) : read.isPending ? (
         <Skeleton w="100%" h={200} />
       ) : !p ? (

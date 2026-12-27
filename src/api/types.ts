@@ -176,6 +176,8 @@ export interface JobAction {
   pr_url?: string;
   auto?: boolean;
   working?: boolean;
+  /** Why the last answer to this gate was not acted on (`awaiting_merge`). */
+  refused?: string;
   gate_live?: boolean;
   can_review?: boolean;
   can_address?: boolean;
@@ -195,6 +197,8 @@ export interface EngineJob {
   action?: N<JobAction>;
   attention?: N<boolean>;
   wedged?: N<boolean>;
+  /** The job did not answer the engine's question: what this row says of its gate is not known. */
+  unread?: N<boolean>;
   start_time?: N<string>;
   close_time?: N<string>;
   temporal_url?: N<string>;

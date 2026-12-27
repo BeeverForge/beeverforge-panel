@@ -232,7 +232,7 @@ Open <http://127.0.0.1:5173/>. Nothing moves until you give it work: on the boar
 
 | | Today |
 |:---:|---|
-| ✅ | **It does everything the classic page does.** 364 capabilities were compared one by one and none is missing ([the audit](docs/PARITY.md)). |
+| ✅ | **It does everything the classic page does.** More than 360 capabilities were compared one by one and none is missing ([the audit](docs/PARITY.md)). |
 | ✅ | **It has run on a real deployment**, scenario by scenario ([#19](https://github.com/BeeverForge/beeverforge-panel/issues/19)). |
 | ✅ | **It is released every night** that something changed, as an image with an SBOM and a build attestation. |
 | 🚧 | **Two scenarios are still to be run on a real deployment:** addressing review comments ([#471](https://github.com/BeeverForge/beeverforge-panel/issues/471)) and a production release ([#472](https://github.com/BeeverForge/beeverforge-panel/issues/472)). |

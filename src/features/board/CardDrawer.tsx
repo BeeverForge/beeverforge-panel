@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
 import type { BoardCard } from "../../api/types";
 import { useScope } from "../../api/scope";
+import { WhoUnread } from "../../app/WhoUnread";
 import { ago, exactly, useNow } from "../../live/clock";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Button, Note, Skeleton } from "../../ui/Button";
@@ -93,6 +94,7 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={c?.title ? `#${ref} — ${c.title}` : `#${ref}`} tools={<AskTheProduct about={`#${ref}`} />}>
+      <WhoUnread so="so this card is read only, and what the floor knows of it is not asked for, until it is read again." />
       <RereadNote read={read} what="card" />
       {read.isPending ? (
         <div className={s.drawerBody}>

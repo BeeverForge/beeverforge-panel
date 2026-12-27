@@ -22,4 +22,25 @@
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+  /* Where the server's own cut fell. It takes the colour of the ground it is on. */
+  .cut {
+    margin: 4px 0 0;
+    font-size: var(--t-12);
+    color: inherit;
+  }
+  .cut a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .cut[data-plate="true"] {
+    color: var(--plate-text);
+  }
+  @media (pointer: coarse) {
+    .cut a {
+      display: inline-block;
+      padding-block: 8px;
+      margin-block: -8px;
+    }
+  }
 }
