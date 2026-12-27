@@ -10,6 +10,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { act } from "../../api/actions";
+import { cameTo } from "../../app/notDone";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Markdown } from "../../ui/Markdown";
 import s from "./product.module.css";
@@ -62,7 +63,7 @@ interface Said {
   how: string;
 }
 
-const failed = (e: unknown) => (e instanceof Error && e.message ? e.message : "I could not do that just now.");
+const failed = (e: unknown) => cameTo(e) || "I could not do that just now.";
 
 export function ProductCard({ project, cardRef, onBack }: { project: string; cardRef: string; onBack: () => void }) {
   const client = useQueryClient();

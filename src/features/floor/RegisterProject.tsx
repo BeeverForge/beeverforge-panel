@@ -9,9 +9,10 @@
 // URL was refused for its empty path.
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { get } from "../../api/http";
+import { askedAgain, get, noAnswer } from "../../api/http";
 import { registerProject, type NewProject } from "../../api/actions";
 import { keys } from "../../api/queries";
+import { sayNotDone } from "../../app/notDone";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Button } from "../../ui/Button";
 import { toast } from "../../ui/toast";
@@ -75,7 +76,7 @@ export function RegisterProject({ onClose }: { onClose: () => void }) {
     const id = window.setTimeout(() => {
       const params = new URLSearchParams({ repo_path: address });
       if (asked) params.set("repo", asked);
-      get<AddressRead>(`/api/v1/address?${params}`, asking.signal)
+      askedAgain(() => get<AddressRead>(`/api/v1/address?${params}`, asking.signal))
         .then((out) => !asking.signal.aborted && setRead({ for: question(address, asked), out, error: "" }))
         .catch((e: Error) => !asking.signal.aborted && setRead({ for: question(address, asked), out: null, error: e.message }));
     }, 350);
@@ -105,7 +106,10 @@ export function RegisterProject({ onClose }: { onClose: () => void }) {
       void client.invalidateQueries({ queryKey: keys.projects });
       onClose();
     },
-    onError: (e) => toast.alarm("Not registered", (e as Error).message),
+    onError: (e) => {
+      sayNotDone(e, "Not registered", `Registering ${name.trim()}`, "The floor is read again: see whether the line is there before you register it again.");
+      if (noAnswer(e)) void client.invalidateQueries({ queryKey: keys.projects });
+    },
   });
 
   const refusal = answered?.out?.refusal || "";

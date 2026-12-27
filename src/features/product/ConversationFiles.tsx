@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { components } from "../../api/generated/openapi";
 import { act } from "../../api/actions";
 import { get, seg } from "../../api/http";
+import { sayNotDone } from "../../app/notDone";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { toast } from "../../ui/toast";
 import { bytes, conversationQuery, filesKey } from "./attachments";
@@ -61,7 +62,7 @@ function FileRow({ f, project, room, session, agent }: { f: Sent; project: strin
       toast.ok("Filed", out.message || "the file is in the product");
       question.end(key("discard"));
     },
-    onError: (e) => toast.alarm("Not filed", (e as Error).message || "the file could not be filed just now"),
+    onError: (e) => sayNotDone(e, "Not filed", `Filing ${name}`, "The files are read again: one that was filed says where."),
     onSettled: refresh,
   });
   const discard = useMutation({
@@ -72,7 +73,7 @@ function FileRow({ f, project, room, session, agent }: { f: Sent; project: strin
       // Its row goes with the next read, so the focus goes to the panel it was in.
       question.end(PANEL_TITLE_KEY);
     },
-    onError: (e) => toast.alarm("Not discarded", (e as Error).message || "the file could not be discarded just now"),
+    onError: (e) => sayNotDone(e, "Not discarded", `Discarding ${name}`, "The files are read again: one that was discarded is no longer listed."),
     onSettled: refresh,
   });
   return (

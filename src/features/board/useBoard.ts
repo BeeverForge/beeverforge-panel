@@ -2,13 +2,11 @@
 // drawn at once and put back if the server refuses it.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { act } from "../../api/actions";
-import { isGatewayFailure, Refusal, Unreachable } from "../../api/http";
+import { askedAgain, isGatewayFailure, Refusal, Unreachable } from "../../api/http";
 import type { ActResult, BoardRead } from "../../api/types";
+import { sayNotDone } from "../../app/notDone";
 import { toast } from "../../ui/toast";
 import type { Fields } from "./cardBody";
-
-const said = (e: unknown) =>
-  e instanceof Error ? e.message : "it did not say why";
 
 export function useBoardWrites(project: string) {
   const client = useQueryClient();
@@ -45,7 +43,8 @@ export function useBoardWrites(project: string) {
     },
     onError: (e, { issue }, ctx) => {
       for (const [key, read] of ctx?.before ?? []) if (read) client.setQueryData(key, read);
-      toast.alarm(`#${issue} stays where it was`, said(e));
+      // Drawn back where it was, and the board is read again below: with no answer, it may have moved.
+      sayNotDone(e, `#${issue} stays where it was`, `Moving #${issue}`, "The board is read again, and shows where the card is.");
     },
     onSuccess: (out, { issue, column }) => {
       const queue = client
@@ -130,7 +129,7 @@ function useMutationFor(
               `${doing} — unconfirmed`,
               "The answer was lost, so the card may have been saved. Check the board before saving again.",
             )
-          : toast.alarm(`${doing} — not done`, said(e)),
+          : sayNotDone(e, `${doing} — not done`, doing, "The board is read again: see what it shows before you do it again."),
     // READ AGAIN WHATEVER IT CAME TO: a refused write can leave words on what it was about (a
     // refused merge leaves the forge's own on the pull request), and the page shows them only once
     // it reads them.
@@ -150,7 +149,7 @@ export function createdRef(out: ActResult): string {
  *  `refusal` is "" when pickup would take the card, else the gate's sentence; `fields` is what a
  *  form can hold of the body, or null when the server did not say. */
 export async function readCard(project: string, title: string, body: string) {
-  const out = await act("card_check", { project, title, body });
+  const out = await askedAgain(() => act("card_check", { project, title, body }));
   const refusal = out.data?.refusal;
   const fields = out.data?.fields;
   return {

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { noAnswer } from "../../api/http";
 import { q } from "../../api/queries";
 import type { BoardCard } from "../../api/types";
 import { useScope } from "../../api/scope";
@@ -14,6 +15,7 @@ import { Markdown } from "../../ui/Markdown";
 import { EngineLink, engineReadOf } from "../../ui/EngineLink";
 import { useEngine, useInbox } from "../../live/useLiveQueries";
 import { useBoardWrites } from "./useBoard";
+import { AskAgain } from "./AskAgain";
 import { RereadNote } from "./RereadNote";
 import { queueOf } from "./columns";
 import { CardForm } from "./CardForm";
@@ -24,6 +26,7 @@ import { ParkedStop } from "./ParkedStop";
 import { Preview } from "./Preview";
 import { previewUnit } from "./previewUnit";
 import { AskTheProduct } from "../../app/AskTheProduct";
+import { whyNoAnswer } from "../../app/notDone";
 import s from "./board.module.css";
 import f from "../answer/answers.module.css";
 
@@ -81,7 +84,12 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
       { issue: ref, column: queue },
       {
         onSuccess: () => (setQueueing(false), setFocusPlaced(true)),
-        onError: (e) => (setQueueing(false), setRefusal(`#${ref} stays in ${column} — ${e instanceof Error && e.message ? e.message : "it did not say why"}`)),
+        onError: (e) => {
+          setQueueing(false);
+          // With no answer it may have moved: the board is read again (`useBoardWrites`), and says where it is.
+          if (noAnswer(e)) setRefusal(`It is not known whether #${ref} went to ${queue}: ${whyNoAnswer(e)}. The board is read again, and shows where it is.`);
+          else setRefusal(`#${ref} stays in ${column} — ${e instanceof Error && e.message ? e.message : "it did not say why"}`);
+        },
       },
     );
   };
@@ -104,6 +112,7 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
       ) : !c || c.readable === false ? (
         <Note tone="alarm" icon="alert">
           This card could not be read. {read.error instanceof Error ? read.error.message : ""}
+          <AskAgain read={read} />
         </Note>
       ) : (
         <div className={s.drawerBody}>
@@ -146,7 +155,12 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
             </p>
           )}
 
-          {inbox.isError && <p className={s.sub}>What waits on this card could not be read.</p>}
+          {inbox.isError && (
+            <p className={s.sub}>
+              What waits on this card could not be read.
+              <AskAgain read={inbox} />
+            </p>
+          )}
           {!readOnly && need && needKind && (
             <div className={s.needAsk}>
               <p className={s.sub}>{questionOf(needKind, need, waitingJob)}</p>

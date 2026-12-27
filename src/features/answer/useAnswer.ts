@@ -2,10 +2,11 @@
 // travels, and the server's own sentence when it lands or is refused.
 import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../api/actions";
-import { Refusal } from "../../api/http";
+import { noAnswer, Refusal } from "../../api/http";
 import { keys, q } from "../../api/queries";
 import type { ProjectRow } from "../../api/types";
 import { useWords } from "../../api/words";
+import { sayNotDone, whyNoAnswer } from "../../app/notDone";
 import { toast } from "../../ui/toast";
 import { pickupOnSentence } from "../board/columns";
 import { followGate } from "./gateRun";
@@ -24,6 +25,10 @@ interface Target {
 
 function useRun<V extends Target>(label: (v: V) => string, send: (v: V) => Promise<{ message?: string }>, follow?: (client: QueryClient, v: V) => ReturnType<typeof followGate>) {
   const client = useQueryClient();
+  const read = () => {
+    void client.invalidateQueries({ queryKey: keys.inbox });
+    void client.invalidateQueries({ queryKey: ["floor"] });
+  };
   return useMutation({
     mutationFn: send,
     onMutate: (v: V) => {
@@ -33,10 +38,6 @@ function useRun<V extends Target>(label: (v: V) => string, send: (v: V) => Promi
     onSuccess: (out, v, followed) => {
       followed?.accepted();
       toast.ok(`${v.project} #${v.issue}`, out?.message || label(v));
-      const read = () => {
-        void client.invalidateQueries({ queryKey: keys.inbox });
-        void client.invalidateQueries({ queryKey: ["floor"] });
-      };
       read();
       // The frame that confirms it clears the card and asks these reads again; this is the backstop if
       // none comes. None does when the job is back where it stood before the stream looked again: it
@@ -53,15 +54,19 @@ function useRun<V extends Target>(label: (v: V) => string, send: (v: V) => Promi
     onError: (e, v, followed) => {
       usePending.getState().clear(jobKey(v.project, v.issue));
       const card = `${v.project} #${v.issue}`;
-      if (!followed) return void toast.alarm(`${card} — not done`, said(e));
-      if (saidNo(e)) {
+      if (followed && saidNo(e)) {
         // The gate keeps the refusal beside its buttons (`GateFacts`), so its toast leaves by itself.
         followed.refused(said(e));
-        toast.refused(`${card} — not done`, said(e));
-      } else {
-        toast.alarm(`${card}: it is not known whether the answer was taken`, said(e));
-        followed.unanswered(said(e));
+        return void toast.refused(`${card} — not done`, said(e));
       }
+      // At a gate, an error the server gives without saying no tells as little as no answer does.
+      if (followed && !noAnswer(e)) toast.alarm(`${card}: it is not known whether the answer was taken`, said(e));
+      else sayNotDone(e, `${card} — not done`, `${label(v)}, ${card}`, "The card is read again: see what it says before you answer it again.");
+      followed?.unanswered(noAnswer(e) ? whyNoAnswer(e) : said(e));
+      // The buttons are back, and an answer nobody confirmed may have ended what they are for.
+      if (!followed && !noAnswer(e)) return;
+      void client.invalidateQueries({ queryKey: keys.engine });
+      read();
     },
   });
 }
@@ -115,7 +120,8 @@ export function usePickup() {
     },
     onError: (e, { project }, ctx) => {
       if (ctx?.before) client.setQueryData(keys.projects, ctx.before);
-      toast.alarm(`${project} — pickup not changed`, said(e));
+      // Put back as it was, and read again below: with no answer, the switch may have been changed.
+      sayNotDone(e, `${project} — pickup not changed`, `${project}, pickup`, "The switch is read again, and shows what the server holds.");
     },
     onSuccess: (_out, { project, enabled }) => {
       if (!enabled) return void toast.ok(project, "Pickup is off — no new card will be taken");
@@ -141,6 +147,9 @@ export function useScan() {
       toast.info(project, out?.message || "Asked the queue");
       void client.invalidateQueries({ queryKey: keys.engine });
     },
-    onError: (e, project) => toast.alarm(`${project} — could not scan`, said(e)),
+    onError: (e, project) => {
+      sayNotDone(e, `${project} — could not scan`, `${project}, reading the queue`, "The line is read again: a card it picked up shows there.");
+      if (noAnswer(e)) void client.invalidateQueries({ queryKey: keys.engine });
+    },
   });
 }

@@ -4,13 +4,15 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMessages } from "../../live/useLiveQueries";
 import { askTechLead, answerQuestion, approveSuggestion } from "../../api/actions";
-import { Refusal } from "../../api/http";
+import { noAnswer, Refusal } from "../../api/http";
 import { keys } from "../../api/queries";
 import type { StagedSuggestion } from "../../api/types";
+import { sayNotDone } from "../../app/notDone";
 import { ago, duration, useNow } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { Markdown } from "../../ui/Markdown";
+import { AskAgain } from "../board/AskAgain";
 import { Waiting } from "./Waiting";
 import { toast } from "../../ui/toast";
 import { Proposal } from "./Proposal";
@@ -19,6 +21,9 @@ import s from "./line.module.css";
 
 /** A long word does not push the conversation wider than its box. */
 const WRAP = { overflowWrap: "anywhere" } as const;
+
+/** Where a lost answer to the tech lead shows whether it was taken. */
+const LOOK = "The conversation is read again: one that was taken no longer asks.";
 
 /** The server declined this session the conversation: asking it again from here has one outcome. */
 const refusedRead = (error: unknown) => error instanceof Refusal && (error.status === 401 || error.status === 403);
@@ -46,7 +51,7 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
       setAsked((list) => list.filter((it) => it.id !== a.id));
       // The words come back to the box to send again, unless something new was typed meanwhile.
       setQ((typed) => typed || a.question);
-      toast.alarm("The tech lead did not take the question", (e as Error).message);
+      sayNotDone(e, "The tech lead did not take the question", "Asking the tech lead", "The conversation is read again: a question it took is there, with its answer once it has one. Look there before you send it again.");
     },
     // The server wrote down what it was asked even when it could not answer.
     onSettled: refresh,
@@ -58,7 +63,10 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
       toast.ok("Answered", out.message ?? `You answered ${out.answer}.`);
       refresh();
     },
-    onError: (e) => toast.alarm("Not answered", (e as Error).message),
+    onError: (e) => {
+      sayNotDone(e, "Not answered", "Your answer", LOOK);
+      if (noAnswer(e)) refresh();
+    },
   });
   const approve = useMutation({
     mutationFn: (token: string) => approveSuggestion(project, token),
@@ -66,7 +74,10 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
       toast.ok("Done", out.message);
       refresh();
     },
-    onError: (e) => toast.alarm("Not done", (e as Error).message),
+    onError: (e) => {
+      sayNotDone(e, "Not done", "Your approval", LOOK);
+      if (noAnswer(e)) refresh();
+    },
   });
 
   const data = msgs.data;
@@ -191,6 +202,7 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
           ) : (
             <>The tech lead's conversation could not be read — {unread}.</>
           )}
+          {inDrawer && <AskAgain read={msgs} />}
         </Note>
       )}
       <form

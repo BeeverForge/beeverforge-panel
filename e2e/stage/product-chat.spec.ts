@@ -2,7 +2,7 @@
 // core's guards hold `panel.html` to (#16, slice b); each test names the core's file it carries. The
 // role's replies are the scripted harness's (stage/README.md).
 import { readFileSync } from "node:fs";
-import { type Page, type WebSocketRoute } from "@playwright/test";
+import { type Page, type Request, type WebSocketRoute } from "@playwright/test";
 import { expect, test } from "../test";
 import { bubbles, firstStage, type Frame, newConversation, productStream, productView, sayInRoom } from "../conversation";
 import { outcomeLine } from "./stage";
@@ -152,6 +152,10 @@ test.describe("the product chat is a socket", () => {
     // (#225), and the requirements and documents it counts on their buttons (#102); then what its
     // Requirements view reads once opened, which is the status alone, the requirements being held.
     const at = (path: string) => page.waitForResponse((r) => new URL(r.url()).pathname === path);
+    const onTheWay = new Set<Request>();
+    page.on("request", (r) => void onTheWay.add(r));
+    page.on("requestfinished", (r) => void onTheWay.delete(r));
+    page.on("requestfailed", (r) => void onTheWay.delete(r));
     const read = (name: string) => at(`/api/act/${name}`);
     const opened = [...["product_sessions", "product_agenda", "product_requirements"].map(read), at(`/api/v1/product/${PRODUCT}/documents`)];
     await page.goto(`/p/${PRODUCT}/product`);
@@ -164,6 +168,9 @@ test.describe("the product chat is a socket", () => {
     await productView(page, "Requirements");
     await Promise.all(viewed);
     await expect(page.getByLabel(/^Message /)).toBeVisible();
+    // The clock jumps ten minutes at once below and the network does not: a read still on its way then
+    // would be given up by its limit and asked again (#344), which is no clock of the room's.
+    await expect.poll(() => [...onTheWay].map((r) => new URL(r.url()).pathname), { message: "what the page asked as it opened is answered" }).toEqual([]);
     // Counted from here: the opening's own (a development build mounts twice) are not a clock.
     const reads: string[] = [];
     const sockets: string[] = [];

@@ -13,6 +13,7 @@ import { Dialog } from "../../ui/Dialog";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Markdown } from "../../ui/Markdown";
 import { useBoardWrites } from "./useBoard";
+import { AskAgain } from "./AskAgain";
 import { RereadNote } from "./RereadNote";
 import { WhoUnread } from "../../app/WhoUnread";
 import { AskTheProduct } from "../../app/AskTheProduct";
@@ -46,6 +47,7 @@ export function PrDrawer({ project, pr, onClose, readOnly = false }: { project: 
       ) : !p ? (
         <Note tone="alarm" icon="alert">
           This pull request could not be read. {read.error instanceof Error ? read.error.message : ""}
+          <AskAgain read={read} />
         </Note>
       ) : (
         <div className={s.drawerBody}>

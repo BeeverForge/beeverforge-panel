@@ -6,7 +6,8 @@
 import { QueryClient, QueryClientProvider, skipToken, useQuery } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Refusal, Unreachable } from "../../api/http";
+import { Refusal, Unanswered, Unreachable } from "../../api/http";
+import { limitOf } from "../../api/limits";
 import { keys } from "../../api/queries";
 import type { EngineJob, EngineRead, InboxItem, ReviewVerdict } from "../../api/types";
 import { WordsContext } from "../../api/words";
@@ -297,15 +298,17 @@ describe("an answer nobody replied to", () => {
 
   it.each([
     ["the connection dropped", new Unreachable(new Error("down"))],
-    ["the request ran out of time", new Error("the panel stopped waiting")],
+    ["the request ran out of time", new Unanswered(null, limitOf("/api/temporal/act/acme/7", "POST"))],
+    ["a proxy in front of the server gave up", new Refusal(504, null)],
     ["the server failed", new Refusal(500, null)],
   ])("is not called refused when %s, and a merge that went through is announced", async (_, error) => {
     server.refuse = error;
     await press("Merge");
     expect(line()!.textContent).toMatch(/^Merge got no clear answer at .*it is not known whether it was taken\./);
-    expect(line()!.textContent).toContain(error.message);
+    expect(line()!.textContent).toContain(error instanceof Unreachable ? error.why : error.message);
     expect(line()!.textContent).not.toContain("refused");
     expect(toasts().join()).not.toContain("not done");
+    expect(toasts().join()).toMatch(/not confirmed|not known whether/);
     await frame({ ...GATE, state: "merging", need: null, action: { kind: "merge_wait", auto: true } });
     await frame(MERGED);
     expect(line()!.textContent).toMatch(/^Merge ended at .*The pull request was merged\.$/);

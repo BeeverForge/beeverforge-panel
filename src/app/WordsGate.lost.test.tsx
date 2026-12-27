@@ -113,7 +113,7 @@ describe.each([
     open();
     await pass(27_000);
     expect(sent).toHaveLength(3);
-    expect(screen.getByRole("alert").textContent).toContain("the panel could not reach its API");
+    expect(screen.getByRole("alert").textContent).toContain("the API did not answer in 8 seconds");
     await pass(5_000);
     expect(sent).toHaveLength(4);
     expect(screen.queryByText(/the floor of/)).toBeNull();
