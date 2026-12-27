@@ -28,6 +28,8 @@ const ANA = { id: "ana@acme", display: "Ana Lima", known: true, scopes: null };
 const STALE = "production needs you to have proved who you are within the last 300 seconds, and your last proof is more than 300 seconds old (signed in 09:12) — sign in again at /auth/login?step_up=1, where your identity provider asks you to prove it is you, then approve again";
 const WANTS_PASSWORD = "production needs you to prove who you are again within the last 300 seconds, and that was refused: the password was not accepted — send your own password again with the approval, as `proof`, or in the approval dialog under your own name";
 const KEY = "beeverforge_release";
+/** What the core answers where nobody is signed in: nobody is an approver by themselves. */
+const NOBODYS = { actions: { approve_prod: { allowed: false, reason: "not_role", why: "this credential is not an approver of this project" } } };
 
 let server: Record<"actions" | "whoami" | "may" | "approve", Answer> & { promote: () => Promise<Answer> };
 let posted: unknown[];
@@ -83,9 +85,12 @@ const draw = (...issues: string[]) => {
 /** What this person may do has been answered: the dialog says and asks nothing more for it. */
 const mayRead = () => waitFor(() => expect(client.getQueriesData({ queryKey: ["may", "acme"] }).some(([, answer]) => answer)).toBe(true));
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
-const open = () => {
+const REVIEW = { name: /Review and release/ };
+const open = async () => {
   draw();
-  press(/Review and release/);
+  // Drawn once the server has said that this person may ask for a release.
+  await screen.findByRole("button", REVIEW);
+  press(REVIEW.name);
 };
 const versionField = async () => (await screen.findByLabelText("Version to release")) as HTMLInputElement;
 const fill = async (comment = "Fixes the export.") => {
@@ -99,7 +104,7 @@ const noForm = () => {
 
 describe("which form a release is asked for with", () => {
   it("asks for no login and no password where the person signed in approves, and sends neither", async () => {
-    open();
+    await open();
     expect(await screen.findByText("Approving as Ana Lima")).toBeTruthy();
     expect(screen.queryByLabelText(/login|password/i)).toBeNull();
     await fill();
@@ -110,7 +115,7 @@ describe("which form a release is asked for with", () => {
 
   it("asks for both where the server requires both, whoever is signed in", async () => {
     server.actions = ok([NEEDS_LOGIN]);
-    open();
+    await open();
     fireEvent.change(await screen.findByLabelText("Approver login"), { target: { value: "ana" } });
     await fill();
     expect((screen.getByRole("button", { name: "Release v1.2.9" }) as HTMLButtonElement).disabled).toBe(true);
@@ -123,29 +128,29 @@ describe("which form a release is asked for with", () => {
   it("asks for both while nobody is signed in and the server still takes them, on a deployment with no sign-in: there is no other way", async () => {
     server.actions = ok([TAKES_LOGIN]);
     server.whoami = ok({ id: "", known: false, logout: null });
-    open();
+    server.may = ok(NOBODYS);
+    await open();
     expect(await screen.findByLabelText("Approver login")).toBeTruthy();
   });
 
   it.each([
-    ["the deployment has a sign-in, though the server still takes a login and a password", TAKES_LOGIN, "/auth/logout"],
-    ["only a person approves", BY_PERSON, null],
-  ])("tells somebody not signed in to sign in, with no form, where %s", async (_where, row, logout) => {
+    ["the deployment has a sign-in, though the server still takes a login and a password", TAKES_LOGIN, "/auth/logout", NOBODYS],
+    ["only a person approves, and the server refused nobody beforehand", BY_PERSON, null, { actions: { approve_prod: { allowed: true } } }],
+  ])("tells somebody not signed in to sign in, with no form, where %s", async (_where, row, logout, may) => {
+    server.may = ok(may);
     server.actions = ok([row]);
     server.whoami = ok({ id: "", known: false, logout });
-    open();
+    await open();
     expect(await screen.findByText(/A production release is approved by a named person: sign in with your own credential\./)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe(`${window.location.origin}/auth/login?next=${encodeURIComponent("/p/acme?tab=runs")}`);
     noForm();
   });
 
-  it("still releases when who is signed in could not be read: the server decides who approves", async () => {
+  it("asks for no release while who is signed in could not be read: nobody has said that they may (#333)", async () => {
     server.whoami = { status: 500, body: { detail: "locked" } };
-    open();
-    expect(await screen.findByText("Approving as the person signed in")).toBeTruthy();
-    await fill("");
-    press("Release v1.2.9");
-    await waitFor(() => expect(posted).toEqual([{ version: "v1.2.9", comment: "" }]));
+    draw();
+    await waitFor(() => expect(client.getQueryState(["whoami"])?.status).toBe("error"));
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it.each([
@@ -154,7 +159,7 @@ describe("which form a release is asked for with", () => {
     ["names no production approval", ok([]), /names no production approval/],
   ])("guesses no form when the catalogue %s, and reads it again when asked", async (_what, answer, said) => {
     server.actions = answer;
-    open();
+    await open();
     expect((await screen.findByRole("alert")).textContent).toMatch(said);
     noForm();
     server.actions = ok([BY_PERSON]);
@@ -168,12 +173,12 @@ describe("a proof that it is you again", () => {
 
   it("is said before the press where the server says it may be asked for", async () => {
     server.may = ok({ actions: { approve_prod: { allowed: true, step_up: true } } });
-    open();
+    await open();
     expect(await screen.findByText(/You may be asked to prove it is you again/)).toBeTruthy();
   });
 
   it("is not said where the server does not say it", async () => {
-    open();
+    await open();
     await versionField();
     await mayRead();
     expect(screen.queryByText(/prove it is you again/)).toBeNull();
@@ -181,7 +186,7 @@ describe("a proof that it is you again", () => {
 
   it("by a newer sign-in is a link to this deployment's own page, whatever address the sentence holds", async () => {
     server.approve = { status: 403, body: { detail: `${STALE} https://evil.example/auth/login?step_up=1` } };
-    open();
+    await open();
     await fill();
     press("Release v1.2.9");
     const link = await screen.findByRole("link", { name: "Sign in again" });
@@ -197,16 +202,13 @@ describe("a proof that it is you again", () => {
   it.each([
     ["as `proof`", BY_PERSON, { proof: "s3cret" }],
     ["under the person's own id while the server takes a login", TAKES_LOGIN, { approver: "ana@acme", password: "s3cret" }],
-    ["as `proof` when who is signed in could not be read: there is no id to send it under", TAKES_LOGIN, { proof: "s3cret" }, { status: 500, body: { detail: "locked" } }],
-  ] as [string, object, object, Answer?][])("by a password is asked for only once refused, and sent %s", async (_how, row, sent, who = ok(ANA)) => {
-    server.whoami = who;
+  ] as [string, object, object][])("by a password is asked for only once refused, and sent %s", async (_how, row, sent) => {
     server.actions = ok([row]);
     server.may = ok({ actions: { approve_prod: { allowed: true, step_up: true } } });
     server.approve = { status: 403, body: { detail: WANTS_PASSWORD } };
-    open();
+    await open();
     await fill();
-    // Not said beforehand where nobody knows who this is: what they may do is not known either.
-    if (who.status === 200) await screen.findByText(/prove it is you again/);
+    await screen.findByText(/prove it is you again/);
     expect(screen.queryByLabelText(PROOF)).toBeNull();
     press("Release v1.2.9");
     fireEvent.change(await screen.findByLabelText(PROOF), { target: { value: "s3cret" } });
@@ -221,7 +223,7 @@ describe("a proof that it is you again", () => {
 
   it("is not asked for when the server refused for another reason and asks for no proof", async () => {
     server.approve = { status: 403, body: { detail: "ana@acme is not an approver of this project" } };
-    open();
+    await open();
     await fill();
     await mayRead();
     press("Release v1.2.9");
@@ -238,7 +240,7 @@ describe("what was typed, across a sign-in", () => {
   it("is kept when the session had ended, with no credential, and the browser goes to sign in", async () => {
     server.actions = ok([NEEDS_LOGIN]);
     server.approve = { status: 401, body: { detail: "unauthorized", login: "/auth/login" } };
-    open();
+    await open();
     fireEvent.change(await screen.findByLabelText("Approver login"), { target: { value: "ana" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "hunter2" } });
     await fill();
@@ -260,12 +262,13 @@ describe("what was typed, across a sign-in", () => {
     expect(posted).toEqual([]);
     cleanup();
     draw();
+    await screen.findByRole("button", REVIEW);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("opens nothing for another job, and is dropped when that one's release is opened", async () => {
     keepFor("8");
-    open();
+    await open();
     expect((await versionField()).value).not.toBe("v1.2.9");
     expect(sessionStorage.getItem(KEY)).toBeNull();
   });
@@ -281,7 +284,7 @@ describe("the suggested version", () => {
 
   it("does not land in the field while somebody is in it", async () => {
     const land = late();
-    open();
+    await open();
     const field = await versionField();
     fireEvent.focus(field);
     land();
@@ -298,7 +301,7 @@ describe("the suggested version", () => {
   // on its way: a dialog that opened on the field would hold it empty.
   it("fills the field of a dialog opened again, whose form is drawn before the suggestion lands", async () => {
     const land = late();
-    open();
+    await open();
     await versionField();
     press("Not now");
     press(/Review and release/);
@@ -312,7 +315,7 @@ describe("the suggested version", () => {
 
   it("fills the field nobody has touched, and one left with nothing typed", async () => {
     const land = late();
-    open();
+    await open();
     const field = await versionField();
     expect(field.value).toBe("");
     land();

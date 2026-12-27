@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EngineJob, InboxItem } from "../../api/types";
 import { WordsContext } from "../../api/words";
+import { mayDoAll } from "../../testing/may";
 import { WORDS } from "../../testing/words";
 import { Answers, kindOf } from "./Answers";
 
@@ -33,7 +34,7 @@ const job: EngineJob = {
 
 const draw = (over: Partial<EngineJob> = {}, need?: InboxItem) =>
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={mayDoAll(new QueryClient())}>
       <WordsContext.Provider value={WORDS}>
         <Answers project="acme" issue="7" kind="merge" job={{ ...job, ...over }} need={need} />
       </WordsContext.Provider>
@@ -64,7 +65,7 @@ describe("a job that did not answer", () => {
     // the core's own item (`kind: "unread"`): nobody could ask whether it waits for a person
     const item: InboxItem = { project: "acme", issue: "7", kind: "unread", note: "It did not answer.", options: [] };
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={mayDoAll(new QueryClient())}>
         <WordsContext.Provider value={WORDS}>
           <Answers project="acme" issue="7" kind="unread" job={{ ...job, need: null, options: null }} need={item} />
         </WordsContext.Provider>
@@ -105,7 +106,7 @@ describe("a parked job", () => {
   // A card of each test's own: an answer that travels is drawn instead of the card's answers.
   const park = (issue: string, kind: "decision" | "impediment", action: EngineJob["action"], compact = false) =>
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={mayDoAll(new QueryClient())}>
         <WordsContext.Provider value={WORDS}>
           <Answers project="acme" issue={issue} kind={kind} compact={compact} job={{ project: "acme", issue, status: "running", state: "blocked", need: kind, action: { ...action, ...(kind === "decision" ? { decision } : {}) } }} />
         </WordsContext.Provider>
@@ -161,7 +162,7 @@ describe("a decision", () => {
   // travels draws that instead of its answers.
   const ask = (compact?: boolean) =>
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={mayDoAll(new QueryClient())}>
         <WordsContext.Provider value={WORDS}>
           <Answers project="acme" issue="8" kind="decision" need={{ kind: "decision", decision }} compact={compact} />
         </WordsContext.Provider>

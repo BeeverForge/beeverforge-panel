@@ -4,9 +4,10 @@
 // merge goes straight to the gate. A wrong password is refused and the gate stays open; the right one
 // releases, and the job ends `done`. The stage signs nobody in, and its core still takes a login and a
 // password of the approver store from such a caller, so that is the form it is given. Somebody signed in
-// is given one with neither (#341), read here with who is signed in answered for the core.
+// is given one with neither (#341), read here with who is signed in answered for the core. The core calls
+// that caller no approver, and the panel still offers them the release: the login is what approves (#333).
 import { expect } from "@playwright/test";
-import { APPROVER, askOf, inboxItem, test } from "./stage";
+import { APPROVER, asAna, askOf, inboxItem, test } from "./stage";
 
 const project = "release";
 
@@ -23,18 +24,17 @@ test("a merged change waits for a production approval, and a person releases it 
   expect((await inboxItem(request, card))?.kind).toBe("approval");
 
   // For a person signed in: who approves is said, and no login or password is asked for.
-  await page.route("**/api/v1/whoami", async (route) => {
-    const who = (await (await route.fetch()).json()) as Record<string, unknown>;
-    await route.fulfill({ json: { ...who, id: "ana", display: "Ana Lima", known: true } });
-  });
+  await asAna(page);
   await page.goto("/");
   await askOf(page, card).getByRole("button", { name: "Review and release…" }).click();
   await expect(page.getByRole("dialog")).toContainText("Approving as Ana Lima");
   await expect(page.getByRole("dialog").getByLabel("Version to release")).toBeVisible();
   await expect(page.getByRole("dialog").getByLabel(/login|password/i)).toHaveCount(0);
-  await page.unroute("**/api/v1/whoami");
+  await page.unrouteAll({ behavior: "wait" });
 
+  const may = page.waitForResponse((r) => r.url().endsWith(`/api/v1/may?project=${project}`));
   await page.goto("/");
+  expect(((await (await may).json()) as { actions: Record<string, { allowed: boolean }> }).actions.approve_prod?.allowed).toBe(false);
   const ask = askOf(page, card);
   await ask.getByRole("button", { name: "Review and release…" }).click();
   const dialog = page.getByRole("dialog");

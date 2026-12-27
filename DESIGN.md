@@ -520,7 +520,7 @@ The way to the product role from a project's other pages: its line, board, logs 
 ### Named Rules
 **The Three Tiers Rule.** Primary decides, plain redirects, quiet ends or dismisses. No fourth tier and no coloured buttons; an ask's answers keep these tiers on ink, on the plate and on stock.
 
-**The Answer In Place Rule.** Answers are drawn on the ask itself (the plate, the strip, the Needs you item, the line page) with the same buttons in the same order; answering never opens another page.
+**The Answer In Place Rule.** Answers are drawn on the ask itself (the plate, the strip, the Needs you item, the line page) with the same buttons in the same order; answering never opens another page. An answer that is not this person's to give is not drawn, and the ask keeps its question. The production release alone stays, at 45% and still in the tab order, with the server's reason in 12px beside it, because production waits and the person has to know that somebody else gives it.
 
 **The Named Tile Rule.** A census tile never stands alone: every group is named under its tiles in words, and stopped is an outline where need you is filled, because gold and the two coral states are not told apart by colour alone.
 

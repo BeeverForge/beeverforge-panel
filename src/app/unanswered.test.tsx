@@ -24,6 +24,7 @@ import { TechLead } from "../features/line/TechLead";
 import { ConversationFiles } from "../features/product/ConversationFiles";
 import { ProductPage } from "../features/product/ProductPage";
 import { SentFiles } from "../features/product/SentFiles";
+import { mayDoAll } from "../testing/may";
 import { WORDS } from "../testing/words";
 import { useToasts } from "../ui/toast";
 import { AskingAgain } from "./AskingAgain";
@@ -320,6 +321,7 @@ describe("an action nobody answers", () => {  const card = { project: "acme", is
 
   it("keeps a gate's dialog open with what was typed, and says there that nobody knows", async () => {
     answers["POST /api/act/adjust"] = lost;
+    mayDoAll(queryClient);
     render(<Answers {...card} kind="merge" job={{ ...card, status: "running", state: "awaiting_your_merge", need: "merge", options: [{ key: "adjust", label: "Adjust" }] }} />, { wrapper });
     fireEvent.click(screen.getByRole("button", { name: /^Adjust/ }));
     fireEvent.change(screen.getByLabelText("What should change"), { target: { value: "Keep the header row." } });

@@ -11,6 +11,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WordsContext } from "../../api/words";
 import { nowOf } from "../../live/pipeline";
+import { mayDoAll } from "../../testing/may";
 import { WORDS } from "../../testing/words";
 import { useGateRuns } from "../answer/gateRun";
 import { FloorPage } from "./FloorPage";
@@ -65,7 +66,7 @@ function open() {
   const root = createRootRoute({ component: Outlet });
   const floor = createRoute({ getParentRoute: () => root, path: "/", component: FloorPage });
   const router = createRouter({ routeTree: root.addChildren([floor]), history: createMemoryHistory({ initialEntries: ["/"] }) });
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   render(
     <QueryClientProvider client={client}>
       <WordsContext.Provider value={WORDS}>
