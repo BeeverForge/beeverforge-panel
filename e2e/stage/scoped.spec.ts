@@ -47,7 +47,7 @@ test("a product credential asks the floor for nothing, and is shown no floor con
 
   // The find box.
   await page.keyboard.press("Control+K");
-  await expect(page.getByRole("option", { name: "harbour-ledger · Product" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "harbour-ledger · Room" })).toBeVisible();
   await page.keyboard.press("Escape");
 
   // Anything a timer would ask next has had its moment.
@@ -65,7 +65,7 @@ test("a board credential is refused the product room by name, with a link to its
   await as(page, ["floor"]);
   const asked = record(page);
   await page.goto("/p/harbour-ledger/product");
-  await expect(page.getByText("This credential is for the board, and the product owner's page is refused to it: it needs a product credential, or the administrator's.", { exact: false })).toBeVisible();
+  await expect(page.getByText("This credential is for the board, and the product owner's room is refused to it: it needs a product credential, or the administrator's.", { exact: false })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Pages of harbour-ledger" }).getByRole("link")).toHaveText(["Line", "Board", "Logs", "Costs"]);
   await page.getByRole("link", { name: "Open the board of harbour-ledger" }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/p/harbour-ledger/board");

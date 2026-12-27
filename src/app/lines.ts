@@ -25,7 +25,7 @@ export function landingLine(names: string[]): string | undefined {
   return names.includes(last) ? last : names[0];
 }
 
-/** Whether an address is the product owner's room: `/product`, or a line's product page. */
+/** Whether an address is the product owner's room: `/product`, or a line's own. */
 export const isProductRoom = (path: string) => /^\/(p\/[^/]+\/)?product(\/|$)/.test(path);
 
 /** Whether a page uses the whole screen instead of stopping at `--page-max` (#103): the floor, whose
@@ -61,13 +61,15 @@ export const isProductAddress = (path: string) =>
 
 /** A line's pages, in the order the top bar offers them. The requirements are a page of the line
  *  beside the product's (#225, decision 7), at an address under the product's, so a product
- *  credential, which may open the product's addresses only, opens it too. */
+ *  credential, which may open the product's addresses only, opens it too. The product owner's page is
+ *  called the room (#367): "Product" is the thing being built, and names no page. Its address and its
+ *  key here keep the word. */
 export const LINE_PAGES = [
   { page: "line", label: "Line", icon: "line", to: "/p/$project" },
   { page: "board", label: "Board", icon: "board", to: "/p/$project/board" },
   { page: "logs", label: "Logs", icon: "logs", to: "/p/$project/logs" },
   { page: "costs", label: "Costs", icon: "costs", to: "/p/$project/costs" },
-  { page: "product", label: "Product", icon: "product", to: "/p/$project/product" },
+  { page: "product", label: "Room", icon: "product", to: "/p/$project/product" },
   { page: "requirements", label: "Requirements", icon: "requirements", to: "/p/$project/product/requirements" },
 ] as const;
 
@@ -98,7 +100,7 @@ export const dockReadsProducts = (on: { line: string | undefined; known: boolean
 
 /** Whether a page offers the product dock (#96): a project's page that is not the product room's own,
  *  for a credential with the product area, of a project that may have a product role. A list of the
- *  products not read yet hides nothing, as the line's own bar does for its Product page. */
+ *  products not read yet hides nothing, as the line's own bar does for its room. */
 export const productDockOffered = (on: { line: string | undefined; known: boolean; noProduct: boolean; path: string; products: string[] | undefined }) =>
   on.line !== undefined && on.known && !on.noProduct && !isProductRoom(on.path) && mayHaveProduct(on.line, on.products);
 

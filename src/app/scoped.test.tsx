@@ -245,7 +245,7 @@ describe("a credential for the product area alone", () => {
     await settled((a) => a === "/api/act/product_board");
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     await screen.findByPlaceholderText(/Find a card/, undefined, { timeout: 5000 });
-    await waitFor(() => expect(screen.getAllByRole("option").map((o) => o.textContent?.trim())).toEqual(["borea · Product"]), { timeout: 5000 });
+    await waitFor(() => expect(screen.getAllByRole("option").map((o) => o.textContent?.trim())).toEqual(["borea · Room"]), { timeout: 5000 });
     await act(() => new Promise((r) => setTimeout(r, 80)));
     expect(floorAsked()).toEqual([]);
   });
@@ -444,7 +444,7 @@ describe.each([
   ["a credential scoped to no area", [] as string[], "is scoped to no area", false],
 ])("%s", (_, scopes, said, board) => {
   const refusal = () =>
-    screen.findByText(new RegExp(`^This credential ${said}, and the product owner's page is refused to it: it needs a product credential, or the administrator's\\.`), undefined, { timeout: 5000 });
+    screen.findByText(new RegExp(`^This credential ${said}, and the product owner's room is refused to it: it needs a product credential, or the administrator's\\.`), undefined, { timeout: 5000 });
 
   beforeEach(() => {
     server.scopes = scopes;
@@ -497,7 +497,7 @@ describe.each([
     if (board) await waitFor(() => expect(offered()).toContain("borea · Board"), { timeout: 5000 });
     else await act(() => new Promise((r) => setTimeout(r, 80)));
     // Neither the room nor its requirements, which are the product owner's area too (#246).
-    expect(offered().filter((o) => / · (Product|Requirements)$/.test(o ?? ""))).toEqual([]);
+    expect(offered().filter((o) => / · (Product|Room|Requirements)$/.test(o ?? ""))).toEqual([]);
     expect(asked.filter(isProductRoute)).toEqual([]);
   });
 
