@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { q } from "../../api/queries";
+import { useAllowed, useMay } from "../../api/useMay";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { Button, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
@@ -26,6 +27,7 @@ import {
 } from "./cardBody";
 import { queueOf } from "./columns";
 import type { BoardCard, BoardRead } from "../../api/types";
+import { toast } from "../../ui/toast";
 import s from "./board.module.css";
 import f from "../answer/answers.module.css";
 
@@ -40,20 +42,36 @@ const READ_AGAIN_MS = 8000;
 const said = (e: unknown) =>
   e instanceof Error && e.message ? e.message : "it did not say why";
 
-export function CardForm({
-  project,
-  board,
-  editing,
-  onClose,
-  onCreated,
-}: {
+/** Why the server was not asked how it reads a text: said where what it answers would have been. */
+const NOT_ASKED = "you may not ask pickup about a draft";
+
+interface Form {
   project: string;
   board?: BoardRead;
   editing?: { ref: string; title: string; body: string };
   onClose: () => void;
   onCreated?: (ref: string) => void;
-}) {
+}
+
+/** Opens only for a person the server lets do what it saves. One already open stays in the page if that
+ *  changes, and is not drawn: what was typed is there when the server says yes again (#331). */
+export function CardForm(form: Form) {
+  const { project, editing } = form;
+  const may = useMay(project, editing ? "card_edit" : "card_create", { card: editing?.ref }).state;
+  const [opened, setOpened] = useState(may === "allowed");
+  if (may === "allowed" && !opened) setOpened(true);
+  const lost = opened && may === "refused";
+  useEffect(() => {
+    if (lost) toast.warn("The form closed", "The server no longer lets you save it. What you typed is kept until you go somewhere else.");
+  }, [lost]);
+  return opened ? <TheForm {...form} drawn={may === "allowed"} /> : null;
+}
+
+function TheForm({ project, board, editing, onClose, onCreated, drawn }: Form & { drawn: boolean }) {
   const writes = useBoardWrites(project);
+  // Refused, the draft is never sent to be checked: the form says nothing of pickup, and a card is
+  // edited as written, since only the server's parser can say that fields hold all of it.
+  const checks = useAllowed(project, "card_check");
   // The card as it was when the form opened: a later read of the board is not this form's to take
   // up, since it would overwrite what has been typed.
   const [opened, setOpened] = useState(editing);
@@ -89,10 +107,11 @@ export function CardForm({
     read?: number | null;
   } | null>(null);
 
+  // Once for each card the form is opened on: an answer that changes later never reads over a draft.
   useEffect(() => {
-    if (!opened) return;
+    if (!opened || !reading || !drawn) return;
     let live = true;
-    readCard(project, opened.title, opened.body)
+    (checks ? readCard(project, opened.title, opened.body) : Promise.reject(new Error(NOT_ASKED)))
       .then(({ fields }) => {
         if (!live) return;
         const read = fields ? draftFrom(fields) : null;
@@ -119,7 +138,7 @@ export function CardForm({
     return () => {
       live = false;
     };
-  }, [project, opened]);
+  }, [project, opened, reading, checks, drawn]);
 
   // The project's own two columns, by the names the server gives. With no backlog the card is
   // opened with no column named, and the server files it where a card nobody queued goes.
@@ -142,7 +161,7 @@ export function CardForm({
       : { state: "checking" as const, said: "" };
 
   useEffect(() => {
-    if (empty) return;
+    if (empty || !checks || !drawn) return;
     const id = window.setTimeout(() => {
       readCard(project, title, body)
         .then(({ refusal, fields }) =>
@@ -158,7 +177,7 @@ export function CardForm({
         );
     }, 350);
     return () => window.clearTimeout(id);
-  }, [project, title, body, draftKey, empty]);
+  }, [project, title, body, draftKey, empty, checks, drawn]);
 
   // An edit applied in part leaves the form showing what was typed, not what the card is: read the
   // card again and take the server's state as the form's own.
@@ -285,6 +304,7 @@ export function CardForm({
     }
   };
 
+  if (!drawn) return null;
   return (
     <Dialog
       open
@@ -307,14 +327,16 @@ export function CardForm({
 
         <div className={s.modeRow}>
           <span className={f.label}>Description</span>
-          <button
-            type="button"
-            className={s.link}
-            disabled={reading || switching}
-            onClick={() => (raw ? void toSections() : toMarkdown())}
-          >
-            {raw ? "Write it in sections" : "Write it as markdown"}
-          </button>
+          {(!raw || checks) && (
+            <button
+              type="button"
+              className={s.link}
+              disabled={reading || switching}
+              onClick={() => (raw ? void toSections() : toMarkdown())}
+            >
+              {raw ? "Write it in sections" : "Write it as markdown"}
+            </button>
+          )}
         </div>
 
         {reading ? (
@@ -456,31 +478,33 @@ export function CardForm({
           </>
         )}
 
-        <div
-          className={s.gate}
-          data-state={gate.state}
-          role="status"
-          aria-live="polite"
-        >
-          {gate.state === "idle" &&
-            "Pickup's verdict on this card appears here as you write."}
-          {gate.state === "checking" &&
-            "Asking pickup what it would make of this card…"}
-          {gate.state === "ok" && (
-            <>
-              <Icon name="check" size={14} /> Pickup would take this card{typeof gate.read === "number" && ` — ${gate.read} ${gate.read === 1 ? "criterion" : "criteria"} read`}.
-            </>
-          )}
-          {gate.state === "refused" && (
-            <>
-              <Icon name="alert" size={14} /> Pickup would refuse it:{" "}
-              {gate.said}. It can still be saved{" "}
-              {backlog ? `in ${backlog}` : "without queueing it"}.
-            </>
-          )}
-          {gate.state === "unread" &&
-            `Pickup could not be asked — ${gate.said}`}
-        </div>
+        {checks && (
+          <div
+            className={s.gate}
+            data-state={gate.state}
+            role="status"
+            aria-live="polite"
+          >
+            {gate.state === "idle" &&
+              "Pickup's verdict on this card appears here as you write."}
+            {gate.state === "checking" &&
+              "Asking pickup what it would make of this card…"}
+            {gate.state === "ok" && (
+              <>
+                <Icon name="check" size={14} /> Pickup would take this card{typeof gate.read === "number" && ` — ${gate.read} ${gate.read === 1 ? "criterion" : "criteria"} read`}.
+              </>
+            )}
+            {gate.state === "refused" && (
+              <>
+                <Icon name="alert" size={14} /> Pickup would refuse it:{" "}
+                {gate.said}. It can still be saved{" "}
+                {backlog ? `in ${backlog}` : "without queueing it"}.
+              </>
+            )}
+            {gate.state === "unread" &&
+              `Pickup could not be asked — ${gate.said}`}
+          </div>
+        )}
 
         {!editing && (
           <fieldset className={s.where}>

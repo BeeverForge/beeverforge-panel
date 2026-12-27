@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Unreachable } from "../../api/http";
 import { useToasts } from "../../ui/toast";
+import { mayDoAll } from "../../testing/mayDoAll";
 import { CardForm } from "./CardForm";
 
 const server = vi.hoisted(() => ({
@@ -33,7 +34,7 @@ const button = (name: string) => screen.getByRole("button", { name }) as HTMLBut
 const toasts = () => useToasts.getState().toasts.map((t) => [t.tone, t.title, t.body]);
 
 beforeEach(() => {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  client = mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }));
   server.sent.length = 0;
   server.answers.length = 0;
   useToasts.setState({ toasts: [] });

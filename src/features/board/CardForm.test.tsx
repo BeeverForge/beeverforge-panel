@@ -16,6 +16,7 @@ import {
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CARDS } from "../../testing/cardFields";
+import { mayDoAll } from "../../testing/mayDoAll";
 import { useToasts } from "../../ui/toast";
 import { CardForm } from "./CardForm";
 
@@ -87,7 +88,7 @@ const asText = () =>
   screen.getByLabelText("Description, as written") as HTMLTextAreaElement;
 
 beforeEach(() => {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   server.acts.length = 0;
   server.down = false;
   server.lose = null;

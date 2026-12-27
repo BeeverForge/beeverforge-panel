@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keys } from "../../api/queries";
 import type { BoardRead } from "../../api/types";
+import { mayDoAll } from "../../testing/mayDoAll";
 import { WORDS } from "../../testing/words";
 import { useToasts } from "../../ui/toast";
 import { usePickup } from "../answer/useAnswer";
@@ -51,7 +52,7 @@ const said = () => useToasts.getState().toasts.map((t) => [t.title, t.body]);
 const created = () => server.acts.filter((a) => a.name === "card_create").map((a) => a.params.column);
 
 beforeEach(() => {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   server.acts.length = 0;
   server.board = undefined;
   useToasts.setState({ toasts: [] });

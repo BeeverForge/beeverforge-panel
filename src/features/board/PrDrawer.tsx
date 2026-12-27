@@ -7,6 +7,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
 import { useScope } from "../../api/scope";
+import { useAllowed } from "../../api/useMay";
 import type { PullRequestEvent } from "../../api/types";
 import { ago, exactly, useNow } from "../../live/clock";
 import { Dialog } from "../../ui/Dialog";
@@ -20,7 +21,7 @@ import { WhoUnread } from "../../app/WhoUnread";
 import { AskTheProduct } from "../../app/AskTheProduct";
 import s from "./board.module.css";
 
-export function PrDrawer({ project, pr, onClose, readOnly = false }: { project: string; pr: string; onClose: () => void; readOnly?: boolean }) {
+export function PrDrawer({ project, pr, onClose }: { project: string; pr: string; onClose: () => void }) {
   // A pull request is code, and the core keeps it on the floor even where a product credential may
   // read the board (`app._the_product_owners_board` refuses `?pr=`): it is not asked for one (#247).
   const scope = useScope();
@@ -31,6 +32,7 @@ export function PrDrawer({ project, pr, onClose, readOnly = false }: { project: 
   const secs = board.data?.poll_seconds;
   const read = useQuery({ ...q.board(project, undefined, pr.replace(/^#/, "")), enabled: scope.floor, refetchInterval: secs && secs > 0 ? secs * 1000 : false });
   const writes = useBoardWrites(project);
+  const merges = useAllowed(project, "pr_merge");
   const now = useNow();
   const p = read.data?.pr;
   // The core answers `ref` as it was asked, so without a `#`: the name is the address's own number.
@@ -61,7 +63,7 @@ export function PrDrawer({ project, pr, onClose, readOnly = false }: { project: 
             ) : (
               <span className={s.sub}>Its state could not be read.</span>
             )}
-            {p.can_merge_here && !readOnly && (
+            {p.can_merge_here && merges && (
               <Button size="sm" tier="primary" icon="merge" busy={writes.mergePr.isPending} onClick={() => writes.mergePr.mutate({ pr: pr.replace(/^#/, "") })}>
                 Merge
               </Button>
@@ -74,7 +76,7 @@ export function PrDrawer({ project, pr, onClose, readOnly = false }: { project: 
             <section>
               <h3 className={s.h3}>The forge refused the merge</h3>
               <pre className={s.refused}>{p.refused}</pre>
-              <p className={s.sub}>These are the forge's own words, not this platform's summary of them. Clear what they name and merge again.</p>
+              <p className={s.sub}>These are the forge's own words, not this platform's summary of them.{merges && " Clear what they name and merge again."}</p>
             </section>
           )}
 
@@ -109,7 +111,9 @@ export function PrDrawer({ project, pr, onClose, readOnly = false }: { project: 
             {p.diff === null ? (
               <Note tone="alarm">The change could not be read — not the same as a pull request that changes nothing.</Note>
             ) : p.diff ? (
-              <pre className={s.diff} aria-label="The change">
+              // Focusable so a keyboard can scroll to the end of a long line (WCAG 2.1.1).
+              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+              <pre className={s.diff} role="region" aria-label="The change" tabIndex={0}>
                 {p.diff.split("\n").map((line, i) => (
                   <span key={i} data-line={line.startsWith("+++") || line.startsWith("---") ? "file" : line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : line.startsWith("@@") ? "hunk" : undefined}>
                     {line}

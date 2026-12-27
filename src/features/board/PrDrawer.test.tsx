@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PullRequest } from "../../api/types";
+import { mayDoAll } from "../../testing/mayDoAll";
 import { PrDrawer } from "./PrDrawer";
 
 const server = vi.hoisted(() => ({
@@ -62,7 +63,7 @@ const READ_FINE: PullRequest = {
 function open(pr: PullRequest) {
   server.pr = pr;
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }))}>
       <PrDrawer project="acme" pr="12" onClose={() => {}} />
     </QueryClientProvider>,
   );

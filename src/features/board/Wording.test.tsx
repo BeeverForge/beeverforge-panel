@@ -6,6 +6,7 @@ import { act as reactAct, cleanup, fireEvent, render, renderHook, screen, waitFo
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useToasts } from "../../ui/toast";
+import { mayDoAll } from "../../testing/mayDoAll";
 import { CardForm } from "./CardForm";
 import { useBoardWrites } from "./useBoard";
 
@@ -22,7 +23,7 @@ let client: QueryClient;
 const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 
 beforeEach(() => {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  client = mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }));
   useToasts.setState({ toasts: [] });
 });
 afterEach(() => cleanup());

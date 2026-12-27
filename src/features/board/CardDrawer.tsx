@@ -7,6 +7,7 @@ import { noAnswer } from "../../api/http";
 import { q } from "../../api/queries";
 import type { BoardCard } from "../../api/types";
 import { useScope } from "../../api/scope";
+import { useAllowed } from "../../api/useMay";
 import { MayUnread } from "../../app/MayUnread";
 import { WhoUnread } from "../../app/WhoUnread";
 import { ago, exactly, useNow } from "../../live/clock";
@@ -32,7 +33,7 @@ import { whyNoAnswer } from "../../app/notDone";
 import s from "./board.module.css";
 import f from "../answer/answers.module.css";
 
-export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnly = false }: { project: string; cardRef: string; /** The card as the page lists it, which may be on a page of delivered cards the drawer's own read of the board does not hold. */ listed?: BoardCard; preview: boolean; onClose: () => void; readOnly?: boolean }) {
+export function CardDrawer({ project, cardRef, listed, preview, onClose }: { project: string; cardRef: string; /** The card as the page lists it, which may be on a page of delivered cards the drawer's own read of the board does not hold. */ listed?: BoardCard; preview: boolean; onClose: () => void }) {
   const ref = cardRef.replace(/^#/, "");
   // The read takes the reference as the board gave it; a key such as `PROJ-12` must not gain a `#`
   // that a tracker's URL would take for a fragment.
@@ -55,6 +56,15 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
   const waitingJob = run?.status === "running" ? run : undefined;
   const needKind = need ? (kindOf(need, waitingJob) ?? "impediment") : null;
   const writes = useBoardWrites(project);
+  // EACH CONTROL ASKS FOR ITS OWN ACTION, ON THIS CARD (#331), and is absent where the server does not
+  // say yes: a person may be let comment on a card and not close it.
+  const on = { card: ref };
+  const moves = useAllowed(project, "card_move", on);
+  const edits = useAllowed(project, "card_edit", on);
+  const closes = useAllowed(project, "card_close", on);
+  const removes = useAllowed(project, "card_remove", on);
+  const reopens = useAllowed(project, "card_reopen", on);
+  const comments = useAllowed(project, "card_comment", on);
   const now = useNow();
   const [reasonFor, setReasonFor] = useState<null | "close" | "remove">(null);
   const [reason, setReason] = useState("");
@@ -78,7 +88,14 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
   // read does not carry them when the server had nothing to say.
   const areas = onBoard && (onBoard.areas?.length || onBoard.areas_said) ? onBoard : undefined;
   const queue = queueOf(board.data);
-  const queueable = Boolean(!readOnly && queue && column && column === board.data?.backlog_column && c?.open !== false && !c?.started);
+  const queueable = Boolean(moves && queue && column && column === board.data?.backlog_column && c?.open !== false && !c?.started);
+  const editable = edits && c?.open !== false && !c?.started && !byProduct;
+  const closable = closes && c?.open !== false;
+  const removable = removes && c?.open !== false && !c?.started;
+  const reopenable = reopens && c?.open === false && !byProduct;
+  // A comment box over a thread nobody could read invites a second telling of what may already have
+  // been said: it is offered only where the thread was read.
+  const commentable = comments && Array.isArray(c?.comments);
   const queueIt = () => {
     if (!queue) return;
     setRefusal("");
@@ -100,9 +117,12 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
     if (focusPlaced && queue && column === queue) placed.current?.focus();
   }, [focusPlaced, column, queue]);
 
-  if (editing && c && !readOnly) return <CardForm key={ref} project={project} board={board.data} editing={{ ref, title: c.title ?? "", body: c.body ?? "" }} onClose={() => setEditing(false)} />;
+  // The form stays in the page while it is open, and draws itself only while the card may be edited: what
+  // was typed outlives an answer that changes, and until then the card is what is drawn.
+  const form = editing && c && <CardForm key={ref} project={project} board={board.data} editing={{ ref, title: c.title ?? "", body: c.body ?? "" }} onClose={() => setEditing(false)} />;
+  if (form && edits) return <>{form}</>;
 
-  return (
+  const drawer = (
     <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={c?.title ? `#${ref} — ${c.title}` : `#${ref}`} tools={<AskTheProduct about={`#${ref}`} />}>
       <WhoUnread so="so this card is read only, and what the floor knows of it is not asked for, until it is read again." />
       <MayUnread />
@@ -180,9 +200,9 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
 
           {c.body ? <Markdown>{c.body}</Markdown> : <p className={s.sub}>This card has no description.</p>}
 
-          {!readOnly && (
+          {(editable || queueable || closable || removable || reopenable) && (
             <div className={s.controls}>
-              {c.open !== false && !c.started && !byProduct && (
+              {editable && (
                 <Button size="sm" icon="edit" onClick={() => setEditing(true)}>
                   Edit
                 </Button>
@@ -192,18 +212,17 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
                   Add to {queue}
                 </Button>
               )}
-              {c.open !== false ? (
-                <>
-                  <Button size="sm" tier="quiet" onClick={() => setReasonFor("close")}>
-                    {words.close ?? "Close card"}
-                  </Button>
-                  {!c.started && (
-                    <Button size="sm" tier="quiet" onClick={() => setReasonFor("remove")}>
-                      {words.remove ?? "Remove from the board"}
-                    </Button>
-                  )}
-                </>
-              ) : byProduct ? null : (
+              {closable && (
+                <Button size="sm" tier="quiet" onClick={() => setReasonFor("close")}>
+                  {words.close ?? "Close card"}
+                </Button>
+              )}
+              {removable && (
+                <Button size="sm" tier="quiet" onClick={() => setReasonFor("remove")}>
+                  {words.remove ?? "Remove from the board"}
+                </Button>
+              )}
+              {reopenable && (
                 <Button size="sm" busy={writes.reopen.isPending} onClick={() => writes.reopen.mutate({ issue: ref })}>
                   Reopen
                 </Button>
@@ -215,11 +234,14 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
               {refusal}
             </Note>
           )}
-          {words.note && <p className={s.sub}>{words.note}</p>}
+          {/* What Close and Remove do here, in the server's words: said beside them, as the core's page
+              does, and not to a person who is offered neither or on a card already closed. */}
+          {words.note && (closable || removable) && <p className={s.sub}>{words.note}</p>}
           {c.open === false && byProduct && <p className={s.sub}>This card was opened by the product role: ask the product role to reopen it.</p>}
-          {c.open !== false && c.started && <p className={s.sub}>A job has started this card: say it on the thread below, which the job reads.</p>}
+          {commentable && c.open !== false && c.started && <p className={s.sub}>A job has started this card: say it on the thread below, which the job reads.</p>}
 
-          {!readOnly && <Preview project={project} unit={previewUnit(ref)} autoOpen={preview} walk={preview} />}
+          {/* The preview waits on `card_move` until each of its verbs asks for its own action (#336). */}
+          {moves && <Preview project={project} unit={previewUnit(ref)} autoOpen={preview} walk={preview} />}
 
           <section>
             <h3 className={s.h3}>Thread</h3>
@@ -234,9 +256,7 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
                 ))}
               </ol>
             )}
-            {/* A comment box over a thread nobody could read invites a second telling of what may
-                already have been said: it is offered only where the thread was read. */}
-            {!readOnly && Array.isArray(c.comments) && (
+            {commentable && (
               <form
                 className={s.commentBox}
                 onSubmit={(e) => {
@@ -265,7 +285,7 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
         </div>
       )}
 
-      {queueing && queue && (
+      {queueing && queue && moves && (
         <Dialog open onOpenChange={(o) => !o && setQueueing(false)} title={`Add #${ref} to ${queue}?`} description={`${queue} is where pickup looks: the factory may start #${ref} as soon as it is the next card, and a run spends money.`}>
           <DialogActions>
             <Button tier="quiet" onClick={() => setQueueing(false)}>
@@ -278,7 +298,7 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
         </Dialog>
       )}
 
-      {reasonFor && (
+      {reasonFor && (reasonFor === "close" ? closes : removes) && (
         <Dialog open onOpenChange={(o) => !o && setReasonFor(null)} title={reasonFor === "close" ? (words.close ?? "Close card") : (words.remove ?? "Remove from the board")} description={reasonFor === "close" ? words.ask_close : words.ask_remove}>
           <form
             onSubmit={(e) => {
@@ -304,6 +324,12 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose, readOnl
         </Dialog>
       )}
     </Dialog>
+  );
+  return (
+    <>
+      {form}
+      {drawer}
+    </>
   );
 }
 

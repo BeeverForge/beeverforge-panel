@@ -203,6 +203,7 @@ export interface InboxItem {
   issue: string;
   kind: string;
   note?: string;
+  pr_url?: string;
   review?: { word?: string; clause?: string };
   options?: { key: string; label: string; consequence?: string }[];
   decision?: {
