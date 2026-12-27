@@ -58,7 +58,9 @@ export function StationStrip({
                 : position.mode === "stopped"
                   ? "failed"
                   : "here";
-        const took = t ? (t.to ?? now) - t.from : null;
+        // Only the card's own station runs on. A passed one whose end the log does not say has no time.
+        const end = t?.to ?? (state === "passed" ? null : now);
+        const took = t && end !== null ? end - t.from : null;
         return (
           <li key={st.key} className={s.station} data-state={state} data-at={(position && idx === position.at) || undefined} title={st.what} aria-current={state === "here" || state === "held" ? "step" : undefined}>
             <span className={s.mark}>

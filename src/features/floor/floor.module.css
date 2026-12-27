@@ -203,23 +203,36 @@
   /* The stations in small: the same marks as the slots, shown where the slots are folded away. */
   .pips {
     display: none;
+    flex-wrap: wrap;
     gap: 3px;
   }
+  /* A finished station's time stands under its mark, which grows to it. */
   .pips li {
-    width: 16px;
+    min-width: 16px;
+  }
+  .pipTook {
+    display: block;
+    margin-top: 2px;
+    font-size: var(--t-11);
+    line-height: 1.2;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .pips i {
+    display: block;
     height: 6px;
     border-radius: 2px;
     border: 1px solid var(--slot);
   }
-  .pips li[data-state="passed"] {
+  .pips li[data-state="passed"] i {
     background: var(--ok);
     border-color: var(--ok);
   }
-  .pips li[data-state="here"] {
+  .pips li[data-state="here"] i {
     background: var(--run);
     border-color: var(--run);
   }
-  .pips li[data-state="held"] {
+  .pips li[data-state="held"] i {
     background: var(--plate);
     border-color: var(--plate);
   }

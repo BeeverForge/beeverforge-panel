@@ -697,3 +697,27 @@ describe("a run the engine forgot", () => {
     expect(screen.queryByText(/job not found/i)).toBeNull();
   });
 });
+
+// BeeverForge/beeverforge-panel#463: the strip here and the floor's read the same log the same way.
+describe("the time each station took", () => {
+  const ago = (s: number) => new Date(Date.now() - s * 1000).toISOString();
+  const states = (...at: [string, number][]) => at.map(([message, s]) => ({ kind: "state", message, ts: ago(s) }));
+  const drawn = async () => within(await screen.findByRole("list", { name: "Stations" })).getAllByRole("listitem").map((li) => li.textContent);
+
+  it("ends PR where the wait at Merge begins, so one clock runs and not two", async () => {
+    server.jobs = [atGate()];
+    server.events = states(["spec_validation", 700], ["preparing", 699], ["implementing", 689], ["validating", 682], ["reviewing", 673], ["pr_open", 662]);
+    open();
+    await screen.findByRole("button", { name: "Merge" });
+    const [spec, prep, code, test, review, pr, merge] = await drawn();
+    expect([spec, prep, code, test, review, pr]).toEqual(["Spec1s", "Prep10s", "Code7s", "Test9s", "Review11s", "PR0s"]);
+    expect(merge).toBe("Merge11m");
+  });
+
+  it("is not made up from the clock while the log has not said when the next station was entered", async () => {
+    server.jobs = [{ ...running, state: "validating" }];
+    server.events = states(["spec_validation", 700], ["preparing", 699], ["implementing", 689]);
+    open();
+    expect((await drawn()).slice(0, 4)).toEqual(["Spec1s", "Prep10s", "Code\u2014", "Test\u2014"]);
+  });
+});
