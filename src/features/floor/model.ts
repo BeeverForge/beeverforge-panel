@@ -9,6 +9,7 @@ import { positionFromLog, positionOf, stationAt, stationsFor, type Position } fr
 import { useWords, type Station, type Words } from "../../api/words";
 import { useJobLog } from "../../live/jobLog";
 import { enteredAt } from "../answer/waiting";
+import { engineReadOf, type LinkRead } from "../../ui/EngineLink";
 
 export interface Line {
   name: string;
@@ -26,6 +27,8 @@ export interface Line {
   /** The engine's UI for this line's workflows (the cockpit's link), and why not when there is none. */
   engineUrl: string | undefined;
   engineHint: string | undefined;
+  /** How the cockpit's read stands: until it answers, neither of the two above is known. */
+  engineRead: LinkRead;
   /** The same for one run: its own link is on the job; the reason is the engine frame's. */
   runHint: string | undefined;
 }
@@ -126,6 +129,7 @@ export function useLines() {
       first: Boolean(need && head && need === head),
       engineUrl: cockpits[i]?.data?.links?.temporal || undefined,
       engineHint: cockpits[i]?.data?.engine_ui_hint || undefined,
+      engineRead: engineReadOf(cockpits[i]),
       runHint: engine.data?.ui_hint || undefined,
     };
   });
