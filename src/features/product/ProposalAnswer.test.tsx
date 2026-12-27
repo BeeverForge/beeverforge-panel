@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAnswers } from "./answers";
 import { ProductPage } from "./ProductPage";
 
 const server = vi.hoisted(() => ({
@@ -56,6 +57,8 @@ beforeEach(() => {
   localStorage.clear();
   localStorage.setItem("bf.prod.room", "0");
   Element.prototype.scrollTo = () => {};
+  // Every click here has the same id, which on the page is one of its own.
+  useAnswers.setState({ given: {} });
   server.answers = [];
   server.notes = [];
   server.refuse = "";

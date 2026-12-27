@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLive } from "../../live/status";
 import { conversationKey, forgetUnsent } from "../../live/unsent";
 import { useToasts } from "../../ui/toast";
+import { useAnswers } from "./answers";
 import { ProductPage } from "./ProductPage";
 
 const server = vi.hoisted(() => ({
@@ -75,6 +76,7 @@ beforeEach(async () => {
   localStorage.setItem("bf.prod.room", "0");
   forgetUnsent(conversationKey("borea", false, ""));
   useToasts.setState({ toasts: [] });
+  useAnswers.setState({ given: {} });
   vi.stubGlobal("WebSocket", Socket);
   vi.stubGlobal("IntersectionObserver", Observer);
   Element.prototype.scrollTo = () => {};
