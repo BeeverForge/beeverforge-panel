@@ -159,6 +159,7 @@ jobs:
               e2e/stage/reads.spec.ts
               e2e/stage/shell.spec.ts
               e2e/stage/tech-lead-door.spec.ts
+              e2e/stage/tech-lead-viewer.spec.ts
               e2e/stage/tech-lead.spec.ts
           - part: 3
             specs: >-

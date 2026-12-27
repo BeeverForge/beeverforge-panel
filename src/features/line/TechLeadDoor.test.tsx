@@ -26,6 +26,8 @@ vi.mock("../../api/http", async (original) => ({
   get: async (path: string) => {
     server.reads.push(path);
     if (path === "/api/v1/whoami") return { id: "ana", scopes: server.scopes };
+    // A core from before it answered what a person may do: every question is theirs (TechLeadMay.test.tsx holds the rest).
+    if (path === "/api/v1/version") return { version: "1" };
     if (path === "/api/v1/projects") {
       if (server.lines === null) return new Promise(() => {});
       if (server.lines instanceof Error) throw server.lines;

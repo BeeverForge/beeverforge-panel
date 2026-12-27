@@ -25,7 +25,8 @@ function retired(reason: string): string {
   }
 }
 
-export function Proposal({ suggestion: sg, busy, onApprove }: { suggestion: StagedSuggestion; busy: boolean; onApprove: (token: string) => void }) {
+/** `offered`: whether this person may run what it proposes (#334). For anybody else it is there to be read. */
+export function Proposal({ suggestion: sg, offered, busy, onApprove }: { suggestion: StagedSuggestion; offered: boolean; busy: boolean; onApprove: (token: string) => void }) {
   // Every entry the proposal carries, in the order it was sent: an instruction is one of them.
   const params = Object.entries(sg.params ?? {});
   return (
@@ -57,13 +58,13 @@ export function Proposal({ suggestion: sg, busy, onApprove }: { suggestion: Stag
       )}
       {sg.live === false ? (
         <p className={s.quiet}>{retired(sg.reason ?? "")}</p>
-      ) : (
+      ) : offered ? (
         <div className={s.askRow}>
           <Button size="sm" tier="primary" icon="play" busy={busy} onClick={() => onApprove(sg.token ?? "")}>
             Do it
           </Button>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
