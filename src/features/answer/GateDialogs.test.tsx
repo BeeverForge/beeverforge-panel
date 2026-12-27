@@ -40,6 +40,8 @@ vi.mock("../../api/actions", () => ({
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
+    // A server that still needs a login and a password; the other ways are ApproveDialog.test.tsx's.
+    if (path === "/api/v1/actions") return [{ name: "approve_prod", required: ["project", "issue", "approver", "password", "version"], optional: ["comment"] }];
     if (!path.startsWith("/api/v1/promote/")) return [];
     if (server.promote === "fails") throw new Error("the forge did not answer");
     return server.promote === "untagged" ? { latest_tag: null, suggestions: { patch: "0.0.1" } } : { latest_tag: "v1.2.0", suggestions: { patch: "v1.2.1", minor: "v1.3.0", major: "v2.0.0" } };

@@ -8,6 +8,8 @@ type Schemas = components["schemas"];
 type N<T> = T | null | undefined;
 
 export type WhoamiRead = Schemas["WhoamiRead"];
+export type ActionRow = Schemas["ActionRow"];
+export type MayRead = Schemas["MayRead"];
 export type PromoteRead = Schemas["PromoteRead"];
 export type BudgetRead = Schemas["BudgetRead"];
 export type VersionRead = Schemas["VersionRead"];

@@ -3,11 +3,15 @@
 // the server's to say (`need` and `options`, on the inbox item or the job's row); this draws them.
 import { useEffect, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import type { Approval } from "../../api/actions";
 import type { DecisionOption, EngineJob, InboxItem } from "../../api/types";
+import { Refusal as Refused } from "../../api/http";
 import { q } from "../../api/queries";
 import { useWords } from "../../api/words";
+import { SIGN_IN, signInAt, stepUpAt } from "../../app/signIn";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
+import { isKept, keepRelease, takeKept, type KeptRelease } from "./keptRelease";
 import { jobKey, usePending } from "./pending";
 import { useAnswer } from "./useAnswer";
 import s from "./answers.module.css";
@@ -101,6 +105,20 @@ export function Answers({ project, issue, kind, need, job, onPlate, compact }: P
   const words = useWords();
   const uid = useId();
   const [dialog, setDialog] = useState<null | "adjust" | "approve" | "stop">(null);
+  const [kept, setKept] = useState<KeptRelease | null>(null);
+  const openRelease = () => {
+    setKept(takeKept(project, issue));
+    setDialog("approve");
+  };
+  // Back from signing in again for a release: its dialog opens once more, as it was left. Taken by the
+  // first place that draws this job's answers, so the card and Needs you do not both open it.
+  useEffect(() => {
+    if (kind !== "approval" || !isKept(project, issue)) return;
+    // Not a state derived from another: it is read out of the tab's storage, once.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setKept(takeKept(project, issue));
+    setDialog("approve");
+  }, [kind, project, issue]);
   const t = { project, issue };
   const busy = Boolean(pending);
 
@@ -109,7 +127,7 @@ export function Answers({ project, issue, kind, need, job, onPlate, compact }: P
   const dialogs = (
     <>
       {dialog === "adjust" && <AdjustDialog {...t} left={job?.action?.adjusts_left} onClose={() => setDialog(null)} />}
-      {dialog === "approve" && <ApproveDialog {...t} title={need?.title ?? job?.title ?? ""} onClose={() => setDialog(null)} />}
+      {dialog === "approve" && <ApproveDialog {...t} title={need?.title ?? job?.title ?? ""} kept={kept} onClose={() => setDialog(null)} />}
       {dialog === "stop" && <StopDialog {...t} onClose={() => setDialog(null)} />}
     </>
   );
@@ -218,7 +236,7 @@ export function Answers({ project, issue, kind, need, job, onPlate, compact }: P
     }
     case "approval":
       body = (
-        <Button size="sm" tier="primary" data-focus-key={`answer:${project}#${issue}:approve`} onClick={() => setDialog("approve")}>
+        <Button size="sm" tier="primary" data-focus-key={`answer:${project}#${issue}:approve`} onClick={openRelease}>
           Review and release…
         </Button>
       );
@@ -314,11 +332,12 @@ function AdjustDialog({ project, issue, left, onClose }: { project: string; issu
 
 /** What the server refused with, in its own words, inside the dialog that asked: closing on a
  *  refusal would lose what was typed, and a toast is gone before it is read. */
-function Refusal({ error }: { error: unknown }) {
+function Refusal({ error, children }: { error: unknown; children?: React.ReactNode }) {
   if (!error) return null;
   return (
     <p className={s.refusal} role="alert">
       {error instanceof Error && error.message ? error.message : "The server refused it and did not say why."}
+      {children}
     </p>
   );
 }
@@ -357,56 +376,157 @@ function StopDialog({ project, issue, onClose }: { project: string; issue: strin
   );
 }
 
-function ApproveDialog({ project, issue, title, onClose }: { project: string; issue: string; title: string; onClose: () => void }) {
-  const a = useAnswer();
-  const info = useQuery(q.promote(project, issue));
-  const [approver, setApprover] = useState("");
-  const [password, setPassword] = useState("");
-  const [picked, setVersion] = useState<string | null>(null);
-  const [comment, setComment] = useState("");
-  const bumps = info.data?.suggestions ?? {};
-  // The patch bump is the suggestion until the person picks or types another.
-  const version = picked ?? bumps.patch ?? "";
+/** Every parameter an approval by login is made of. */
+const LOGIN = ["approver", "password"];
+
+/** The release, asked for as the server approves it: by the person signed in, or with an approver's
+ *  login and password where it still needs those. Which one is the catalogue's to say (`approve_prod`
+ *  in `/api/v1/actions`), never a version number or a guess: a wrong one posts a password to a server
+ *  that ignores it, or leaves out one it needs. */
+function ApproveDialog({ project, issue, title, kept, onClose }: { project: string; issue: string; title: string; kept: KeptRelease | null; onClose: () => void }) {
+  const catalogue = useQuery(q.actions());
+  const me = useQuery(q.whoami());
+  const row = catalogue.data?.find((r) => r.name === "approve_prod");
+  const required = row?.required ?? [];
+  const takes = [...required, ...(row?.optional ?? [])];
+  const form = (as: ReleaseAs) => <ReleaseForm project={project} issue={issue} kept={kept} as={as} onClose={onClose} />;
+
+  let body: React.ReactNode;
+  if (catalogue.isPending) body = <p className={s.hint}>Reading how a release is approved here…</p>;
+  else if (!row)
+    body = (
+      <div className={s.refusal} role="alert">
+        {catalogue.isError ? `How a release is approved here could not be read: ${catalogue.error.message}.` : "This server's list of actions names no production approval, so how it approves one is not known."}{" "}
+        <button type="button" className={s.link} disabled={catalogue.isFetching} onClick={() => void catalogue.refetch()}>
+          Read again
+        </button>
+      </div>
+    );
+  else if (LOGIN.every((p) => required.includes(p))) body = form({ by: "login" });
+  // Only until it is first answered: a read that failed is pending again each time it is asked again, and
+  // the form would be taken down with what was typed in it.
+  else if (me.isPending && !me.isFetched) body = <p className={s.hint}>Reading who is signed in…</p>;
+  else if (me.data?.known === false)
+    // Nobody is signed in. The core names a `logout` only where the deployment has a sign-in to end, so
+    // one that is named means a person can sign in, and is sent there. Where none is, the login and the
+    // password stay for as long as the server takes them: they may be the only way to approve.
+    body = !me.data.logout && LOGIN.every((p) => takes.includes(p)) ? (
+      form({ by: "login" })
+    ) : (
+      <p className={s.hint}>
+        A production release is approved by a named person: sign in with your own credential.{" "}
+        <a className={s.link} href={signInAt(SIGN_IN, here()) ?? undefined}>
+          Sign in
+        </a>
+      </p>
+    );
+  else body = form({ by: "person", id: me.data?.id ?? "", name: me.data?.display || me.data?.id || "the person signed in", takes });
+
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={`Release #${issue} to production`} description={title} width={480}>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (a.approve.isPending) return;
-          // Closed only once the server has accepted the release: a refusal (a wrong password, an
-          // approver who may not) leaves every field as it was, to be corrected and sent again.
-          a.approve.mutate({ project, issue, approver, password, version, comment }, { onSuccess: onClose });
-        }}
-      >
+      {body}
+    </Dialog>
+  );
+}
+
+/** The page to come back to after signing in. */
+const here = () => location.pathname + location.search;
+
+type ReleaseAs = { by: "login" } | { by: "person"; id: string; name: string; takes: string[] };
+
+function ReleaseForm({ project, issue, kept, as, onClose }: { project: string; issue: string; kept: KeptRelease | null; as: ReleaseAs; onClose: () => void }) {
+  const a = useAnswer();
+  const info = useQuery(q.promote(project, issue));
+  const person = as.by === "person";
+  const may = useQuery({ ...q.may(project), enabled: person });
+  const [approver, setApprover] = useState("");
+  const [password, setPassword] = useState("");
+  const [picked, setVersion] = useState<string | null>(kept?.version || null);
+  // What the field showed when the cursor went into it: a suggestion that lands while somebody is in
+  // the field stays out of it, or it is typed onto (#503).
+  const [held, setHeld] = useState<string | null>(null);
+  const [comment, setComment] = useState(kept?.comment ?? "");
+  // Whether this person's own password is asked for: only once the server refused without it.
+  const [proving, setProving] = useState(false);
+  const bumps = info.data?.suggestions ?? {};
+  // The patch bump is the suggestion until the person picks or types another.
+  const version = picked ?? held ?? bumps.patch ?? "";
+  const keep = () => keepRelease({ project, issue, version, comment });
+  const stepUp = may.data?.actions?.approve_prod?.step_up === true;
+  // The core's page reads this much of the sentence and no more: an answer of this route carries no
+  // field that says it (`_raise_unless_ok` sends the sentence alone).
+  const again = person && a.approve.error instanceof Error && a.approve.error.message.includes("step_up=1");
+
+  const approval = (): Approval => {
+    if (!person) return { approver, password, version, comment };
+    if (!proving || !password) return { version, comment };
+    // Under the person's own id the core reads the password as their own proof first, and then, for
+    // somebody whose sign-in has no password, against the approver store. `proof` is only the first,
+    // and is what is left once a server's catalogue no longer lists the two.
+    return as.id && LOGIN.every((p) => as.takes.includes(p)) ? { approver: as.id, password, version, comment } : { proof: password, version, comment };
+  };
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (a.approve.isPending) return;
+        // Closed only once the server has accepted the release: a refusal (a wrong password, an
+        // approver who may not) leaves every field as it was, to be corrected and sent again.
+        a.approve.mutate(
+          { project, issue, ...approval() },
+          {
+            onSuccess: onClose,
+            onError: (error) => {
+              if (!(error instanceof Refused)) return;
+              // The session ended: `AuthGate` is already leaving for the sign-in page.
+              if (error.status === 401 && (error.body as { login?: string } | null)?.login) keep();
+              // Refused, and not for want of a newer sign-in: where a proof is asked for, it is a
+              // password. Not offered where the server says it asks for none.
+              if (person && error.status === 403 && !error.message.includes("step_up=1") && (stepUp || !may.data)) setProving(true);
+            },
+          },
+        );
+      }}
+    >
+      {as.by === "person" && (
         <p className={s.hint}>
-          {info.isPending ? "Reading the latest release…" : info.isError ? (
-            <>
-              The latest release could not be read — {info.error.message}. Nothing here says which version is in production, so check it before choosing one.{" "}
-              <button type="button" className={s.link} onClick={() => void info.refetch()}>
-                Read it again
-              </button>
-            </>
-          ) : info.data?.latest_tag ? (
-            `In production now: ${info.data.latest_tag}`
-          ) : (
-            "No release has been tagged yet."
-          )}
+          Approving as {as.name}
+          {/* "May": the mark says only that this deployment has a step-up. A person whose last proof is
+              recent enough is asked for nothing, and one with a password is asked for that. */}
+          {stepUp && <span className={s.note}>You may be asked to prove it is you again before this release counts.</span>}
         </p>
-        <fieldset className={s.bumps}>
-          <legend className={s.label}>Version</legend>
-          <div className={s.segs}>
-            {(["patch", "minor", "major"] as const).map((k) =>
-              bumps[k] ? (
-                <label key={k} className={s.seg} data-on={version === bumps[k]}>
-                  <input type="radio" name="bump" value={bumps[k]!} checked={version === bumps[k]} onChange={() => setVersion(bumps[k]!)} />
-                  <span>{k}</span>
-                  <b>{bumps[k]}</b>
-                </label>
-              ) : null,
-            )}
-          </div>
-          <input aria-label="Version to release" className={s.input} value={version} onChange={(e) => setVersion(e.target.value)} />
-        </fieldset>
+      )}
+      <p className={s.hint}>
+        {info.isPending ? "Reading the latest release…" : info.isError ? (
+          <>
+            The latest release could not be read — {info.error.message}. Nothing here says which version is in production, so check it before choosing one.{" "}
+            <button type="button" className={s.link} onClick={() => void info.refetch()}>
+              Read it again
+            </button>
+          </>
+        ) : info.data?.latest_tag ? (
+          `In production now: ${info.data.latest_tag}`
+        ) : (
+          "No release has been tagged yet."
+        )}
+      </p>
+      <fieldset className={s.bumps}>
+        <legend className={s.label}>Version</legend>
+        <div className={s.segs}>
+          {(["patch", "minor", "major"] as const).map((k) =>
+            bumps[k] ? (
+              <label key={k} className={s.seg} data-on={version === bumps[k]}>
+                <input type="radio" name="bump" value={bumps[k]!} checked={version === bumps[k]} onChange={() => setVersion(bumps[k]!)} />
+                <span>{k}</span>
+                <b>{bumps[k]}</b>
+              </label>
+            ) : null,
+          )}
+        </div>
+        <input aria-label="Version to release" className={s.input} value={version} onFocus={() => setHeld(version)} onBlur={() => setHeld(null)} onChange={(e) => setVersion(e.target.value)} />
+      </fieldset>
+      {!person && (
         <div className={s.pair}>
           <label className={s.field}>
             <span className={s.label}>Approver login</span>
@@ -417,20 +537,36 @@ function ApproveDialog({ project, issue, title, onClose }: { project: string; is
             <input className={s.input} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
           </label>
         </div>
+      )}
+      <label className={s.field}>
+        <span className={s.label}>Comment (optional)</span>
+        <textarea className={s.textarea} rows={2} placeholder="release notes" value={comment} onChange={(e) => setComment(e.target.value)} />
+      </label>
+      <Refusal error={a.approve.error}>
+        {again && (
+          <>
+            {" "}
+            <a className={s.link} href={stepUpAt(here())} onClick={keep}>
+              Sign in again
+            </a>
+            : you come back to this page, with the version and the comment as they are.
+          </>
+        )}
+      </Refusal>
+      {proving && (
         <label className={s.field}>
-          <span className={s.label}>Comment (optional)</span>
-          <textarea className={s.textarea} rows={2} placeholder="release notes" value={comment} onChange={(e) => setComment(e.target.value)} />
+          <span className={s.label}>Your password, if the server asked for it</span>
+          <input className={s.input} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
-        <Refusal error={a.approve.error} />
-        <DialogActions>
-          <Button tier="quiet" onClick={onClose}>
-            Not now
-          </Button>
-          <Button tier="primary" type="submit" disabled={!approver || !password || !version} busy={a.approve.isPending}>
-            Release {version}
-          </Button>
-        </DialogActions>
-      </form>
-    </Dialog>
+      )}
+      <DialogActions>
+        <Button tier="quiet" onClick={onClose}>
+          Not now
+        </Button>
+        <Button tier="primary" type="submit" disabled={!version || (!person && (!approver || !password))} busy={a.approve.isPending}>
+          Release {version}
+        </Button>
+      </DialogActions>
+    </form>
   );
 }

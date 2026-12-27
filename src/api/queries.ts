@@ -7,6 +7,7 @@ import { act } from "./actions";
 import { get, seg } from "./http";
 import { readWords, type VocabularyRead } from "./words";
 import type {
+  ActionRow,
   BoardRead,
   BudgetRead,
   Cockpit,
@@ -17,6 +18,7 @@ import type {
   JobDetail,
   JournalEvent,
   JournalJob,
+  MayRead,
   MessagesRead,
   MetricsRead,
   PreviewRead,
@@ -78,6 +80,8 @@ export const keys = {
   task: (project: string, ref: string) => ["task", project, ref] as const,
   vocabulary: ["vocabulary"] as const,
   whoami: ["whoami"] as const,
+  actions: ["actions"] as const,
+  may: (project: string) => ["may", project] as const,
   projects: ["projects"] as const,
   engine: ["engine"] as const,
   floor: (project = "") => ["floor", project] as const,
@@ -130,6 +134,21 @@ export const q = {
       // to its skeleton and unmounts, and its next mount asked again, without end (#302).
       retryOnMount: false,
     }),
+  // The catalogue: which parameters each action takes. It changes when the deployment does, as the
+  // words do, so one read lasts the visit. Anything but a list is a read that failed.
+  actions: () =>
+    queryOptions({
+      queryKey: keys.actions,
+      queryFn: async ({ signal }) => {
+        const answer = await get<unknown>("/api/v1/actions", signal);
+        if (!Array.isArray(answer)) throw new Error("the API answered something that is not a list of actions");
+        return answer as ActionRow[];
+      },
+      staleTime: Infinity,
+      gcTime: Infinity,
+    }),
+  may: (project: string) =>
+    queryOptions({ queryKey: keys.may(project), queryFn: ({ signal }) => get<MayRead>(`/api/v1/may?project=${seg(project)}`, signal), staleTime: 60_000 }),
   projects: () => queryOptions({ queryKey: keys.projects, queryFn: async ({ signal }) => listed(await get<ProjectRow[]>("/api/v1/projects", signal)) }),
   // A read is merged the way a stream frame is: one that could not read the jobs (`jobs: null`)
   // keeps the list the engine last gave, marked as that, instead of emptying the floor (#64).

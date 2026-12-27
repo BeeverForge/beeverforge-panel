@@ -21,11 +21,15 @@ export const decide = (project: string, issue: string, action: "resume" | "skip"
 
 export const stopJob = (project: string, issue: string, reason: string) => act("stop", { project, issue, reason });
 
-export const approveRelease = (
-  project: string,
-  issue: string,
-  body: { approver: string; password: string; version: string; comment: string },
-) => post<ProdApprovalResult>(`/api/temporal/approve/${seg(project)}/${seg(issue)}`, body);
+/** What a production approval is sent with. The core approves by the person signed in, who may have to
+ *  prove it is them again (`proof`, their own password); a login and a password of the approver store
+ *  are the older way, which it takes while its catalogue lists the two. Never one without the other. */
+export type Approval = { version: string; comment: string } & (
+  | { approver?: undefined; password?: undefined; proof?: string }
+  | { approver: string; password: string; proof?: undefined }
+);
+
+export const approveRelease = (project: string, issue: string, body: Approval) => post<ProdApprovalResult>(`/api/temporal/approve/${seg(project)}/${seg(issue)}`, body);
 
 export const scan = (project: string) => post<ScanResult>(`/api/projects/${seg(project)}/scan`);
 
