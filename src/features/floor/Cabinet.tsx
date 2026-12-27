@@ -25,6 +25,7 @@ import { WaitedFor } from "../answer/WaitedFor";
 import { waitedFrom } from "../answer/waiting";
 import { useGateRun } from "../answer/gateRun";
 import { placeOf, stationTimes, useLineLog, type Line } from "./model";
+import { NoLines } from "./NoLines";
 import s from "./floor.module.css";
 
 const STREAM_CAP = 4;
@@ -60,8 +61,7 @@ export function Cabinet({ lines, loading, error }: { lines: Line[]; loading: boo
       </LayoutGroup>
       {!loading && !lines.length && (
         <div className={s.emptyRow}>
-          <p>No project is registered on this deployment yet.</p>
-          <p className={s.dim}>Register one with <code>beeverforge project init &lt;name&gt; &lt;path&gt;</code>, or from New project on the board.</p>
+          <NoLines />
         </div>
       )}
     </section>
@@ -245,7 +245,7 @@ function LineLabel({ line, atLabel, running, pips }: { line: Line; atLabel?: str
           <span>{!known ? "Pickup unknown" : enabled ? "Pickup on" : "Pickup off"}</span>
         </label>
         {box && <BoxMark box={box} />}
-        <EngineLink href={line.engineUrl} hint={line.engineHint} what={`${line.name}'s workflows`} size={12} className={s.projEngine} offClassName={s.engineOff} />
+        <EngineLink href={line.engineUrl} hint={line.engineHint} read={line.engineRead} what={`${line.name}'s workflows`} size={12} className={s.projEngine} offClassName={s.engineOff} />
       </div>
     </div>
   );

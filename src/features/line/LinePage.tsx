@@ -19,7 +19,7 @@ import { nowOf, positionFromLog, stationsFor, toneOf } from "../../live/pipeline
 import { ago, duration, exactly, money, useNow } from "../../live/clock";
 import { Button, Dot, Note, Skeleton, uiStyles } from "../../ui/Button";
 import { Said } from "../../ui/text";
-import { EngineLink } from "../../ui/EngineLink";
+import { EngineLink, engineReadOf } from "../../ui/EngineLink";
 import { safeHref } from "../../ui/safeHref";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
 import { Evidence } from "../answer/Evidence";
@@ -110,7 +110,7 @@ export function LinePage() {
               Pick up the next card now
             </Button>
           )}
-          <EngineLink href={cockpit.data?.links?.temporal} hint={cockpit.data?.engine_ui_hint} what={`${project}'s workflows`} className={s.headerLink} offClassName={s.headerOff} />
+          <EngineLink href={cockpit.data?.links?.temporal} hint={cockpit.data?.engine_ui_hint} read={engineReadOf(cockpit)} what={`${project}'s workflows`} className={s.headerLink} offClassName={s.headerOff} />
         </div>
       </header>
 
