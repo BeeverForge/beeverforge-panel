@@ -379,4 +379,32 @@ describe("a message sent while the conversation is not there", () => {
     fireEvent.click(within(rail).getByRole("button", { name: /^Exports/ }));
     expect(bubble("Are you there?").textContent).toContain("Waits to send");
   });
+
+  it("keeps a conversation just started in the list, with a draft or without, until it is confirmed", async () => {
+    const rail = screen.getByRole("complementary", { name: "Conversations" });
+    const toRoom = () => fireEvent.click(within(rail).getByRole("button", { name: /^# Project room/ }));
+    const unsaid = () => within(rail).queryAllByRole("button", { name: /^New conversation\s*\S/ });
+    await within(rail).findByRole("button", { name: /^Exports/ });
+    fireEvent.click(within(rail).getByRole("button", { name: "New conversation" }));
+    await act(async () => {});
+    hear({ kind: "history", turns: [], staged: null });
+    drop();
+    send("Are you there?");
+    toRoom();
+    expect(unsaid().map((r) => r.textContent)).toEqual(["New conversationA message waits to send: open it to send it"]);
+    fireEvent.click(unsaid()[0]!);
+    fireEvent.input(box(), { target: { value: "And the prices?" } });
+    toRoom();
+    expect(unsaid().map((r) => r.textContent)).toEqual(["New conversationA message and a draft wait: open it to send them"]);
+    // Opened, the message goes to its own conversation and the draft is in the box, for the person to send.
+    fireEvent.click(unsaid()[0]!);
+    await act(async () => {});
+    hear({ kind: "history", turns: [], staged: null });
+    expect(says().map((f) => f.text)).toEqual(["Are you there?"]);
+    expect(box().value).toBe("And the prices?");
+    hear({ kind: "ack", id: says()[0]!.id, ok: true, text: "Received" });
+    fireEvent.input(box(), { target: { value: "" } });
+    toRoom();
+    expect(unsaid()).toEqual([]);
+  });
 });

@@ -19,6 +19,9 @@ export const conversationKey = (project: string, room: boolean, session: string)
 
 export const unsentIn = (key: string): readonly Unsent[] => held.get(key) ?? [];
 
+/** The conversations that hold one, in the order each began to. */
+export const unsentKeys = (): string[] => [...held.keys()];
+
 export const holdUnsent = (key: string, message: Unsent) => void held.set(key, [...unsentIn(key), message]);
 
 /** The server has answered for this one, whatever it said. */
