@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PreviewRead } from "../../api/types";
+import { mayDoAll } from "../../testing/mayDoAll";
 import { Preview } from "./Preview";
 
 const fixture = vi.hoisted(() => ({
@@ -14,9 +15,10 @@ const fixture = vi.hoisted(() => ({
   now: Date.UTC(2026, 0, 2, 12),
 }));
 
-vi.mock("../../api/queries", () => ({
-  keys: { preview: (project: string, unit: string) => ["preview", project, unit] },
-  q: {
+vi.mock("../../api/queries", async (original) => {
+  const { keys, q } = await original<typeof import("../../api/queries")>();
+  return { keys, q: {
+    ...q,
     preview: (project: string, unit: string) => ({
       queryKey: ["preview", project, unit],
       queryFn: async () => {
@@ -26,8 +28,8 @@ vi.mock("../../api/queries", () => ({
       },
       staleTime: Infinity,
     }),
-  },
-}));
+  } };
+});
 const left = vi.hoisted(() => [] as string[]);
 vi.mock("../product/leave", () => ({ leave: (address: string) => left.push(address) }));
 vi.mock("../../live/clock", async (original) => ({
@@ -43,7 +45,7 @@ const settled = async () => {
 
 let client: QueryClient;
 beforeEach(() => {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
 });
 afterEach(() => {
   cleanup();

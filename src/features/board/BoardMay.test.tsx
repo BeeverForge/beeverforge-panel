@@ -288,18 +288,12 @@ describe("what the drawer says of its controls", () => {
     expect(screen.queryByText(/merge again/)).toBeNull();
   });
 
-  // The answers are each their own action's (#333, `AnswersMay.test.tsx`). The preview is, once #336 lands.
-  it("asks a held card's question of whoever reads the card, and keeps the preview behind card_move", async () => {
+  // The answers and the preview are each their own action's: `AnswersMay.test.tsx`, `PreviewMay.test.tsx`.
+  it("asks a held card's question of whoever reads the card", async () => {
     inbox = [{ project: "acme", issue: "7", title: "Card", options: [] }];
-    refused = new Set(ACTIONS.filter((name) => name !== "card_move"));
-    await at({ card: "7" });
-    expect(await screen.findByText("It stopped and will not restart by itself.")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Preview" })).toBeTruthy();
     refused = new Set(ACTIONS);
     await at({ card: "7" });
     expect(await screen.findByText("It stopped and will not restart by itself.")).toBeTruthy();
-    await settled();
-    expect(screen.queryByRole("heading", { name: "Preview" })).toBeNull();
   });
 });
 describe("the card form", () => {

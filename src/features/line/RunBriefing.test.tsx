@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CiCheck, JobDetail, JournalEvent } from "../../api/types";
 import { WordsContext } from "../../api/words";
+import { mayDoAll } from "../../testing/mayDoAll";
 import { WORDS } from "../../testing/words";
 import { ENGINE_LINK_UNREAD, ENGINE_LINK_UNREADABLE } from "../../ui/EngineLink";
 import { Line } from "../logs/LogFeed";
@@ -62,7 +63,7 @@ const DETAIL: JobDetail = {
 async function brief(detail: JobDetail) {
   server.detail = detail;
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }))}>
       <WordsContext.Provider value={WORDS}>
         <RunBriefing project="acme" issue="7" onClose={() => {}} />
       </WordsContext.Provider>

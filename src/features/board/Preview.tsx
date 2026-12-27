@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { noAnswer } from "../../api/http";
 import { q, keys } from "../../api/queries";
 import { previewVerb } from "../../api/actions";
+import { useAllowed, useMay } from "../../api/useMay";
 import { sayNotDone } from "../../app/notDone";
 import { ago, useNow } from "../../live/clock";
 import { Button, Dot, Note } from "../../ui/Button";
@@ -39,8 +40,15 @@ const waitingFor = (a: Accepted | null, p: PreviewRead | undefined) =>
 const healthTone = (health: string | null | undefined) => (health === "healthy" ? "ok" : health === "started" || !health ? "idle" : "alarm");
 const healthWords = (health: string) => (health === "started" ? "started, not health-checked" : health);
 
-export function Preview({ project, unit, autoOpen, walk = false }: { project: string; unit: string; autoOpen?: boolean; walk?: boolean }) {
+export function Preview({ project, unit, card = unit, autoOpen, walk = false }: { project: string; unit: string; /** The card it is of, as the board names it: `unit` may be only its number. */ card?: string; autoOpen?: boolean; walk?: boolean }) {
   const client = useQueryClient();
+  // EACH VERB ASKS FOR ITS OWN ACTION (#336), and is absent where the server does not say yes. What the
+  // preview says, and the way into one that runs, are for everybody who reads the card.
+  const on = { card };
+  const start = useMay(project, "preview_start", on).state;
+  const rebuilds = useAllowed(project, "preview_rebuild", on);
+  const stops = useAllowed(project, "preview_stop", on);
+  const shapes = useAllowed(project, "preview_own_shape", on);
   const now = useNow();
   const [askingShape, setAskingShape] = useState(false);
   // While the digest is read again for the dialog, its button cannot allow the one read before.
@@ -164,6 +172,9 @@ export function Preview({ project, unit, autoOpen, walk = false }: { project: st
         <Dot tone={p.live ? "ok" : starting ? "run" : failed ? "alarm" : "idle"} pulse={starting} label={failed ? "Preview failed" : undefined} /> {failed ? <b>{p.headline}</b> : p.headline}
       </p>
       {p.why && <p className={s.sub}>{p.why}</p>}
+      {/* A link asked to walk in, and the server's sentence may only be that a preview can be started: said
+          to a person who is not offered that, as the product room says it (`PreviewWalk`). */}
+      {walkAsked && start === "refused" && !p.live && !starting && <p className={s.sub}>The preview is not running, so it was not opened.</p>}
       <RereadNote read={read} what="preview" />
       {/* Who started it, in the project's language, while it starts as much as once it is up. */}
       {(p.live || starting) && p.who && (
@@ -227,7 +238,7 @@ export function Preview({ project, unit, autoOpen, walk = false }: { project: st
         </ul>
       )}
       <div className={s.controls}>
-        {p.can_start && (
+        {p.can_start && start === "allowed" && (
           <Button size="sm" tier={autoOpen ? "primary" : "plain"} busy={verb.isPending && verb.variables === "start"} onClick={() => verb.mutate("start")}>
             {p.state === "ended" ? "Start it again" : failed ? "Start again" : "Start a preview"}
           </Button>
@@ -237,15 +248,15 @@ export function Preview({ project, unit, autoOpen, walk = false }: { project: st
             Try it
           </a>
         )}
-        {running && (
-          <>
-            <Button size="sm" busy={verb.isPending && verb.variables === "rebuild"} onClick={() => verb.mutate("rebuild")}>
-              Rebuild from the latest change
-            </Button>
-            <Button size="sm" tier="quiet" busy={verb.isPending && verb.variables === "stop"} onClick={() => verb.mutate("stop")}>
-              Take it down
-            </Button>
-          </>
+        {running && rebuilds && (
+          <Button size="sm" busy={verb.isPending && verb.variables === "rebuild"} onClick={() => verb.mutate("rebuild")}>
+            Rebuild from the latest change
+          </Button>
+        )}
+        {running && stops && (
+          <Button size="sm" tier="quiet" busy={verb.isPending && verb.variables === "stop"} onClick={() => verb.mutate("stop")}>
+            Take it down
+          </Button>
         )}
         {p.live && (p.expires_at ?? 0) > 0 && <span className={s.sub}>up until {new Date((p.expires_at ?? 0) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · started {ago(p.started_at ? new Date(p.started_at * 1000).toISOString() : undefined, now)}</span>}
       </div>
@@ -264,7 +275,7 @@ export function Preview({ project, unit, autoOpen, walk = false }: { project: st
           </p>
           {/* Offered only when the server says this viewer may: a product admin, while the base's
               shape is the one running (#348). The panel never works that out for itself. */}
-          {p.can_allow_shape && (
+          {p.can_allow_shape && shapes && (
             <div className={s.controls}>
               <Button size="sm" busy={verb.isPending && verb.variables === "own_shape"} onClick={askShape}>
                 Run this change's own shape
@@ -293,7 +304,7 @@ export function Preview({ project, unit, autoOpen, walk = false }: { project: st
           <span className={s.sub}>What would make this previewable is proposed at an address that could not be read, so it cannot be opened from here.</span>
         ))}
 
-      {askingShape && (
+      {askingShape && shapes && (
         <Dialog
           open
           onOpenChange={(o) => !o && setAskingShape(false)}
