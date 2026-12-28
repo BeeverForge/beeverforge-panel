@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // BeeverForge/beeverforge-panel#332. A line's page offers pickup and a scan to who may, each by its own row
-// of the server's answer, and asks for the board's columns by theirs (#340). The page, the line's layout, the queries, the hook and the requests are the real
-// ones; the server is a stand-in at the browser's own door. The run's log and the tech lead are other tests'.
+// of the server's answer, and asks for the board's columns by theirs (#340). The page, the line's layout, the
+// queries, the hook and the requests are the real ones; the server is a stand-in at the browser's own door. The
+// run's log and the tech lead are other tests'.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";

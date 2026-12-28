@@ -16,7 +16,7 @@
 // route that is no act (`tech-lead-viewer.spec.ts`).
 import { readFileSync } from "node:fs";
 import { type Locator, type Page, type Route } from "@playwright/test";
-import { READS_BY_NAME_ALONE, reader, sourceOf } from "../../scripts/may-guard";
+import { reader, sourceOf } from "../../scripts/may-guard";
 import { aRoomToRead } from "../conversation";
 import { asViewer, ofTheirCore, signOut, VIEWERS_CORE } from "../viewer";
 import { expect } from "../test";
@@ -384,7 +384,7 @@ test.describe("what a page offers", () => {
 
     // The source says by itself which acts only read (`reads: true`). The core has to say so too.
     const { actions } = (await (await page.request.get(`${VIEWERS_CORE}/api/v1/may?project=${LINE}`)).json()) as { actions: Rows };
-    expect(reader(sourceOf()).markedReads().filter((row) => actions[row]?.reads !== true), "`act` is told that these only read, and the core does not say so").toEqual(READS_BY_NAME_ALONE);
+    expect(reader(sourceOf()).markedReads().filter((row) => actions[row]?.reads !== true), "`act` is told that these only read, and the core does not say so").toEqual([]);
     await second.close();
     await signOut(page);
   });

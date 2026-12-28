@@ -66,9 +66,6 @@ export const ROUTES: Record<string, string[] | { body: string } | { last: string
   "/api/messages/{}/suggestion": ["StagedSuggestion.action"],
 };
 
-/** Rows the source calls with `reads: true` and the core does not mark so: held as a write is, until it does. */
-export const READS_BY_NAME_ALONE = ["project_board_columns"];
-
 /** Frames of the product's socket that only read. Any other is a write, and one kind is known: `say`. */
 const SOCKET_READS = ["subscribe", "earlier"];
 
@@ -600,7 +597,7 @@ export function reader(program: ts.Program, standIns = STAND_INS) {
     const file = pathOf(node);
     const called = nameOf(ts.isPropertyAccessExpression(node.expression) ? node.expression.name : node.expression);
     const [first, second] = node.arguments;
-    if (isCallOf(node, "src/api/actions.ts", "act")) return isMarked(node) && !READS_BY_NAME_ALONE.includes(nameOf(first)) ? undefined : start(node, (env, last) => rowsOf({ node: first!, env }, last));
+    if (isCallOf(node, "src/api/actions.ts", "act")) return isMarked(node) ? undefined : start(node, (env, last) => rowsOf({ node: first!, env }, last));
     // Without `about` a `post` says that it only reads (`http.ts`). Nothing could hold that, so it is a write too.
     if (isCallOf(node, "src/api/http.ts", "post")) return isIn(node, "act") ? undefined : send(node, second);
     if (called === "sendBeacon") return send(node);

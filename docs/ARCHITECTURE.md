@@ -72,8 +72,8 @@ through `src/api/useMay.ts`). Two guards hold that for the next control too:
   every control there, and fails when anything but a read leaves the browser. What only reads is the
   server's to say (`reads: true`), never the method's.
 
-What each leaves out is named in it with the reason, and a name no longer needed fails it: `STAND_INS`,
-`OWN_ANSWERS` and `READS_BY_NAME_ALONE` in the first, `VIEW_ONLY` in the second.
+What each leaves out is named in it with the reason, and a name no longer needed fails it: `STAND_INS` and
+`OWN_ANSWERS` in the first, `VIEW_ONLY` in the second.
 
 ## Names the core refuses
 
