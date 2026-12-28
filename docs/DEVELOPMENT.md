@@ -62,6 +62,9 @@ The core's API at `contract/core-ref`, a real engine and a real worker, on one m
 directory of its own, with nothing simulated but the agent: it is a scripted harness that calls no
 model. Its forge, tracker and board are the core's local ones, on throwaway repositories.
 [stage/README.md](../stage/README.md) says what it starts, and which states it cannot reach.
+A second core there knows a person who may only read, as whom `e2e/stage/read-only.spec.ts` walks every
+page: a control that changes something is offered to nobody the server would refuse
+([What a person may do](ARCHITECTURE.md#what-a-person-may-do)).
 
 It has six projects. `stage` and `release` are empty, and a card put in their queue is picked up: within
 three minutes, or at once with **Pick up the next card now** on the line's page.

@@ -1,27 +1,14 @@
 // BeeverForge/beeverforge-panel#335. The product's room, for a person who may only read it. What they may do
 // is the answer of the core that knows them (`e2e/viewer.ts`); its requirements, its cards and its documents are
-// that core's too. The conversation is the test's: a socket cannot be passed on to another address, so what the
-// room holds, a proposal that waits among it, is told here in the core's shapes (`api/product_chat.py`), and
-// so is the agenda that lists it.
+// that core's too. The conversation, a proposal that waits among it, and the agenda that lists it are the
+// test's (`aRoomToRead`).
 import { type Page } from "@playwright/test";
 import { seriousViolations } from "../a11y";
-import { type Frame, productView, viewButton } from "../conversation";
+import { aRoomToRead, type Frame, productView, viewButton, WAITS } from "../conversation";
 import { expect, test } from "../test";
 import { asViewer } from "../viewer";
 
 const PRODUCT = "harbour-ledger";
-const LABELS = { approve: "Confirm and record", reject: "Do not record" };
-const TITLE = "Export the reconciled lines";
-const STAGED = { token: "e2e|viewer", ...LABELS, proposal: { title: TITLE } };
-const TURNS = [
-  { id: "v1", role: "person", actor: "Ana", text: "Finance needs the week as a file.", ts: "2026-12-04T10:00:00Z", mine: false },
-  { id: "v2", role: "agent", actor: "", text: "Shall I write it down?", ts: "2026-12-04T10:00:05Z", mine: false, in_reply_to: "v1" },
-];
-const AGENDA = {
-  about: "What waits between you and the product role, and since when.",
-  empty: "Nothing waits on you or on the role.",
-  items: [{ kind: "proposal", subject: STAGED.token, direction: "awaited", said: "an answer to a proposal", chip: "awaited", when: "since 2026-12-04", text: `Title: ${TITLE}`, opens: "conversation", at: "room", session: "", ...STAGED }],
-};
 /** What the room reads as it opens and as its views do: asked for as acts are, and none changes anything. */
 const READS = ["product_sessions", "product_agenda", "product_requirements", "product_board", "product_status"].map((name) => `/api/act/${name}`);
 /** What the room writes. The core refuses each of them to a viewer. */
@@ -35,15 +22,7 @@ async function asReader(page: Page) {
   const said: Frame[] = [];
   page.on("request", (r) => void (r.method() !== "GET" && r.url().includes("/api/") && written.push(new URL(r.url()).pathname)));
   await asViewer(page);
-  await page.route("**/api/act/product_agenda", (route) => route.fulfill({ json: { ok: true, message: "", data: AGENDA } }));
-  await page.routeWebSocket(/\/api\/product\/stream/, (ws) =>
-    ws.onMessage((data) => {
-      const frame = JSON.parse(String(data)) as Frame;
-      if (frame.kind !== "subscribe") return void said.push(frame);
-      ws.send(JSON.stringify({ kind: "subscribed", private: false, room: true, session: "" }));
-      ws.send(JSON.stringify({ kind: "history", turns: TURNS, staged: STAGED, earlier: "" }));
-    }),
-  );
+  await aRoomToRead(page, (frame) => void said.push(frame));
   return { writes: () => written.filter((path) => !READS.includes(path)), said };
 }
 
@@ -85,7 +64,7 @@ for (const width of [360, 768, 1440]) {
     // The thread is read, with the proposal that waits in it, and nobody's yes is asked for.
     await expect(page.getByRole("log").getByText("Shall I write it down?")).toBeVisible();
     const waiting = page.getByRole("group", { name: "Waiting for an answer" });
-    await expect(waiting).toContainText(TITLE);
+    await expect(waiting).toContainText(WAITS.title);
     await expect(waiting.getByRole("button")).toHaveCount(0);
     await takesNothing(page, why);
 
@@ -114,7 +93,7 @@ for (const width of [360, 768, 1440]) {
     };
     const forYou = await productView(page, "For you");
     await expect(forYou.getByRole("group", { name: "Waiting for an answer" })).toBeVisible();
-    for (const name of Object.values(LABELS)) await expect(forYou.getByRole("button", { name })).toHaveCount(0);
+    for (const name of [WAITS.approve, WAITS.reject]) await expect(forYou.getByRole("button", { name })).toHaveCount(0);
     await back();
 
     const requirements = await productView(page, "Requirements");

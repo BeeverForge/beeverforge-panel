@@ -61,6 +61,20 @@ them from `/api/v1/vocabulary` when it opens and keeps no copy, so against a cor
 serve that route it says the server needs upgrading and draws nothing else. A deployment sets the name with `BEEVERFORGE_PLATFORM_NAME`. `scripts/server-words.test.ts` fails when `src/` spells two
 keys of one of the core's lists together, a published sentence, or the default name.
 
+## What a person may do
+
+A control that changes something is offered only to whoever the server says may do it (`/api/v1/may`, read
+through `src/api/useMay.ts`). Two guards hold that for the next control too:
+
+- `scripts/may-guard.ts`, in the source, follows every write outwards along every way to it, a key as well as
+  a button, and fails for a way that does not ask `useMay` about the action the write runs.
+- `e2e/stage/read-only.spec.ts`, in the browser, opens every page of the router as the stage's `viewer`, uses
+  every control there, and fails when anything but a read leaves the browser. What only reads is the
+  server's to say (`reads: true`), never the method's.
+
+What each leaves out is named in it with the reason, and a name no longer needed fails it: `STAND_INS` and
+`OWN_ANSWERS` in the first, `VIEW_ONLY` in the second.
+
 ## Names the core refuses
 
 The core's guards that read `panel.html` refuse names in it: a vendor in a heading, a chat vendor

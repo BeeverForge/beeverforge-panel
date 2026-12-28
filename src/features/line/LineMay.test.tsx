@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // BeeverForge/beeverforge-panel#332. A line's page offers pickup and a scan to who may, each by its own row
-// of the server's answer. The page, the line's layout, the queries, the hook and the requests are the real
-// ones; the server is a stand-in at the browser's own door. The run's log and the tech lead are other tests'.
+// of the server's answer, and asks for the board's columns by theirs (#340). The page, the line's layout, the
+// queries, the hook and the requests are the real ones; the server is a stand-in at the browser's own door. The
+// run's log and the tech lead are other tests'.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -26,8 +27,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 async function answer(address: string, init?: RequestInit): Promise<Response> {
   const path = new URL(address, "http://panel.invalid").pathname;
-  // The line's column map is read by a row of the catalogue, and changes nothing.
-  if (init?.method === "POST" && !path.endsWith("/project_board_columns")) sent.push(path);
+  if (init?.method === "POST") sent.push(path);
   if (init?.method === "POST" && server.refuses && sent.includes(path)) return json({ detail: server.refuses }, 403);
   if (init?.method === "POST") return json({ ok: true, message: "" });
   if (path === "/api/v1/whoami") return json({ id: "ana", scopes: null, roles: [], projects: null });
@@ -133,6 +133,42 @@ it("says to who may not turn pickup whether it is on, and why they may not", asy
   await settled();
   expect(at.getAttribute("aria-checked")).toBe("false");
   expect(sent).toEqual([]);
+});
+
+// BeeverForge/beeverforge-panel#340. The core refuses this row to who may only read, and does not mark it as one
+// that only reads: the page sent it for them all the same, as it opened.
+describe("the board's columns", () => {
+  const COLUMNS = "/api/act/project_board_columns";
+  const strip = () => screen.findByRole("region", { name: "Board columns" });
+
+  it("are asked for by who may, once the server has said so", async () => {
+    let answered = () => {};
+    Object.assign(server, { actions: { project_board_columns: YES }, held: new Promise<void>((done) => (answered = done)) });
+    open();
+    await strip();
+    await settled();
+    expect(sent).toEqual([]);
+    answered();
+    await waitFor(() => expect(sent).toEqual([COLUMNS]));
+  });
+
+  it.each([
+    ["in the server's words", { ...NO, why: "ask an operator" }, "ask an operator"],
+    ["in the panel's where it gave none", { allowed: false }, "The server does not let you read this board's columns."],
+  ])("are not asked for by who may not, who is told why, %s", async (_how, no, said) => {
+    server.actions = { enable: YES, scan: YES, project_board_columns: no };
+    open();
+    await waitFor(async () => expect((await strip()).textContent).toContain(said));
+    await settled();
+    expect(sent).toEqual([]);
+  });
+
+  it("are not asked for on a guess", async () => {
+    server.actions = "fails";
+    open();
+    await waitFor(async () => expect((await strip()).textContent).toContain("The board's columns are not asked for until what you may do is read again."));
+    expect(sent).toEqual([]);
+  });
 });
 
 describe("before there is an answer, and without one", () => {

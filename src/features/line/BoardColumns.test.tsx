@@ -13,6 +13,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Refusal, Unreachable } from "../../api/http";
 import { WordsContext } from "../../api/words";
+import { mayDoAll } from "../../testing/may";
 import { WORDS } from "../../testing/words";
 import { LinePage } from "./LinePage";
 
@@ -64,7 +65,7 @@ function open() {
   const root = createRootRoute({ component: Outlet });
   const line = createRoute({ getParentRoute: () => root, path: "/p/$project", component: LinePage });
   const router = createRouter({ routeTree: root.addChildren([line]), history: createMemoryHistory({ initialEntries: ["/p/acme"] }) });
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   render(
     <QueryClientProvider client={client}>
       <WordsContext.Provider value={WORDS}>

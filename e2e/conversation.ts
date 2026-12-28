@@ -187,6 +187,36 @@ export function aProposal() {
   };
 }
 
+const LABELS = { approve: "Confirm and record", reject: "Do not record" };
+/** What waits in the room of `aRoomToRead`: the proposal's title, and the names of its two buttons. */
+export const WAITS = { title: "Export the reconciled lines", ...LABELS };
+
+/** The product's room, TOLD BY THE TEST IN THE CORE'S PLACE: a socket cannot be passed on to the viewers' core
+ *  (`e2e/viewer.ts`), and what is said on this one reaches no core. Two lines and a proposal that waits, in the
+ *  core's shapes (`api/product_chat.py`), and the agenda that lists it. `said` is handed whatever the page sends
+ *  but the frame that asks for the conversation. Set after a viewer is signed in. */
+export async function aRoomToRead(page: Page, said: (frame: Frame) => void) {
+  const STAGED = { token: "e2e|viewer", ...LABELS, proposal: { title: WAITS.title } };
+  const turns = [
+    { id: "v1", role: "person", actor: "Ana", text: "Finance needs the week as a file.", ts: "2026-12-04T10:00:00Z", mine: false },
+    { id: "v2", role: "agent", actor: "", text: "Shall I write it down?", ts: "2026-12-04T10:00:05Z", mine: false, in_reply_to: "v1" },
+  ];
+  const agenda = {
+    about: "What waits between you and the product role, and since when.",
+    empty: "Nothing waits on you or on the role.",
+    items: [{ kind: "proposal", subject: STAGED.token, direction: "awaited", said: "an answer to a proposal", chip: "awaited", when: "since 2026-12-04", text: `Title: ${WAITS.title}`, opens: "conversation", at: "room", session: "", ...STAGED }],
+  };
+  await page.route("**/api/act/product_agenda", (route) => route.fulfill({ json: { ok: true, message: "", data: agenda } }));
+  await page.routeWebSocket(/\/api\/product\/stream/, (ws) =>
+    ws.onMessage((data) => {
+      const frame = JSON.parse(String(data)) as Frame;
+      if (frame.kind !== "subscribe") return said(frame);
+      ws.send(JSON.stringify({ kind: "subscribed", private: false, room: true, session: "" }));
+      ws.send(JSON.stringify({ kind: "history", turns, staged: STAGED, earlier: "" }));
+    }),
+  );
+}
+
 /** A conversation of its own, so no other test's lines or proposals are in it. */
 export async function newConversation(page: Page, product: string) {
   await page.goto(`/p/${product}/product`);

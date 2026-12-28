@@ -193,7 +193,7 @@ export const q = {
   boardColumns: (project: string) =>
     queryOptions({
       queryKey: keys.boardColumns(project),
-      queryFn: () => act("project_board_columns", { project }, { reads: true }),
+      queryFn: () => act("project_board_columns", { project }),
       staleTime: 60_000,
     }),
   board: (project: string, card?: string, pr?: string, done?: number) =>

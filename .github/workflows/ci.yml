@@ -160,6 +160,7 @@ jobs:
               e2e/stage/decision.spec.ts
               e2e/stage/hold.spec.ts
               e2e/stage/pause.spec.ts
+              e2e/stage/read-only.spec.ts
               e2e/stage/reads.spec.ts
               e2e/stage/shell.spec.ts
               e2e/stage/tech-lead-door.spec.ts

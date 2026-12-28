@@ -58,6 +58,12 @@ ask it instead of the first. It keeps its records in a file of its own, so the r
 conversations of the first are not in it. A spec that answers a read itself on such a page passes the
 others on with `route.fallback()`: `route.continue()` would ask the first core, as an administrator.
 
+**`vera` walks every page.** `read-only.spec.ts` opens each page of the router as that person, uses every control on
+it and in what it opens, and fails when anything but a read leaves the browser: a control that changes
+something was offered to a person who may only read. It names the page, the control and the request, refuses
+the request itself, so the stage is left as it was, and ends the session (`signOut(page)`). A new page
+goes in its `pages`. `scripts/may-guard.ts` holds the same rule in the source, where no page has to be drawn.
+
 `operatorRole("take")` takes `otto`'s role away while the page is open, and `operatorRole("give")` gives
 it back, which a spec does whatever its verdict. No verb of the core gives `operator` on a project: it is
 a line of the registry's `roles:`, so `stage.bash role` writes it with the core's own registry.
