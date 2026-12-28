@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Refusal } from "../../api/http";
 import { q } from "../../api/queries";
 import type { BoardColumns as BoardRead } from "../../api/types";
+import { useMay } from "../../api/useMay";
 import { useWords } from "../../api/words";
 import { retryRead } from "../../app/queryClient";
 import { Note, Skeleton } from "../../ui/Button";
@@ -20,8 +21,12 @@ const isOutcome = (error: unknown) => error instanceof Refusal && (error.body as
 
 export function BoardColumns({ project }: { project: string }) {
   const words = useWords();
+  // The core gives this row to an operator and does not mark it as one that only reads, so it is asked about as a
+  // change is (#340): whoever may not run it is told why, and nothing is sent for them.
+  const may = useMay(project, "project_board_columns");
   const read = useQuery({
     ...q.boardColumns(project),
+    enabled: may.state === "allowed",
     // A board the row could not read is its own 503 (`UNAVAILABLE`), the server's verdict: said at
     // once. A gateway's 503 is asked again, as every read's is (#62).
     retry: (count, error) => !isOutcome(error) && retryRead(count, error),
@@ -32,7 +37,12 @@ export function BoardColumns({ project }: { project: string }) {
       <h2 id="columns-title" className={s.panelTitle}>
         Board columns
       </h2>
-      {read.isPending ? (
+      {may.state === "refused" ? (
+        <Note>{may.why ?? "The server does not let you read this board's columns."}</Note>
+      ) : may.state === "failed" ? (
+        // The page says once what failed, with the way to ask again (`MayUnread`).
+        <Note>The board&apos;s columns are not asked for until what you may do is read again.</Note>
+      ) : read.isPending ? (
         <Skeleton w="100%" h={90} />
       ) : read.isError ? (
         <Note tone="alarm">
