@@ -5,6 +5,8 @@ import { Refusal } from "../api/http";
 import { q } from "../api/queries";
 import { WordsContext } from "../api/words";
 import { Button } from "../ui/Button";
+import { useServedLanguage } from "./language";
+import { useServedTheme } from "./theme";
 import s from "./gate.module.css";
 
 const statusOf = (error: unknown) => (error instanceof Refusal ? error.status : 0);
@@ -19,6 +21,11 @@ export function WordsGate({ children }: { children: ReactNode }) {
       return query.state.status === "error" && (status === 0 || status >= 500) ? 5000 : false;
     },
   });
+  // Taken as soon as it is answered, which may be before the words are. Never asked from here: the panel's start
+  // asks it, and each page (`enabled`).
+  const me = useQuery({ ...q.whoami(), enabled: false }).data;
+  useServedTheme(me !== undefined, me?.theme);
+  useServedLanguage(me?.language);
   const brand = read.data?.brand;
   // Before the page's own title (`usePageTitle`), which is set in an effect and puts the page first.
   useLayoutEffect(() => {
