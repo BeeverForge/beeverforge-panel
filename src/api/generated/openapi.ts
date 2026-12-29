@@ -2066,6 +2066,10 @@ export interface paths {
          *
          *     `scopes: null` means unscoped — every actor that predates #98, and the answer for an ordinary
          *     panel token. It is not the same as `[]`, and a front end must not read it as "no areas".
+         *
+         *     How this deployment presents itself - what it does not offer, its name, the way back, what
+         *     signing out ends, the theme and the language this person chose - is there only where it is
+         *     known. It decides nothing (`beeverforge/presentation.py`).
          */
         get: operations["whoami_api_v1_whoami_get"];
         put?: never;
@@ -2096,6 +2100,10 @@ export interface paths {
          *
          *     `scopes: null` means unscoped — every actor that predates #98, and the answer for an ordinary
          *     panel token. It is not the same as `[]`, and a front end must not read it as "no areas".
+         *
+         *     How this deployment presents itself - what it does not offer, its name, the way back, what
+         *     signing out ends, the theme and the language this person chose - is there only where it is
+         *     known. It decides nothing (`beeverforge/presentation.py`).
          */
         get: operations["whoami_api_whoami_get"];
         put?: never;
@@ -3518,12 +3526,22 @@ export interface components {
         /**
          * JobDetailRead
          * @description `/api/jobs/{project}/{issue}/detail` — one job's briefing, or `connected: false` and why.
+         *
+         *     `failure` is the whole text a job that failed past its retries failed with, held or ended, with
+         *     every credential in it shown as `[credential withheld]`; the note and `why` quote its beginning.
+         *     `null` where the job has none: its note is then all there is. At most 6,000 characters are kept,
+         *     the end of a longer text, cut between two lines or two words: `failure_cut` is then `true`, and
+         *     `failure` begins with `…`. Both are absent when the job did not answer (`unread`).
          */
         JobDetailRead: {
             /** Connected */
             connected?: boolean | null;
             /** Error */
             error?: string | null;
+            /** Failure */
+            failure?: string | null;
+            /** Failure Cut */
+            failure_cut?: boolean | null;
         } & {
             [key: string]: unknown;
         };
@@ -3785,6 +3803,18 @@ export interface components {
             detail?: string | null;
             /** Code */
             code?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * NotOfferedWord
+         * @description One feature a deployment may say it does not offer, and what goes away with it.
+         */
+        NotOfferedWord: {
+            /** Key */
+            key?: string | null;
+            /** Meaning */
+            meaning?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -5058,6 +5088,7 @@ export interface components {
          *     that need a person, and `stream_ended` the name of the event a stream ends with.
          *     `requirement_statuses` says, for each status of a requirement in the order a list is read, what
          *     it means, what it allows in words and the acts it allows by their catalogue names.
+         *     `not_offered` is every feature `/api/v1/whoami` may list under that name.
          */
         VocabularyRead: {
             /** Brand */
@@ -5083,6 +5114,8 @@ export interface components {
             stream_ended?: string | null;
             /** Requirement Statuses */
             requirement_statuses?: components["schemas"]["RequirementStatusWord"][] | null;
+            /** Not Offered */
+            not_offered?: components["schemas"]["NotOfferedWord"][] | null;
         } & {
             [key: string]: unknown;
         };
@@ -5113,6 +5146,15 @@ export interface components {
          * WhoamiRead
          * @description `/api/whoami`. `scopes: None` is unscoped — not `[]`, which is no area at all.
          *     `projects: None` is unconfined — not `[]`, which reaches no project.
+         *
+         *     The fields after `logout` say how the deployment presents itself, and each is LEFT OUT where
+         *     nobody said it, never null. They decide nothing: what a caller may do is `roles` and
+         *     `/api/v1/may`. `not_offered` lists the features not to draw, keys of the vocabulary's list of
+         *     the same name; `shell_remedy`, there when that list has it, is the sentence to draw in place of
+         *     a command. `deployment_name` is the deployment's name (`display` is the person's), `return_to`
+         *     the absolute http(s) address the panel was opened from. `logout_ends` is what `logout` ends,
+         *     `this_session` or `everywhere`. `theme` (`system`, `light`, `dark`) and `language` (a BCP 47
+         *     tag) are what this person chose where they sign in.
          */
         WhoamiRead: {
             /** Id */
@@ -5129,6 +5171,20 @@ export interface components {
             projects?: string[] | null;
             /** Logout */
             logout?: string | null;
+            /** Not Offered */
+            not_offered?: string[] | null;
+            /** Shell Remedy */
+            shell_remedy?: string | null;
+            /** Deployment Name */
+            deployment_name?: string | null;
+            /** Return To */
+            return_to?: string | null;
+            /** Logout Ends */
+            logout_ends?: string | null;
+            /** Theme */
+            theme?: string | null;
+            /** Language */
+            language?: string | null;
         } & {
             [key: string]: unknown;
         };
