@@ -7,7 +7,7 @@ import { MayUnread } from "../../app/MayUnread";
 import { useMessages, useProjects } from "../../live/useLiveQueries";
 import { Button, Skeleton } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
-import { useMayAnswer } from "./techLeadMay";
+import { COUNTED_CARDS, useMayAnswer } from "./techLeadMay";
 import { Waiting } from "./Waiting";
 
 // The conversation, with its markdown, is loaded the first time somebody opens it: most visits to
@@ -31,7 +31,7 @@ export function TechLeadDoor({ project }: { project: string }) {
 /** Drawn, and so read for, only where the tech lead is this credential's to read. */
 function Door({ project }: { project: string }) {
   const read = useMessages(project);
-  const mayAnswer = useMayAnswer(project);
+  const mayAnswer = useMayAnswer(project, read.data?.pending ?? [], COUNTED_CARDS);
   const [open, setOpen] = useState(false);
   return (
     <>

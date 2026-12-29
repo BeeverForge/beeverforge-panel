@@ -89,18 +89,44 @@ export const useMay = (project: string | undefined, action: string, { card = "" 
  *  it answers of a card of `cards`, "" for a row that names none. One read of the project, and one of each card
  *  only where the answer depends on it. */
 export function useMayOfCards(project: string | undefined, action: string, cards: string[]): (card: string) => May {
+  const may = useAnswers(
+    project,
+    cards.map((card) => ({ action, card })),
+  );
+  return (card) => may({ action, card });
+}
+
+/** `useMay` of each of `all`, things that name an action of their own and the card it is on, as the tech lead's
+ *  questions do (#334). A card the server has no answer of (`q.mayOfNamed`) leaves the action's own to stand, as
+ *  for one that names no card: nobody loses what they may do because of a card that is gone, and what they press
+ *  the core still decides. `atMost` cards are asked about, and what is on another is "unknown". */
+export function useMayOfEach<T>(project: string, action: (one: T) => string, card: (one: T) => string, all: T[], atMost = Infinity): (one: T) => May {
+  const on = (one: T) => ({ action: action(one), card: card(one) });
+  const may = useAnswers(project, all.map(on), { named: true, atMost });
+  return (one) => may(on(one));
+}
+
+interface Asked {
+  action: string;
+  card: string;
+}
+
+/** What both of them ask: the project once, and each card that an action of `all` depends on, which with `named`
+ *  may be one the server has no answer of. */
+function useAnswers(project: string | undefined, all: Asked[], { named = false, atMost = Infinity } = {}): (one: Asked) => May {
   const { who, reads, served, failed, before } = useGround();
   const answer = useQuery({ ...q.may({ project, who }), enabled: served });
-  const perCard = answer.data?.actions?.[action]?.per_card === true;
-  const asked = [...new Set(cards)].filter(Boolean);
-  const onCards = useQueries({ queries: asked.map((card) => ({ ...q.may({ project, card, who }), enabled: served && perCard && reads.includes("may_card") })) });
-  return (card) => {
+  const depends = ({ action, card }: Asked) => Boolean(card) && answer.data?.actions?.[action]?.per_card === true;
+  const cards = [...new Set(all.filter(depends).map(({ card }) => card))].slice(0, atMost);
+  const enabled = served && reads.includes("may_card");
+  const onCards = useQueries({ queries: cards.map((card) => (named ? { ...q.mayOfNamed({ project, card, who }), enabled } : { ...q.may({ project, card, who }), enabled })) });
+  return (one) => {
     if (before) return before;
     if (!answer.data) return nothingStands(answer) ? failed : { state: "unknown" };
-    if (!card || !perCard) return decided(answer.data, action);
-    const onCard = onCards[asked.indexOf(card)];
-    if (!onCard?.data) return onCard && nothingStands(onCard) ? failed : { state: "unknown" };
-    return decided(onCard.data, action);
+    const onCard = depends(one) ? onCards[cards.indexOf(one.card)] : null;
+    if (onCard?.data) return decided(onCard.data, one.action);
+    if (onCard === null || onCard?.data === null) return decided(answer.data, one.action);
+    return onCard && nothingStands(onCard) ? failed : { state: "unknown" };
   };
 }
 

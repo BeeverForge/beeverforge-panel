@@ -75,6 +75,11 @@ through `src/api/useMay.ts`). Two guards hold that for the next control too:
 What each leaves out is named in it with the reason, and a name no longer needed fails it: `STAND_INS` and
 `OWN_ANSWERS` in the first, `VIEW_ONLY` in the second.
 
+A core up to `v0.4.2` leaves three things out of that answer. The panel knows each by what the core answers and
+never by its version, does there what it did before, and says it in one place for each: a new line in
+`src/features/floor/lineOffer.ts`, the room of a credential for the product area alone in `src/api/roomMay.ts`,
+and the row a question of the tech lead's runs in `src/features/line/techLeadMay.ts`.
+
 ## Names the core refuses
 
 The core's guards read `panel.html` while it had that page, and refused names in it: a vendor in a

@@ -469,6 +469,10 @@ export interface PendingQuestion {
   token?: N<string>;
   text?: N<string>;
   ts?: N<string>;
+  /** The row of the catalogue its answer runs, and the card that row's answer depends on, "" where it depends on
+   *  none or on several (#334). Absent on a core up to 0.4.2. */
+  action?: Schemas["PendingQuestion"]["action"];
+  issue?: Schemas["PendingQuestion"]["issue"];
   options?: N<{ key?: N<string>; label?: N<string>; consequence?: N<string> }[]>;
 }
 

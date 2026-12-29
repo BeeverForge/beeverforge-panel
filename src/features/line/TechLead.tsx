@@ -40,7 +40,7 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
   // What this person may do here, each by the action it runs (#334). Whoever may do none of it reads the thread.
   const mayAsk = useMay(project, "ask");
   const asks = mayAsk.state === "allowed";
-  const mayAnswer = useMayAnswer(project);
+  const mayAnswer = useMayAnswer(project, msgs.data?.pending ?? []);
   const [q, setQ] = useState("");
   const refresh = () => void client.invalidateQueries({ queryKey: keys.messages(project) });
   // What this page asked, and what it was answered, until the server's conversation holds them: an

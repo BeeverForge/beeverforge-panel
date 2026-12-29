@@ -1,11 +1,12 @@
 // BeeverForge/beeverforge-panel#334. The tech lead, for a person who may only read. The core lets them ask
-// it (`ask` is a row of the least role there is), and so answer a question it takes by `ask`; it lets them
-// approve nothing the tech lead proposes. Nobody on the stage is refused `ask`, so that one answer is the
-// test's, over what the core said of everything else: the thread is still read, and the box says why it
-// takes nothing.
+// it (`ask` is a row of the least role there is), and so answer a question that says its answer runs `ask`; it
+// lets them answer no question that stages a proposal, and approve nothing the tech lead proposes. Nobody on the
+// stage is refused `ask`, so that one answer is the test's, over what the core said of everything else: the
+// thread is still read, and the box says why it takes nothing.
 //
 // THE CONVERSATION IS THE FIRST CORE'S. The one that knows this person keeps its records in a file of its
-// own (`start_the_viewers_core` in scripts/stage.bash), so the thread it would answer is empty.
+// own (`start_the_viewers_core` in scripts/stage.bash), so the thread it would answer is empty. The questions
+// that stage a proposal are the test's, in the core's shape: what this person may do with them is that core's word.
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { seriousViolations } from "../a11y";
 import { asViewer } from "../viewer";
@@ -20,8 +21,15 @@ type Rows = Record<string, { allowed: boolean; why?: string }>;
 interface Question {
   token: string;
   text: string;
+  action: string;
+  issue: string;
   options: { key: string; label: string }[];
 }
+const YES_NO = [{ key: "approve", label: "Record it" }, { key: "reject", label: "Leave it" }];
+const STAGED: Question[] = [
+  { token: "panel:ana|e2e1", text: "Record a requirement for the scales?", action: "product_propose", issue: "", options: YES_NO },
+  { token: "panel:ana|e2e2", text: "Accept what changed on #1?", action: "product_accept_change", issue: "1", options: YES_NO },
+];
 const waiting = async (request: APIRequestContext) => ((await (await request.get(`/api/v1/messages/${LINE}`)).json()) as { pending: Question[] }).pending;
 let asked: Question;
 
@@ -31,6 +39,7 @@ test.beforeAll(async ({ request }) => {
   await act(request, "ask", { project: LINE, question: `What of #1?\n${outcomeLine("suggests")}` });
   asked = (await waiting(request)).find((q) => q.text.includes(TOLD))!;
   expect(asked, "the core asked the operators nothing").toBeTruthy();
+  expect([asked.action, asked.issue], "the question does not say what its answer runs").toEqual(["ask", ""]);
 });
 test.afterAll(async ({ request }) => {
   await request.post(`/api/messages/${LINE}/answer`, { data: { token: asked.token, answer: "reject" } });
@@ -51,7 +60,11 @@ for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await asViewer(page);
     // By a request of its own, which carries nobody's session: the first core knows nobody.
-    await page.route(`**/api/v1/messages/${LINE}`, async (route) => route.fulfill({ response: await request.get(`/api/v1/messages/${LINE}`) }));
+    await page.route(`**/api/v1/messages/${LINE}`, async (route) => {
+      const response = await request.get(`/api/v1/messages/${LINE}`);
+      const read = (await response.json()) as { pending: Question[] };
+      await route.fulfill({ response, json: { ...read, pending: [...read.pending, ...STAGED] } });
+    });
     const sent: string[] = [];
     page.on("request", (r) => void (r.method() === "POST" && sent.push(new URL(r.url()).pathname)));
 
@@ -63,10 +76,16 @@ for (const width of [360, 768, 1440]) {
     await expect(question(page).getByRole("button")).toHaveText(asked.options.map((o) => `${o.key} · ${o.label}`));
     await expect(proposal(page)).toBeVisible();
     await expect(doIt(page)).toHaveCount(0);
+    for (const { text, action } of STAGED) {
+      expect(said.actions[action]?.allowed, action).toBe(false);
+      const staged = page.getByRole("list", { name: "The tech lead's conversation" }).getByRole("listitem").filter({ hasText: text });
+      await expect(staged).toBeVisible();
+      await expect(staged.getByRole("button")).toHaveCount(0);
+    }
     await readable(page);
 
-    // Their number is on the door of the line's other pages: a plain question is answered by who may ask.
-    const n = (await waiting(request)).filter((q) => !q.token.includes("|")).length;
+    // Their number is on the door of the line's other pages: of those that wait, the ones `ask` answers.
+    const n = (await waiting(request)).filter((q) => q.action === "ask").length;
     await page.goto(`/p/${LINE}/board`);
     await expect(page.getByRole("main").getByRole("button", { name: `Tech lead ${n === 1 ? "1 question waits" : `${n} questions wait`} on you`, exact: true })).toBeVisible();
 
