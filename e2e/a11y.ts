@@ -1,10 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
-async function measure(page: Page) {
+async function measure(page: Page, all = false) {
   const result = await new AxeBuilder({ page }).analyze();
   return result.violations
-    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .filter((v) => all || v.impact === "serious" || v.impact === "critical")
     .map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} (${(n.failureSummary ?? "").split("\n").slice(1, 2).join("").trim()})`).join(" | ")}`);
 }
 
@@ -13,12 +13,18 @@ async function measure(page: Page) {
  *  it, and a colour measured halfway through the fade is not the colour on screen a moment later:
  *  a finding is therefore measured again once the animation has settled, and only one that is
  *  still there counts. */
-export async function seriousViolations(page: Page) {
+export const seriousViolations = (page: Page) => settled(page, false);
+
+/** Every violation, whatever its weight, and axe's best practices with them: one `main`, no content outside
+ *  a landmark, headings in order (#318). */
+export const violations = (page: Page) => settled(page, true);
+
+async function settled(page: Page, all: boolean) {
   await settle(page);
-  const first = await measure(page);
+  const first = await measure(page, all);
   if (!first.length) return first;
   await page.waitForTimeout(900);
-  return measure(page);
+  return measure(page, all);
 }
 
 /** Waits until nothing on the page is moving: every animation and transition that ends has ended.

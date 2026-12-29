@@ -7,7 +7,7 @@ import "@fontsource-variable/archivo/wdth.css";
 import "./styles/base.css";
 import "./styles/tokens.css";
 import { queryClient } from "./app/queryClient";
-import { q } from "./api/queries";
+import { firstReads } from "./app/firstReads";
 import { router } from "./app/router";
 import { LiveProvider } from "./live/LiveProvider";
 import { adoptStoredToken, ensureVisitor } from "./api/http";
@@ -18,8 +18,8 @@ import { adoptPageNonce } from "./app/nonce";
 adoptStoredToken();
 ensureVisitor();
 const nonce = adoptPageNonce();
-// Who this is decides what the page asks (#247), so it is asked beside the words, not after them.
-void queryClient.prefetchQuery(q.whoami());
+// Beside the words, not after them.
+void firstReads(queryClient);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

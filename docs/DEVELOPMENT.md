@@ -122,7 +122,22 @@ names its specs in `ci.yml`, and a new spec is added to one of them: a unit test
 part names. To run one spec here, `node scripts/ci-stage.mjs e2e/stage/<name>.spec.ts` (Linux, or WSL).
 The required `check` passes only if `platform`, `image` and `stage` all succeed, in every part. The
 initial JavaScript budget includes the entry and all its static imports, separately gzipped: 165 KiB
-maximum (147.5 KiB at `bbe5b20`).
+maximum (162.9 KiB on 29 December 2026).
+
+`e2e/stage/product-speed.spec.ts` holds the product room's speed budgets
+([#225](https://github.com/BeeverForge/beeverforge-panel/issues/225)): a first visit usable in under 2
+seconds, a return in under 1, an action answered in under 100 ms, and a sent message on screen in the same
+task as the key press. `e2e/stopwatch.ts` says what each is timed from and to, and on what network; each
+figure is the middle of five runs, and is in the log of a green run too.
+
+**In Firefox and WebKit** the product room's walk runs only when somebody starts it, in `by-hand.yml`: from
+Actions, or by pushing a branch to `by-hand/<name>`. It holds no merge. WebKit is Safari's engine, not Safari.
+
+**With NVDA** the same workflow has the product room said on a Windows runner (`nvda/product-room.mjs`): a sent
+message, the role at work, an answer as it lands and not while it is written, a proposal's button, a question
+opened in place, a connection that drops. What was said is in the run's artifact `by-hand-nvda`, to be read by a
+person. `node nvda/product-room.mjs --rehearse` runs the same steps on any machine after a build, with nothing
+listening.
 
 ```bash
 npm run typecheck && npm run lint

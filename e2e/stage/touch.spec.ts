@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { productView } from "../conversation";
 import { expect } from "../test";
 import { test } from "./stage";
 
@@ -118,6 +119,60 @@ test.describe("under a finger, on a phone", () => {
     expect(await strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
   });
 });
+
+// BeeverForge/beeverforge-panel#318. A tablet holds the conversation and a view side by side, whichever way it
+// is held, and the edge between them is moved by a finger too.
+for (const [width, height] of [[820, 1180], [1180, 820]] as const) {
+  test.describe(`under a finger, on a tablet ${width}px wide`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+
+    test("the product's views are pressed, their edge is moved and a requirement is dropped", async ({ page }) => {
+      await page.route(
+        (url) => url.pathname === "/api/v1/may",
+        async (route) => {
+          const response = await route.fetch();
+          const said = (await response.json()) as { actions?: object };
+          await route.fulfill({ response, json: { ...said, actions: { ...said.actions, product_drop: { allowed: true } } } });
+        },
+      );
+      await page.goto("/p/harbour-ledger/product");
+      const pressed = "button:visible, a[href]:visible, summary:visible";
+      for (const name of ["For you", "Cards", "Documents", "System", "Requirements"] as const) {
+        const view = await productView(page, name);
+        if (name === "Cards") await expect(view.getByRole("button", { name: "Read the cards again" })).toBeVisible();
+        if (name === "Requirements") await expect(view.locator("li[data-status]").first()).toBeVisible();
+        expect(await missed(view.locator(pressed), 32), name).toEqual([]);
+        expect(await missed(page.getByRole("main").locator(pressed), 24), `${name}, and the conversation beside it`).toEqual([]);
+      }
+
+      const edge = page.getByRole("separator", { name: "Resize the panel" });
+      const line = await box(edge);
+      const x = line.x + line.width / 2;
+      const y = line.y + 300;
+      const held = await page.evaluate(([x, y]) => [-11, 11].map((by) => document.elementFromPoint(x! + by, y!)?.getAttribute("role")), [x, y]);
+      expect(held, "a finger 24px wide is on the edge").toEqual(["separator", "separator"]);
+      // A finger's drag, by the browser's own input. It rests before it lifts: the browser takes the first tap
+      // after a flick for the end of the flick, on any page.
+      const was = Number(await edge.getAttribute("aria-valuenow"));
+      const finger = await page.context().newCDPSession(page);
+      const touch = (type: string, at?: number) => finger.send("Input.dispatchTouchEvent", { type: type as "touchMove", touchPoints: at === undefined ? [] : [{ x: at, y }] });
+      await touch("touchStart", x);
+      for (const by of [10, 20, 30, 40, 40, 40]) {
+        await touch("touchMove", x + by);
+        await page.waitForTimeout(40);
+      }
+      await touch("touchEnd");
+      await expect(edge).toHaveAttribute("aria-valuenow", String(was - 40));
+
+      const row = page.getByRole("complementary", { name: "Requirements", exact: true }).getByRole("listitem").filter({ hasText: "read from the code" });
+      await row.getByRole("button", { name: "Drop", exact: true }).tap();
+      const question = row.getByRole("group", { name: /^Drop requirement \d+\?$/ });
+      await expect(question).toBeInViewport({ ratio: 1 });
+      expect(await missed(question.getByRole("button"), 44)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "the page scrolls sideways").toBeLessThanOrEqual(0);
+    });
+  });
+}
 
 test.describe("on the narrowest phone", () => {
   test.use({ ...PHONE, viewport: { width: 320, height: 800 } });

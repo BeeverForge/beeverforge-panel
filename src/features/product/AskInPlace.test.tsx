@@ -73,6 +73,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("a question asked in place", () => {
+  // Asked on a row low in the list, it had its buttons under the edge (#318).
+  it("comes into view whole as it opens", async () => {
+    const brought: Element[] = [];
+    Element.prototype.scrollIntoView = function () {
+      brought.push(this);
+    };
+    const { question, press } = await rowOf("Export");
+    press("Drop");
+    expect(brought).toEqual([question()]);
+  });
+
   it("says what follows, sends nothing until it is answered, and leaves the focus on the row", async () => {
     const { button, question, press } = await rowOf("Export");
     press("Accept");

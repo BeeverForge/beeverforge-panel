@@ -22,9 +22,12 @@ export async function productStream(page: Page) {
     /** How many connections the page opened, and on which one the last history came. */
     connections: 0,
     historyOn: 0,
+    /** Nobody answers: a connection asked for is closed as it opens, as with no network. */
+    down: false,
     route: null as WebSocketRoute | null,
   };
   await page.routeWebSocket(/\/api\/product\/stream/, (ws) => {
+    if (s.down) return void ws.close();
     const connection = ++s.connections;
     s.urls.push(ws.url());
     const server = ws.connectToServer();

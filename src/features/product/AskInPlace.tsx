@@ -46,8 +46,12 @@ export function AskInPlace({
   // looks for a lost one: it takes the focus only once that button is off for good.
   useLayoutEffect(() => {
     if (busy || (opened.current && !focusLost())) return;
+    const opens = !opened.current;
     opened.current = true;
     form.current?.querySelector<HTMLElement>('input, button[type="submit"]')?.focus();
+    // The focus brings its field into view and no more: asked on a row low in the list, the question had its
+    // yes under the edge (#318).
+    if (opens) form.current?.scrollIntoView?.({ block: "nearest" });
   }, [busy]);
   const onKeyDown = (e: KeyboardEvent) => {
     // The key that asked, still held down, does not answer as well.
