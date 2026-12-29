@@ -1885,6 +1885,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/product/{project}/guidelines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Product Guidelines
+         * @description The project's OWN GUIDELINES: the documents its manifest names in `docs.guidelines`, in the
+         *     order it names them, each with its text, and the commit they were read at — the head of the
+         *     project's base branch, never a job's branch nor a working tree. What the executor and the
+         *     reviewer are held to, for a client that writes the project's cards.
+         *
+         *     A DOCUMENT THAT COULD NOT BE READ COSTS ITSELF: it is listed with `error`, and the others are
+         *     answered. A path that leads out of the repository is refused that way, and never read. One too
+         *     long to send is listed with its `size` and neither `text` nor `error`: a document is sent up to
+         *     64,000 characters, and the whole answer up to 800,000 bytes (`product/project_guidelines.py`).
+         *
+         *     UNKNOWN IS A 503, never an empty list nor an older answer: a repository that cannot be reached,
+         *     a base branch that is not there or cannot be told, a manifest that cannot be read. A project
+         *     that declares no guideline is answered an empty list.
+         */
+        get: operations["product_guidelines_api_v1_product__project__guidelines_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/product/{project}/search": {
         parameters: {
             query?: never;
@@ -3306,6 +3338,20 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * GuidelinesRead
+         * @description `/api/v1/product/{project}/guidelines` — `product.project_guidelines.read`: the project's own
+         *     guidelines at `revision`, the commit at the head of its base branch (`""` for a project that has
+         *     no code yet).
+         */
+        GuidelinesRead: {
+            /** Revision */
+            revision?: string | null;
+            /** Guidelines */
+            guidelines?: components["schemas"]["ProjectGuideline"][] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * HTTPRefusal
          * @description A refusal raised as an HTTPException: the route's or the action's own sentence.
          */
@@ -3517,6 +3563,26 @@ export interface components {
         } & {
             [key: string]: unknown;
         });
+        /**
+         * KnowledgeArmWord
+         * @description One arm the cost dashboard compares tickets by (`knowledge` of a task in `/api/v1/metrics`),
+         *     in words, and its `part` in the comparison. `treatment`: the agent had the map. `control`: it
+         *     ran without, and the control of a comparison is the first one of this list that has tickets.
+         *     `baseline`: the tickets with no arm on their record, whose `knowledge` is empty; they are
+         *     compared with nothing.
+         */
+        KnowledgeArmWord: {
+            /** Key */
+            key?: string | null;
+            /** Label */
+            label?: string | null;
+            /** What */
+            what?: string | null;
+            /** Part */
+            part?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * LoopsRead
          * @description `/api/loops/{project}` — everything the agents are still waiting on.
@@ -4004,6 +4070,23 @@ export interface components {
             searched?: number | null;
             /** Hits */
             hits?: components["schemas"]["ProductSearchHit"][] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ProjectGuideline
+         * @description One document `docs.guidelines` names. `size` is in characters. Not read: `error` says why.
+         *     Too long to send: `size` alone, with `text` and `error` both null.
+         */
+        ProjectGuideline: {
+            /** Path */
+            path?: string | null;
+            /** Size */
+            size?: number | null;
+            /** Text */
+            text?: string | null;
+            /** Error */
+            error?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -4991,6 +5074,8 @@ export interface components {
             deploys?: components["schemas"]["DeployWord"][] | null;
             /** Gate Answers */
             gate_answers?: components["schemas"]["GateAnswerWord"][] | null;
+            /** Knowledge Arms */
+            knowledge_arms?: components["schemas"]["KnowledgeArmWord"][] | null;
             /** Attention */
             attention?: string[] | null;
             merge_wait?: components["schemas"]["MergeWaitWords"] | null;
@@ -7701,6 +7786,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    product_guidelines_api_v1_product__project__guidelines_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuidelinesRead"];
+                };
+            };
+            /** @description no project of that name in this deployment — one with no product role is answered alike */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description which guidelines the project declares could not be read — unknown, not none */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
                 };
             };
         };
