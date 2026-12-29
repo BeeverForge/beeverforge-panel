@@ -28,19 +28,25 @@
     font-size: var(--t-12);
     color: inherit;
   }
-  .cut a {
+  .cut button {
+    padding: 0;
+    border: 0;
+    background: none;
     color: inherit;
+    font: inherit;
+    text-align: left;
     text-decoration: underline;
     text-underline-offset: 3px;
+    cursor: pointer;
   }
   .cut[data-plate="true"] {
     color: var(--plate-text);
   }
   @media (pointer: coarse) {
-    .cut a {
+    /* 44px, in room of its own: on a strip another button is right above it, and the answers are under it. */
+    .cut button {
       display: inline-block;
-      padding-block: 8px;
-      margin-block: -8px;
+      padding-block: 14px;
     }
   }
 }

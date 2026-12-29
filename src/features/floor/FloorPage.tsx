@@ -8,6 +8,7 @@ import { NeedsYou } from "./NeedsYou";
 import { Shipped } from "./Shipped";
 import { RegisterProject } from "./RegisterProject";
 import { NEW_LINE, useLineOffer } from "./lineOffer";
+import { OpensRuns } from "../line/OpensRuns";
 import { Button } from "../../ui/Button";
 import s from "./page.module.css";
 
@@ -43,24 +44,26 @@ export function FloorPage() {
   const [refused, setRefused] = useState(false);
   if (adding && !offered && offer !== "unknown" && !refused) setAdding(false);
   return (
-    <div className={s.grid}>
-      <div className={s.main}>
-        <JobsStale read={jobs} />
-        <Cabinet lines={lines} loading={loading || !settled} error={projectsError} />
-        {/* Read meanwhile, and shown where it will stay. */}
-        <div hidden={!settled}>
-          {offered && (
-            <div className={s.lineActions}>
-              <Button size="sm" tier="quiet" icon="plus" onClick={() => setAdding(true)}>
-                {NEW_LINE}
-              </Button>
-            </div>
-          )}
-          <Shipped />
+    <OpensRuns>
+      <div className={s.grid}>
+        <div className={s.main}>
+          <JobsStale read={jobs} />
+          <Cabinet lines={lines} loading={loading || !settled} error={projectsError} />
+          {/* Read meanwhile, and shown where it will stay. */}
+          <div hidden={!settled}>
+            {offered && (
+              <div className={s.lineActions}>
+                <Button size="sm" tier="quiet" icon="plus" onClick={() => setAdding(true)}>
+                  {NEW_LINE}
+                </Button>
+              </div>
+            )}
+            <Shipped />
+          </div>
         </div>
+        <NeedsYou items={inbox.data} jobs={jobs.jobs} error={inbox.error} loading={inbox.isPending} readAt={inbox.dataUpdatedAt} />
+        {adding && <RegisterProject may={offered} onRefused={() => setRefused(true)} onClose={() => (setAdding(false), setRefused(false))} />}
       </div>
-      <NeedsYou items={inbox.data} jobs={jobs.jobs} error={inbox.error} loading={inbox.isPending} readAt={inbox.dataUpdatedAt} />
-      {adding && <RegisterProject may={offered} onRefused={() => setRefused(true)} onClose={() => (setAdding(false), setRefused(false))} />}
-    </div>
+    </OpensRuns>
   );
 }

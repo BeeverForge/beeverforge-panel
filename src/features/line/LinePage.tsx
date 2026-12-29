@@ -24,6 +24,7 @@ import { EngineLink, engineReadOf } from "../../ui/EngineLink";
 import { safeHref } from "../../ui/safeHref";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
 import { Evidence } from "../answer/Evidence";
+import { RUN_DETAILS } from "../answer/cutReason";
 import { WaitedFor } from "../answer/WaitedFor";
 import { waitedFrom } from "../answer/waiting";
 import { useGateRun } from "../answer/gateRun";
@@ -131,7 +132,7 @@ export function LinePage() {
                   <div className={s.liveActions}>
                     <EngineLink href={job.temporal_url} hint={engine.data?.ui_hint} what={`run #${job.issue}`} label="Engine" iconAfter size={12} className={s.chipLink} offClassName={s.chipOff} />
                     <Button size="sm" tier="quiet" onClick={() => setBrief(job.issue ?? "")}>
-                      Run details
+                      {RUN_DETAILS}
                     </Button>
                   </div>
                 </div>
@@ -205,7 +206,7 @@ export function LinePage() {
           <BoardColumns project={project} />
         </aside>
       </div>
-      {brief && <RunBriefing project={project} issue={brief} onClose={() => setBrief(null)} />}
+      {brief && <RunBriefing project={project} issue={brief} atReason={brief === job?.issue} onClose={() => setBrief(null)} />}
     </div>
   );
 }

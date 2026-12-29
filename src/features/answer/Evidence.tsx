@@ -2,11 +2,11 @@
 // an excerpt of its log, one to a line. They are the server's words, drawn as they were written,
 // in a block of their own (the core's page does the same with `data-park-evidence`). An address
 // among them is a link when it is a web address (`safeHref`, #228) and stays text when it is not.
-import { Fragment } from "react";
-import { Link } from "@tanstack/react-router";
+import { Fragment, useContext } from "react";
 import type { EngineJob, InboxItem } from "../../api/types";
 import { safeHref } from "../../ui/safeHref";
-import { evidenceOf, splitNote } from "./Answers";
+import { evidenceOf } from "./Answers";
+import { cutByServer, OpenRun, RUN_DETAILS } from "./cutReason";
 import s from "./evidence.module.css";
 
 // Anything written as an address; which of them may be followed is `safeHref`'s to say, not this.
@@ -40,20 +40,26 @@ function Words({ line }: { line: string }) {
   );
 }
 
-/** Says that a reason ends where the SERVER cut it, and where the rest may be. The core writes the
- *  reason of a job that failed past its retries into the note at a fixed length, ending it with "…",
- *  and publishes the whole of it nowhere (`view._without_the_failure`): what this page can do is not
- *  pass the cut off as the end of the sentence (#465). */
+/** Says that a reason ends where the SERVER cut it, so that the cut is not taken for the end of the sentence, and
+ *  opens the run's details, which have the whole of it (#465). It says "the rest", and not that there is one: a core
+ *  up to 0.4.3 has no more to give, and the details then say so and hold the run's log. */
 export function CutReason({ need, job, onPlate }: { need?: InboxItem; job?: EngineJob; onPlate?: boolean }) {
+  const openRun = useContext(OpenRun);
   const project = need?.project ?? job?.project;
   const issue = need?.issue ?? job?.issue;
-  if (!project || !issue || !splitNote(need?.note || job?.action?.note || "").first.endsWith("…")) return null;
+  if (!project || !issue || !cutByServer(need?.note || job?.action?.note || "")) return null;
+  const rest = "Read the rest in the run's details";
   return (
     <p className={s.cut} data-plate={onPlate || undefined}>
-      The server cut this reason here.{" "}
-      <Link to="/p/$project/logs/$issue" params={{ project, issue }}>
-        The run&apos;s log may hold the rest
-      </Link>
+      The server cut this reason where it says “…”.{" "}
+      {openRun ? (
+        // The key finds what stands for this button when its ask turned over to the plate meanwhile.
+        <button type="button" aria-label={`${rest}: ${project} #${issue}`} data-focus-key={`rest:${project}#${issue}`} onClick={() => openRun(project, issue)}>
+          {rest}
+        </button>
+      ) : (
+        `Read the rest in ${RUN_DETAILS}.`
+      )}
     </p>
   );
 }

@@ -49,6 +49,29 @@ test.describe("under a finger, on a phone", () => {
     }
   });
 
+  // BeeverForge/beeverforge-panel#465. Under a reason the core cut stands a button inside a sentence, and on a strip
+  // another one is right above it. The core's own notes are short here, so a cut one takes their place.
+  test("the way to the rest of a cut reason is as tall, on the plate, on a strip and in Needs you", async ({ page, stage }) => {
+    const note = "job errored after retries: RuntimeError: could not start the box (docker run exited 125): Unable to find image…";
+    for (const project of ["tidepool-mobile", "harbour-ledger"]) {
+      const card = await stage({ project, title: `Cut by finger ${Date.now()}`, outcome: "holds" });
+      await expect.poll(async () => card.state(), { timeout: 60_000 }).toBe("on_hold");
+    }
+    await page.route("**/api/v1/inbox", async (route) => {
+      const items = (await (await route.fetch()).json()) as { kind: string }[];
+      await route.fulfill({ json: items.map((item) => (item.kind === "impediment" ? { ...item, note } : item)) });
+    });
+    await page.goto("/");
+    const main = page.getByRole("main");
+    await expect(cabinet(page).getByRole("button", { name: "Read all of it" }).first()).toBeVisible();
+    // Two asks, each in the cabinet and in Needs you.
+    await expect.poll(() => main.getByRole("button", { name: /^Read the rest in the run's details/ }).count()).toBeGreaterThanOrEqual(4);
+    for (const width of [390, 320, 820]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect.poll(() => missed(main.getByRole("button"), 44), `${width}px`).toEqual([]);
+    }
+  });
+
   test("a conversation is renamed and deleted with a tap", async ({ page }) => {
     const said = `By finger ${Date.now()}`;
     const conversations = page.getByRole("button", { name: "Show the conversations" });
