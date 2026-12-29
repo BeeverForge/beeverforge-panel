@@ -48,14 +48,39 @@
   .top[data-line] .brand {
     margin-right: 0;
   }
-  .floorWord {
+  .floorWord,
+  .deployment {
     color: var(--text-2);
     font-size: var(--t-13);
     font-weight: 500;
     letter-spacing: normal;
   }
-  .brand:hover .floorWord {
+  .brand:hover :is(.floorWord, .deployment) {
     color: var(--text);
+  }
+  /* The deployment's own name (#365), beside the panel's, or alone in a line's bar, where it says whose floor
+     the mark leads to. However long it is, it is cut and never widens the bar; the title has it whole. */
+  .brand[data-named] {
+    /* Before the words of a page that is not live are cut, and never the mark. */
+    flex: 0 1000 auto;
+    min-width: 28px;
+  }
+  .brand[data-named] > :not(.deployment) {
+    flex: none;
+  }
+  .deployment {
+    min-width: 0;
+    max-width: 32ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .top[data-line] .deployment {
+    max-width: 16ch;
+  }
+  .brandName + .deployment {
+    padding-left: 10px;
+    border-left: 1px solid var(--rule-strong);
   }
   .live {
     display: inline-flex;
@@ -100,6 +125,10 @@
     color: var(--text);
     text-decoration: none;
     background: color-mix(in srgb, var(--text) 6%, transparent);
+  }
+  /* The first thing in the bar: its arrow, not the room around it, stands at the page's edge. */
+  .back {
+    margin-left: -10px;
   }
   /* A way that cannot be followed (src/app/SignOut.tsx): faded, as anything disabled is. */
   .nav[aria-disabled="true"] {
@@ -381,6 +410,14 @@
     .top[data-line] .search {
       width: 130px;
     }
+    /* Where the deployment has a name or a way back (#365) there is no room for the person's as well: More takes
+       it, the theme and signing out from here, and the other two stay. */
+    .top[data-named][data-more="line"] .wide:not(.back) {
+      display: none;
+    }
+    .top[data-named][data-more="line"] .moreBtn {
+      display: grid;
+    }
   }
   @media (max-width: 1279px) {
     /* The line's name needs the room. A line's bar keeps the identity, the theme and signing out
@@ -390,6 +427,12 @@
     }
     .top[data-more="line"] .moreBtn {
       display: grid;
+    }
+  }
+  @media (max-width: 1180px) {
+    /* The line's own name needs this room; More says the deployment's. */
+    .top[data-line] .deployment {
+      display: none;
     }
   }
   @media (max-width: 1100px) {
@@ -412,6 +455,13 @@
     }
   }
   @media (max-width: 899px) {
+    /* As a line's does below 1600px. */
+    .top[data-named][data-more="floor"] .wide:not(.back) {
+      display: none;
+    }
+    .top[data-named][data-more="floor"] .moreBtn {
+      display: grid;
+    }
     /* While the page is live, or has only just begun to connect, the dot says so; anything else
        is said in words, on a row of its own. */
     .top[data-line] {
@@ -480,8 +530,13 @@
     .live {
       padding: 0 8px;
     }
-    .brand span {
+    /* The deployment's name takes the room the panel's own had: it is what tells two of them apart. */
+    .brand span:not(.deployment) {
       display: none;
+    }
+    .brandName + .deployment {
+      padding-left: 0;
+      border-left: 0;
     }
     .floor {
       grid-template-columns: 1fr;

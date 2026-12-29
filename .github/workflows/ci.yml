@@ -214,6 +214,7 @@ jobs:
               e2e/stage/answers-viewer.spec.ts
               e2e/stage/board-reads.spec.ts
               e2e/stage/board.spec.ts
+              e2e/stage/deployment.spec.ts
               e2e/stage/image.spec.ts
               e2e/stage/line-how-to.spec.ts
               e2e/stage/lost-save.spec.ts

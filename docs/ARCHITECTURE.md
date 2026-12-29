@@ -100,6 +100,16 @@ none that cannot be told (`processLocally`) or that did not take it; there is no
 `scripts/speech-guard.test.ts` fails for a second way to a recogniser or to a microphone. The browser is asked
 which languages it has on a press alone, never because a page was opened.
 
+## How a deployment presents itself
+
+`/api/v1/whoami` may also say how to present the deployment. Each field is left out where nobody set it, as by a
+core up to `v0.4.3`, and the panel is then what it was without it. **None of them says what a person may do**: that is
+`useMay`'s alone, and the core answers or refuses an address or an act as it always did.
+
+- `deployment_name`, `return_to` and `logout_ends` are read in `src/api/deployment.ts`: the name is in the top bar and
+  the browser's title, Back opens `return_to` in the same tab where it is an absolute http(s) address
+  (`src/ui/safeHref.ts`), and Sign out reads "Close this session" for `this_session`.
+
 ## Names the core refuses
 
 The core's guards read `panel.html` while it had that page, and refused names in it: a vendor in a

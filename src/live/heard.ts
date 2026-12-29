@@ -2,6 +2,7 @@
 // gave before is not this page's to repeat: after a refusal it was given to somebody else, and
 // after a failure nothing here is current (#64). Both quote what the server said.
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { signOutOf } from "../api/deployment";
 import { q } from "../api/queries";
 import type { FloorRead } from "../api/types";
 
@@ -17,13 +18,13 @@ export interface Heard {
 
 const status = (error: unknown) => (error as { status?: unknown } | null)?.status;
 
-export function heardOf(error: unknown, kept: FloorRead | undefined, who: string | undefined, canSignOut: boolean): Heard {
+export function heardOf(error: unknown, kept: FloorRead | undefined, who: string | undefined, signOut: string | undefined): Heard {
   const said = error instanceof Error && error.message ? error.message : "no answer";
   if (status(error) === 401 || status(error) === 403) {
     return {
       word: "Refused",
       level: "warn",
-      clause: `${who ? `this browser is signed in as ${who}, which` : "this session"} may not read the floor — ${canSignOut ? "sign out (top right) to use another identity" : "reload and present a credential that may"}`,
+      clause: `${who ? `this browser is signed in as ${who}, which` : "this session"} may not read the floor — ${signOut ? `${signOut.toLowerCase()} (top right) to use another identity` : "reload and present a credential that may"}`,
       detail: said,
       refused: true,
     };
@@ -42,5 +43,5 @@ export function useFloorHeard(floor: Pick<UseQueryResult<FloorRead>, "error" | "
   const me = useQuery(q.whoami());
   if (!floor.isError) return null;
   const who = (me.data?.display ?? me.data?.id) as string | null | undefined;
-  return heardOf(floor.error, floor.data, who || undefined, Boolean(me.data?.logout));
+  return heardOf(floor.error, floor.data, who || undefined, me.data?.logout ? signOutOf(me.data) : undefined);
 }
