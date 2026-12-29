@@ -38,7 +38,8 @@ for (const { width, height, finger } of [
   { width: 390, height: 844, finger: true },
 ]) {
   test.describe(`at ${width}px`, () => {
-    test.use({ viewport: { width, height }, hasTouch: finger, isMobile: finger });
+    // Playwright's Firefox has no `isMobile`; the width and the finger are what the room is laid out by.
+    test.use({ viewport: { width, height }, hasTouch: finger, isMobile: finger && process.env.STAGE_BROWSER !== "firefox" });
 
     test("a person talks, answers, reads, settles and tidies up, all in the one room", async ({ page, context }) => {
       const phone = width <= 760;

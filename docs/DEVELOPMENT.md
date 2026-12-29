@@ -130,6 +130,9 @@ seconds, a return in under 1, an action answered in under 100 ms, and a sent mes
 task as the key press. `e2e/stopwatch.ts` says what each is timed from and to, and on what network; each
 figure is the middle of five runs, and is in the log of a green run too.
 
+**In Firefox and WebKit** the product room's walk runs only when somebody starts it, in `by-hand.yml`: from
+Actions, or by pushing a branch to `by-hand/<name>`. It holds no merge. WebKit is Safari's engine, not Safari.
+
 ```bash
 npm run typecheck && npm run lint
 npm test                # unit: the stream merge, a job's place on the line, no copied words

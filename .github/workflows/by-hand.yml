@@ -1,0 +1,53 @@
+# Checks of the product room that need more than CI's own browser (BeeverForge/beeverforge-panel#318). They hold
+# no merge: a run is read by a person, who writes on the pull request what it showed.
+#
+# STARTED BY HAND, from Actions or with `gh workflow run by-hand.yml --ref <branch>`. GitHub offers that only for
+# a workflow `main` already has, so a branch that changes this file is pushed to a name of its own instead:
+#
+#   git push origin HEAD:by-hand/<anything>
+name: By hand
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["by-hand/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  # The walk of e2e/stage/product-walk.spec.ts, in front of the same stage as CI's. WebKit is the engine of
+  # Safari and not Safari: what Apple adds to it is not checked here.
+  browsers:
+    name: the product room in ${{ matrix.browser }}
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install panel dependencies
+        run: npm run setup
+      - name: Build the panel
+        run: npm run build
+      - name: Apt reads Ubuntu's archive only (see ci.yml)
+        run: sudo bash scripts/apt-archive-only.bash
+      - name: Install ${{ matrix.browser }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Walk the product room
+        env:
+          STAGE_BROWSER: ${{ matrix.browser }}
+        run: node scripts/ci-stage.mjs e2e/stage/product-walk.spec.ts
+      - name: Keep what a failure left
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: by-hand-${{ matrix.browser }}
+          path: test-results/
+          if-no-files-found: ignore
