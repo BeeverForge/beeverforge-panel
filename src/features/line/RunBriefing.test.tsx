@@ -19,12 +19,13 @@ import { WORKER_OUTPUT } from "../logs/workerOutput";
 import { RunBriefing } from "./RunBriefing";
 import { READ_AGAIN_FOR_MS, READ_AGAIN_MS } from "./whyItFailed";
 
-const server = vi.hoisted(() => ({ detail: {} as unknown, reads: 0, events: [] as unknown[] | Error, previews: [] as string[], hold: null as Promise<void> | null, jobs: "read" as "read" | "pending" | "fails" }));
+const server = vi.hoisted(() => ({ detail: {} as unknown, reads: 0, holdDetail: null as Promise<void> | null, events: [] as unknown[] | Error, previews: [] as string[], hold: null as Promise<void> | null, jobs: "read" as "read" | "pending" | "fails" }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
     if (path === "/api/v1/jobs/acme/7/detail") {
       server.reads++;
+      if (server.holdDetail) await server.holdDetail;
       return server.detail;
     }
     if (path === "/api/jobs/acme/7/events") {
@@ -64,12 +65,12 @@ const DETAIL: JobDetail = {
   ci_checks: [],
 };
 
-async function brief(detail: JobDetail) {
+async function brief(detail: JobDetail, { atReason }: { atReason?: boolean } = {}) {
   server.detail = detail;
   render(
     <QueryClientProvider client={mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }))}>
       <WordsContext.Provider value={WORDS}>
-        <RunBriefing project="acme" issue="7" onClose={() => {}} />
+        <RunBriefing project="acme" issue="7" atReason={atReason} onClose={() => {}} />
       </WordsContext.Provider>
     </QueryClientProvider>,
   );
@@ -395,5 +396,69 @@ describe("a reason that has not come yet", () => {
     await checks(check("unit", { bucket: "fail", reason: "", no_reason: "unread" }));
     await pass(READ_AGAIN_FOR_MS);
     expect(reads()).toBe(1);
+  });
+});
+
+// BeeverForge/beeverforge-panel#465. The core cuts the note of a job that failed past its retries, and since 0.4.4
+// publishes the whole text beside it.
+describe("why a job failed", () => {
+  const FAILURE = [
+    "ApplicationError: RuntimeError: could not start the box 'beeverforge-beeverforge-demo-13' (docker run exited 125):",
+    "Unable to find image 'beeverforge-python:latest' locally",
+    "docker: Error response from daemon: pull access denied for beeverforge-python, repository does not exist or may require 'docker login'",
+    "",
+    "Run 'docker run --help' for more information",
+  ].join("\n");
+  const WHY = "job errored after retries: ApplicationError: RuntimeError: could not start the box 'beeverforge-beeverforge-demo-13' (docker run exited 125): Unable to find image…";
+  const HELD = { ...DETAIL, state: "on_hold", why: WHY };
+  const section = () => screen.queryByRole("heading", { name: "Why it failed" })?.closest("section");
+
+  it("is drawn whole, its lines kept, and its beginning is not said a second time", async () => {
+    await brief({ ...HELD, failure: FAILURE, failure_cut: false });
+    expect(section()!.querySelector("pre")!.textContent).toBe(FAILURE);
+    expect(screen.getByRole("dialog").textContent!.split("could not start the box")).toHaveLength(2);
+    expect(within(section()!).getByText("job errored after retries:")).toBeTruthy();
+    expect(screen.queryByText(/longer than the server keeps/)).toBeNull();
+  });
+
+  it("says when what is kept is only the end of it, beside the note that has the beginning", async () => {
+    await brief({ ...HELD, failure: `…${FAILURE.slice(200)}`, failure_cut: true });
+    expect(within(section()!).getByText("The text was longer than the server keeps: this is its end.")).toBeTruthy();
+    expect(within(section()!).getByText(WHY)).toBeTruthy();
+  });
+
+  it("is text, whatever a tool printed", async () => {
+    await brief({ ...HELD, failure: '<b>no</b> [x](https://evil.example) https://evil.example', failure_cut: false });
+    expect(section()!.querySelector("pre")!.children).toHaveLength(0);
+  });
+
+  it.each([["an older core", {}], ["a job that did not fail this way", { failure: null, failure_cut: false }]])("is not drawn for %s: its note is what there is", async (_, fields) => {
+    await brief({ ...HELD, ...fields });
+    expect(section()).toBeUndefined();
+    expect(screen.getByText(WHY)).toBeTruthy();
+    expect(screen.queryByText(/server cut/)).toBeNull();
+  });
+
+  it("takes the focus where the reason was asked for, also when the details take their time", async () => {
+    let release = () => {};
+    server.holdDetail = new Promise<void>((r) => (release = r));
+    const drawn = brief({ ...HELD, failure: FAILURE }, { atReason: true });
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    release();
+    server.holdDetail = null;
+    await drawn;
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Why it failed" }));
+    cleanup();
+    await brief({ ...HELD, failure: FAILURE });
+    expect(document.activeElement).not.toBe(screen.getByRole("heading", { name: "Why it failed" }));
+  });
+
+  it("asked for where the server has no more of it, says so and where to look", async () => {
+    await brief(HELD, { atReason: true });
+    expect(section()).toBeUndefined();
+    expect(screen.getByText("The server cut this reason and gives no more of it. The log below may hold the rest.")).toBeTruthy();
+    cleanup();
+    await brief({ ...HELD, why: "A reason that ends." }, { atReason: true });
+    expect(screen.queryByText(/The server cut this reason/)).toBeNull();
   });
 });

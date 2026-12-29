@@ -1,11 +1,11 @@
 // One run, explained: how long, how much, why it is where it is, what the review found, every
 // gate and check, its preview when it has a pull request, and its log. Opened beside the floor,
 // never instead of it.
-import { useEffect } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { q } from "../../api/queries";
-import type { CiCheck } from "../../api/types";
+import type { CiCheck, JobDetail } from "../../api/types";
 import { useWords } from "../../api/words";
 import { duration, money } from "../../live/clock";
 import { Dialog } from "../../ui/Dialog";
@@ -19,7 +19,8 @@ import { NO_JOURNAL } from "../logs/workerOutput";
 import { AskAgain } from "../board/AskAgain";
 import { Preview } from "../board/Preview";
 import { previewUnit } from "../board/previewUnit";
-import { NO_REASON, READ_AGAIN_FOR_MS, READ_AGAIN_MS } from "./whyItFailed";
+import { cutByServer } from "../answer/cutReason";
+import { leadInto, NO_REASON, READ_AGAIN_FOR_MS, READ_AGAIN_MS } from "./whyItFailed";
 import s from "./line.module.css";
 
 // A check's state, in words. The core sends one of four buckets (`contracts/checks.py`: pass,
@@ -48,7 +49,34 @@ function checkState(c: CiCheck): { said: string; tone: Tone } {
   return { said, tone: c.advisory && tone === "alarm" ? "idle" : tone };
 }
 
-export function RunBriefing({ project, issue, onClose }: { project: string; issue: string; onClose: () => void }) {
+/** Why the job is where it is, and the whole text it failed with where the core gives one (#465): its lines kept,
+ *  and not cut, folded or scrolled in a box of its own. The sentence quotes the beginning of that text, which is
+ *  then said once. `heading` takes the focus of whoever asked for the reason. */
+function Why({ detail: d, atReason, heading }: { detail: JobDetail; atReason: boolean; heading: React.RefObject<HTMLHeadingElement | null> }) {
+  const id = useId();
+  const why = d.why ?? "";
+  if (!d.failure)
+    return (
+      <>
+        {why && <p className={s.why}>{why}</p>}
+        {atReason && cutByServer(why) && <p className={s.sub}>The server cut this reason and gives no more of it. The log below may hold the rest.</p>}
+      </>
+    );
+  const said = leadInto(why, d.failure) ?? why;
+  return (
+    <section aria-labelledby={id}>
+      <h3 id={id} ref={heading} tabIndex={-1} className={s.h3} data-opens-here={atReason ? "" : undefined}>
+        Why it failed
+      </h3>
+      {said && <p className={s.why}>{said}</p>}
+      {d.failure_cut && <p className={s.sub}>The text was longer than the server keeps: this is its end.</p>}
+      <pre className={s.failure}>{d.failure}</pre>
+    </section>
+  );
+}
+
+/** `atReason`: opened to read why the job failed, so that is where the focus goes. */
+export function RunBriefing({ project, issue, atReason = false, onClose }: { project: string; issue: string; atReason?: boolean; onClose: () => void }) {
   const detail = useQuery(q.jobDetail(project, issue));
   const engine = useEngine();
   const events = useQuery(q.jobEvents(project, issue));
@@ -65,6 +93,15 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
     const enough = window.setTimeout(() => window.clearInterval(every), READ_AGAIN_FOR_MS + READ_AGAIN_MS / 2);
     return () => (window.clearInterval(every), window.clearTimeout(enough));
   }, [late, refetch]);
+
+  // Details that are there already have the focus from the drawer, as it opens (`data-opens-here`). Those that
+  // came after it did are given it here, once: the drawer held nothing else until then.
+  const reason = useRef<HTMLHeadingElement>(null);
+  const [waited] = useState(detail.isPending);
+  const came = !detail.isPending;
+  useEffect(() => {
+    if (atReason && waited && came) reason.current?.focus();
+  }, [atReason, waited, came]);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={`${project} #${issue}${d?.title ? ` — ${d.title}` : ""}`}>
       {detail.isPending ? (
@@ -103,7 +140,7 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
               </div>
             )}
           </dl>
-          {d.why && <p className={s.why}>{d.why}</p>}
+          <Why detail={d} atReason={atReason} heading={reason} />
           {d.review && (
             <section>
               <h3 className={s.h3}>

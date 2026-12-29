@@ -474,6 +474,7 @@ A Cabinet Ink item, no band, 6px corner, 12×14px padding: a coral dot, the line
 
 ### The Run's Details
 A drawer over the page, never instead of it: the facts, why the run is where it is, the review, the gates, the CI checks, the links, the log.
+- **Why it failed:** the whole text a job failed with, under a few words of what became of it, in 12px mono on Night Floor with a Hairline border and a 5px corner. Its lines are kept and long ones wrap; it has no scroll of its own, no fold and no copy of its beginning above it. Where the server kept only the end, a line in Muted Pewter says so.
 - **A check:** its dot, its name and its state in words, then why it failed, as the forge's own words between quotation marks, always as text. A check with no reason says which kind of none it is. One that never started says "did not start" with the idle dot, never coral, because nothing about the change was looked at; a required one adds that the merge still needs it.
 
 ### The Rail and the Panel (product room)

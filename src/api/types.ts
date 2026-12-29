@@ -354,6 +354,11 @@ export interface JobDetail {
   repair_attempts?: N<number>;
   why?: string;
   note?: N<string>;
+  /** The whole text a job that failed past its retries failed with, line breaks and all, its credentials withheld;
+   *  null for one that did not fail this way. `failure_cut`: it was longer than the server keeps, and this is its
+   *  end. Both are absent on a core up to 0.4.3, and where the job did not answer. */
+  failure?: N<string>;
+  failure_cut?: N<boolean>;
   suppressions?: { kind?: string; file?: string; snippet?: string }[];
   gates?: { name?: string; passed?: boolean }[];
   ci_provider?: string;

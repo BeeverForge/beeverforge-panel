@@ -708,6 +708,24 @@
     color: var(--text-2);
     overflow-wrap: anywhere;
   }
+  /* What the job failed with, as it was written: every line kept, a long one wrapped inside the drawer, and no
+     box of its own to scroll. The heading takes the focus of whoever asked for it, and is no control. */
+  .failure {
+    margin: 8px 0 0;
+    padding: 10px 12px;
+    background: var(--ground);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-2);
+    font: var(--t-12) / 1.5 var(--mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .h3 + .why {
+    margin-top: 6px;
+  }
+  .h3:focus {
+    outline: none;
+  }
   .findings {
     display: grid;
     gap: 4px;
