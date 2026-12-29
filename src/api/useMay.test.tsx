@@ -108,9 +108,9 @@ describe("what the server says of an action", () => {
     }
   });
 
-  it("is unknown for an action the server does not name", async () => {
+  it("is unknown for an action the server does not name, and says that it was answered so", async () => {
     await to(ask("acme", "card_create"), "allowed");
-    expect(ask("acme", "no_such_action").result.current).toEqual({ state: "unknown" });
+    expect(ask("acme", "no_such_action").result.current).toEqual({ state: "unknown", unsaid: true });
   });
 
   it("is asked without a project for what acts on none", async () => {
@@ -183,7 +183,7 @@ describe("a read that failed", () => {
     act(() => (hook.result.current as Extract<May, { state: "failed" }>).retry());
     await to(hook, "allowed");
     await quiet();
-    expect(hook.result.current).toEqual({ state: "allowed" });
+    expect(hook.result.current).toEqual({ state: "allowed", unsaid: true });
     expect(client.getQueryCache().getAll().filter(isMayUnread)).toEqual([]);
   });
 
@@ -203,7 +203,7 @@ describe("a core that does not serve the answer", () => {
     const hook = ask("acme", "card_move");
     await to(hook, "allowed");
     // Nobody said whether a proof is asked for.
-    expect(hook.result.current).toEqual({ state: "allowed" });
+    expect(hook.result.current).toEqual({ state: "allowed", unsaid: true });
     expect(asked.some((sent) => sent.startsWith("/api/v1/may"))).toBe(false);
   });
 });

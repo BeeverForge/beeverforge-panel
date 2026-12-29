@@ -10,13 +10,15 @@ import type { MayRead, WhoamiRead } from "./types";
 export type May =
   /** `stepUp`: whether the server may ask this person to prove it is them again before it counts; absent
    *  where nobody said, on a core that does not serve the answer. */
-  | { state: "allowed"; stepUp?: boolean }
+  | { state: "allowed"; stepUp?: boolean; unsaid?: true }
   /** `why` is the server's sentence, and absent where it gave none. */
-  | { state: "refused"; why?: string }
+  | { state: "refused"; why?: string; unsaid?: undefined }
   /** Not answered: it is being read, or the server said nothing of this action. */
-  | { state: "unknown" }
+  | { state: "unknown"; unsaid?: true }
   /** Who this is, what the server serves or the answer could not be read. `retry` asks for all three. */
-  | { state: "failed"; retry: () => void };
+  | { state: "failed"; retry: () => void; unsaid?: undefined };
+// `unsaid`: THE SERVER WAS ASKED AND SAYS NOTHING OF THIS ACTION, for it is older than its answer to it, so the
+// state is the panel's own. What an older core needs in the answer's place hangs on this alone, wherever it is.
 
 const nothingStands = (state: { data?: unknown; errorUpdateCount: number }) => state.data === undefined && state.errorUpdateCount > 0;
 
@@ -49,7 +51,7 @@ function decided(answer: MayRead, action: string): May {
   const row = answer.actions?.[action];
   if (row?.allowed === true) return { state: "allowed", stepUp: row.step_up === true };
   if (row?.allowed === false) return { state: "refused", ...(row.why ? { why: row.why } : {}) };
-  return { state: "unknown" };
+  return { state: "unknown", unsaid: true };
 }
 
 /** What every answer rests on: who asks, and whether the server says at all what they may do. `before` is what
@@ -73,7 +75,7 @@ function useGround(asks = true) {
     if (scope.productOnly) return { state: "refused" };
     if (!version.data) return nothingStands(version) ? failed : { state: "unknown" };
     // An older core: what is pressed is refused there, as it was before the panel could ask.
-    return served ? undefined : { state: "allowed" };
+    return served ? undefined : { state: "allowed", unsaid: true };
   };
   return { who, reads, served, failed, before: before() };
 }

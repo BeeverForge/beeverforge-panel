@@ -34,12 +34,14 @@ export function FloorPage() {
   const settled = useSettled(!loading && !engine.isPending && !inbox.isPending && !floor.isPending);
   const jobs = jobsReadOf(engine);
   const [adding, setAdding] = useState(false);
-  // With lines on the floor or with none, and never on a guess: `lineOffer.ts` says whose word this is.
-  const offered = useLineOffer() === "may";
-  // An open form goes with what let it be opened, and nothing typed in it is sent (#332). One the server
-  // refused stays with its sentence until it is closed (#338).
+  // With lines on the floor or with none, and never on a guess.
+  const offer = useLineOffer().state;
+  const offered = offer === "allowed";
+  // An open form goes with what let it be opened, and nothing typed in it is sent (#332). It waits while the
+  // server is asked again, and sends nothing meanwhile. One it refused stays with its sentence until it is
+  // closed (#338).
   const [refused, setRefused] = useState(false);
-  if (adding && !offered && !refused) setAdding(false);
+  if (adding && !offered && offer !== "unknown" && !refused) setAdding(false);
   return (
     <div className={s.grid}>
       <div className={s.main}>

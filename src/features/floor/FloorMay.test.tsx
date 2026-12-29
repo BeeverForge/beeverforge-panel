@@ -14,6 +14,7 @@ import { FloorPage } from "./FloorPage";
 const WHY = "vera does not hold the operator role that enable requires: ask somebody who holds the operator role";
 const ADMIN = { id: "ana", display: "Ana", known: true, scopes: null, roles: ["admin"], projects: null, logout: null };
 const VIEWER = { ...ADMIN, id: "vera", display: "Vera", roles: ["viewer"] };
+const NO_NEW = "vera does not hold the admin role that project_add requires: ask somebody who holds the admin role";
 const YES = { enable: { allowed: true } };
 const NO = { enable: { allowed: false, reason: "not_role", why: WHY } };
 
@@ -24,7 +25,11 @@ const server = {
   reads: ["may"] as string[] | undefined,
   /** What may be done on each line, "fails" for a read that did not answer. */
   may: {} as Record<string, unknown>,
+  /** What may be done with no line named; a core older than the answer for a new one leaves its row out. */
+  onNone: {} as unknown,
   held: null as Promise<void> | null,
+  /** Holds the answer with no line named alone. */
+  onNoneHeld: null as Promise<void> | null,
 };
 let asked: string[];
 let client: QueryClient;
@@ -40,8 +45,9 @@ async function answer(address: string, init?: RequestInit): Promise<Response> {
   if (path === "/api/v1/version") return json({ version: "1", reads: server.reads });
   if (path === "/api/v1/may") {
     await server.held;
-    const project = url.searchParams.get("project")!;
-    const actions = server.may[project] ?? YES;
+    const project = url.searchParams.get("project");
+    if (project === null) await server.onNoneHeld;
+    const actions = project === null ? server.onNone : (server.may[project] ?? YES);
     return actions === "fails" ? json({ detail: "the grants could not be read" }, 500) : json({ project, card: null, roles: [], actions });
   }
   if (path === "/api/v1/projects") return json(server.lines.map((name) => ({ name, enabled: true })));
@@ -81,7 +87,7 @@ async function settled() {
 
 beforeEach(() => {
   asked = [];
-  Object.assign(server, { whoami: ADMIN, lines: ["acme"], reads: ["may"], may: {}, held: null });
+  Object.assign(server, { whoami: ADMIN, lines: ["acme"], reads: ["may"], may: {}, onNone: {}, held: null, onNoneHeld: null });
   vi.stubGlobal("fetch", answer);
   window.scrollTo = () => {};
   window.ResizeObserver ??= class {
@@ -166,44 +172,137 @@ it("a floor of twelve lines asks once what the server serves and once for each l
   open();
   await waitFor(() => expect(screen.getAllByRole("switch").filter((at) => !at.hasAttribute("aria-disabled"))).toHaveLength(12));
   await settled();
-  expect(asked.filter((a) => /\/api\/v1\/(version|may)\b/.test(a)).sort()).toEqual(["GET /api/v1/version", ...server.lines.map((name) => `GET /api/v1/may?project=${name}`)].sort());
+  // And once with no line named, for the new one.
+  expect(asked.filter((a) => /\/api\/v1\/(version|may)\b/.test(a)).sort()).toEqual(["GET /api/v1/version", "GET /api/v1/may", ...server.lines.map((name) => `GET /api/v1/may?project=${name}`)].sort());
 });
 
 describe("a new production line, on a floor that has lines", () => {
-  it("is offered to who may register one", async () => {
+  const LETS = { project_add: { allowed: true } };
+  const REFUSES = { project_add: { allowed: false, reason: "not_role", why: NO_NEW } };
+
+  // Each with a `whoami` that would have said the other, so that it is the answer that decides.
+  it("is offered to who the server says may register one, asked once and of no line", async () => {
+    server.whoami = VIEWER;
+    server.onNone = LETS;
     open();
     await settled();
     expect(newLine()).toBeTruthy();
+    expect(asked.filter((a) => a === "GET /api/v1/may")).toHaveLength(1);
+  });
+
+  it("is not offered to who the server refuses it", async () => {
+    server.onNone = REFUSES;
+    open();
+    await pickup();
+    await settled();
+    expect(newLine()).toBeNull();
+  });
+
+  it("is not offered while the answer is being read, and is once it is in", async () => {
+    let release = () => {};
+    server.onNone = LETS;
+    server.onNoneHeld = new Promise((r) => (release = r));
+    open();
+    await settled();
+    expect(newLine()).toBeNull();
+    release();
+    await waitFor(() => expect(newLine()).toBeTruthy());
   });
 
   it.each([
-    ["may only read", VIEWER],
-    ["operates the deployment", { ...ADMIN, roles: ["approver", "operator"] }],
-    ["is confined to some projects", { ...ADMIN, projects: ["acme"] }],
-    ["is not known yet", "pending"],
-    ["could not be read", "fails"],
-  ])("is not offered to a person who %s", async (_who, me) => {
+    ["the answer could not be read", ADMIN, "fails"],
+    ["who this is is not known yet", "pending", LETS],
+    ["who this is could not be read", "fails", LETS],
+  ])("is not offered on a guess where %s", async (_what, me, onNone) => {
     server.whoami = me;
+    server.onNone = onNone;
     open();
     expect(await pickup()).toBeTruthy();
     await settled();
     expect(newLine()).toBeNull();
   });
 
-  it("closes an open form once the person may not register one, and sends nothing that was typed", async () => {
-    open();
+  // As the floor did before it could ask, for each kind of person.
+  describe.each([
+    ["leaves the row out of its answer", ["may"], { poller_pause: { allowed: true } }],
+    ["does not say what a person may do", undefined, LETS],
+  ])("on an older core, which %s", (_core, reads, onNone) => {
+    beforeEach(() => void Object.assign(server, { reads, onNone }));
+
+    it.each([
+      ["holds the role it takes", ADMIN],
+      ["holds it among others", { ...ADMIN, roles: ["approver", "admin"] }],
+      ["the core says no roles of", { ...ADMIN, roles: undefined }],
+    ])("is offered to a person who %s", async (_who, me) => {
+      server.whoami = me;
+      open();
+      await settled();
+      await waitFor(() => expect(newLine()).toBeTruthy());
+    });
+
+    it.each([
+      ["may only read", VIEWER],
+      ["holds no role", { ...ADMIN, roles: [] }],
+      ["operates the deployment", { ...ADMIN, roles: ["approver", "operator"] }],
+      ["is confined to some projects", { ...ADMIN, projects: ["acme"] }],
+      ["is for one area", { ...ADMIN, scopes: ["floor"] }],
+    ])("is not offered to a person who %s", async (_who, me) => {
+      server.whoami = me;
+      open();
+      await waitFor(() => expect(asked).toContain(reads ? "GET /api/v1/may" : "GET /api/v1/version"));
+      await settled();
+      expect(newLine()).toBeNull();
+    });
+  });
+
+  const typeInto = async () => {
     await settled();
     fireEvent.click(newLine()!);
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "half-typed" } });
+  };
+  const askedAgain = () => act(async () => void (await client.refetchQueries({ queryKey: keys.whoami })));
+
+  it("closes an open form once the person may not register one, and sends nothing that was typed", async () => {
+    server.onNone = LETS;
+    open();
+    await typeInto();
     server.whoami = VIEWER;
-    await act(async () => void (await client.refetchQueries({ queryKey: keys.whoami })));
+    server.onNone = REFUSES;
+    await askedAgain();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(newLine()).toBeNull();
     // It does not come back by itself either.
     server.whoami = ADMIN;
-    await act(async () => void (await client.refetchQueries({ queryKey: keys.whoami })));
+    server.onNone = LETS;
+    await askedAgain();
+    await act(() => client.invalidateQueries({ queryKey: ["may"] }));
     await waitFor(() => expect(newLine()).toBeTruthy());
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(sent()).toEqual([]);
+  });
+
+  it("keeps an open form while the server is asked again for a person whose roles changed, and sends nothing until it has answered", async () => {
+    server.onNone = LETS;
+    open();
+    await typeInto();
+    fireEvent.change(screen.getByLabelText(/^Where the code is/), { target: { value: "/srv/half-typed" } });
+    const register = () => screen.getByRole<HTMLButtonElement>("button", { name: "Register it" });
+    // The address is read, so that nothing but the answer holds the form back.
+    await waitFor(() => expect(register().disabled).toBe(false));
+    let release = () => {};
+    server.onNoneHeld = new Promise((r) => (release = r));
+    server.whoami = { ...ADMIN, roles: ["admin", "approver"] };
+    await askedAgain();
+    await waitFor(() => expect(register().disabled).toBe(true));
+    // Enter in a field sends the form whatever its button says.
+    const name = screen.getByLabelText<HTMLInputElement>("Name");
+    fireEvent.submit(name.form!);
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    expect(sent()).toEqual([]);
+    release();
+    await waitFor(() => expect(register().disabled).toBe(false));
+    expect(name.value).toBe("half-typed");
+    fireEvent.submit(name.form!);
+    await waitFor(() => expect(sent()).toEqual(["POST /api/projects"]));
   });
 });

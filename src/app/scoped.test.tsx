@@ -479,11 +479,11 @@ describe("what a person may do on a line", () => {
     expect(screen.queryByText(SAID)).toBeNull();
   });
 
-  it("is asked once for each line of the floor, whose switch is one line's, and not at all by a page with no control that needs it", async () => {
+  it("is asked once for each line of the floor, whose switch is one line's, and once of no line, for a new one; and not at all by a page with no control that needs it", async () => {
     const reads = () => asked.filter((a) => a === "/api/v1/version" || a.startsWith("/api/v1/may"));
     await open("/");
     await settled((a) => a === MAY);
-    expect(reads().sort()).toEqual([MAY, "/api/v1/may?project=ceres", "/api/v1/version"]);
+    expect(reads().sort()).toEqual(["/api/v1/may", MAY, "/api/v1/may?project=ceres", "/api/v1/version"]);
     cleanup();
     asked.length = 0;
     await open("/logs");
