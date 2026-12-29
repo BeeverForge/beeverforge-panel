@@ -2,18 +2,27 @@ import { type Page } from "@playwright/test";
 import { expect, test } from "../test";
 import { isFloorRoute, isProductRoute } from "../../src/testing/floorRoute";
 import { productView } from "../conversation";
+import { asRequester } from "../viewer";
 
 // BeeverForge/beeverforge-panel#247. A credential for the product area alone is asked nothing the
 // core keeps for the floor, in a real browser: every request and socket the page opens is
-// recorded and read against the core's gate. The stage's own credential is unscoped, so `whoami` is
-// answered as a product credential's, and late: a page that asked before knowing would be caught.
+// recorded and read against the core's gate. It is `rita`'s (e2e/viewer.ts), and `whoami` is answered late:
+// a page that asked before knowing would be caught.
+const LATE = 500;
+async function asProduct(page: Page) {
+  await asRequester(page);
+  await page.route("**/api/v1/whoami", async (route) => {
+    await new Promise((r) => setTimeout(r, LATE));
+    await route.fallback();
+  });
+}
+/** Nobody on the stage holds these, so `whoami` says so over the first core's answer. */
 const as = (page: Page, scopes: string[]) =>
   page.route("**/api/v1/whoami", async (route) => {
     const response = await route.fetch();
-    await new Promise((r) => setTimeout(r, 500));
+    await new Promise((r) => setTimeout(r, LATE));
     await route.fulfill({ response, json: { ...((await response.json()) as object), id: "ana", display: "Ana", scopes, logout: null } });
   });
-const asProduct = (page: Page) => as(page, ["product"]);
 
 function record(page: Page) {
   const asked: string[] = [];

@@ -45,7 +45,7 @@ export const STAND_INS: StandIn[] = [
 /** What says "allowed" where the core did not, beside `useMay` itself. */
 export const OWN_ANSWERS: Named[] = [
   { file: "src/features/floor/lineOffer.ts", name: "onAnOlderCore", why: "A core up to 0.4.2 leaves a new line out of its answer (#332)." },
-  { file: "src/api/roomMay.ts", name: "useRoomMayOfCards", why: "The core refuses the version read to a credential for the product area alone, which so cannot learn that the answer exists (#335)." },
+  { file: "src/api/roomMay.ts", name: "useRoomMayOfCards", why: "A core up to 0.4.2 refuses the version read to a credential for the product area alone, which so cannot learn there that the answer exists (#335)." },
   { file: "src/features/answer/Answers.tsx", name: "useRelease", why: "Where nobody is signed in the core's answer is a no, and it still takes an approver's own login and password with the release (#333)." },
 ];
 

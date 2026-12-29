@@ -1,6 +1,7 @@
 import { type Page } from "@playwright/test";
 import { expect, test } from "../test";
 import { boardRead, cardAnswer, cardRead, cardsIn, editBoard, heldBoard, isBoardRead, quietEngine } from "../board-routes";
+import { asRequester } from "../viewer";
 
 // The board as a page of the panel, held here for the core's guards that read panel.html (#15,
 // #230): tests/test_the_board_is_a_page_on_the_panel.py and tests/test_the_board_keeps_your_place.py.
@@ -215,10 +216,7 @@ test("a card the product role opened is offered no Edit, and once closed no Reop
 });
 
 test("a product credential is offered its board, read only, and no page of the floor", async ({ page }) => {
-  await page.route("**/api/v1/whoami", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...((await response.json()) as object), scopes: ["product"] } });
-  });
+  await asRequester(page);
   await page.goto("/p/harbour-ledger/product");
   const pages = page.getByRole("banner").getByRole("navigation", { name: "Pages of harbour-ledger" }).getByRole("link");
   // The product's requirements are a page of their own beside its room (#225, decision 7).

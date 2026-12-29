@@ -16,7 +16,7 @@
 #   person merges it, and one of `release` then waits for a person to approve its production;
 #   the four projects of the synthetic world (stage/world), set up the same way;
 #   `beeverforge up`: the engine, the worker and `serve`;
-#   a second `serve` over the same projects, for two people who sign in and may not do everything;
+#   a second `serve` over the same projects, for three people who sign in and may not do everything;
 #   the world's cards, written through the public API, with pickup off on its four lines and the
 #   cards of its Done delivered and merged (stage/world/seed.py says why).
 #
@@ -284,7 +284,8 @@ start() {
 # people too. So what the first recorded of a run is not in it.
 #
 # Its people are `vera` and `otto`, each with the role `viewer`, and `otto` is an operator of one
-# project besides (`role`, below). `beeverforge people invite` makes an administrator, a requester or
+# project besides (`role`, below); and `rita`, a `requester`, whose role is of the product area alone
+# (BeeverForge/beeverforge-panel#332). `beeverforge people invite` makes an administrator, a requester or
 # an operator and no viewer, so the invitations are written with the call that command ends in: the core
 # reads an invitation's group that has a role's name as that role. They register and sign in as anybody
 # does, on the core's own pages (e2e/viewer.ts).
@@ -298,8 +299,8 @@ start_the_viewers_core() {
 from beeverforge.cli import _load_environment
 _load_environment()
 from beeverforge.identity.people import PeopleStore
-for who, display in (("vera", "Vera"), ("otto", "Otto")):
-    invited = PeopleStore().invite(who, display=display, groups=("viewer",), by="stage")
+for who, display, role in (("vera", "Vera", "viewer"), ("otto", "Otto", "viewer"), ("rita", "Rita", "requester")):
+    invited = PeopleStore().invite(who, display=display, groups=(role,), by="stage")
     if isinstance(invited, str):
         raise SystemExit(invited)
     print(who, display, invited[0])') || die "the people of the stage's second core were not invited"

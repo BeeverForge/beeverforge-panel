@@ -47,7 +47,8 @@ const server = {
   /** What the server answers instead of who this is, while it cannot say. */
   whoamiFails: "",
   /** What this person may do on borea (`/api/v1/may`), or the refusal of the read; null is a core that does
-   *  not serve it. Its version read can be the one that fails. */
+   *  not serve it, which keeps the version read from a credential for the product area alone. Its version read
+   *  can be the one that fails. */
   may: null as Record<string, { allowed: boolean; why?: string }> | { status: number; detail: string } | null,
   versionFails: "",
   /** Held until a test lets what this person may do be answered. */
@@ -125,6 +126,7 @@ async function answer(address: string, init?: RequestInit): Promise<Response> {
   if (isFloorRoute(address) && Array.isArray(server.scopes) && !server.scopes.includes("floor")) return json({ detail: "this credential may not read the floor" }, 403);
   if (isProductRoute(address) && Array.isArray(server.scopes) && !server.scopes.includes("product")) return json({ detail: "this credential may not reach the product owner's area" }, 403);
   if (path === "/api/v1/product/projects") return json(server.products.map((name) => ({ name })));
+  if (path === "/api/v1/version" && !server.may && server.scopes?.join() === "product") return json({ detail: "this credential may not read the floor" }, 403);
   if (path === "/api/v1/version") return server.versionFails ? json({ detail: server.versionFails }, 500) : json({ version: "1", reads: server.may ? ["may", "may_card"] : undefined });
   if (path === "/api/v1/may") {
     await server.mayHeld;
@@ -562,13 +564,30 @@ describe("what a person may do on a line", () => {
     await waitFor(() => expect(screen.queryByText(SAID)).toBeNull());
   });
 
-  it("is not said to a credential for the product area alone, which the core refuses the version read", async () => {
+  it("is asked by a credential for the product area alone too, which the server refuses the board's changes", async () => {
     server.scopes = ["product"];
+    server.may = { card_move: NOT_YOURS, card_create: NOT_YOURS, card_close: NOT_YOURS, product_say: { allowed: true } };
     await open("/p/borea/board");
     await card();
-    await settled((a) => a === "/api/v1/board/borea");
+    await settled((a) => a === MAY);
     expect(screen.queryByText(SAID)).toBeNull();
     expect(screen.getByText(/^Read only/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "New card" })).toBeNull();
+    expect(document.querySelector('[aria-roledescription="draggable"]')).toBeNull();
+    expect(floorAsked()).toEqual([]);
+  });
+
+  it("is not said to have failed to that credential on an older core, which keeps the version read from it", async () => {
+    server.scopes = ["product"];
+    server.may = null;
+    await open("/p/borea/board");
+    await card();
+    await settled((a) => a === "/api/v1/version");
+    expect(screen.queryByText(SAID)).toBeNull();
+    expect(screen.getByText(/^Read only/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "New card" })).toBeNull();
+    expect(times("/api/v1/version")).toBe(1);
+    expect(asked.some((a) => a.startsWith("/api/v1/may"))).toBe(false);
     expect(floorAsked()).toEqual([]);
   });
 });

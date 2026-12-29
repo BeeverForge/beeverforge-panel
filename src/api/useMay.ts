@@ -12,7 +12,7 @@ export type May =
    *  where nobody said, on a core that does not serve the answer. */
   | { state: "allowed"; stepUp?: boolean; unsaid?: true }
   /** `why` is the server's sentence, and absent where it gave none. */
-  | { state: "refused"; why?: string; unsaid?: undefined }
+  | { state: "refused"; why?: string; unsaid?: true }
   /** Not answered: it is being read, or the server said nothing of this action. */
   | { state: "unknown"; unsaid?: true }
   /** Who this is, what the server serves or the answer could not be read. `retry` asks for all three. */
@@ -60,22 +60,20 @@ function useGround(asks = true) {
   const client = useQueryClient();
   const scope = useScope();
   const who = whoIs(useQuery(q.whoami()).data);
-  // The core keeps the version read for the floor and refuses it to a credential for the product area
-  // alone, so that one cannot learn that the answer exists and is not asked for it (#247). Once a core
-  // lets it read the version, this condition and the rule below go.
-  const version = useQuery({ ...q.version(), enabled: asks && scope.known && !scope.productOnly });
+  const version = useQuery({ ...q.version({ productOnly: scope.productOnly }), enabled: asks && scope.known });
   const reads = version.data?.reads ?? [];
-  const served = scope.known && !scope.productOnly && reads.includes("may");
+  const served = scope.known && reads.includes("may");
   const failed: May = { state: "failed", retry: () => void readMayAgain(client) };
   const before = (): May | undefined => {
     if (scope.unread) return failed;
     if (!scope.known) return { state: "unknown" };
-    // Today's rule for every action, the product's own among them: nobody has said that this one may, and
-    // the panel keeps no list of what the core gives the product area.
-    if (scope.productOnly) return { state: "refused" };
     if (!version.data) return nothingStands(version) ? failed : { state: "unknown" };
-    // An older core: what is pressed is refused there, as it was before the panel could ask.
-    return served ? undefined : { state: "allowed", unsaid: true };
+    if (served) return undefined;
+    // An older core, and the rule from before the panel could ask. A credential for the product area alone is
+    // offered nothing: a board is only its to read. Its room is another matter (`roomMay.ts`).
+    if (scope.productOnly) return { state: "refused", unsaid: true };
+    // What anybody else presses is refused there.
+    return { state: "allowed", unsaid: true };
   };
   return { who, reads, served, failed, before: before() };
 }

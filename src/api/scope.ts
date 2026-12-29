@@ -1,9 +1,10 @@
 // What this browser's credential may be asked about, as the server says it (`/api/v1/whoami`).
 // The core gives the product area `/api/product/…` and `/api/act/product_…`, lets a product
-// credential read a board, and keeps every other route for the floor (`app._scope_of_path` at
-// `contract/core-ref`). Asked of a product-only credential, each floor read is a 403, the engine
-// stream is retried every 5 s, and the header says "offline" about a floor this person is not
-// meant to see (#247). So nothing of the floor is asked until the server has said who this is.
+// credential read a board, tells anybody what the server serves and what they may do, and keeps every
+// other route for the floor (`app._scope_of_path` at `contract/core-ref`). Asked of a product-only
+// credential, each floor read is a 403, the engine stream is retried every 5 s, and the header says
+// "offline" about a floor this person is not meant to see (#247). So nothing of the floor is asked until
+// the server has said who this is.
 import { useQuery } from "@tanstack/react-query";
 import { q } from "./queries";
 import type { WhoamiRead } from "./types";

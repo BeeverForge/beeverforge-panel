@@ -39,6 +39,8 @@ async function answer(address: string, init?: RequestInit): Promise<Response> {
   asked.push(`${init?.method ?? "GET"} ${path}${url.search}`);
   if (init?.method === "POST") return json({ ok: true, message: "" });
   if (path === "/api/v1/whoami") return json({ id: "vera", scopes: server.scopes, roles: [], projects: null });
+  // An older core keeps this read from a credential for the product area alone.
+  if (path === "/api/v1/version" && !server.reads && server.scopes?.join() === "product") return json({ detail: "this credential is scoped to product" }, 403);
   if (path === "/api/v1/version") return json({ version: "1", reads: server.reads });
   if (path === "/api/v1/may") {
     await server.held;
@@ -196,8 +198,11 @@ describe("an address that opens a new card's form", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/logs"));
   });
 
-  it("drops it for a credential of the product area alone, whose board is read only", async () => {
-    server.scopes = ["product"];
+  it.each([
+    ["which the server refuses it", ["may"]],
+    ["on an older core, which does not tell it so", undefined],
+  ])("drops it for a credential of the product area alone, whose board is read only, %s", async (_core, reads) => {
+    Object.assign(server, { scopes: ["product"], reads, may: { borea: { card_create: NO } } });
     const router = await open(LINK);
     await waitFor(() => expect(search(router)).not.toContain("create"));
     expect(router.state.location.pathname).toBe("/p/borea/board");

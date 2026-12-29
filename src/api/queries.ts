@@ -4,7 +4,7 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { mergeEngineFrame } from "../live/engineFrame";
 import { act } from "./actions";
-import { get, seg } from "./http";
+import { get, Refusal, seg } from "./http";
 import { readWords, type VocabularyRead } from "./words";
 import type {
   ActionRow,
@@ -133,11 +133,20 @@ export const q = {
   // Which typed reads this core serves (`reads`). It changes when the deployment does, so one read lasts
   // the visit. A core without the list is an older one; an answer of another shape is a read that failed,
   // or a proxy's page would read as an old core, and as permission (#330).
-  version: () =>
+  //
+  // `productOnly`: asked by a credential for the product area alone. A CORE UP TO 0.4.2 KEEPS THIS READ FOR THE
+  // FLOOR AND ANSWERS THAT ONE 403. That is an older core's answer, with no typed read in it, and no read that
+  // failed: its room would say so at every visit, with a button that changes nothing. It is kept under a name of
+  // its own, for it is no answer to anybody else. This goes once no such core is served, with what `useMay.ts` and
+  // `roomMay.ts` make of it.
+  version: ({ productOnly = false } = {}) =>
     queryOptions({
-      queryKey: keys.version,
+      queryKey: productOnly ? [...keys.version, "product"] : keys.version,
       queryFn: async ({ signal }) => {
-        const answer = await get<unknown>("/api/v1/version", signal);
+        const answer = await get<unknown>("/api/v1/version", signal).catch((e: unknown) => {
+          if (productOnly && e instanceof Refusal && e.status === 403) return { reads: [] };
+          throw e;
+        });
         const reads = isObject(answer) ? (answer.reads ?? []) : null;
         if (!Array.isArray(reads)) throw new Error("the API answered something that is not its version");
         return answer as VersionRead;
