@@ -54,12 +54,6 @@ temporal_version=1.11.0
 temporal_sha256_amd64=aa4f18975ef08c367052549568e06f94038a6c3755c4581fa1556f5eb62fa24f
 temporal_sha256_arm64=5d95ec183531597b140f330c6b0ad8be711936fec8e83cc0b4334f4a454f7bd3
 
-# AN UPPER BOUND THE CORE DOES NOT SET YET (BeeverForge/beeverforge-oss#925):
-# opentelemetry-api 1.46.0 made `get_logger`'s arguments keyword-only, and the core's pinned
-# fastapi passes them by position, so every route answers 500. Remove once contract/core-ref names a
-# core that bounds it.
-telemetry_bound='opentelemetry-api<1.46'
-
 die() {
   printf 'stage: %s\n' "$*" >&2
   exit 1
@@ -116,7 +110,7 @@ install_the_core() {
   # The core's own constraints at the same commit.
   stage_run bash "$here/scripts/core-constraints.bash" "$core_ref" "$stage/core-constraints.txt"
   stage_run pip install -q -c "$stage/core-constraints.txt" \
-    "beeverforge[runtime] @ git+$core_repo@$core_ref" "$telemetry_bound"
+    "beeverforge[runtime] @ git+$core_repo@$core_ref"
   # Two commits of the core can declare one version, and pip then keeps the one the venv holds.
   stage_run pip install -q --force-reinstall --no-deps "beeverforge @ git+$core_repo@$core_ref"
   local installed

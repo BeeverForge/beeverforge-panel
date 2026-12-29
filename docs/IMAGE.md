@@ -2,7 +2,7 @@
 
 How the panel reaches a deployment (the core's ADR-0059 D4): nginx serving the built files, in
 front of the core on the same origin, so the credential cookie and both sockets work as they do on
-the core's own page. Node builds it; the image that runs has none.
+the core itself. Node builds it; the image that runs has none.
 
 ```bash
 npm run image            # docker build -f docker/Dockerfile -t beeverforge-panel .

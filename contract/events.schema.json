@@ -1586,6 +1586,7 @@
     },
     "PendingQuestion": {
       "additionalProperties": true,
+      "description": "One question that waits for a person. `action` is the catalogue row its answer is admitted\nas, the same for every option: `ask` when it stages nothing, else the staged proposal's row.\n`issue` is the card that row's decision depends on, to ask `GET /api/v1/may` with, and `\"\"`\nwhen it depends on none or on several.",
       "properties": {
         "token": {
           "anyOf": [
@@ -1622,6 +1623,30 @@
           ],
           "default": null,
           "title": "Ts"
+        },
+        "action": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Action"
+        },
+        "issue": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Issue"
         },
         "options": {
           "anyOf": [
@@ -1786,7 +1811,7 @@
     },
     "ProjectRow": {
       "additionalProperties": true,
-      "description": "One project this deployment runs: the kind of each axis, its board, whether pickup is on,\nthe labels it picks up first (`pickup_priority`, empty for board order) and its box's verdict\n(`box_prove.health`). `board` is the tracker's board option as the registry holds it, a number\nor a name.",
+      "description": "One project this deployment runs: the kind of each axis, its board, whether pickup is on,\nthe labels it picks up first (`pickup_priority`, empty for board order) and its box's verdict\n(`box_prove.health`), whose `image_in_effect`, `digest_in_effect` (empty when only a tag is\nknown) and `image_said` name the image the next job runs. `board` is the tracker's board option\nas the registry holds it, a number or a name.",
       "properties": {
         "name": {
           "anyOf": [

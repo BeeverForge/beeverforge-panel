@@ -80,7 +80,7 @@ server {
         proxy_pass $panel_core;
     }
 
-    # Every address of a page: the panel's router's, and those the core's own page answers. A new
+    # Every address of a page: the panel's router's, and those the core's old page answered. A new
     # route belongs here too; image/pages.test.ts asks the image for every one the router has.
     location = / {
         include panel/page.conf;

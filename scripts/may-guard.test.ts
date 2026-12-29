@@ -48,7 +48,7 @@ describe("what is decided by something other than `useMay`", () => {
   it("is a question of the tech lead's for as long as the contract does not name the row its answer runs", () => {
     const { components } = JSON.parse(readFileSync("contract/openapi.json", "utf8")) as { components: { schemas: Record<string, { properties: object }> } };
     const says = "a question says something new: if it is the row its answer runs, `useMayAnswer` asks about that one, and `ROUTES` names it";
-    expect(Object.keys(components.schemas.PendingQuestion!.properties).sort(), says).toEqual(["answer", "options", "text", "token", "ts"]);
+    expect(Object.keys(components.schemas.PendingQuestion!.properties).sort(), says).toEqual(["action", "answer", "issue", "options", "text", "token", "ts"]);
   });
 
   it("is not kept for an address nothing is written to any more", () => {

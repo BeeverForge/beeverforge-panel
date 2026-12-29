@@ -1500,7 +1500,7 @@ export interface paths {
          *     question.
          *
          *     A MAPPING NOW, not an implementation (C-23). It keeps its URL and its response shape because
-         *     the default front end and ADR-0010 both name them, and it forwards to the same `resume`/`skip` rows the
+         *     front ends and ADR-0010 both name them, and it forwards to the same `resume`/`skip` rows the
          *     Slack bot and `beeverforge act` reach. That is the whole point: this route and the Slack verb used to
          *     be two independent pieces of code for one decision, and the panel's `choice` — the key of the
          *     option the job actually offered — existed on this side only.
@@ -2002,8 +2002,9 @@ export interface paths {
          *
          *     `roles` names every role the caller holds on that project, from every grant source; `actions`
          *     maps every catalogued row to its decision, the reason and the policy's own sentence. Without
-         *     `project`, only the rows that name no project answer, from the deployment-wide grants. A grant
-         *     source the policy cannot read refuses the whole read with 503, never a partial answer.
+         *     `project`, two kinds of row answer, from the deployment-wide grants: those that name no
+         *     project, and those that register the one they name, as `project_add` does. A grant source the
+         *     policy cannot read refuses the whole read with 503, never a partial answer.
          */
         get: operations["what_a_caller_may_do_api_v1_may_get"];
         put?: never;
@@ -2287,168 +2288,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Index */
-        get: operations["index__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/p/{project}/preview/{ref}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Project Page
-         * @description The same single-page app; the client reads the path to focus one project's floor.
-         *
-         *     THE DEEPER ADDRESSES ARE DECLARED HERE OR THEY 404 BEFORE THE PAGE CAN READ THEM (ADR-0049
-         *     D6). `/p/x/board` and `/p/x/card/7` are the Board and one card, and a person who bookmarks
-         *     one, or is sent one, must land on it rather than on the server's own not-found — which is
-         *     what a single-page app looks like when only its root is served.
-         *
-         *     `/p/x/preview/7` IS THE LINK A CARD'S COMMENT CARRIES (#405): the page opens card 7 and, its
-         *     preview being up, walks into it with a key minted now, for whoever the panel lets in — the
-         *     link itself carries no credential, so it may sit in a tracker for ever.
-         */
-        get: operations["project_page_p__project__preview__ref__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/p/{project}/pr/{ref}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Project Page
-         * @description The same single-page app; the client reads the path to focus one project's floor.
-         *
-         *     THE DEEPER ADDRESSES ARE DECLARED HERE OR THEY 404 BEFORE THE PAGE CAN READ THEM (ADR-0049
-         *     D6). `/p/x/board` and `/p/x/card/7` are the Board and one card, and a person who bookmarks
-         *     one, or is sent one, must land on it rather than on the server's own not-found — which is
-         *     what a single-page app looks like when only its root is served.
-         *
-         *     `/p/x/preview/7` IS THE LINK A CARD'S COMMENT CARRIES (#405): the page opens card 7 and, its
-         *     preview being up, walks into it with a key minted now, for whoever the panel lets in — the
-         *     link itself carries no credential, so it may sit in a tracker for ever.
-         */
-        get: operations["project_page_p__project__pr__ref__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/p/{project}/card/{ref}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Project Page
-         * @description The same single-page app; the client reads the path to focus one project's floor.
-         *
-         *     THE DEEPER ADDRESSES ARE DECLARED HERE OR THEY 404 BEFORE THE PAGE CAN READ THEM (ADR-0049
-         *     D6). `/p/x/board` and `/p/x/card/7` are the Board and one card, and a person who bookmarks
-         *     one, or is sent one, must land on it rather than on the server's own not-found — which is
-         *     what a single-page app looks like when only its root is served.
-         *
-         *     `/p/x/preview/7` IS THE LINK A CARD'S COMMENT CARRIES (#405): the page opens card 7 and, its
-         *     preview being up, walks into it with a key minted now, for whoever the panel lets in — the
-         *     link itself carries no credential, so it may sit in a tracker for ever.
-         */
-        get: operations["project_page_p__project__card__ref__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/p/{project}/board": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Project Page
-         * @description The same single-page app; the client reads the path to focus one project's floor.
-         *
-         *     THE DEEPER ADDRESSES ARE DECLARED HERE OR THEY 404 BEFORE THE PAGE CAN READ THEM (ADR-0049
-         *     D6). `/p/x/board` and `/p/x/card/7` are the Board and one card, and a person who bookmarks
-         *     one, or is sent one, must land on it rather than on the server's own not-found — which is
-         *     what a single-page app looks like when only its root is served.
-         *
-         *     `/p/x/preview/7` IS THE LINK A CARD'S COMMENT CARRIES (#405): the page opens card 7 and, its
-         *     preview being up, walks into it with a key minted now, for whoever the panel lets in — the
-         *     link itself carries no credential, so it may sit in a tracker for ever.
-         */
-        get: operations["project_page_p__project__board_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/p/{project}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Project Page
-         * @description The same single-page app; the client reads the path to focus one project's floor.
-         *
-         *     THE DEEPER ADDRESSES ARE DECLARED HERE OR THEY 404 BEFORE THE PAGE CAN READ THEM (ADR-0049
-         *     D6). `/p/x/board` and `/p/x/card/7` are the Board and one card, and a person who bookmarks
-         *     one, or is sent one, must land on it rather than on the server's own not-found — which is
-         *     what a single-page app looks like when only its root is served.
-         *
-         *     `/p/x/preview/7` IS THE LINK A CARD'S COMMENT CARRIES (#405): the page opens card 7 and, its
-         *     preview being up, walks into it with a key minted now, for whoever the panel lets in — the
-         *     link itself carries no credential, so it may sit in a tracker for ever.
-         */
-        get: operations["project_page_p__project__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -2538,108 +2377,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/logs/{project}/{issue}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Logs Page
-         * @description The Logs page, and a single run's log at its own address.
-         *
-         *     SERVED HERE TOO, not only reachable by clicking. A client-side route that the server does not
-         *     answer works until somebody refreshes the page or pastes the link they were sent — and then it
-         *     is a 404 on a URL the product handed them.
-         */
-        get: operations["logs_page_logs__project___issue__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/logs/{project}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Logs Page
-         * @description The Logs page, and a single run's log at its own address.
-         *
-         *     SERVED HERE TOO, not only reachable by clicking. A client-side route that the server does not
-         *     answer works until somebody refreshes the page or pastes the link they were sent — and then it
-         *     is a 404 on a URL the product handed them.
-         */
-        get: operations["logs_page_logs__project__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/logs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Logs Page
-         * @description The Logs page, and a single run's log at its own address.
-         *
-         *     SERVED HERE TOO, not only reachable by clicking. A client-side route that the server does not
-         *     answer works until somebody refreshes the page or pastes the link they were sent — and then it
-         *     is a 404 on a URL the product handed them.
-         */
-        get: operations["logs_page_logs_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/product/{project}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Product Page
-         * @description The product role's own surface (#98).
-         *
-         *     A SEPARATE ADDRESS, not a tab on the floor, because it is a separate JOB: the person who
-         *     writes what the product must do is not the person who watches jobs run, and the card asks for
-         *     a page "for a BA who has no access to the jobs dashboard". A link to this URL is the whole
-         *     onboarding for somebody holding a product credential.
-         *
-         *     Still the same single-page app and the same open HTML shell — the credential lives in the
-         *     browser and every byte of content behind this arrives through `/api/*`, which is gated and
-         *     scoped. Serving different HTML per scope would put an authorization decision in a file that is
-         *     handed out unauthenticated.
-         */
-        get: operations["product_page_product__project__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -2697,7 +2434,8 @@ export interface paths {
          * @description Which version this deployment runs: the package, the image, the kind of address the engine
          *     is reached at, and every add-on installed, with its distribution, version, axis and kind.
          *     `reads` lists the typed reads this core serves, so a front end asks a new read only when it is
-         *     listed.
+         *     listed. A credential for the product area alone is answered `version` and `reads`, without the
+         *     other keys.
          */
         get: operations["deployment_version_api_v1_version_get"];
         put?: never;
@@ -3164,6 +2902,10 @@ export interface components {
             state?: string | null;
             /** Opened By Product */
             opened_by_product?: string | null;
+            /** Pull Request */
+            pull_request?: {
+                [key: string]: unknown;
+            } | null;
         } & {
             [key: string]: unknown;
         };
@@ -3197,6 +2939,10 @@ export interface components {
             open?: boolean | null;
             /** Words */
             words?: {
+                [key: string]: unknown;
+            } | null;
+            /** Pull Request */
+            pull_request?: {
                 [key: string]: unknown;
             } | null;
             /** Comments Count */
@@ -4004,7 +3750,13 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** PendingQuestion */
+        /**
+         * PendingQuestion
+         * @description One question that waits for a person. `action` is the catalogue row its answer is admitted
+         *     as, the same for every option: `ask` when it stages nothing, else the staged proposal's row.
+         *     `issue` is the card that row's decision depends on, to ask `GET /api/v1/may` with, and `""`
+         *     when it depends on none or on several.
+         */
         PendingQuestion: {
             /** Token */
             token?: string | null;
@@ -4012,6 +3764,10 @@ export interface components {
             text?: string | null;
             /** Ts */
             ts?: string | null;
+            /** Action */
+            action?: string | null;
+            /** Issue */
+            issue?: string | null;
             /** Options */
             options?: components["schemas"]["Option"][] | null;
             answer?: components["schemas"]["HowToAnswer"] | null;
@@ -4956,6 +4712,10 @@ export interface components {
             hash?: string | null;
             /** Source */
             source?: string | null;
+            /** Levels */
+            levels?: {
+                [key: string]: number;
+            } | null;
             /** Said */
             said?: string | null;
         } & {
@@ -5192,7 +4952,8 @@ export interface components {
          * @description `/api/v1/version` — which version this deployment runs, and what is installed into it.
          *     `image` is null outside an image; `address_kind` is null on an install with no engine client.
          *     `reads` lists the typed reads this core serves — an older client ignores it, and a client
-         *     against a core without it keeps its own behaviour.
+         *     against a core without it keeps its own behaviour. A credential for the product area alone is
+         *     answered `version` and `reads`; the other keys are then left out, never null.
          */
         VersionRead: {
             /** Version */
@@ -8807,188 +8568,6 @@ export interface operations {
             };
         };
     };
-    index__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-        };
-    };
-    project_page_p__project__preview__ref__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project: string;
-                ref: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    project_page_p__project__pr__ref__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project: string;
-                ref: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    project_page_p__project__card__ref__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project: string;
-                ref: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    project_page_p__project__board_get: {
-        parameters: {
-            query?: {
-                ref?: string;
-            };
-            header?: never;
-            path: {
-                project: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    project_page_p__project__get: {
-        parameters: {
-            query?: {
-                ref?: string;
-            };
-            header?: never;
-            path: {
-                project: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     auth_login_auth_login_get: {
         parameters: {
             query?: {
@@ -9142,134 +8721,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-        };
-    };
-    logs_page_logs__project___issue__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project: string;
-                issue: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    logs_page_logs__project__get: {
-        parameters: {
-            query?: {
-                issue?: string;
-            };
-            header?: never;
-            path: {
-                project: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    logs_page_logs_get: {
-        parameters: {
-            query?: {
-                project?: string;
-                issue?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    product_page_product__project__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

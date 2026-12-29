@@ -191,7 +191,7 @@ curl -fsSL https://beeverforge.com/install.sh | sh
 Then open <http://localhost:8787>.
 
 > [!IMPORTANT]
-> **This panel is what opens there from the first core release after `v0.3.16`.** On `v0.3.16` or older, BeeverForge opens its classic page until you add these three lines to `.env.compose`; a newer release needs none of them, and works with them too.
+> **This panel is what opens there from BeeverForge `v0.4.0` on.** An older release opens its classic page until you add these three lines to `.env.compose`; a newer one needs none of them, and works with them too.
 >
 > ```bash
 > BEEVERFORGE_PANEL_REPLICAS=1     # start the panel
@@ -206,7 +206,7 @@ Then open <http://localhost:8787>.
 > docker compose --env-file .env.compose up -d
 > ```
 
-For one release you can go back to the classic page: [the core's guide](https://github.com/BeeverForge/beeverforge-oss/blob/main/docs/ONBOARDING.md#the-new-panel) has the four lines that do it.
+The classic page is gone since `v0.4.1`: `v0.4.0` was the last release that could go back to it.
 
 The core chooses which panel release it ships, after testing the two together, so yours can be older than [the newest one](https://github.com/BeeverForge/beeverforge-panel/releases/latest) and than the pictures here.
 
@@ -236,7 +236,7 @@ Open <http://127.0.0.1:5173/>. Nothing moves until you give it work: on the boar
 | ✅ | **It has run on a real deployment**, scenario by scenario ([#19](https://github.com/BeeverForge/beeverforge-panel/issues/19)). |
 | ✅ | **It is released every night** that something changed, as an image with an SBOM and a build attestation. |
 | 🚧 | **Two scenarios are still to be run on a real deployment:** addressing review comments ([#471](https://github.com/BeeverForge/beeverforge-panel/issues/471)) and a production release ([#472](https://github.com/BeeverForge/beeverforge-panel/issues/472)). |
-| 🚧 | **It is what BeeverForge opens from the next core release on.** The change is merged; `v0.3.16`, the one the installer gives today, still opens the classic page ([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)). |
+| ✅ | **It is what BeeverForge opens**, since its `v0.4.0` ([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)). |
 
 What is proven, what is not, and how it measures against the classic page: [docs/STATUS.md](docs/STATUS.md).
 

@@ -12,7 +12,7 @@ const YEAR = "public, max-age=31536000, immutable";
 const routes = [...new Set(Object.values(router.routesById).map((route) => (route as { fullPath: string }).fullPath))];
 const address = (route: string) => route.replace("$project", "tidepool-mobile").replace("$issue", "12").replace("$ref", "12");
 
-/** The addresses the core's own page answers today (`beeverforge/api/app.py`). */
+/** The addresses the core's old page answered, which people have kept: the core serves none of them since its v0.4.1. */
 const THE_CORES = [
   "/",
   "/p/acme",
@@ -20,7 +20,7 @@ const THE_CORES = [
   "/p/acme/card/12",
   "/p/acme/card/owner/repo%2312",
   // A repository-qualified reference with its slash encoded, which the core's
-  // `test_the_default_front_end_is_a_setting.py` serves the page at (#14).
+  // `test_the_default_front_end_is_a_setting.py` served the page at (#14).
   "/p/acme/card/acme%2Fweb%231",
   "/p/acme/preview/acme%2Fweb%231",
   "/p/acme/card/PROJ%2F7",

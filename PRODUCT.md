@@ -22,7 +22,7 @@ React 19, TypeScript, Vite; TanStack Query and Router; Radix primitives. Decided
 
 BeeverForge is an autonomous software factory: a ticket dropped on a board is picked up, implemented by a coding agent in a throwaway box, validated by the project's own gates, independently reviewed, opened as a pull request and merged, and its deploy is watched. Policies approve actions; a person judges the result. The panel is the reference surface where that happens in view (ADR-0038).
 
-The panel is rebuilt in React, in a repository of its own, to replace the single-file page the core still serves (`beeverforge/api/panel.html`; the core's ADR-0059). It succeeds when, side by side on the same live floor, it is clearly better at four things the user named:
+The panel is rebuilt in React, in a repository of its own, to replace the single-file page the core served until its `v0.4.1` (`beeverforge/api/panel.html`; the core's ADR-0059). It succeeds when, side by side on the same live floor, it is clearly better at four things the user named:
 
 1. **Feels alive in real time:** stations advance, logs stream and counts change the moment the server says so.
 2. **Answer what needs me fastest:** merge, decide, resume or skip in one place, with the least clicking and reading.

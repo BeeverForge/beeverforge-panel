@@ -77,8 +77,8 @@ What each leaves out is named in it with the reason, and a name no longer needed
 
 ## Names the core refuses
 
-The core's guards that read `panel.html` refuse names in it: a vendor in a heading, a chat vendor
-anywhere, an OpenFactory 0.7 name, the platform's former name, a route that names a vendor.
+The core's guards read `panel.html` while it had that page, and refused names in it: a vendor in a
+heading, a chat vendor anywhere, an OpenFactory 0.7 name, the platform's former name, a route that names a vendor.
 `scripts/names.ts` holds this repository to the same rules, read from those guards as
 `contract/core-ref` has them, so a name the core adds is refused here from the next contract pull.
 It reads the source, the scripts, the documents, the image's files, the workflows and
