@@ -608,7 +608,7 @@
     line-height: 1.45;
     overflow-wrap: anywhere;
   }
-  .askBox button {
+  .askBox button[type="submit"] {
     display: grid;
     place-items: center;
     width: 32px;
@@ -619,7 +619,7 @@
     color: var(--ground);
     cursor: pointer;
   }
-  .askBox button:disabled {
+  .askBox button[type="submit"]:disabled {
     opacity: 0.35;
     cursor: not-allowed;
   }

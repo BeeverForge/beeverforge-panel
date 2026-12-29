@@ -17,6 +17,7 @@
 import { readFileSync } from "node:fs";
 import { type Locator, type Page, type Route } from "@playwright/test";
 import { reader, sourceOf } from "../../scripts/may-guard";
+import { fakeSpeech } from "../../src/testing/speech";
 import { aRoomToRead } from "../conversation";
 import { asViewer, ofTheirCore, signOut, VIEWERS_CORE } from "../viewer";
 import { expect } from "../test";
@@ -160,6 +161,8 @@ async function walker(page: Page, { as, grants = {}, aside = [] }: { as: "viewer
   page.setDefaultTimeout(15_000);
   // Every view is waited for as it comes and as it goes.
   await page.emulateMedia({ reducedMotion: "reduce" });
+  // Dictate is pressed too, and the browser these run in loses the page to its own recogniser (#226).
+  await page.addInitScript(fakeSpeech);
   /** What left the browser and changes something, the acts that did and only read, and the views nobody named. */
   const offered: { page: string; control: string; request: string }[] = [];
   const read = new Set<string>();

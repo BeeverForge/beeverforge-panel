@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keys } from "../../api/queries";
 import type { PendingQuestion, StagedSuggestion } from "../../api/types";
+import { fakeSpeech } from "../../testing/speech";
 import { useToasts } from "../../ui/toast";
 import { TechLead } from "./TechLead";
 import { TechLeadDoor } from "./TechLeadDoor";
@@ -159,6 +160,23 @@ describe("asking", () => {
     enter();
     await quiet();
     expect(sent).toEqual([]);
+  });
+
+  // #226. What the control does is `src/ui/Dictate.test.tsx`'s.
+  it("can be dictated by who may ask: the words fill the box, and go when the person asks", async () => {
+    vi.stubGlobal("SpeechRecognition", undefined);
+    const speech = fakeSpeech({ langs: { [navigator.language]: "available" } });
+    await conversation();
+    fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
+    await quiet();
+    act(() => speech.hears("How is number 7 doing?", true));
+    expect([box().value, send().disabled, sent]).toEqual(["How is number 7 doing?", false, []]);
+    enter();
+    act(() => speech.hears("And 8?", true));
+    await waitFor(() => expect(sent).toEqual([["/api/act/ask", { params: { project: "acme", question: "How is number 7 doing?" } }]]));
+    expect([box().value, speech.started.map(({ state }) => state)]).toEqual(["", ["over"]]);
+    await nowSays("ask", no("ask"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Dictate" })).toBeNull());
   });
 
   it("says that the server gave no reason, where it gave none", async () => {

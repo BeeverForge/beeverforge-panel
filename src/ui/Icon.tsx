@@ -32,6 +32,7 @@ const PATHS = {
   scan: <><path d="M2.5 5.5v-3h3" /><path d="M10.5 2.5h3v3" /><path d="M13.5 10.5v3h-3" /><path d="M5.5 13.5h-3v-3" /><path d="M5 8h6" /></>,
   rocket: <><path d="M8 2c2.5 1.5 3.5 4 3.5 6.5l-1.5 2h-4l-1.5-2C4.5 6 5.5 3.5 8 2z" /><circle cx="8" cy="6.5" r="1" /><path d="M6.5 12.5 8 14l1.5-1.5" /></>,
   paperclip: <path d="M10.5 5 6 9.5a1.4 1.4 0 0 0 2 2L13 6.5a2.8 2.8 0 0 0-4-4L4 7.5a4.2 4.2 0 0 0 6 6L13.5 10" />,
+  mic: <><rect x="6" y="2" width="4" height="7.5" rx="2" /><path d="M3.75 7.5a4.25 4.25 0 0 0 8.5 0" /><path d="M8 11.75V14" /></>,
   send: <><path d="M8 13V3" /><path d="m4 7 4-4 4 4" /></>,
   file: <><path d="M4 2h5l3 3v9H4z" /><path d="M9 2v3h3" /></>,
   user: <><circle cx="8" cy="5.5" r="2.5" /><path d="M3 13.5c.8-2.3 2.7-3.5 5-3.5s4.2 1.2 5 3.5" /></>,

@@ -1,0 +1,25 @@
+@layer components {
+  .dictate {
+    flex: none;
+  }
+  /* On, as any control of the panel's that is pressed. What it hears, and the words beside it, move enough. */
+  .dictate[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--text) 9%, transparent);
+    color: var(--text);
+  }
+  /* Getting a language ready is not being off. */
+  .dictate[aria-busy="true"] {
+    opacity: 1;
+    cursor: progress;
+  }
+  .says {
+    min-width: 0;
+    color: var(--text-2);
+    font-size: var(--t-12);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+  .says[data-failed] {
+    color: var(--alarm);
+  }
+}

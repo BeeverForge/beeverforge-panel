@@ -179,6 +179,7 @@ const CONTROLS: [name: string, action: string, view: string, there: () => unknow
   ["the message box", "product_say", "", () => !box().readOnly],
   ["Send", "product_say", "", () => !button("Send")!.disabled],
   ["Attach files", "product_say", "", () => button("Attach files")],
+  ["Dictate", "product_say", "", () => button("Dictate")],
   ["New conversation", "product_say", "", () => button("New conversation")],
   ["a question to begin with", "product_say", "", () => button("What is being built right now?")],
   ["the yes under the thread", "product_answer", "", () => button(LABELS.approve, talk())],

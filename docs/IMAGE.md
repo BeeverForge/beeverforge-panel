@@ -31,6 +31,13 @@ pull request or an agent's message is never drawn: it is a link to follow, or te
 deployment's to put in front, as it is for the core: the image passes on the `X-Forwarded-Proto` it
 receives and sets none.
 
+Dictation needs the panel to be opened over https (or on `localhost`), because a browser gives the microphone to
+no other page. The image sends no `Permissions-Policy`: by default the microphone is for the panel's own pages
+and for nothing they would frame, and a preview is a page of its own, on its own host. A proxy in front that sends
+`microphone=()` or `on-device-speech-recognition=()` turns dictation off. The voice never leaves the person's
+computer; a language the browser does not have yet it fetches itself, from its maker, once the person presses
+Dictate.
+
 The image's log leaves out every query string, because the core reads a credential from `?token=`
 on any request. nginx quotes a request whole in an error line, so the image writes none below
 `crit` (nginx logs a few request failures at `crit` itself, a full disk among them, and those can
