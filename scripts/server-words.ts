@@ -16,6 +16,7 @@ export interface Vocabulary {
   board_stages: (Keyed[number] & { meaning: string })[];
   deploys: (Keyed[number] & { word: string })[];
   gate_answers: (Keyed[number] & { label: string; doing: string })[];
+  knowledge_arms: (Keyed[number] & { what: string })[];
   attention: string[];
   merge_wait: { auto: string; human: string };
 }
@@ -37,6 +38,7 @@ function listsOf(v: Vocabulary): [string, Set<string>][] {
     ["board stages", keys(v.board_stages)],
     ["deploy outcomes", keys(v.deploys)],
     ["merge-gate answers", keys(v.gate_answers)],
+    ["knowledge-map arms", keys(v.knowledge_arms)],
     ["attention states", new Set(v.attention)],
   ];
 }
@@ -52,6 +54,7 @@ function sentencesOf(v: Vocabulary): string[] {
     ...v.board_stages.map((s) => s.meaning),
     ...v.deploys.map((d) => d.word),
     ...v.gate_answers.flatMap((a) => [a.label, a.doing]),
+    ...v.knowledge_arms.map((a) => a.what),
     v.merge_wait.auto,
     v.merge_wait.human,
   ].filter((s) => plain(s).split(" ").length >= 3);

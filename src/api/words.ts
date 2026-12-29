@@ -42,6 +42,19 @@ export interface Words {
   streamEnded: string;
   /** What each status of a requirement means and allows, in the order a list is read. */
   requirementStatuses: ReadonlyMap<string, RequirementStatusWord>;
+  /** The arms a ticket's cost is compared by, in the server's order. EMPTY ON A CORE UP TO 0.4.3, which names none (#41). */
+  arms: readonly KnowledgeArm[];
+}
+
+/** One arm of the knowledge map's comparison: which tickets ran with the map, and which without. */
+export interface KnowledgeArm {
+  /** What a task's `knowledge` says; the baseline's tasks say nothing there. */
+  key: string;
+  label: string;
+  /** What it says about a ticket. */
+  what: string;
+  /** `treatment`, `control` or `baseline`. The control of a comparison is the first one that has tickets. */
+  part: string;
 }
 
 export interface RequirementStatusWord {
@@ -104,6 +117,14 @@ export function readWords(read: VocabularyRead | null | undefined): Words {
         acts: r.acts ?? [],
       })),
     ),
+    arms: !read?.knowledge_arms?.length
+      ? []
+      : rows("knowledge_arms", read.knowledge_arms, (a, key) => ({
+          key,
+          label: text(`the label of arm ${key}`, a.label),
+          what: text(`what arm ${key} says`, a.what),
+          part: text(`the part of arm ${key}`, a.part),
+        })).map(([, a]) => a),
   };
   if (!words.attention.size) missing.push("attention");
   if (missing.length) throw new Error(`the API's vocabulary is missing ${missing.join(", ")}`);

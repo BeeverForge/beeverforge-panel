@@ -33,6 +33,8 @@ describe("the guard", () => {
     ["a map by key", `const L = { rate_limit: "Waiting", wedged: "Frozen" };`, "needs: rate_limit, wedged"],
     ["a map to keys", `const M = { first: "deploying", last: "deploy_failed" };`, "deploy outcomes: deploying, deploy_failed"],
     ["a union", `type Answer = "merge" | "discard";`, "merge-gate answers: merge, discard"],
+    ["the arms by name", `const ARM = { injected: { label: "with" }, off: { label: "without" } };`, "knowledge-map arms: injected, off"],
+    ["the order of the controls", `const c = ["off", "unavailable"].find((k) => st[k]);`, "knowledge-map arms: off, unavailable"],
     ["a type's names", `interface Hints { backlog: string; needs_action: string }`, "board stages: backlog, needs_action"],
     ["a chain of comparisons", `const ok = state === "merged" || (state === "done" && !x);`, "states: merged, done"],
     ["a chain of refusals", `if (state !== "paused" && state !== "on_hold") go();`, "attention states: paused, on_hold"],
