@@ -1137,6 +1137,8 @@
     flex-direction: column;
     gap: 8px;
     margin-top: 4px;
+    /* Brought into view as it opens, clear of the edge. */
+    scroll-margin: 12px;
     font-size: var(--t-13);
     line-height: 1.45;
     overflow-wrap: anywhere;

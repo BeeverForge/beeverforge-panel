@@ -331,6 +331,9 @@ export function ProductPage({ card, preview = false, onCardAddress }: Linked = {
         e.preventDefault();
       }}
     >
+      {/* The page's first heading is the conversation's, which is out of reach under a drawer or a sheet: the
+          page has one still (#318). */}
+      {(drawerOpen || sheet) && <h1 className="sr-only">Room</h1>}
       {railShown && (
         <Rail
           project={project}
