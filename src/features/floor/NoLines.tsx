@@ -2,14 +2,14 @@
 // this identity. Both read as the same empty list, and only `whoami` tells them apart (#468).
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
-import { NEW_LINE, offerOf } from "./lineOffer";
+import { NEW_LINE, useLineOffer } from "./lineOffer";
 import s from "./floor.module.css";
 
 export function NoLines() {
   const me = useQuery(q.whoami());
-  const offer = offerOf(me.data, me.isError);
-  if (offer === "pending") return <p>No production line is listed. Reading who is signed in…</p>;
-  if (offer === "unread") {
+  const offer = useLineOffer();
+  if (!me.data) {
+    if (!me.isError) return <p>No production line is listed. Reading who is signed in…</p>;
     return (
       <>
         <p>No production line is listed.</p>
@@ -17,9 +17,9 @@ export function NoLines() {
       </>
     );
   }
-  if (offer === "confined") {
-    const who = me.data?.display || me.data?.id;
-    const reaches = me.data?.projects ?? [];
+  if (Array.isArray(me.data.projects)) {
+    const who = me.data.display || me.data.id;
+    const reaches = me.data.projects;
     return (
       <>
         <p>
@@ -38,13 +38,12 @@ export function NoLines() {
   return (
     <>
       <p>No project is registered on this deployment yet.</p>
-      {offer === "may" ? (
+      {offer.state === "allowed" && (
         <p className={s.dim}>
           Register one with <strong>{NEW_LINE}</strong>, the button under this table, or with <code>beeverforge project init &lt;name&gt; &lt;path&gt;</code>.
         </p>
-      ) : (
-        <p className={s.dim}>This identity may not register one. Ask the deployment&apos;s administrator.</p>
       )}
+      {offer.state === "refused" && <p className={s.dim}>{offer.why ? `This identity may not register one: ${offer.why}` : "This identity may not register one. Ask the deployment's administrator."}</p>}
     </>
   );
 }

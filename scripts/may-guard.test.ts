@@ -2,7 +2,6 @@
 // BeeverForge/beeverforge-panel#340: every write of the panel's source is behind the server's answer about it.
 // The rule, and what it cannot see, is at the head of `may-guard.ts`. The same rule on the screen, control by
 // control, is `e2e/stage/read-only.spec.ts`.
-import { readFileSync } from "node:fs";
 import type ts from "typescript";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { OWN_ANSWERS, ROUTES, STAND_INS, reader, sourceOf, type Written } from "./may-guard.ts";
@@ -45,11 +44,6 @@ describe("what is decided by something other than `useMay`", () => {
     expect(reader(source).ownAnswers(), "only the server says \"allowed\"; one that no longer does goes from `OWN_ANSWERS`").toEqual(OWN_ANSWERS.map(({ file, name }) => `${file} ${name}`).sort());
   });
 
-  it("is a question of the tech lead's for as long as the contract does not name the row its answer runs", () => {
-    const { components } = JSON.parse(readFileSync("contract/openapi.json", "utf8")) as { components: { schemas: Record<string, { properties: object }> } };
-    const says = "a question says something new: if it is the row its answer runs, `useMayAnswer` asks about that one, and `ROUTES` names it";
-    expect(Object.keys(components.schemas.PendingQuestion!.properties).sort(), says).toEqual(["answer", "options", "text", "token", "ts"]);
-  });
 
   it("is not kept for an address nothing is written to any more", () => {
     const guard = reader(source);
@@ -69,8 +63,20 @@ export type Key = KeyboardEvent;
 const move = () => act("card_move", { project: "p" });
 `;
 
+/** What the fixtures of a question that waits need beside it. */
+const EACH = `import { useMayOfEach } from "./api/useMay"; import { answerQuestion } from "./api/actions"; import type { PendingQuestion } from "./api/types";`;
+
 /** Each a file of its own beside the panel's, which nothing draws: what it writes is refused unless it asks. */
 const REFUSED: Record<string, { code: string; says: string[] }> = {
+  "a question asked about by another row than the one it names": {
+    code: `${EACH}
+      const rowOf = (q: PendingQuestion) => (q.token ? "ask" : "product_answer");
+      export function Fixture({ all }: { all: PendingQuestion[] }) {
+        const may = useMayOfEach("p", rowOf, () => "", all);
+        return all.map((q) => may(q).state === "allowed" && <button key={q.token} onClick={() => void answerQuestion("p", "t", "approve")}>Yes</button>);
+      }`,
+    says: ["PendingQuestion.action"],
+  },
   "a write with no `useMay`": {
     code: `export function Fixture() { return <button onClick={() => void move()}>Move</button>; }`,
     says: ["card_move"],
@@ -144,6 +150,12 @@ const ALLOWED: Record<string, string> = {
   "a key that asks": `export function Fixture() { const may = useAllowed("p", "card_move"); return <div role="presentation" onKeyDown={(e) => { if (may && e.key === "m") void move(); }} />; }`,
   "the answer handed down with the write": `function Row({ may, onMove }: { may: boolean; onMove: () => void }) { return may && <button onClick={onMove}>Move</button>; }
     export function Fixture() { const may = useAllowed("p", "card_move"); return <Row may={may} onMove={() => void move()} />; }`,
+  "a question asked about by the row it names, or by another where it names none": `${EACH}
+    const rowOf = (q: PendingQuestion) => q.action || (q.token ? "ask" : "product_answer");
+    export function Fixture({ all }: { all: PendingQuestion[] }) {
+      const may = useMayOfEach("p", rowOf, () => "", all);
+      return all.map((q) => may(q).state === "allowed" && <button key={q.token} onClick={() => void answerQuestion("p", "t", "approve")}>Yes</button>);
+    }`,
   "a question that only who may can open": `export function Fixture() {
       const may = useAllowed("p", "card_move");
       const [asking, setAsking] = useState(false);

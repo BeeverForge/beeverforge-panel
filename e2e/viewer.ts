@@ -1,7 +1,8 @@
 // People the core does not let do everything (BeeverForge/beeverforge-panel#330). The stage's core asks for
 // no sign-in, so whoever opens the panel is an administrator there. Its second one, over the same projects
-// and board, knows two (`start_the_viewers_core` in scripts/stage.bash): `vera`, a `viewer`, and `otto`,
-// a `viewer` who also operates quarry-api. What a page is told and refused as them is that core's own answer.
+// and board, knows three (`start_the_viewers_core` in scripts/stage.bash): `vera`, a `viewer`; `otto`, a
+// `viewer` who also operates quarry-api; and `rita`, a `requester`, whose credential is so for the product area
+// alone. What a page is told and refused as them is that core's own answer.
 import { execFileSync } from "node:child_process";
 import { expect, type Page } from "@playwright/test";
 
@@ -38,7 +39,10 @@ export async function ofTheirCore(page: Page) {
 /** The person who may only read. */
 export const asViewer = (page: Page) => as(page, "vera");
 
-/** Ends the session of whoever `asViewer` or `asOperator` signed in: that core knows it no more. The page is left
+/** The person whose credential is for the product area alone: its rooms, and a board to read. */
+export const asRequester = (page: Page) => as(page, "rita");
+
+/** Ends the session of whoever `asViewer` or its like signed in: that core knows it no more. The page is left
  *  first: one still open is told so and asks to sign in. */
 export async function signOut(page: Page) {
   await page.goto("about:blank");

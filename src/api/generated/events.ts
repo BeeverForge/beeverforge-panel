@@ -43,6 +43,8 @@ export type Pending = (PendingQuestion[] | null)
 export type Token1 = (string | null)
 export type Text1 = (string | null)
 export type Ts1 = (string | null)
+export type Action = (string | null)
+export type Issue = (string | null)
 export type Options = (Option[] | null)
 export type Key = (string | null)
 export type Label = (string | null)
@@ -51,8 +53,8 @@ export type Method = (string | null)
 export type Url = (string | null)
 export type Token2 = (string | null)
 export type Ts2 = (string | null)
-export type Action = (string | null)
-export type Issue = (string | null)
+export type Action1 = (string | null)
+export type Issue1 = (string | null)
 export type Params = ({
 [k: string]: unknown
 } | null)
@@ -266,11 +268,11 @@ export type Jobs = (EngineJob[] | null)
 export type WorkflowId = (string | null)
 export type RunId = (string | null)
 export type Project18 = (string | null)
-export type Issue1 = (string | null)
+export type Issue2 = (string | null)
 export type Title3 = (string | null)
 export type Status1 = (string | null)
 export type State2 = (string | null)
-export type Action1 = ({
+export type Action2 = ({
 [k: string]: unknown
 } | null)
 export type Attention = (boolean | null)
@@ -346,8 +348,9 @@ chat?: (MessagesRead | null)
 /**
  * One project this deployment runs: the kind of each axis, its board, whether pickup is on,
  * the labels it picks up first (`pickup_priority`, empty for board order) and its box's verdict
- * (`box_prove.health`). `board` is the tracker's board option as the registry holds it, a number
- * or a name.
+ * (`box_prove.health`), whose `image_in_effect`, `digest_in_effect` (empty when only a tag is
+ * known) and `image_said` name the image the next job runs. `board` is the tracker's board option
+ * as the registry holds it, a number or a name.
  */
 export interface ProjectRow {
 name?: Name
@@ -383,10 +386,18 @@ answer?: Answer
 by?: By
 [k: string]: unknown
 }
+/**
+ * One question that waits for a person. `action` is the catalogue row its answer is admitted
+ * as, the same for every option: `ask` when it stages nothing, else the staged proposal's row.
+ * `issue` is the card that row's decision depends on, to ask `GET /api/v1/may` with, and `""`
+ * when it depends on none or on several.
+ */
 export interface PendingQuestion {
 token?: Token1
 text?: Text1
 ts?: Ts1
+action?: Action
+issue?: Issue
 options?: Options
 answer?: (HowToAnswer | null)
 [k: string]: unknown
@@ -409,8 +420,8 @@ url?: Url
 export interface StagedSuggestion {
 token?: Token2
 ts?: Ts2
-action?: Action
-issue?: Issue
+action?: Action1
+issue?: Issue1
 params?: Params
 labels?: Labels
 live?: Live
@@ -921,11 +932,11 @@ export interface EngineJob {
 workflow_id?: WorkflowId
 run_id?: RunId
 project?: Project18
-issue?: Issue1
+issue?: Issue2
 title?: Title3
 status?: Status1
 state?: State2
-action?: Action1
+action?: Action2
 attention?: Attention
 wedged?: Wedged
 unread?: Unread

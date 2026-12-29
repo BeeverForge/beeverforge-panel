@@ -11,12 +11,13 @@
 //
 // The source of permission is `src/api/useMay.ts`: its hooks that take an `action`. A hook built on them
 // (`useRoomMay`, `useMayAnswer`) is read through, and not listed here. What is decided by something else is
-// named below, with the reason: `STAND_INS`, `OWN_ANSWERS`, and the question's answer among the `ROUTES`.
-// `scripts/may-guard.test.ts` fails for one that is no longer needed, so these only get fewer.
+// named below, with the reason: `STAND_INS` and `OWN_ANSWERS`. `scripts/may-guard.test.ts` fails for one that is
+// no longer needed, so these only get fewer.
 //
 // WHAT IT CANNOT SEE. Which way round a condition is, or what else it lets through (`may || other`, a `return`
 // for a refusal but not for an answer still being read): it sees that the answer decides, not what. That a
-// value belongs to this project and this card. A message that was said and is sent again once the connection is
+// value belongs to this project and this card. When another row is asked about beside the one that is needed
+// (`rowOf` in `techLeadMay.ts`, for an older core). A message that was said and is sent again once the connection is
 // back. A write by a road the panel does not have today, a form's own post among them. And whether a row marked
 // `reads: true` only reads: `markedReads` lists those. The browser's walk (`e2e/stage/read-only.spec.ts`) uses
 // what a page draws, and so meets these where it draws them.
@@ -34,7 +35,6 @@ interface Named {
 /** What says whether each of `rows` is offered in the place of `useMay`, by the name it is declared with. */
 export type StandIn = Named & { rows: string[] };
 export const STAND_INS: StandIn[] = [
-  { file: "src/features/floor/lineOffer.ts", name: "useLineOffer", rows: ["project_add"], why: "The core cannot be asked about a new line: the project it names is the one it would make (#332)." },
   {
     file: "src/features/product/ProductCard.tsx",
     name: "offered",
@@ -45,7 +45,8 @@ export const STAND_INS: StandIn[] = [
 
 /** What says "allowed" where the core did not, beside `useMay` itself. */
 export const OWN_ANSWERS: Named[] = [
-  { file: "src/api/roomMay.ts", name: "useRoomMayOfCards", why: "The core refuses the version read to a credential for the product area alone, which so cannot learn that the answer exists (#335)." },
+  { file: "src/features/floor/lineOffer.ts", name: "onAnOlderCore", why: "A core up to 0.4.2 leaves a new line out of its answer (#332)." },
+  { file: "src/api/roomMay.ts", name: "useRoomMayOfCards", why: "A core up to 0.4.2 refuses the version read to a credential for the product area alone, which so cannot learn there that the answer exists (#335)." },
   { file: "src/features/answer/Answers.tsx", name: "useRelease", why: "Where nobody is signed in the core's answer is a no, and it still takes an approver's own login and password with the release (#333)." },
 ];
 
@@ -59,10 +60,8 @@ export const ROUTES: Record<string, string[] | { body: string } | { last: string
   "/api/temporal/approve/{}/{}": ["approve_prod"],
   "/api/preview/{}/{}/{}": { last: "preview_" },
   "/api/product/{}/attachments": ["product_say"],
-  // A question is answered by `ask`, or by the row it staged. The question does not name that one, and
-  // `product_answer` is asked in its place (#334): whoever offers the answer has to have asked about both.
-  "/api/messages/{}/answer": ["ask", "product_answer"],
-  // The row the proposal itself names.
+  // The row that the question, or the proposal, itself names.
+  "/api/messages/{}/answer": ["PendingQuestion.action"],
   "/api/messages/{}/suggestion": ["StagedSuggestion.action"],
 };
 
@@ -294,6 +293,11 @@ export function reader(program: ts.Program, standIns = STAND_INS) {
     const node = strip(at.node);
     if (ts.isStringLiteralLike(node)) return node.text ? [node.text] : [];
     if (ts.isCallExpression(node) && nameOf(node.expression) === "seg") return rowsOf({ node: node.arguments[0]!, env: at.env }, last, deep + 1);
+    // A function that says it of each of several things (`useMayOfEach`): the rows it can give back.
+    if (isFn(node)) {
+      const each = returned(node).map((n) => rowsOf({ node: n, env: at.env }, last, deep + 1));
+      return each.includes(null) ? null : [...new Set(each.flatMap((one) => one!))];
+    }
     const type = checker.getNonNullableType(checker.getTypeAtLocation(node));
     const of = deep > 12 || ts.isCallExpression(node) ? [] : made(at);
     if (of === "open" && !last) return null;

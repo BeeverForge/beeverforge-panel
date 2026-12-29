@@ -1,5 +1,6 @@
 import { type Page } from "@playwright/test";
 import { expect } from "../test";
+import { asRequester, signOut } from "../viewer";
 import { test } from "./stage";
 
 // BeeverForge/beeverforge-panel#14: the promises the core's guards held `panel.html` to about its
@@ -15,7 +16,7 @@ async function asWho(page: Page, who: Record<string, unknown>) {
     await route.fulfill({ response, json: { ...((await response.json()) as object), ...who } });
   });
 }
-const PRODUCT_OWNER = { id: "bia", display: "Bia", known: true, scopes: ["product"], logout: null };
+
 
 // The core's tests/test_a_stream_ends_when_its_credential_does.py, its page half: a stream the server
 // ends is closed, the header says why in the server's words, and it is opened again only once a plain
@@ -68,7 +69,7 @@ test("a 401 that names a login page sends the browser there, and drops the store
 // The core's tests/test_a_credential_is_scoped.py: a credential for the product area alone is sent to
 // the product room and shown none of the floor's chrome; `scopes: null` is an operator.
 test("a credential for the product area alone lands in the product room, with nothing of the floor", async ({ page }) => {
-  await asWho(page, PRODUCT_OWNER);
+  await asRequester(page);
   await page.goto("/");
   await expect(page).toHaveURL((url) => /^\/p\/[^/]+\/product$/.test(url.pathname));
   await expect(page.getByRole("region", { name: "The floor" })).toHaveCount(0);
@@ -88,12 +89,13 @@ test("a credential with no scopes named is an operator, and gets the floor", asy
 // The core's tests/test_the_address_decides_the_surface.py: the address picks the page. A product
 // credential at a board's address reads that board, and only reads it.
 test("a credential for the product area alone reads a board at its address, read only", async ({ page }) => {
-  await asWho(page, PRODUCT_OWNER);
+  await asRequester(page);
   await page.goto("/p/harbour-ledger/board");
   await expect(page.getByRole("region", { name: /^Backlog/ })).toBeVisible();
   await expect(page).toHaveURL((url) => url.pathname === "/p/harbour-ledger/board");
   await expect(page.getByRole("button", { name: "New card" })).toHaveCount(0);
   await expect(page.locator('[aria-roledescription="draggable"]')).toHaveCount(0);
+  await signOut(page);
   await page.unrouteAll({ behavior: "wait" });
 
   // The same board, for an operator, can be written to: the read-only one lost nothing by accident.

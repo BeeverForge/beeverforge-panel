@@ -108,9 +108,9 @@ describe("what the server says of an action", () => {
     }
   });
 
-  it("is unknown for an action the server does not name", async () => {
+  it("is unknown for an action the server does not name, and says that it was answered so", async () => {
     await to(ask("acme", "card_create"), "allowed");
-    expect(ask("acme", "no_such_action").result.current).toEqual({ state: "unknown" });
+    expect(ask("acme", "no_such_action").result.current).toEqual({ state: "unknown", unsaid: true });
   });
 
   it("is asked without a project for what acts on none", async () => {
@@ -183,7 +183,7 @@ describe("a read that failed", () => {
     act(() => (hook.result.current as Extract<May, { state: "failed" }>).retry());
     await to(hook, "allowed");
     await quiet();
-    expect(hook.result.current).toEqual({ state: "allowed" });
+    expect(hook.result.current).toEqual({ state: "allowed", unsaid: true });
     expect(client.getQueryCache().getAll().filter(isMayUnread)).toEqual([]);
   });
 
@@ -203,22 +203,53 @@ describe("a core that does not serve the answer", () => {
     const hook = ask("acme", "card_move");
     await to(hook, "allowed");
     // Nobody said whether a proof is asked for.
-    expect(hook.result.current).toEqual({ state: "allowed" });
+    expect(hook.result.current).toEqual({ state: "allowed", unsaid: true });
     expect(asked.some((sent) => sent.startsWith("/api/v1/may"))).toBe(false);
   });
 });
 
 describe("a credential for the product area alone", () => {
-  it("is refused every action by today's rule, the product's own included, and is asked neither read: the core refuses it the version", async () => {
-    server["/api/v1/whoami"] = ok({ ...ANA, scopes: ["product"], roles: ["requester"] });
-    server["/api/v1/version"] = { status: 403, body: { detail: "this credential may not read the floor" } };
+  const KEPT: Answer = { status: 403, body: { detail: "this credential is scoped to product and that is part of the floor." } };
+  beforeEach(() => void (server["/api/v1/whoami"] = ok({ ...ANA, scopes: ["product"], roles: ["requester"] })));
+
+  it("is told what it may do as anybody is", async () => {
+    // The core's answer to it: the version and what it serves, and nothing of what is installed.
+    const allowed = ask("acme", "card_create");
+    await to(allowed, "allowed");
+    expect(allowed.result.current).toEqual({ state: "allowed", stepUp: false });
+    expect(ask("acme", "card_move").result.current).toEqual({ state: "refused", why: WHY });
+    expect(asked).toEqual(["/api/v1/whoami", "/api/v1/version", "/api/v1/may?project=acme"]);
+  });
+
+  it.each(["/api/v1/version", "/api/v1/may?project=acme"])("is told that a read failed where %s did", async (path) => {
+    server[path] = { status: 500, body: { detail: "locked" } };
+    const hook = follow("card_create");
+    await to(hook, "failed");
+    expect(new Set(hook.seen)).toEqual(new Set(["unknown", "failed"]));
+  });
+
+  it("is refused every action on an older core, which keeps the version read from it: that is no read that failed", async () => {
+    server["/api/v1/version"] = KEPT;
     const move = follow("card_move");
     await to(move, "refused");
-    expect(ask("acme", "preview_start").result.current).toEqual({ state: "refused" });
-    expect(ask("acme", "product_say").result.current).toEqual({ state: "refused" });
+    for (const action of ["preview_start", "product_say"]) expect(ask("acme", action).result.current).toEqual({ state: "refused", unsaid: true });
     await quiet();
-    expect(move.seen).not.toContain("failed");
-    expect(asked).toEqual(["/api/v1/whoami"]);
+    expect(new Set(move.seen)).toEqual(new Set(["unknown", "refused"]));
+    expect(client.getQueryCache().getAll().filter(isMayUnread)).toEqual([]);
+    expect(asked.filter((path) => path !== "/api/v1/whoami")).toEqual(["/api/v1/version"]);
+  });
+
+  it("leaves nothing of that to the next person, who is not of the product area alone: there the same refusal is a read that failed", async () => {
+    const answer = server["/api/v1/version"]!;
+    server["/api/v1/version"] = KEPT;
+    const hook = follow("card_create");
+    await to(hook, "refused");
+    server["/api/v1/whoami"] = ok({ ...ANA, scopes: [] });
+    await act(() => client.invalidateQueries({ queryKey: ["whoami"] }));
+    await to(hook, "failed");
+    server["/api/v1/version"] = answer;
+    act(() => (hook.result.current as Extract<May, { state: "failed" }>).retry());
+    await to(hook, "allowed");
   });
 });
 

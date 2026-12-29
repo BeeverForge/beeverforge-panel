@@ -6,7 +6,7 @@
 // dock, gives the focus back to the drawer's button, and leaves the card open. Nothing is offered
 // where the page offers no dock.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keys } from "../../api/queries";
@@ -19,7 +19,7 @@ import { PrDrawer } from "./PrDrawer";
 import { mayDoAll } from "../../testing/mayDoAll";
 
 /** What the server says of writing in the product's conversation. */
-const server = vi.hoisted(() => ({ maySay: true }));
+const server = vi.hoisted(() => ({ maySay: true, /** Keeps the version read from a credential for the product area alone, as a core up to 0.4.2 does. */ older: false }));
 vi.mock("../../api/http", async (original) => {
   const http = await original<typeof import("../../api/http")>();
   return {
@@ -30,6 +30,10 @@ vi.mock("../../api/http", async (original) => {
         if (url.searchParams.get("pr")) return { board: true, pr: { ref: "12", state: "open", body: "b", diff: "", events: [], refused: "" } };
         if (url.searchParams.get("card")) return { board: true, card: { ref: "#7", readable: true, title: "T", body: "", state: "open", open: true, comments: [], words: {} } };
         return { board: true, columns: ["To Do"], column_keys: ["backlog"], backlog_column: "To Do", cards: [] };
+      }
+      if (url.pathname === "/api/v1/version") {
+        if (server.older) throw new http.Refusal(403, { detail: "this credential is scoped to product" });
+        return { version: "1", reads: ["may"] };
       }
       if (url.pathname === "/api/v1/may") return { actions: { product_say: { allowed: server.maySay } } };
       if (url.pathname === "/api/v1/temporal/jobs") return { connected: true, jobs: [] };
@@ -90,6 +94,7 @@ beforeEach(() => {
   localStorage.clear();
   client = mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   server.maySay = true;
+  server.older = false;
 });
 afterEach(() => {
   cleanup();
@@ -141,7 +146,11 @@ describe.each([
   const offered = async () => {
     show(drawer);
     const open = await screen.findByRole("dialog", { name });
-    await waitFor(() => expect(client.isFetching()).toBe(0));
+    // Past the reads asked one after another: who this is, what the server serves, what they may do.
+    await act(async () => {
+      for (let turn = 0; turn < 20; turn++) await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(client.isFetching()).toBe(0);
     return within(open).queryByRole("button", { name: /^Ask the product about/ }) !== null;
   };
 
@@ -151,7 +160,14 @@ describe.each([
     expect(await offered()).toBe(maySay);
   });
 
-  it("offers it to a credential for the product area alone, as before the server could say", async () => {
+  it.each([true, false])("offers it to a credential for the product area alone only where the server allows it (%s)", async (maySay) => {
+    server.maySay = maySay;
+    client.setQueryData(keys.whoami, { id: "ana", scopes: ["product"] });
+    expect(await offered()).toBe(maySay);
+  });
+
+  it("offers it to that credential on an older core, which does not tell it that the server can say", async () => {
+    Object.assign(server, { older: true, maySay: false });
     client.setQueryData(keys.whoami, { id: "ana", scopes: ["product"] });
     expect(await offered()).toBe(true);
   });

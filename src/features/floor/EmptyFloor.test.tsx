@@ -17,7 +17,10 @@ const CONFINED = { ...NO_ROLE, projects: ["borea"] };
 const NO_PROJECT = /No project is registered on this deployment yet/;
 const NOT_THEIRS = /the server lists no production line for this identity/;
 
-const server = { whoami: ADMIN as unknown, projects: [] as unknown[] | "fails", cockpit: {} as unknown };
+const WHY = "Bench OIDC holds no role here: ask somebody who holds the admin role";
+
+/** `mayAdd`: what the core answers of `project_add` with no project named; undefined for one that leaves it out. */
+const server = { whoami: ADMIN as unknown, projects: [] as unknown[] | "fails", cockpit: {} as unknown, mayAdd: undefined as { allowed: boolean; why?: string } | "pending" | "fails" | undefined };
 
 /** A list as the core answers it: bare, or with what confines the credential beside it. */
 const list = (items: unknown[]) => {
@@ -31,6 +34,11 @@ async function answer(path: string): Promise<Response> {
   if (path === "/api/v1/whoami") {
     if (server.whoami === "pending") return new Promise(() => {});
     return server.whoami === "fails" ? json({ detail: "the people store is locked" }, 500) : json(server.whoami);
+  }
+  if (path === "/api/v1/version") return json({ version: "1", reads: ["may", "may_card"] });
+  if (path === "/api/v1/may") {
+    if (server.mayAdd === "pending") return new Promise(() => {});
+    return server.mayAdd === "fails" ? json({ detail: "the grants could not be read" }, 503) : json({ project: null, card: null, roles: [], actions: { poller_pause: { allowed: true }, ...(server.mayAdd && { project_add: server.mayAdd }) } });
   }
   if (path === "/api/v1/projects") return server.projects === "fails" ? json({ detail: "the registry is locked" }, 500) : json(list(server.projects));
   if (path === "/api/v1/temporal/jobs") return json({ connected: true, jobs: [] });
@@ -64,6 +72,7 @@ beforeEach(() => {
   server.whoami = ADMIN;
   server.projects = [];
   server.cockpit = {};
+  server.mayAdd = { allowed: true };
   vi.stubGlobal("fetch", (path: string) => answer(new URL(path, "http://panel.example").pathname));
   window.scrollTo = () => {};
   window.ResizeObserver ??= class {
@@ -89,6 +98,36 @@ describe("a deployment with no project", () => {
     expect(within(await cabinet()).getByText(NO_PROJECT)).toBeTruthy();
     expect(screen.queryByText(/New project/)).toBeNull();
   });
+
+  it("says why it may not be, in the server's words, to who the server refuses it", async () => {
+    server.mayAdd = { allowed: false, why: WHY };
+    open();
+    expect(await screen.findByText(`This identity may not register one: ${WHY}`)).toBeTruthy();
+    expect(screen.getByText(NO_PROJECT)).toBeTruthy();
+    await finished();
+    expect(newLine()).toBeNull();
+    expect((await cabinet()).textContent).not.toMatch(/Register one|project init/);
+  });
+
+  it("says who to ask where the server gave no reason", async () => {
+    server.mayAdd = { allowed: false };
+    open();
+    expect(await screen.findByText("This identity may not register one. Ask the deployment's administrator.")).toBeTruthy();
+  });
+
+  it.each(["pending", "fails"] as const)("offers nothing and refuses nothing on a guess: an answer that %s", async (mayAdd) => {
+    server.mayAdd = mayAdd;
+    open();
+    expect(await screen.findByText(NO_PROJECT)).toBeTruthy();
+    await finished();
+    expect((await cabinet()).textContent).not.toMatch(/Register one|may not register/);
+    expect(newLine()).toBeNull();
+  });
+});
+
+// Whom the floor went by before it could ask, and still does there (`onAnOlderCore`).
+describe("a deployment with no project, on a core that leaves a new line out of its answer", () => {
+  beforeEach(() => void (server.mayAdd = undefined));
 
   it("offers it to who holds the role among others, and where the server says nothing of roles", async () => {
     server.whoami = { ...NO_ROLE, roles: ["admin", "approver"] };
@@ -120,6 +159,9 @@ describe("a deployment with no project", () => {
 });
 
 describe("an identity the server lists no line for", () => {
+  // The core refuses every act on the installation to a credential confined to some projects.
+  beforeEach(() => void (server.mayAdd = { allowed: false, why: "Bench OIDC is confined to its projects" }));
+
   it.each([
     [["borea"], /It reaches only borea, and no line of that name is registered here/],
     [[], /It reaches no project/],

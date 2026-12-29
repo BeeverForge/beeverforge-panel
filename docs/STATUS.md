@@ -8,9 +8,8 @@ anything merged: the first was
 [Latest](https://github.com/BeeverForge/beeverforge-panel/releases/latest), whose page names its
 image by digest. The core's compose file names one release of it, pinned by digest, as the service
 `panel` ([#9](https://github.com/BeeverForge/beeverforge-panel/issues/9)); the core's maintainers
-move that pin, so it can be behind the newest release. From the core's first release after `v0.3.16`
-that service is what a deployment opens, with nothing written
-([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)). The work is tracked in
+move that pin, so it can be behind the newest release. From the core's `v0.4.0` on, that service is what
+a deployment opens, with nothing written ([#20](https://github.com/BeeverForge/beeverforge-panel/issues/20)). The work is tracked in
 [epic #2](https://github.com/BeeverForge/beeverforge-panel/issues/2), and each issue's priority
 label says how soon ([CONTRIBUTING.md](../CONTRIBUTING.md#issues-and-their-priority)).
 
@@ -25,9 +24,9 @@ label says how soon ([CONTRIBUTING.md](../CONTRIBUTING.md#issues-and-their-prior
   merge gate's "address comments" ([#471](https://github.com/BeeverForge/beeverforge-panel/issues/471))
   and a production approval and release
   ([#472](https://github.com/BeeverForge/beeverforge-panel/issues/472)).
-- **The core still carries `panel.html`.** For one release, four rows of `.env.compose`
-  [go back to it](https://github.com/BeeverForge/beeverforge-oss/blob/main/docs/ONBOARDING.md#the-new-panel);
-  then the page and the rows are removed ([#21](https://github.com/BeeverForge/beeverforge-panel/issues/21)).
+- **There is no way back to `panel.html`.** The core's `v0.4.0` was the last release that could go back to
+  it; the page, its rows of `.env.compose` and its port are gone since `v0.4.1`
+  ([#21](https://github.com/BeeverForge/beeverforge-panel/issues/21)).
 - **What the stage proves, and what it does not.** CI's `stage` job puts the image in front of a
   real core, a real engine and a worker whose agent is a scripted harness that calls no model, and
   runs `e2e/stage/`: a card reaches the merge gate and is merged from the panel, a parked decision

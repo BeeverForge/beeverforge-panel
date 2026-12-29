@@ -48,12 +48,13 @@ it is invented: no customer, no real code.
 - **A spec that needs a run on one of them starts its own card by name** (`/api/act/start`), which
   needs no pickup. `stage()` below does it.
 
-## The two people who may not do everything
+## The people who may not do everything
 
 The stage's core asks for no sign-in, so whoever opens the panel is an administrator there. A second
-core on port 18788, over the same projects and board, knows two people: `vera`, whose only role is
-`viewer`, and `otto`, who has that role and is an operator of `quarry-api`. `asViewer(page)` and
-`asOperator(page)` (`e2e/viewer.ts`) sign one of them in with that core's own login and have the page
+core on port 18788, over the same projects and board, knows three people: `vera`, whose only role is
+`viewer`; `otto`, who has that role and is an operator of `quarry-api`; and `rita`, a `requester`, a role
+of the product area alone, so that person's credential is too. `asViewer(page)`, `asOperator(page)` and
+`asRequester(page)` (`e2e/viewer.ts`) sign one of them in with that core's own login and have the page
 ask it instead of the first. It keeps its records in a file of its own, so the runs and the
 conversations of the first are not in it. A spec that answers a read itself on such a page passes the
 others on with `route.fallback()`: `route.continue()` would ask the first core, as an administrator.

@@ -16,7 +16,7 @@
 #   person merges it, and one of `release` then waits for a person to approve its production;
 #   the four projects of the synthetic world (stage/world), set up the same way;
 #   `beeverforge up`: the engine, the worker and `serve`;
-#   a second `serve` over the same projects, for two people who sign in and may not do everything;
+#   a second `serve` over the same projects, for three people who sign in and may not do everything;
 #   the world's cards, written through the public API, with pickup off on its four lines and the
 #   cards of its Done delivered and merged (stage/world/seed.py says why).
 #
@@ -53,12 +53,6 @@ project=stage
 temporal_version=1.11.0
 temporal_sha256_amd64=aa4f18975ef08c367052549568e06f94038a6c3755c4581fa1556f5eb62fa24f
 temporal_sha256_arm64=5d95ec183531597b140f330c6b0ad8be711936fec8e83cc0b4334f4a454f7bd3
-
-# AN UPPER BOUND THE CORE DOES NOT SET YET (BeeverForge/beeverforge-oss#925):
-# opentelemetry-api 1.46.0 made `get_logger`'s arguments keyword-only, and the core's pinned
-# fastapi passes them by position, so every route answers 500. Remove once contract/core-ref names a
-# core that bounds it.
-telemetry_bound='opentelemetry-api<1.46'
 
 die() {
   printf 'stage: %s\n' "$*" >&2
@@ -116,7 +110,7 @@ install_the_core() {
   # The core's own constraints at the same commit.
   stage_run bash "$here/scripts/core-constraints.bash" "$core_ref" "$stage/core-constraints.txt"
   stage_run pip install -q -c "$stage/core-constraints.txt" \
-    "beeverforge[runtime] @ git+$core_repo@$core_ref" "$telemetry_bound"
+    "beeverforge[runtime] @ git+$core_repo@$core_ref"
   # Two commits of the core can declare one version, and pip then keeps the one the venv holds.
   stage_run pip install -q --force-reinstall --no-deps "beeverforge @ git+$core_repo@$core_ref"
   local installed
@@ -290,7 +284,8 @@ start() {
 # people too. So what the first recorded of a run is not in it.
 #
 # Its people are `vera` and `otto`, each with the role `viewer`, and `otto` is an operator of one
-# project besides (`role`, below). `beeverforge people invite` makes an administrator, a requester or
+# project besides (`role`, below); and `rita`, a `requester`, whose role is of the product area alone
+# (BeeverForge/beeverforge-panel#332). `beeverforge people invite` makes an administrator, a requester or
 # an operator and no viewer, so the invitations are written with the call that command ends in: the core
 # reads an invitation's group that has a role's name as that role. They register and sign in as anybody
 # does, on the core's own pages (e2e/viewer.ts).
@@ -304,8 +299,8 @@ start_the_viewers_core() {
 from beeverforge.cli import _load_environment
 _load_environment()
 from beeverforge.identity.people import PeopleStore
-for who, display in (("vera", "Vera"), ("otto", "Otto")):
-    invited = PeopleStore().invite(who, display=display, groups=("viewer",), by="stage")
+for who, display, role in (("vera", "Vera", "viewer"), ("otto", "Otto", "viewer"), ("rita", "Rita", "requester")):
+    invited = PeopleStore().invite(who, display=display, groups=(role,), by="stage")
     if isinstance(invited, str):
         raise SystemExit(invited)
     print(who, display, invited[0])') || die "the people of the stage's second core were not invited"

@@ -6,7 +6,7 @@ import { type Page } from "@playwright/test";
 import { seriousViolations } from "../a11y";
 import { aRoomToRead, type Frame, productView, viewButton, WAITS } from "../conversation";
 import { expect, test } from "../test";
-import { asViewer } from "../viewer";
+import { asRequester, asViewer } from "../viewer";
 
 const PRODUCT = "harbour-ledger";
 /** What the room reads as it opens and as its views do: asked for as acts are, and none changes anything. */
@@ -123,6 +123,64 @@ for (const width of [360, 768, 1440]) {
     expect(room.said, "the page said something").toEqual([]);
   });
 }
+
+// A CREDENTIAL FOR THE PRODUCT AREA ALONE (`rita`, a requester), whose room this is. The core tells it what it
+// serves, so it is asked what this person may do as it is of anybody.
+const roomOf = async (page: Page) => {
+  const asked: string[] = [];
+  page.on("request", (r) => void asked.push(new URL(r.url()).pathname));
+  await asRequester(page);
+  await aRoomToRead(page, () => {});
+  return asked;
+};
+/** What a requirement's row and the conversation offer, by the row of the catalogue each runs. */
+async function offers(page: Page, expected: (action: string) => boolean) {
+  await expect(box(page)).toBeVisible();
+  await expect(box(page)).toBeEditable({ editable: expected("product_say") });
+  await expect(page.getByRole("button", { name: "Attach files" })).toHaveCount(expected("product_say") ? 1 : 0);
+  // Its name says whose answer it waits for: this person's, or somebody's.
+  await expect(page.getByRole("group", { name: expected("product_answer") ? "Waiting for your answer" : "Waiting for an answer" }).getByRole("button", { name: WAITS.approve })).toHaveCount(expected("product_answer") ? 1 : 0);
+  const rows = (await productView(page, "Requirements")).locator("li[data-status]");
+  await expect(rows.first()).toBeVisible();
+  for (const [name, action] of [["Accept", "product_accept"], ["Drop", "product_drop"], [/^Break down/, "product_break_down"]] as const) {
+    const there = await rows.getByRole("button", { name, exact: true }).count();
+    expect(there > 0, `${String(name)} is offered`).toBe(expected(action));
+  }
+}
+
+for (const width of [360, 1440]) {
+  test(`a person for the product area alone is offered in the room what the core says they may do, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await roomOf(page);
+    const version = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/version");
+    const answer = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/may");
+    await page.goto(`/p/${PRODUCT}/product`);
+    expect(Object.keys((await (await version).json()) as object).sort(), "nothing of what is installed is told to it").toEqual(["reads", "version"]);
+    const { roles, actions } = (await (await answer).json()) as { roles: string[]; actions: Record<string, { allowed: boolean }> };
+    expect([roles, actions.product_say?.allowed, actions.product_drop?.allowed]).toEqual([["requester"], true, false]);
+    await offers(page, (action) => actions[action]!.allowed);
+    await expect(page.getByText(/^What you may do could not be read/)).toHaveCount(0);
+    await fits(page);
+  });
+}
+
+// The core before that kept the version read for the floor. The room is offered whole there, as it was before the
+// panel could ask, and nothing is said to have failed.
+test("a person for the product area alone keeps the whole room on a core that keeps the version read from them", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const asked = await roomOf(page);
+  await page.route("**/api/v1/version", (route) => route.fulfill({ status: 403, json: { detail: "this credential is scoped to product and that is part of the floor." } }));
+  await page.goto(`/p/${PRODUCT}/product`);
+  await offers(page, () => true);
+  await expect(page.getByText(/^What you may do could not be read/)).toHaveCount(0);
+  // The board stays theirs to read, and no more.
+  await page.goto(`/p/${PRODUCT}/board`);
+  await expect(page.getByRole("button", { name: /Flag duplicate supplier invoices/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New card" })).toHaveCount(0);
+  await expect(page.getByText(/^What you may do could not be read/)).toHaveCount(0);
+  expect(asked).toContain("/api/v1/version");
+  expect(asked).not.toContain("/api/v1/may");
+});
 
 test("the dock's drawer takes nothing from a person who may only read either, and says why", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

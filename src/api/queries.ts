@@ -4,7 +4,7 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { mergeEngineFrame } from "../live/engineFrame";
 import { act } from "./actions";
-import { get, seg } from "./http";
+import { get, Refusal, seg } from "./http";
 import { readWords, type VocabularyRead } from "./words";
 import type {
   ActionRow,
@@ -100,6 +100,15 @@ const listed = <T>(answer: T[] | { items?: unknown; confined_to?: unknown }): T[
 
 const isObject = (answer: unknown): answer is Record<string, unknown> => typeof answer === "object" && answer !== null && !Array.isArray(answer);
 
+async function readMay(project: string, card: string, signal: AbortSignal): Promise<MayRead> {
+  const search = new URLSearchParams();
+  if (project) search.set("project", project);
+  if (card) search.set("card", card);
+  const answer = await get<unknown>(`/api/v1/may${search.size ? `?${search}` : ""}`, signal);
+  if (!isObject(answer) || !isObject(answer.actions)) throw new Error("the API answered something that is not what you may do");
+  return answer as MayRead;
+}
+
 export const q = {
   // The words change when the deployment does, so one read lasts the visit.
   vocabulary: () =>
@@ -133,11 +142,20 @@ export const q = {
   // Which typed reads this core serves (`reads`). It changes when the deployment does, so one read lasts
   // the visit. A core without the list is an older one; an answer of another shape is a read that failed,
   // or a proxy's page would read as an old core, and as permission (#330).
-  version: () =>
+  //
+  // `productOnly`: asked by a credential for the product area alone. A CORE UP TO 0.4.2 KEEPS THIS READ FOR THE
+  // FLOOR AND ANSWERS THAT ONE 403. That is an older core's answer, with no typed read in it, and no read that
+  // failed: its room would say so at every visit, with a button that changes nothing. It is kept under a name of
+  // its own, for it is no answer to anybody else. This goes once no such core is served, with what `useMay.ts` and
+  // `roomMay.ts` make of it.
+  version: ({ productOnly = false } = {}) =>
     queryOptions({
-      queryKey: keys.version,
+      queryKey: productOnly ? [...keys.version, "product"] : keys.version,
       queryFn: async ({ signal }) => {
-        const answer = await get<unknown>("/api/v1/version", signal);
+        const answer = await get<unknown>("/api/v1/version", signal).catch((e: unknown) => {
+          if (productOnly && e instanceof Refusal && e.status === 403) return { reads: [] };
+          throw e;
+        });
         const reads = isObject(answer) ? (answer.reads ?? []) : null;
         if (!Array.isArray(reads)) throw new Error("the API answered something that is not its version");
         return answer as VersionRead;
@@ -152,14 +170,22 @@ export const q = {
   may: ({ project = "", card = "", who = "" }: { project?: string; card?: string; who?: string } = {}) =>
     queryOptions({
       queryKey: keys.may(project, card, who),
-      queryFn: async ({ signal }) => {
-        const search = new URLSearchParams();
-        if (project) search.set("project", project);
-        if (card) search.set("card", card);
-        const answer = await get<unknown>(`/api/v1/may${search.size ? `?${search}` : ""}`, signal);
-        if (!isObject(answer) || !isObject(answer.actions)) throw new Error("the API answered something that is not what you may do");
-        return answer as MayRead;
-      },
+      queryFn: ({ signal }) => readMay(project, card, signal),
+      staleTime: 60_000,
+      retryOnMount: false,
+    }),
+  // The same of a card that something else names, and nobody has open: a question that waits (#334). It may be
+  // gone from the board since (404 `no_such_card`), or be no number where the core takes only those (400
+  // `bad_ref`). Neither is a read that failed, for asking again would answer the same: the server has no answer
+  // of that card, `null`. Under a name of its own: a card's own drawer does say that it could not be read.
+  mayOfNamed: ({ project = "", card = "", who = "" }: { project?: string; card?: string; who?: string } = {}) =>
+    queryOptions({
+      queryKey: [...keys.may(project, card, who), "named"],
+      queryFn: ({ signal }) =>
+        readMay(project, card, signal).catch((e: unknown) => {
+          if (e instanceof Refusal && ["bad_ref", "no_such_card"].includes(String((e.body as { code?: unknown } | null)?.code))) return null;
+          throw e;
+        }),
       staleTime: 60_000,
       retryOnMount: false,
     }),

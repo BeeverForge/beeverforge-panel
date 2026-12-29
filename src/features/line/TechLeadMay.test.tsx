@@ -26,6 +26,8 @@ const YES: Row = { allowed: true };
 let rows: Record<string, Row>;
 /** What the server answers for one card, where that differs. */
 let onCard: Record<string, Row>;
+/** What it answers about a card, in place of that. */
+let ofCard: Record<string, Answer>;
 let reads: string[] | undefined;
 let lines: string[];
 let pending: PendingQuestion[];
@@ -37,15 +39,21 @@ let sent: [string, unknown][];
 let held: ((answer: Answer) => void)[];
 let client: QueryClient;
 
-const question = (token: string, text: string): PendingQuestion => ({ token, text, ts: "2026-12-03T10:01:00Z", options: [{ key: "approve", label: "Merge" }, { key: "reject", label: "Not yet" }] });
+/** As the core sends one: with the row its answer runs, and the card that row's answer depends on. */
+const question = (token: string, text: string, action = "ask", issue = ""): PendingQuestion => ({ token, text, ts: "2026-12-03T10:01:00Z", action, issue, options: [{ key: "approve", label: "Merge" }, { key: "reject", label: "Not yet" }] });
+/** As a core up to 0.4.2 sends it: it names neither. */
+const unnamed = ({ action: _action, issue: _issue, ...rest }: PendingQuestion): PendingQuestion => rest;
 const PLAIN = question("notice:1", "Is the registry back?");
 /** A proposal of the product role, whose token the core makes of its conversation and its content. */
-const STAGED = question("panel:ana|9f2c", "Record this requirement?");
+const STAGED = question("panel:ana|9f2c", "Record this requirement?", "product_propose");
+/** One whose row's answer depends on the card it is on. */
+const ON_CARD = question("panel:ana|77aa", "Accept the change to #12?", "product_accept_change", "12");
 const RESUME: StagedSuggestion = { token: "tl:resume:7", action: "resume", issue: "7", params: { choice: "A" }, labels: {}, live: true, reason: "" };
 
 beforeEach(() => {
   rows = { ask: YES, product_propose: YES, product_answer: YES, resume: YES, skip: YES };
   onCard = {};
+  ofCard = {};
   reads = ["may", "may_card"];
   lines = ["acme"];
   pending = [];
@@ -70,7 +78,7 @@ beforeEach(() => {
       else if (pathname === "/api/v1/messages/acme") answer = ok({ project: "acme", messages: [{ kind: "said", text: "Picked up #7.", ts: "2026-12-03T10:00:00Z" }], pending, suggestion });
       else if (pathname === "/api/v1/may") {
         const card = searchParams.get("card");
-        answer = server.may && (server.may.status === 200 ? ok({ project: "acme", card, roles: [], actions: card ? { ...rows, ...onCard } : rows }) : server.may);
+        answer = ofCard[card ?? ""] ?? (server.may && (server.may.status === 200 ? ok({ project: "acme", card, roles: [], actions: card ? { ...rows, ...onCard } : rows }) : server.may));
       }
     }
     answer ??= await new Promise<Answer>((let_go) => held.push(let_go));
@@ -216,18 +224,31 @@ describe("a question that waits", () => {
     expect([options(PLAIN.text!), options(STAGED.text!)]).toEqual([BOTH, []]);
   });
 
-  // The conversation does not say what is staged. An administrator may give some of those answers, and a draft
-  // requirement's is a product admin's alone: they are offered all of them, and the core decides on the press.
-  it("that stages a proposal is offered to who may answer some of them, whatever this one turns out to be", async () => {
+  // An administrator may answer proposals, and one that records a requirement is a product owner's alone.
+  it("that stages a proposal is read, and not answered, by who may not do what it stages, whatever else they may answer", async () => {
     rows.product_propose = no("product_propose");
     await conversation();
-    expect(options(STAGED.text!)).toEqual(BOTH);
+    expect([options(PLAIN.text!), options(STAGED.text!)]).toEqual([BOTH, []]);
   });
 
-  it("that stages a proposal is offered to nobody who may answer none of them", async () => {
+  it("that stages a proposal is answered by who may do what it stages, though they may answer no other", async () => {
     rows.product_answer = no("product_answer");
     await conversation();
-    expect([options(PLAIN.text!), options(STAGED.text!)]).toEqual([BOTH, []]);
+    expect(options(STAGED.text!)).toEqual(BOTH);
+    fireEvent.click(within(screen.getByText(STAGED.text!).closest("li")!).getByRole("button", { name: "reject · Not yet" }));
+    await waitFor(() => expect(sent).toEqual([["/api/messages/acme/answer", { token: STAGED.token, answer: "reject" }]]));
+  });
+
+  it("is not offered where the server says nothing of the row it names", async () => {
+    pending = [question("notice:1", PLAIN.text!, "an_act_of_tomorrow")];
+    await conversation();
+    expect(options(PLAIN.text!)).toEqual([]);
+  });
+
+  it("follows the answer once it is another, with no other press", async () => {
+    await conversation();
+    await nowSays("product_propose", no("product_propose"));
+    await waitFor(() => expect([options(PLAIN.text!), options(STAGED.text!)]).toEqual([BOTH, []]));
   });
 
   it("that stages a proposal is answered by who may, though they may not ask", async () => {
@@ -240,6 +261,73 @@ describe("a question that waits", () => {
     server[read] = answer;
     await conversation();
     expect([options(PLAIN.text!), options(STAGED.text!)]).toEqual([[], []]);
+  });
+});
+
+describe("a question whose row's answer depends on its card", () => {
+  const offered = () => within(screen.getByText(ON_CARD.text!).closest("li")!).queryAllByRole("button").length > 0;
+  const perCard = (row: Row): Row => ({ ...row, per_card: true });
+  beforeEach(() => {
+    pending = [ON_CARD];
+    rows.product_accept_change = perCard(YES);
+  });
+
+  it.each([
+    ["no, where the project says yes", YES, no("product_accept_change"), false],
+    ["yes, where the project says no", no("product_accept_change"), YES, true],
+  ])("follows what the server says of that card: %s", async (_what, byRole, byCard, shown) => {
+    rows.product_accept_change = perCard(byRole);
+    onCard.product_accept_change = perCard(byCard);
+    await conversation();
+    expect(mayReads()).toEqual(["/api/v1/may?project=acme", "/api/v1/may?project=acme&card=12"]);
+    expect(offered()).toBe(shown);
+  });
+
+  it("over several cards, which the core names none of, follows the row's own answer", async () => {
+    pending = [{ ...ON_CARD, issue: "" }];
+    await conversation();
+    expect(mayReads()).toEqual(["/api/v1/may?project=acme"]);
+    expect(offered()).toBe(true);
+  });
+
+  // Asked again, either would be answered the same: the server has no answer of that card, and says so.
+  it.each([
+    ["gone from the board", 404, "no_such_card"],
+    ["no number, where the core takes only those", 400, "bad_ref"],
+  ])("follows the row's own answer where the card is %s, and nothing is said to have failed", async (_what, status, code) => {
+    ofCard["12"] = { status, body: { detail: "there is no card '12' on this board", code } };
+    wrap(<TechLeadDoor project="acme" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Tech lead 1 question waits on you" }));
+    const drawer = within(await screen.findByRole("dialog"));
+    expect(await drawer.findByRole("button", { name: "approve · Merge" })).toBeTruthy();
+    expect(screen.queryByText(/^What you may do could not be read/)).toBeNull();
+    cleanup();
+    rows.product_accept_change = perCard(no("product_accept_change"));
+    client.clear();
+    await conversation();
+    expect(offered()).toBe(false);
+  });
+
+  it.each([
+    ["is being read", () => (server.may = null)],
+    ["could not be read", () => (ofCard["12"] = FAILS)],
+    ["was refused for some other reason", () => (ofCard["12"] = { status: 404, body: { detail: "there is no project 'acme'" } })],
+    ["is one the core cannot give", () => (reads = ["may"])],
+  ])("is not offered on a guess where the answer of that card %s", async (_what, make) => {
+    make();
+    await conversation();
+    expect(offered()).toBe(false);
+  });
+
+  it("is said to be one whose answer could not be read, and is offered once it is read again", async () => {
+    ofCard["12"] = FAILS;
+    wrap(<TechLeadDoor project="acme" />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Tech lead/ }));
+    const drawer = within(await screen.findByRole("dialog"));
+    expect(await drawer.findByText(/^What you may do could not be read \(the grants could not be read\)/)).toBeTruthy();
+    ofCard = {};
+    fireEvent.click(drawer.getByRole("button", { name: "Read what you may do again" }));
+    expect(await drawer.findByRole("button", { name: "approve · Merge" })).toBeTruthy();
   });
 });
 
@@ -315,12 +403,12 @@ describe("the number of questions that wait", () => {
 
   it.each([
     ["everything", YES, YES, "3 questions wait on you"],
-    ["what is asked, and no proposal", YES, no("product_answer"), "2 questions wait on you"],
+    ["what is asked, and no proposal", YES, no("product_propose"), "2 questions wait on you"],
     ["a proposal, and nothing that is asked", no("ask"), YES, "1 question waits on you"],
-    ["nothing", no("ask"), no("product_answer"), "Tech lead"],
+    ["nothing", no("ask"), no("product_propose"), "Tech lead"],
   ])("is of those this person may answer: %s", async (_who, ask, staged, said) => {
     pending = [PLAIN, question("notice:2", "Is the runner back?"), STAGED];
-    Object.assign(rows, { ask, product_answer: staged });
+    Object.assign(rows, { ask, product_propose: staged });
     expect(name(await door())).toBe(said);
     cleanup();
     await conversation();
@@ -334,9 +422,21 @@ describe("the number of questions that wait", () => {
   });
 
   it("costs one question to the server for the line, however many wait", async () => {
-    pending = Array.from({ length: 30 }, (_, i) => (i % 2 ? question(`notice:${i}`, `question ${i}`) : question(`panel:p${i}|${i}`, `proposal ${i}`)));
+    pending = Array.from({ length: 30 }, (_, i) => (i % 2 ? question(`notice:${i}`, `question ${i}`) : question(`panel:p${i}|${i}`, `proposal ${i}`, "product_propose")));
     expect(name(await door())).toBe("30 questions wait on you");
     expect(mayReads()).toEqual(["/api/v1/may?project=acme"]);
+  });
+
+  // Each card is a call to the tracker, for a number on a page about something else.
+  it("costs one more for each card a row depends on, however many questions are on it, and for no more than twenty", async () => {
+    rows.product_accept_change = { ...YES, per_card: true };
+    pending = Array.from({ length: 25 }, (_, i) => i + 1).flatMap((card) => ["a", "b"].map((which) => question(`panel:${which}|${card}`, `change ${which} to ${card}`, "product_accept_change", String(card))));
+    expect(name(await door())).toBe("40 questions wait on you");
+    expect(mayReads()).toEqual(["/api/v1/may?project=acme", ...Array.from({ length: 20 }, (_, i) => `/api/v1/may?project=acme&card=${i + 1}`)]);
+    // The conversation loses nobody an answer they may give: it asks about all it draws.
+    cleanup();
+    await conversation();
+    expect(screen.getAllByRole("button", { name: "approve · Merge" })).toHaveLength(50);
   });
 
   it("asks the server nothing for a line that is no longer registered", async () => {
@@ -367,10 +467,29 @@ describe("the drawer the conversation opens in", () => {
   });
 });
 
+// The core names no row on a question up to 0.4.2, and `useMayAnswer` says what is asked in its place.
+describe("a question of an older core, which does not say what its answer runs", () => {
+  const drawn = () => [PLAIN, STAGED].map(({ text }) => within(screen.getByText(text!).closest("li")!).queryAllByRole("button").length > 0);
+  beforeEach(() => void (pending = [unnamed(PLAIN), unnamed(STAGED)]));
+
+  it.each([
+    ["who may do both", {}, [true, true], "2 questions wait on you"],
+    ["who may ask and answer no proposal", { product_answer: no("product_answer") }, [true, false], "1 question waits on you"],
+    ["who may answer proposals and not ask", { ask: no("ask") }, [false, true], "1 question waits on you"],
+    ["who may answer some proposals, and not record a requirement: the core decides on the press", { product_propose: no("product_propose") }, [true, true], "2 questions wait on you"],
+  ])("is offered as it was: to %s", async (_who, said, shown, count) => {
+    Object.assign(rows, said);
+    await conversation();
+    expect(drawn()).toEqual(shown);
+    expect(screen.getByRole("heading", { name: `Tech lead ${count}` })).toBeTruthy();
+    expect(mayReads()).toEqual(["/api/v1/may?project=acme"]);
+  });
+});
+
 describe("a core that does not serve the answer", () => {
   it("has everything offered, as before the panel could ask, and is not asked", async () => {
     reads = undefined;
-    pending = [PLAIN, STAGED];
+    pending = [unnamed(PLAIN), unnamed(STAGED)];
     suggestion = RESUME;
     rows = {};
     await conversation();

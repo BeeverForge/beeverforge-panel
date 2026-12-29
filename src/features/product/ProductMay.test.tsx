@@ -43,6 +43,8 @@ let server: {
   /** The cards whose proposals it does not let them answer. With one, it says that the answer is by card. */
   kept: string[];
   fails: boolean;
+  /** A core that keeps the version read from a credential for the product area alone, as each did up to 0.4.2. */
+  older: boolean;
   held: Promise<void> | null;
   items: unknown[];
   /** Each time it was asked what this person may do, and each thing it was asked to do. */
@@ -56,8 +58,7 @@ async function answer(address: string, init?: RequestInit): Promise<Response> {
   const url = new URL(address, "http://panel.invalid");
   const path = url.pathname;
   if (path === "/api/v1/whoami") return json(server.me);
-  // The core refuses the version to a credential for the product area alone.
-  if (path === "/api/v1/version") return server.me.scopes ? json({ detail: "this credential is for the product area" }, 403) : json({ version: "1", reads: ["may", "may_card"] });
+  if (path === "/api/v1/version") return server.older && server.me.scopes ? json({ detail: "this credential is for the product area" }, 403) : json({ version: "1", reads: ["may", "may_card"] });
   if (path === "/api/v1/may") {
     server.asks.push(url.search);
     await server.held;
@@ -210,7 +211,7 @@ beforeEach(() => {
   localStorage.clear();
   localStorage.setItem("bf.prod.room", "0");
   at.project = `borea${++at.n}`;
-  server = { me: VERA, refused: [], kept: [], fails: false, held: null, items: [PROPOSAL], asks: [], sent: [] };
+  server = { me: VERA, refused: [], kept: [], fails: false, older: false, held: null, items: [PROPOSAL], asks: [], sent: [] };
   Socket.all = [];
   useAnswers.setState({ given: {} });
   vi.stubGlobal("fetch", answer);
@@ -577,8 +578,43 @@ describe("a question already open", () => {
 });
 
 describe("a credential for the product area alone, whose room this is", () => {
+  beforeEach(() => void (server.me = { ...VERA, scopes: ["product"], roles: ["requester"] }));
+
+  it("is offered what the server says it may, as anybody is", async () => {
+    server.refused = ["product_drop", "product_file_attachment"];
+    await openPage();
+    expect(await offered()).toEqual(allBut("product_drop", "product_file_attachment"));
+    expect(server.asks).not.toEqual([]);
+  });
+
+  it("is told in the server's words why it may not write, and sends nothing", async () => {
+    server.refused = [...ACTIONS];
+    await openPage();
+    expect(describedBy()).toContain(why("product_say"));
+    expect(await offered()).toEqual(allBut(...ACTIONS));
+    fireEvent.submit(box().form!);
+    dropFile();
+    await settled();
+    expect(server.sent).toEqual([]);
+  });
+
+  it("is offered nothing on a guess while the answer is on its way, nor when it could not be read", async () => {
+    let release = () => {};
+    server.held = new Promise((r) => (release = r));
+    await openPage();
+    expect([box().readOnly, button("Attach files"), button(LABELS.approve)]).toEqual([true, null, null]);
+    server.fails = true;
+    release();
+    await settled();
+    expect([box().readOnly, button("Attach files"), button(LABELS.approve)]).toEqual([true, null, null]);
+  });
+});
+
+// It cannot learn there that the answer exists, and the room is not taken from it (`useRoomMayOfCards`).
+describe("a credential for the product area alone, on an older core", () => {
   beforeEach(() => {
-    server.me = { ...VERA, scopes: ["product"] };
+    server.me = { ...VERA, scopes: ["product"], roles: ["requester"] };
+    server.older = true;
     // Were it asked, the server would refuse it all.
     server.refused = [...ACTIONS];
   });
