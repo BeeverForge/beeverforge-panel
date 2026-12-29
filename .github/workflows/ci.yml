@@ -200,6 +200,7 @@ jobs:
               e2e/stage/pages-a11y.spec.ts
               e2e/stage/preview-link.spec.ts
               e2e/stage/product-new-conversation.spec.ts
+              e2e/stage/product-speed.spec.ts
               e2e/stage/product.spec.ts
               e2e/stage/release.spec.ts
               e2e/stage/toasts.spec.ts

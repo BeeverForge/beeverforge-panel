@@ -64,3 +64,22 @@ In November axe found serious problems on both of the core's pages, mostly colou
 BeeverForge/beeverforge-oss#583 has fixed since; this run found none. Phones are the browser
 suite's (`e2e/stage/`): it asks the floor, a line's pages, the board and the product room at widths from
 320 to 414 px, and holds that the floor fits them without scrolling sideways.
+
+## How fast the product room is
+
+The budgets are [#225](https://github.com/BeeverForge/beeverforge-panel/issues/225)'s, and
+`e2e/stage/product-speed.spec.ts` holds them on every pull request. Measured on 29 December 2026 on a
+developer's Windows machine, in Chromium, the production build in front of the stage, on a network of 40 ms and
+10 Mbit/s each way ([#318](https://github.com/BeeverForge/beeverforge-panel/issues/318)). Three runs in a row, each
+figure the middle of five:
+
+| | budget | measured |
+|---|---|---|
+| a first visit, until the room can be used | 2 s | 840 to 892 ms |
+| a return, until the room can be used | 1 s | 680 to 727 ms |
+| an action answered: a view, a question in place, the panel's width, the conversations, a long answer, a proposal | 100 ms | 12 to 24 ms |
+| a sent message on screen | in the key press's own task | in it, 7 to 9 ms after the key |
+
+The room can be used once a line of the conversation is drawn and the message box takes words. With other test
+suites running on the same machine a return took over a second: the figure is the machine's too, and CI's runner is
+another machine.
