@@ -1200,6 +1200,35 @@
     color: var(--alarm);
   }
 
+  /* A finger's room, over the blank around: what is printed as a line of text takes 33px, and the edge
+     between the conversation and a view 25. */
+  @media (pointer: coarse) {
+    .earlier,
+    .whole,
+    .allReqs,
+    .refresh {
+      padding-block: 8px;
+      margin-block: -8px;
+    }
+    .handle::before {
+      inset: 0 -12px;
+    }
+  }
+  /* FORCED COLOURS take every background away, and what it said with it: which conversation and which view
+     are open, and where a person's message begins and ends (#318). */
+  @media (forced-colors: active) {
+    .conv[aria-current] {
+      border-left: 4px solid Highlight;
+    }
+    .pbtn[aria-pressed="true"] {
+      border-color: Highlight;
+      border-bottom-width: 4px;
+    }
+    .bubble:is([data-who="me"], [data-who="person"]) p {
+      border: 1px solid;
+    }
+  }
+
   /* the page's gutter is 12px on a phone, so the room reaches the screen's edges again */
   @media (max-width: 700px) {
     .room {

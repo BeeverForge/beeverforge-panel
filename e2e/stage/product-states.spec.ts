@@ -2,9 +2,9 @@
 // its rules, best practices included, and not only the serious ones. The four states a room is in without its
 // content, each on the whole room at once: the conversation, the conversations and every view of the panel. THE
 // ANSWERS ARE THE TEST'S, in the core's shapes, because the stage's world is a room at work.
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { violations } from "../a11y";
-import { productView } from "../conversation";
+import { bubbles, newConversation, productStream, productView, viewButton } from "../conversation";
 import { expect, test } from "../test";
 
 const ROOM = "/p/harbour-ledger/product";
@@ -107,3 +107,23 @@ for (const theme of ["dark", "light"] as const) {
     });
   }
 }
+// Forced colours (Windows' contrast themes) take away every background, and what only a background says goes with it.
+test("with forced colours, the conversation and the view that are open are marked, and a message has an edge", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  const stream = await productStream(page);
+  const box = await newConversation(page, "harbour-ledger");
+  await productView(page, "Requirements");
+  const edges = (at: Locator) => at.evaluate((el) => (({ borderLeftWidth, borderBottomWidth }) => [parseFloat(borderLeftWidth), parseFloat(borderBottomWidth)])(getComputedStyle(el)));
+  const rail = page.getByRole("complementary", { name: "Conversations" });
+  const [open] = await edges(rail.locator("button[aria-current]"));
+  const [other] = await edges(rail.getByRole("button", { name: /# Project room/ }));
+  expect(open! - other!, "the open conversation looks like any other").toBeGreaterThanOrEqual(3);
+  const [, pressed] = await edges(viewButton(page, "Requirements"));
+  const [, not] = await edges(viewButton(page, "Cards"));
+  expect(pressed! - not!, "the open view's button looks like any other").toBeGreaterThanOrEqual(3);
+  stream.toServer = (f) => (f.kind === "say" ? null : f);
+  await box.fill("Is it built?");
+  await box.press("Enter");
+  const [edge] = await edges(bubbles(page, "me", "Is it built?").locator("p"));
+  expect(edge, "a message has no edge").toBeGreaterThan(0);
+});
