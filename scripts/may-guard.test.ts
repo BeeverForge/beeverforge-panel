@@ -4,11 +4,13 @@
 // control, is `e2e/stage/read-only.spec.ts`.
 import { readFileSync } from "node:fs";
 import type ts from "typescript";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { OWN_ANSWERS, ROUTES, STAND_INS, reader, sourceOf, type Written } from "./may-guard.ts";
 
-/** The compiler reads the whole source once, and once more with the fixtures. */
+/** The compiler reads the whole source once, and once more with the fixtures. A test that follows every write
+ *  again takes seconds too: over five of them on CI's machines, which is all that a test has by default. */
 const COMPILING_MS = 60_000;
+vi.setConfig({ testTimeout: COMPILING_MS, hookTimeout: COMPILING_MS });
 
 let source: ts.Program;
 let writes: Written[];
@@ -17,7 +19,7 @@ const refused = (all: Written[]) => all.filter((w) => w.problem).map((w) => `${w
 beforeAll(() => {
   source = sourceOf();
   writes = reader(source).writes();
-}, COMPILING_MS);
+});
 
 describe("the panel's writes", () => {
   it("are what the guard reads: the acts, the routes of their own, the socket, by button, form, key, drop and switch", () => {
@@ -32,10 +34,11 @@ describe("the panel's writes", () => {
 });
 
 describe("what is decided by something other than `useMay`", () => {
-  it.each(STAND_INS.flatMap(({ name, rows, ...rest }) => rows.map((row) => ({ name, row, rows, ...rest }))))("$name is still what decides $row", ({ name, row }) => {
-    const without = STAND_INS.map((s) => (s.name === name ? { ...s, rows: s.rows.filter((r) => r !== row) } : s));
-    const now = refused(reader(source, without).writes());
-    expect(now.some((said) => said.startsWith(`${row}:`)), `${row} no longer needs ${name}: take it off \`STAND_INS\``).toBe(true);
+  // Read once without all of a stand-in's rows, and not once for each: every row it is needed for is refused then.
+  it.each(STAND_INS)("$name is still what decides each of its rows", ({ name, rows }) => {
+    const now = refused(reader(source, STAND_INS.filter((s) => s.name !== name)).writes());
+    const unneeded = rows.filter((row) => !now.some((said) => said.startsWith(`${row}:`)));
+    expect(unneeded, `these no longer need ${name}: take them off \`STAND_INS\``).toEqual([]);
   });
 
   it("is said \"allowed\" by those named, and by nobody else", () => {
@@ -160,7 +163,7 @@ describe("the guard", () => {
 
   beforeAll(() => {
     said = refused(reader(sourceOf(Object.fromEntries(files), source)).writes()).filter((one) => one.includes(".fixture.tsx"));
-  }, COMPILING_MS);
+  });
 
   it.each(cases.map((c, n) => ({ ...c, file: files[n]![0] })))("$name", ({ file, says }) => {
     const here = said.filter((one) => one.includes(`(${file}:`));
