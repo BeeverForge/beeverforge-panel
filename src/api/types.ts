@@ -318,7 +318,12 @@ export interface Finding {
 /** One check on a run's pull request (`contracts/checks.py::as_rows`). `bucket` is the core's:
  *  `pass`, `fail` (a cancelled check included), `pending` or `skip`; `state` is the forge's own word,
  *  for display. `advisory` cannot stop the merge; `kind` `process` is settled by a person on the
- *  forge, with `remedy` saying how. */
+ *  forge, with `remedy` saying how.
+ *
+ *  The last three are about a check that failed, and are absent on a core up to 0.4.3. `reason` is why, in the
+ *  forge's words: one line that SOMEBODY ELSE WROTE, so it is only ever drawn as text. `no_reason` says which kind
+ *  of none it is where it is empty (`not-given`, `not-supported`, `unread`, `not-yet`). `never_started` is a check
+ *  the forge ended before its first step: nothing about the change was looked at, so it is not called failed. */
 export interface CiCheck {
   name?: string;
   bucket?: string;
@@ -328,6 +333,9 @@ export interface CiCheck {
   kind?: string;
   url?: string;
   remedy?: string;
+  reason?: string;
+  no_reason?: string;
+  never_started?: boolean;
 }
 
 /** `/api/v1/jobs/{project}/{issue}/detail` (`view.job_detail`) */

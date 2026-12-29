@@ -472,6 +472,10 @@ One mark per station state at every size. In the cabinet: green tick, faint slot
 ### Needs You Item
 A Cabinet Ink item, no band, 6px corner, 12×14px padding: a coral dot, the line and card number, the kind of ask in Muted Pewter, the wait right-aligned; the card title in Warm Grey; the question at 14px; the review line (coral when it warns); then the same answer buttons as the plate, 8px below.
 
+### The Run's Details
+A drawer over the page, never instead of it: the facts, why the run is where it is, the review, the gates, the CI checks, the links, the log.
+- **A check:** its dot, its name and its state in words, then why it failed, as the forge's own words between quotation marks, always as text. A check with no reason says which kind of none it is. One that never started says "did not start" with the idle dot, never coral, because nothing about the change was looked at; a required one adds that the merge still needs it.
+
 ### The Rail and the Panel (product room)
 Two ink columns beside the conversation, on Night Floor with a Hairline toward it, each under a 52px head that names it at title size.
 - **The rail:** the conversations, 264px: New conversation, then *Shared with the project* (the project room, with its last line and when it was said) and *Only you* (*Yours* until the server has said that this browser has conversations of its own), each an 11px semibold Muted Pewter heading over 6px-cornered rows (title at 13px semibold, last line and time at 12px). The open one holds the 9% wash. Its head's sidebar button hides it; the same button, at the start of the conversation's head, shows it again. Below 1280px it is a drawer over the conversation, min(320px, 88vw), on Raised Ink with a Strong Rule edge and the Pop shadow over the scrim; on a phone, the whole screen. Picking a conversation closes the drawer and puts the focus in the message box.

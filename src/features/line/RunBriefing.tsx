@@ -1,6 +1,7 @@
 // One run, explained: how long, how much, why it is where it is, what the review found, every
 // gate and check, its preview when it has a pull request, and its log. Opened beside the floor,
 // never instead of it.
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { q } from "../../api/queries";
@@ -18,6 +19,7 @@ import { NO_JOURNAL } from "../logs/workerOutput";
 import { AskAgain } from "../board/AskAgain";
 import { Preview } from "../board/Preview";
 import { previewUnit } from "../board/previewUnit";
+import { NO_REASON, READ_AGAIN_FOR_MS, READ_AGAIN_MS } from "./whyItFailed";
 import s from "./line.module.css";
 
 // A check's state, in words. The core sends one of four buckets (`contracts/checks.py`: pass,
@@ -34,8 +36,11 @@ const BUCKETS: Record<string, { said: string; tone: Tone }> = {
 };
 
 /** What a check came to, in words and a tone. An advisory check cannot stop the merge, so it is
- *  never red, whatever it came to. A failure whose forge said it was cancelled says so. */
+ *  never red, whatever it came to. A failure whose forge said it was cancelled says so. One the forge
+ *  ended before its first step said nothing about the change, so it is neither called failed nor drawn
+ *  as an alarm (#469): that a required one holds the merge is said in words, under it. */
 function checkState(c: CiCheck): { said: string; tone: Tone } {
+  if (c.never_started) return { said: "did not start", tone: "idle" };
   const bucket = (c.bucket ?? "").toLowerCase();
   const known = BUCKETS[bucket];
   const said = bucket === "fail" && /^cancel/i.test(c.state ?? "") ? "cancelled" : (known?.said ?? (bucket || "no state given"));
@@ -50,6 +55,16 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
   const words = useWords();
   const d = detail.data;
   const pr = safeHref(d?.pr_url);
+
+  const late = d?.ci_checks?.some((c) => c.no_reason === "not-yet") ?? false;
+  const { refetch } = detail;
+  useEffect(() => {
+    if (!late) return;
+    // One that is on its way is left to land: the details can take as long to read as the wait between two.
+    const every = window.setInterval(() => void refetch({ cancelRefetch: false }), READ_AGAIN_MS);
+    const enough = window.setTimeout(() => window.clearInterval(every), READ_AGAIN_FOR_MS + READ_AGAIN_MS / 2);
+    return () => (window.clearInterval(every), window.clearTimeout(enough));
+  }, [late, refetch]);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} variant="drawer" title={`${project} #${issue}${d?.title ? ` — ${d.title}` : ""}`}>
       {detail.isPending ? (
@@ -132,17 +147,20 @@ export function RunBriefing({ project, issue, onClose }: { project: string; issu
                 {d.ci_checks.map((c, i) => {
                   const state = checkState(c);
                   const page = safeHref(c.url, { rooted: false });
+                  const none = NO_REASON[c.no_reason ?? ""];
                   return (
                     <li key={`${c.name}-${i}`}>
                       <span className={s.checkHead}>
                         <Dot tone={state.tone} /> {c.name} <span className={s.checkState}>{state.said}</span>
                       </span>
+                      {/* Somebody else's text, quoted as theirs: never markup, and no address in it is followed. */}
+                      {c.reason ? <span className={s.checkWhy}>The forge says: “{c.reason}”</span> : none && <span className={s.sub}>{none}</span>}
                       {c.advisory && <span className={s.sub}>Advisory: it does not block the merge.</span>}
+                      {c.never_started && c.blocking && <span className={s.sub}>Required: the merge needs it to run and pass.</span>}
                       {c.kind === "process" && <span className={s.sub}>Settled by a person on the forge, not by a change to the code.</span>}
-                      {/* What a check came to is the forge's to explain: its reason is not in what the
-                          core publishes, so the way to it is (#469). */}
+                      {/* The rest of what it came to is the forge's to explain. */}
                       {page && (
-                        <a className={s.sub} href={page} target="_blank" rel="noreferrer" aria-label={`Open ${c.name} on the forge (in a new tab)`}>
+                        <a className={s.sub} href={page} target="_blank" rel="noreferrer" aria-label={`Open it on the forge: ${c.name} (in a new tab)`}>
                           Open it on the forge
                         </a>
                       )}

@@ -6,9 +6,9 @@
 // briefing is the real one; the server is a stand-in with the core's shapes (`view.job_detail`,
 // `contracts/checks.py::as_rows`, `contracts/review.py`).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CiCheck, JobDetail, JournalEvent } from "../../api/types";
 import { WordsContext } from "../../api/words";
 import { mayDoAll } from "../../testing/mayDoAll";
@@ -17,12 +17,16 @@ import { ENGINE_LINK_UNREAD, ENGINE_LINK_UNREADABLE } from "../../ui/EngineLink"
 import { Line } from "../logs/LogFeed";
 import { WORKER_OUTPUT } from "../logs/workerOutput";
 import { RunBriefing } from "./RunBriefing";
+import { READ_AGAIN_FOR_MS, READ_AGAIN_MS } from "./whyItFailed";
 
-const server = vi.hoisted(() => ({ detail: {} as unknown, events: [] as unknown[] | Error, previews: [] as string[], hold: null as Promise<void> | null, jobs: "read" as "read" | "pending" | "fails" }));
+const server = vi.hoisted(() => ({ detail: {} as unknown, reads: 0, events: [] as unknown[] | Error, previews: [] as string[], hold: null as Promise<void> | null, jobs: "read" as "read" | "pending" | "fails" }));
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
-    if (path === "/api/v1/jobs/acme/7/detail") return server.detail;
+    if (path === "/api/v1/jobs/acme/7/detail") {
+      server.reads++;
+      return server.detail;
+    }
     if (path === "/api/jobs/acme/7/events") {
       if (server.hold) await server.hold;
       if (server.events instanceof Error) throw server.events;
@@ -279,12 +283,117 @@ describe("a log that could not be read", () => {
   });
 });
 
-// BeeverForge/beeverforge-panel#469. The core publishes no reason for a check, so what is given to act
-// on is the way to it on its forge: only at a web address, as every link a server sends.
+// BeeverForge/beeverforge-panel#469. The way to a check on its forge: only at a web address, as every
+// link a server sends.
 describe("a check's page on its forge", () => {
   it("is linked where the core gave its address, and never at one that is not a web one", async () => {
     await brief({ ...DETAIL, ci_checks: [check("gates", { bucket: "fail", advisory: true, blocking: false, url: "https://forge.example/runs/9" }), check("odd", { bucket: "fail", url: "javascript:alert(1)" }), check("bare", { bucket: "fail" })] });
-    expect(screen.getByRole("link", { name: /^Open gates on the forge/ }).getAttribute("href")).toBe("https://forge.example/runs/9");
+    // Its name begins with the words on it, so that it can be asked for by voice, and says which check it is.
+    expect(screen.getByRole("link", { name: "Open it on the forge: gates (in a new tab)" }).getAttribute("href")).toBe("https://forge.example/runs/9");
     expect(screen.queryAllByRole("link", { name: /on the forge/ })).toHaveLength(1);
+  });
+});
+
+/** The rows of the list of checks, once the briefing is drawn with them. */
+async function checks(...rows: CiCheck[]) {
+  await brief({ ...DETAIL, ci_checks: rows });
+  return within(screen.getByRole("heading", { name: "CI checks (github)" }).closest("section")!).getAllByRole("listitem");
+}
+
+// BeeverForge/beeverforge-panel#469. Why a check failed, as the core reads it from the forge.
+describe("why a check failed", () => {
+  // As GitHub annotates a job it did not start: no step, no log, and this.
+  const LOCKED = "The job was not started because your account is locked due to a billing issue.";
+  const NEVER = { bucket: "fail", state: "FAILURE", reason: LOCKED, no_reason: "", never_started: true };
+
+  it("is the annotation of one that never started, which is not called failing or failed, nor drawn as an alarm", async () => {
+    const [row] = await checks(check("gates", NEVER));
+    expect(row!.textContent).toContain(LOCKED);
+    expect(row!.textContent).toContain("gates did not start");
+    expect(row!.textContent).not.toMatch(/fail/i);
+    expect(toneOf(row!)).toBe("idle");
+  });
+
+  it("says that a required one still holds the merge, and that an advisory one does not", async () => {
+    const [required, advisory] = await checks(check("gates", NEVER), check("policy", { ...NEVER, blocking: false, advisory: true }));
+    expect(required!.textContent).toContain("Required: the merge needs it to run and pass.");
+    expect(advisory!.textContent).not.toContain("Required");
+    expect(advisory!.textContent).toContain("Advisory: it does not block the merge.");
+  });
+
+  it("goes before the forge's word for it: one a newer run replaced did not start, and was not cancelled at work", async () => {
+    const [row] = await checks(check("gates", { ...NEVER, state: "CANCELLED", reason: "Canceling since a higher priority waiting request exists" }));
+    expect(row!.textContent).toContain("gates did not start");
+  });
+
+  it("is quoted beside one that ran and failed, which stays an alarm", async () => {
+    const [row] = await checks(check("unit", { bucket: "fail", state: "FAILURE", reason: "3 tests failed", never_started: false }));
+    expect(row!.textContent).toContain("unit failed");
+    expect(row!.textContent).toContain("The forge says: “3 tests failed”");
+    expect(row!.textContent).not.toContain("Required");
+    expect(toneOf(row!)).toBe("alarm");
+  });
+
+  it("is somebody else's text: never markup, a link or an address to follow", async () => {
+    const reason = '<img src=x onerror="alert(1)"> [sign in](https://evil.example) https://evil.example/a **now** `rm`';
+    const [row] = await checks(check("unit", { bucket: "fail", reason }));
+    expect(row!.textContent).toContain(`“${reason}”`);
+    expect(row!.querySelectorAll("a, img, code, strong, b")).toHaveLength(0);
+  });
+
+  it.each([
+    ["not-given", "The forge gives no reason."],
+    ["not-supported", "The server cannot ask this forge why."],
+    ["unread", "The forge was asked why, and its answer could not be read."],
+    ["not-yet", "The forge has not said why yet."],
+  ])("is said to be %s in words of its own", async (no_reason, said) => {
+    const [row] = await checks(check("unit", { bucket: "fail", reason: "", no_reason, never_started: false }));
+    expect(row!.textContent?.trim()).toBe(`unit failed${said}`);
+  });
+
+  it("is not spoken of on an older core, on a check that did not fail, or in a word this panel does not know", async () => {
+    const rows = await checks(check("old", { bucket: "fail" }), check("green", { bucket: "pass", reason: "", no_reason: "", never_started: false }), check("newer", { bucket: "fail", reason: "", no_reason: "of-another-kind" }));
+    expect(rows.map((li) => li.textContent?.trim())).toEqual(["old failed", "green passed", "newer failed"]);
+  });
+});
+
+// `not-yet` is a reason the forge was slower with than the read that asked. The next read has it, and a job that
+// stands still sends nothing that would ask for one.
+describe("a reason that has not come yet", () => {
+  const late: CiCheck = check("gates", { bucket: "fail", reason: "", no_reason: "not-yet", never_started: false });
+  const reads = () => server.reads;
+  const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
+  afterEach(() => void vi.useRealTimers());
+
+  it("is read again by itself, and drawn when it comes, after which nothing more is asked", async () => {
+    server.reads = 0;
+    await checks(late);
+    expect(reads()).toBe(1);
+    server.detail = { ...DETAIL, ci_checks: [{ ...late, no_reason: "", reason: "No runner took the job.", never_started: true }] };
+    await pass(READ_AGAIN_MS);
+    expect(await screen.findByText(/No runner took the job\./)).toBeTruthy();
+    expect(reads()).toBe(2);
+    await pass(READ_AGAIN_FOR_MS);
+    expect(reads()).toBe(2);
+  });
+
+  it("is not asked for without end", async () => {
+    server.reads = 0;
+    await checks(late);
+    await pass(READ_AGAIN_FOR_MS + READ_AGAIN_MS);
+    const asked = reads();
+    expect(asked).toBeGreaterThan(3);
+    expect(asked).toBeLessThanOrEqual(1 + READ_AGAIN_FOR_MS / READ_AGAIN_MS);
+    await pass(READ_AGAIN_FOR_MS * 4);
+    expect(reads()).toBe(asked);
+    expect(screen.getByText("The forge has not said why yet.")).toBeTruthy();
+  });
+
+  it("is the only thing that is: a check with any other answer asks nothing more", async () => {
+    server.reads = 0;
+    await checks(check("unit", { bucket: "fail", reason: "", no_reason: "unread" }));
+    await pass(READ_AGAIN_FOR_MS);
+    expect(reads()).toBe(1);
   });
 });

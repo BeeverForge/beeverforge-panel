@@ -706,6 +706,7 @@
   .why {
     line-height: 1.5;
     color: var(--text-2);
+    overflow-wrap: anywhere;
   }
   .findings {
     display: grid;
@@ -739,6 +740,10 @@
   }
   .checkState {
     color: var(--text-2);
+  }
+  .checkWhy {
+    color: var(--text-2);
+    overflow-wrap: anywhere;
   }
   .gatesList {
     display: flex;
