@@ -133,6 +133,12 @@ figure is the middle of five runs, and is in the log of a green run too.
 **In Firefox and WebKit** the product room's walk runs only when somebody starts it, in `by-hand.yml`: from
 Actions, or by pushing a branch to `by-hand/<name>`. It holds no merge. WebKit is Safari's engine, not Safari.
 
+**With NVDA** the same workflow has the product room said on a Windows runner (`nvda/product-room.mjs`): a sent
+message, the role at work, an answer as it lands and not while it is written, a proposal's button, a question
+opened in place, a connection that drops. What was said is in the run's artifact `by-hand-nvda`, to be read by a
+person. `node nvda/product-room.mjs --rehearse` runs the same steps on any machine after a build, with nothing
+listening.
+
 ```bash
 npm run typecheck && npm run lint
 npm test                # unit: the stream merge, a job's place on the line, no copied words

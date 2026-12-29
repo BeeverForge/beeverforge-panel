@@ -51,3 +51,41 @@ jobs:
           name: by-hand-${{ matrix.browser }}
           path: test-results/
           if-no-files-found: ignore
+
+  # What NVDA says of the room, on Windows, which the stage does not run on: nvda/product-room.mjs answers the page in
+  # the core's place. Guidepup's NVDA and guidepup itself are installed for this run alone, at pinned versions.
+  nvda:
+    name: the product room, heard with NVDA
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install panel dependencies
+        run: npm run setup
+      - name: Build the panel
+        run: npm run build
+      - name: Install Chromium
+        run: npx playwright install chromium
+      # The same steps with nobody listening: a red here is the script's or the page's, and not NVDA's.
+      - name: Rehearse
+        run: node nvda/product-room.mjs --rehearse
+      - name: Install guidepup, which drives NVDA
+        run: npm install --no-save --ignore-scripts @guidepup/guidepup@0.41.1
+      - name: Let a program drive the runner's desktop
+        run: npx --yes @guidepup/setup@0.30.0 setup --ci
+      - name: Install NVDA
+        run: npx --yes @guidepup/setup@0.30.0 install nvda
+      - name: Listen
+        run: node nvda/product-room.mjs
+      # Green or red: a person reads what was said, which no pattern does for them.
+      - name: Keep what was said
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: by-hand-nvda
+          path: test-results/
+          if-no-files-found: ignore
