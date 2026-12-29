@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readWords, WordsContext, type Words } from "../../api/words";
+import { READ, WORDS } from "../../testing/words";
 import { CostsPage } from "./CostsPage";
 
 const server = vi.hoisted(() => ({ lines: ["acme", "borea"], spent: ["acme", "borea"], runs: [] as Record<string, unknown>[], tasks: [] as Record<string, unknown>[], product: undefined as unknown, autonomy: undefined as unknown }));
@@ -24,11 +26,13 @@ vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({ project: "acme" }),
 }));
 
-const open = async () => {
+const open = async (words: Words = WORDS) => {
   const client = new QueryClient();
   render(
     <QueryClientProvider client={client}>
-      <CostsPage />
+      <WordsContext.Provider value={words}>
+        <CostsPage />
+      </WordsContext.Provider>
     </QueryClientProvider>,
   );
   await screen.findByRole("group", { name: "Filters" });
@@ -275,17 +279,90 @@ describe("the knowledge-map A/B", () => {
     expect(s.getByText("Tokens are the primary measure").closest("p")!.textContent).toMatch(/tokens measure that directly/);
     // Each arm on screen is explained in the text, not only in a tooltip.
     const meanings = [...section().querySelectorAll("dt")].map((dt) => `${dt.textContent}: ${dt.nextElementSibling?.textContent}`);
-    expect(meanings).toEqual(["with map: the agent was given the module map", "without map: this project did not opt into the map"]);
+    expect(meanings).toEqual(READ.knowledge_arms.slice(0, 2).map((a) => `${a.label}: ${a.what}`));
     expect(s.getByText(/the arm is chosen ticket by ticket, so the arms run on the same platform version/)).toBeTruthy();
     expect(s.getByText(/Compare medians, not only means/)).toBeTruthy();
   });
 
-  it("says the tickets from before the A/B apart, and why they are not comparable", async () => {
+  it("says the tickets with no arm on their record apart, in the server's words, and why they are not comparable", async () => {
     seed();
     await open();
-    expect(within(section()).getByText(/^Before the A\/B/).textContent).toBe(
-      "Before the A/B: 1 ticket ran without the map · 50k median tokens · $0.40 median cost. An order-of-magnitude reference, not comparable with the arms above: these tickets were measured before review repairs began to be counted, so they look cheaper than they would have been.",
+    const base = READ.knowledge_arms.find((a) => a.part === "baseline")!;
+    expect(within(section()).getByText(base.label).closest("p")!.textContent).toBe(
+      `${base.label}: 1 ticket · 50k median tokens · $0.40 median cost. ${base.what}. An order-of-magnitude reference, not comparable with the arms above: the oldest of these tickets were measured before review repairs began to be counted, so they look cheaper than they would have been.`,
     );
+  });
+});
+
+// BeeverForge/beeverforge-panel#41. Which arms there are, what each is called, what it says and its part in the
+// comparison are the server's (`knowledge_arms`). The names here are made up, so none can come from the page.
+describe("the arms", () => {
+  const arms = [
+    { key: "half", label: "half a map", what: "Only the folders were listed", part: "control" },
+    { key: "whole", label: "whole map", what: "Every file was listed", part: "treatment" },
+    { key: "none", label: "no map", what: "Nothing was listed", part: "control" },
+    { key: "lost", label: "nobody knows", what: "The record says nothing", part: "baseline" },
+  ];
+  const task = (ticket: string, knowledge: string) => ({ ticket, date: "2026-05-01", model: "m", harness: "h", knowledge, tokens: 1000 * Number(ticket), cost_usd: 1, wall_s: 60, turns: 1 });
+  const seed = (...ran: string[]) => {
+    server.product = undefined;
+    server.tasks = ran.map((knowledge, i) => task(String(i + 1), knowledge));
+    server.runs = server.tasks.map((t) => ({ ticket: t.ticket, date: t.date, model: "m", harness: "h", kind: "board", role: "executor", cost_usd: 1 }));
+  };
+  const section = () => within(screen.getByRole("region", { name: "Knowledge map — A/B" }));
+  const column = (table: string, at: number) =>
+    within(screen.getByRole("region", { name: table }))
+      .getAllByRole("row")
+      .slice(1)
+      .map((r) => r.querySelectorAll("td")[at]!.textContent);
+  const served = (knowledge_arms: typeof arms | undefined) => readWords({ ...READ, knowledge_arms });
+
+  it("are named, explained and ordered by the server, in both tables", async () => {
+    seed("none", "whole", "half", "");
+    await open(served(arms));
+    expect(column("Knowledge map table", 0)).toEqual(["half a map", "whole map", "no map"]);
+    expect(column("Tasks table", 5).sort()).toEqual(["half a map", "no map", "nobody knows", "whole map"]);
+    expect(within(screen.getByRole("region", { name: "Tasks table" })).getByText("no map").title).toBe("Nothing was listed");
+    expect(section().getByText("Only the folders were listed")).toBeTruthy();
+  });
+
+  it("are compared by their parts: the treatment with the first control that has tickets", async () => {
+    seed("whole", "none", "half");
+    await open(served(arms));
+    expect(section().getByText(/^Medians with the map/).textContent).toContain("against “half a map”");
+    cleanup();
+    seed("whole", "none");
+    await open(served(arms));
+    expect(section().getByText(/^Medians with the map/).textContent).toContain("against “no map”");
+  });
+
+  it("are filtered by the part that had the map", async () => {
+    seed("whole", "none", "");
+    await open(served(arms));
+    fireEvent.change(screen.getByLabelText("Map"), { target: { value: "with" } });
+    expect(column("Tasks table", 5)).toEqual(["whole map"]);
+  });
+
+  it("show one the server does not name as it is written, after those it names and in no comparison", async () => {
+    seed("another", "whole");
+    await open(served(arms));
+    expect(column("Knowledge map table", 0)).toEqual(["whole map", "another"]);
+    expect(section().queryByText(/^Medians with the map/)).toBeNull();
+  });
+
+  // A core up to 0.4.3 names no arm.
+  it("are shown by their keys, and not compared, by a server that names none", async () => {
+    seed("injected", "off", "");
+    await open(served(undefined));
+    expect(column("Knowledge map table", 0)).toEqual(["injected", "off"]);
+    expect(column("Tasks table", 5).sort()).toEqual(["injected", "off", "—"].sort());
+    expect(section().getByText(/The server does not say what these arms are/)).toBeTruthy();
+    expect(section().queryByText(/^Medians with the map/)).toBeNull();
+    expect(screen.queryByLabelText("Map")).toBeNull();
+  });
+
+  it("are an error by name when the server names one and leaves out its part", () => {
+    expect(() => readWords({ ...READ, knowledge_arms: [{ ...arms[0]!, part: null }] })).toThrow("the part of arm half");
   });
 });
 

@@ -7,6 +7,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { WordsContext } from "../../api/words";
+import { WORDS } from "../../testing/words";
 import { CostsPage } from "./CostsPage";
 
 const server = vi.hoisted(() => ({ autonomy: undefined as unknown }));
@@ -33,7 +35,9 @@ async function open() {
   const client = new QueryClient();
   render(
     <QueryClientProvider client={client}>
-      <CostsPage />
+      <WordsContext.Provider value={WORDS}>
+        <CostsPage />
+      </WordsContext.Provider>
     </QueryClientProvider>,
   );
   await screen.findByRole("group", { name: "Filters" });

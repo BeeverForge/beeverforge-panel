@@ -6,6 +6,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
 import type { Autonomy, MetricsProduct, MetricsRun, MetricsTask } from "../../api/types";
+import { useWords, type KnowledgeArm } from "../../api/words";
 import { useProjects } from "../../live/useLiveQueries";
 import { duration, money } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
@@ -14,13 +15,9 @@ import { TasksDoor } from "../tasks/TasksDoor";
 import { ArmBars, Bars, DayChart } from "./Charts";
 import s from "./costs.module.css";
 
-const ARM: Record<string, { label: string; what: string }> = {
-  injected: { label: "with map", what: "the agent was given the module map" },
-  off: { label: "without map", what: "this project did not opt into the map" },
-  unavailable: { label: "map unavailable", what: "opted in, but the map was not trustworthy for this checkout — it ran without it" },
-  pre_okf: { label: "before the A/B", what: "ran before the arm was recorded; it demonstrably ran without the map" },
-};
-const arm = (k?: string | null) => k || "pre_okf";
+/** The arm a task ran in, as the server names it. A task with none on its record is the baseline's. */
+const armOf = (arms: readonly KnowledgeArm[], knowledge?: string | null) =>
+  arms.find((a) => (knowledge ? a.key === knowledge : a.part === "baseline"));
 
 const median = (xs: number[]) => {
   if (!xs.length) return null;
@@ -35,6 +32,7 @@ type SortKey = "date" | "cost_usd" | "wall_s" | "turns" | "ticket";
 export function CostsPage() {
   const { project } = useParams({ from: "/p/$project/costs" });
   const metrics = useQuery(q.metrics(project));
+  const { arms } = useWords();
   const d = metrics.data;
   const lines = useProjects().data;
   const removed = lines ? (d?.projects ?? []).filter((name) => !lines.some((l) => l.name === name)) : [];
@@ -52,7 +50,7 @@ export function CostsPage() {
     let tickets = new Set(board.map((r) => r.ticket));
     let tasks = (d?.tasks ?? []).filter((t) => tickets.has(t.ticket));
     if (f.know) {
-      tasks = tasks.filter((t) => (arm(t.knowledge) === "injected") === (f.know === "with"));
+      tasks = tasks.filter((t) => (armOf(arms, t.knowledge)?.part === "treatment") === (f.know === "with"));
       tickets = new Set(tasks.map((t) => t.ticket));
       board = board.filter((r) => tickets.has(r.ticket));
     }
@@ -68,7 +66,7 @@ export function CostsPage() {
         return acc;
       }, {});
     return { runs: kept, tasks, cost, boardCost, product, count: tickets.size, avgWall: walls.length ? walls.reduce((a, b) => a + b, 0) / walls.length : null, byDay: sumBy("date"), byModel: sumBy("model"), byHarness: sumBy("harness") };
-  }, [d, f]);
+  }, [d, f, arms]);
 
   const labels = { ...PRODUCT_WORDS, ...(d?.product?.said?.labels ?? {}) };
   const filtered = Object.values(f).some(Boolean);
@@ -127,7 +125,10 @@ export function CostsPage() {
             <Select label="Model" value={f.model} onChange={(v) => setF({ ...f, model: v })} options={options("model")} />
             <Select label="Harness" value={f.harness} onChange={(v) => setF({ ...f, harness: v })} options={options("harness")} />
             <Select label="Role" value={f.role} onChange={(v) => setF({ ...f, role: v })} options={options("role")} />
-            <Select label="Map" value={f.know} onChange={(v) => setF({ ...f, know: v })} options={["with", "without"]} names={{ with: "with the map", without: "without the map" }} />
+            {/* Which arm had the map is the server's to say, so one that names no arm gives nothing to filter by. */}
+            {!!arms.length && (
+              <Select label="Map" value={f.know} onChange={(v) => setF({ ...f, know: v })} options={["with", "without"]} names={{ with: "with the map", without: "without the map" }} />
+            )}
             <label className={s.field}>
               <span>From</span>
               <input type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} />
@@ -203,9 +204,7 @@ export function CostsPage() {
                         <td>{t.model}</td>
                         <td>{t.harness}</td>
                         <td>
-                          <span className={s.arm} data-arm={arm(t.knowledge)} title={ARM[arm(t.knowledge)]?.what}>
-                            {ARM[arm(t.knowledge)]?.label}
-                          </span>
+                          <ArmTag arm={armOf(arms, t.knowledge)} name={t.knowledge} />
                         </td>
                         <td className={s.num}>{t.turns ?? "—"}</td>
                         <td className={s.num}>{duration(t.wall_s ? t.wall_s * 1000 : null)}</td>
@@ -406,28 +405,45 @@ function armStat(ts: MetricsTask[]) {
 }
 type ArmStat = ReturnType<typeof armStat>;
 
+/** An arm by the server's name for it. One it does not name is shown as it is written. */
+function ArmTag({ arm, name }: { arm?: KnowledgeArm; name?: string | null }) {
+  if (!arm && !name) return <>—</>;
+  return (
+    <span className={s.arm} data-arm={arm?.key ?? name} data-part={arm?.part} title={arm?.what}>
+      {arm?.label ?? name}
+    </span>
+  );
+}
+
 /** The knowledge-map A/B, recomputed from the filtered tasks so it never contradicts the table. */
 function KnowledgeAB({ tasks }: { tasks: MetricsTask[] }) {
-  const arms: Record<string, MetricsTask[]> = {};
-  for (const t of tasks) (arms[arm(t.knowledge)] ??= []).push(t);
-  // The tickets from before the A/B are a baseline, not an arm: they predate the experiment and
-  // what the platform counts, so they are said under the comparison and never stand in it.
-  const base = arms.pre_okf;
-  delete arms.pre_okf;
-  const names = Object.keys(arms).sort();
+  const { arms } = useWords();
+  const ran: Record<string, MetricsTask[]> = {};
+  const unrecorded: MetricsTask[] = [];
+  // The tickets with no arm on their record are a baseline, not an arm: most predate the experiment
+  // and what the platform counts, so they are said under the comparison and never stand in it.
+  for (const t of tasks) (t.knowledge ? (ran[t.knowledge] ??= []) : unrecorded).push(t);
+  const base = armOf(arms);
+  // In the server's order; an arm it does not name comes after those it does.
+  const named = arms.filter((a) => ran[a.key]);
+  const names = [...named.map((a) => a.key), ...Object.keys(ran).filter((k) => !armOf(arms, k)).sort()];
   if (!names.length) return null;
-  const st = Object.fromEntries(names.map((k) => [k, armStat(arms[k]!)]));
-  const t = st.injected;
-  // The control is an arm that ran without the map, `off` before `unavailable`, as the core's
-  // readout picks it (`metrics_view._delta`).
-  const ctl = ["off", "unavailable"].find((k) => st[k]);
-  const label = (k: string) => ARM[k]?.label ?? k;
+  const st = Object.fromEntries(names.map((k) => [k, armStat(ran[k]!)]));
+  const treatment = named.find((a) => a.part === "treatment");
+  // The first control of the list that has tickets, as the core's readout picks it (`metrics_view._delta`).
+  const control = named.find((a) => a.part === "control");
+  const label = (k: string) => armOf(arms, k)?.label ?? k;
   const bars = (value: (a: ArmStat) => number | null, show: (v: number | null) => string) =>
     names.map((k) => ({ key: k, label: label(k), n: st[k]!.n, value: value(st[k]!), shown: show(value(st[k]!)) }));
   return (
     <section className={s.box} aria-labelledby="knowledge-ab">
       <h2 id="knowledge-ab">Knowledge map — A/B</h2>
-      {t && ctl && <Delta t={t} c={st[ctl]!} control={label(ctl)} />}
+      {treatment && control && <Delta t={st[treatment.key]!} c={st[control.key]!} control={control.label} />}
+      {!arms.length && (
+        <p className={s.scope}>
+          The server does not say what these arms are, so they are shown by its own names and not compared. One newer than 0.4.3 says it.
+        </p>
+      )}
       {/* Two lists, each on its own scale from zero, where the core's page drew one chart on two
           axes: bars side by side on two axes invite comparing their heights across units. */}
       <div className={s.pair}>
@@ -454,9 +470,7 @@ function KnowledgeAB({ tasks }: { tasks: MetricsTask[] }) {
             {names.map((k) => (
               <tr key={k}>
                 <td>
-                  <span className={s.arm} data-arm={k}>
-                    {label(k)}
-                  </span>
+                  <ArmTag arm={armOf(arms, k)} name={k} />
                 </td>
                 <td className={s.num}>{st[k]!.n}</td>
                 <td className={s.num}>{tok(st[k]!.tok)}</td>
@@ -472,9 +486,9 @@ function KnowledgeAB({ tasks }: { tasks: MetricsTask[] }) {
           </tbody>
         </table>
       </div>
-      {base && (
+      {base && !!unrecorded.length && (
         <p className={s.scope}>
-          Before the A/B: {base.length} {base.length === 1 ? "ticket" : "tickets"} ran without the map · {tok(median(base.map((x) => x.tokens ?? 0).filter(Boolean)))} median tokens · {money(median(base.map((x) => x.cost_usd ?? 0)))} median cost. An order-of-magnitude reference, not comparable with the arms above: these tickets were measured before review repairs began to be counted, so they look cheaper than they would have been.
+          <b>{base.label}</b>: {unrecorded.length} {unrecorded.length === 1 ? "ticket" : "tickets"} · {tok(median(unrecorded.map((x) => x.tokens ?? 0).filter(Boolean)))} median tokens · {money(median(unrecorded.map((x) => x.cost_usd ?? 0)))} median cost. {base.what}. An order-of-magnitude reference, not comparable with the arms above: the oldest of these tickets were measured before review repairs began to be counted, so they look cheaper than they would have been.
         </p>
       )}
       <div className={s.notes}>
@@ -482,10 +496,10 @@ function KnowledgeAB({ tasks }: { tasks: MetricsTask[] }) {
           <b>Tokens are the primary measure</b>, not cost: the map is meant to make an agent read less to find the same code, and tokens measure that directly. Cost depends on each model's price, and a harness that reports no price has none.
         </p>
         <dl className={s.armNotes}>
-          {names.map((k) => (
-            <Fragment key={k}>
-              <dt>{label(k)}</dt>
-              <dd>{ARM[k]?.what ?? "—"}</dd>
+          {named.map((a) => (
+            <Fragment key={a.key}>
+              <dt>{a.label}</dt>
+              <dd>{a.what}</dd>
             </Fragment>
           ))}
         </dl>
