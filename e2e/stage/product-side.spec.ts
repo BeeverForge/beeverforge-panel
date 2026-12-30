@@ -6,7 +6,7 @@
 // core's shape.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { type Page, type Route } from "@playwright/test";
+import { type Locator, type Page, type Route } from "@playwright/test";
 import { seriousViolations } from "../a11y";
 import { expect, test } from "../test";
 import { bubbles, type Frame, productStream, productView, type ProductView, viewButton } from "../conversation";
@@ -314,9 +314,15 @@ test.describe("a question open in Requirements on a phone, before the rest of th
     });
   }
 
+  /** A window whose edge is as far down `question` as `part` of its height, 0 at its top. Where that is, the fonts say. */
+  const edgeAt = async (question: Locator, part: number) => {
+    const { y, height } = (await question.boundingBox())!;
+    return { width: 390, height: Math.floor(y + part * height) };
+  };
+
   test("stays whole when the sheet gets shorter", async ({ page }) => {
     const { question } = await askedEarly(page, 844);
-    await page.setViewportSize({ width: 390, height: 740 });
+    await page.setViewportSize(await edgeAt(question, 0.5));
     await expect(question).toBeInViewport({ ratio: 1 });
   });
 
@@ -367,11 +373,10 @@ test.describe("a question open in Requirements on a phone, before the rest of th
   });
 
   // Of two, the one opened last is the one held: the other is above it, and stays whole by itself in the first of these.
-  for (const [how, height] of [["a little", 740], ["past the whole of it", 560]] as const) {
+  for (const [how, part] of [["a little", 0.5], ["past the whole of it", 0]] as const) {
     test(`stays whole when the sheet gets shorter ${how}, with another opened before it`, async ({ page }) => {
-      const { question, top } = await askedEarly(page, 844, { two: true });
-      expect((await top()) > height, "how much of it goes out of view").toBe(how !== "a little");
-      await page.setViewportSize({ width: 390, height });
+      const { question } = await askedEarly(page, 844, { two: true });
+      await page.setViewportSize(await edgeAt(question, part));
       await expect(question).toBeInViewport({ ratio: 1 });
     });
   }
