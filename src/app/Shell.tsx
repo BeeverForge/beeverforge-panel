@@ -3,6 +3,7 @@
 // computed here.
 import { Link, Navigate, Outlet, useMatch, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { deploymentOf } from "../api/deployment";
 import { q } from "../api/queries";
 import { useScope } from "../api/scope";
 import { useMay, useRoles } from "../api/useMay";
@@ -25,6 +26,7 @@ import { AlsoCauses, CensusStrip, Command, commandBeside, FactoryCauses, Meta, M
 const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ default: m.CommandPalette })));
 import type { FloorRead } from "../api/types";
 import { AskingAgain } from "./AskingAgain";
+import { BackLink } from "./BackLink";
 import { MayUnread } from "./MayUnread";
 import { useLandingFocus, usePageTitle } from "./arrival";
 import { Narration } from "./Narration";
@@ -104,6 +106,7 @@ export function Shell() {
   // The server's sign-out page: undefined when it names none, null when the address it names is
   // neither on the web nor on this deployment, and so is said rather than followed (#228).
   const logout = me.data?.logout ? safeHref(me.data.logout) : undefined;
+  const deployment = deploymentOf(me.data, brand);
   const themeLabel = theme === "light" ? "Switch to the dark theme" : "Switch to the light theme";
   const scopes = me.data?.scopes as string[] | null | undefined;
   // A credential for the product area alone has no floor to show: its page is the product room, and
@@ -114,7 +117,8 @@ export function Shell() {
   // has the new address and still draws the page it leaves: sent from the floor to the product
   // room, the floor drew once more and asked for everything it shows (#247).
   const shown = useRouterState({ select: (st) => st.matches.at(-1)?.pathname ?? st.location.pathname });
-  usePageTitle(path, brand);
+  // The name first: a tab cuts the end of its title, and two panels have one brand.
+  usePageTitle(path, [deployment.name, brand].filter(Boolean).join(" · "));
   useLandingFocus(shown);
   // The line page states its own line's verdict in its header; the bar is the whole floor's.
   const onFloor = path === "/" && scope.floor;
@@ -131,7 +135,7 @@ export function Shell() {
   const identity = who ? (narrowed && !roles ? `${who} · ${narrowed.join(", ") || "no area"}` : who) : "";
   // A line's bar runs out of room sooner than the floor's, which needs "More" only on a phone: to
   // keep signing out in words, and to say who is signed in where the bar has no room for it.
-  const more = line !== undefined ? "line" : logout !== undefined || identity ? "floor" : undefined;
+  const more = line !== undefined ? "line" : logout !== undefined || identity || deployment.back ? "floor" : undefined;
 
   // A credential replaced under this page (another tab) that moves the person says so.
   // A board it leaves the person on turns read only under them, and says that instead (#435), as the
@@ -175,12 +179,21 @@ export function Shell() {
       <a href="#main" className={s.skip}>
         Skip to the floor
       </a>
-      <header className={s.top} data-line={line === undefined ? undefined : true} data-more={more}>
-        <Link to="/" className={s.brand} aria-label={`${brand} — the floor`}>
+      <header className={s.top} data-line={line === undefined ? undefined : true} data-more={more} data-named={Boolean(deployment.name || deployment.back) || undefined}>
+        {deployment.back && <BackLink back={deployment.back} className={`${s.nav} ${s.wide} ${s.back}`} />}
+        <Link to="/" className={s.brand} data-named={deployment.name ? true : undefined} aria-label={`${[brand, deployment.name].filter(Boolean).join(" ")} — the floor`}>
           <Mark size={28} />
           {/* Inside a line the mark is the way back, and says so; a product credential has no floor
-              to go back to. */}
-          {line === undefined ? <span>{brand}</span> : !productOnly && !scope.unread && <span className={s.floorWord}>Floor</span>}
+              to go back to. The deployment's own name, where it has one, says whose floor that is (#365). */}
+          {line === undefined ? <span className={s.brandName}>{brand}</span> : !deployment.name && !productOnly && !scope.unread && <span className={s.floorWord}>Floor</span>}
+          {deployment.name && (
+            <>
+              {" "}
+              <span className={s.deployment} data-testid="deployment" title={deployment.name}>
+                {deployment.name}
+              </span>
+            </>
+          )}
         </Link>
         {line === undefined ? <span className={s.spacer} /> : <LineBar line={line} path={path} productOnly={productOnly} />}
         {stands && <RoleChip key={line} line={line} />}
@@ -194,7 +207,7 @@ export function Shell() {
         {logout !== undefined && (
           <SignOut href={logout} className={`${s.nav} ${s.wide}`} title={`Signed in as ${who}`}>
             <Icon name="user" size={15} />
-            <span>Sign out</span>
+            <span>{deployment.signOut}</span>
           </SignOut>
         )}
         <button type="button" className={`${s.iconBtn} ${s.wide}`} onClick={toggleTheme} aria-label={themeLabel} title="Theme">
@@ -205,7 +218,7 @@ export function Shell() {
           <span className={s.searchText}>{line === undefined ? "Find a card or project" : "Find"}</span>
           <kbd>{navigator.platform.includes("Mac") ? "⌘K" : "Ctrl K"}</kbd>
         </button>
-        {more && <MoreMenu themeLabel={themeLabel} onTheme={toggleTheme} logout={logout} identity={identity} floor={more === "line" && !productOnly && !scope.unread} onProduct={dockOffered ? () => setDockOpen(true) : undefined} className={s.moreBtn} />}
+        {more && <MoreMenu themeLabel={themeLabel} onTheme={toggleTheme} logout={logout} identity={identity} floor={more === "line" && !productOnly && !scope.unread} deployment={deployment} onProduct={dockOffered ? () => setDockOpen(true) : undefined} className={s.moreBtn} />}
       </header>
       {/* A PAGE THAT IS READ STOPS AT ONE WIDTH (#103), centred under the bar; the floor, the board and the product room fill the screen, and say so (`fillsTheScreen`). */}
       <div className={s.page} data-fill={fillsTheScreen(path) || undefined}>
@@ -215,7 +228,7 @@ export function Shell() {
           <div className={s.split} role="alert">
             <Icon name="alert" size={15} />
             <span>{sessionChanged(moved.who, moved.to)}</span>
-            {logout !== undefined && <SignOut href={logout}>Sign out</SignOut>}
+            {logout !== undefined && <SignOut href={logout}>{deployment.signOut}</SignOut>}
             <button type="button" onClick={() => setMoved(undefined)}>
               Stay here
             </button>

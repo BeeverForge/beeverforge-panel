@@ -170,6 +170,7 @@ jobs:
             specs: >-
               e2e/stage/board-columns.spec.ts
               e2e/stage/cut-reason.spec.ts
+              e2e/stage/deployment-unsaid.spec.ts
               e2e/stage/floor-line.spec.ts
               e2e/stage/floorbar.spec.ts
               e2e/stage/line-board-columns.spec.ts
@@ -214,6 +215,7 @@ jobs:
               e2e/stage/answers-viewer.spec.ts
               e2e/stage/board-reads.spec.ts
               e2e/stage/board.spec.ts
+              e2e/stage/deployment.spec.ts
               e2e/stage/image.spec.ts
               e2e/stage/line-how-to.spec.ts
               e2e/stage/lost-save.spec.ts
