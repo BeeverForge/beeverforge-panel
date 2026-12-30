@@ -4,6 +4,7 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { AnimatePresence, LayoutGroup, m, useReducedMotion } from "motion/react";
+import { useOffers } from "../../api/offers";
 import type { JournalEvent } from "../../api/types";
 import { needLabel, useWords, type Station } from "../../api/words";
 import { nowOf } from "../../live/pipeline";
@@ -191,6 +192,7 @@ function LineLabel({ line, atLabel, running, pips }: { line: Line; atLabel?: str
   // sentence moves here. It is not always the card's own news: pickup switched off, or a box the
   // poller refuses, outranks a running card in the server's verdict and is said only here.
   const clause = line.job ? line.verdict?.clause : undefined;
+  const { said } = useOffers();
   return (
     <div className={s.label}>
       <Link to="/p/$project" params={{ project: line.name }} className={s.name}>
@@ -208,7 +210,7 @@ function LineLabel({ line, atLabel, running, pips }: { line: Line; atLabel?: str
         // Three lines at most, so a long sentence cannot stretch every row: the whole of it is in
         // the title, read in full to a screen reader, and on the line's own page. As the server
         // wrote it, not capitalised: it often starts with the project's own name.
-        <p className={s.clause} data-level={level} title={clause.replaceAll("`", "")}>
+        <p className={s.clause} data-level={level} title={said(clause).replaceAll("`", "")}>
           <Said text={clause} />
         </p>
       )}
@@ -366,7 +368,7 @@ function Plate({ line, kind, atLabel, events, reduce }: { line: Line; kind: stri
           held at {atLabel} · <WaitedFor waited={waited} now={now} />
         </span>
       </div>
-      <p className={s.question}>{questionOf(kind, line.need, job)}</p>
+      <p className={s.question}>{questionOf(kind, line.need, job, useOffers().said)}</p>
       <Evidence need={line.need} job={job} onPlate />
       {kind === "decision" && <DecisionFacts need={line.need} job={job} ground="plate" />}
       <GateFacts project={line.name} issue={job.issue ?? ""} need={line.need} job={job} atMerge={kind === "merge"} ground="plate" />
@@ -388,7 +390,7 @@ function Strip({ line, kind, atLabel, events, reduce }: { line: Line; kind: stri
   // server's sentence and every point it sent, under the line (`GateFacts`).
   const review = line.need?.review;
   const warning = kind === "merge" && review?.word && review.level !== "ok";
-  const question = questionOf(kind, line.need, job);
+  const question = questionOf(kind, line.need, job, useOffers().said);
   // One line, whose end is out of sight when it is long: a title is no way to read it by touch or by
   // keyboard, so a long one opens where it is (#465).
   const [whole, setWhole] = useState(false);

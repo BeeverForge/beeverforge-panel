@@ -186,6 +186,7 @@ jobs:
               e2e/stage/approval.spec.ts
               e2e/stage/card-address.spec.ts
               e2e/stage/links.spec.ts
+              e2e/stage/not-offered.spec.ts
               e2e/stage/product-bubbles.spec.ts
               e2e/stage/product-dock.spec.ts
               e2e/stage/proposals.spec.ts

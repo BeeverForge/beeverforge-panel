@@ -4,6 +4,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { useOffers } from "../../api/offers";
 import { q } from "../../api/queries";
 import type { CiCheck, JobDetail } from "../../api/types";
 import { useWords } from "../../api/words";
@@ -51,24 +52,27 @@ function checkState(c: CiCheck): { said: string; tone: Tone } {
 
 /** Why the job is where it is, and the whole text it failed with where the core gives one (#465): its lines kept,
  *  and not cut, folded or scrolled in a box of its own. The sentence quotes the beginning of that text, which is
- *  then said once. `heading` takes the focus of whoever asked for the reason. */
+ *  then said once. `heading` takes the focus of whoever asked for the reason. The sentence is the server's, and names
+ *  no command where nobody here can run one (#364); the text is the run's output, and stays as it was written. */
 function Why({ detail: d, atReason, heading }: { detail: JobDetail; atReason: boolean; heading: React.RefObject<HTMLHeadingElement | null> }) {
   const id = useId();
+  const { said } = useOffers();
   const why = d.why ?? "";
   if (!d.failure)
     return (
       <>
-        {why && <p className={s.why}>{why}</p>}
+        {why && <p className={s.why}>{said(why)}</p>}
         {atReason && cutByServer(why) && <p className={s.sub}>The server cut this reason and gives no more of it. The log below may hold the rest.</p>}
       </>
     );
-  const said = leadInto(why, d.failure) ?? why;
+  // Told by the text it quotes, so before a command in that is anything else.
+  const lead = leadInto(why, d.failure) ?? why;
   return (
     <section aria-labelledby={id}>
       <h3 id={id} ref={heading} tabIndex={-1} className={s.h3} data-opens-here={atReason ? "" : undefined}>
         Why it failed
       </h3>
-      {said && <p className={s.why}>{said}</p>}
+      {lead && <p className={s.why}>{said(lead)}</p>}
       {d.failure_cut && <p className={s.sub}>The text was longer than the server keeps: this is its end.</p>}
       <pre className={s.failure}>{d.failure}</pre>
     </section>
@@ -77,6 +81,7 @@ function Why({ detail: d, atReason, heading }: { detail: JobDetail; atReason: bo
 
 /** `atReason`: opened to read why the job failed, so that is where the focus goes. */
 export function RunBriefing({ project, issue, atReason = false, onClose }: { project: string; issue: string; atReason?: boolean; onClose: () => void }) {
+  const { said } = useOffers();
   const detail = useQuery(q.jobDetail(project, issue));
   const engine = useEngine();
   const events = useQuery(q.jobEvents(project, issue));
@@ -112,7 +117,7 @@ export function RunBriefing({ project, issue, atReason = false, onClose }: { pro
         </div>
       ) : d?.error ? (
         <Note tone="alarm" icon="alert">
-          {d.error}. The run's journal may still have its log: <Link to="/p/$project/logs/$issue" params={{ project, issue }}>open the log</Link>.
+          {said(d.error)}. The run's journal may still have its log: <Link to="/p/$project/logs/$issue" params={{ project, issue }}>open the log</Link>.
         </Note>
       ) : d ? (
         <div className={s.brief}>
@@ -201,7 +206,7 @@ export function RunBriefing({ project, issue, atReason = false, onClose }: { pro
                           Open it on the forge
                         </a>
                       )}
-                      {c.remedy && <span className={s.sub}>{c.remedy}</span>}
+                      {c.remedy && <span className={s.sub}>{said(c.remedy)}</span>}
                     </li>
                   );
                 })}
@@ -251,7 +256,7 @@ export function RunBriefing({ project, issue, atReason = false, onClose }: { pro
                     Showing the last 400 of {events.data?.length} lines. The full log is linked above.
                   </Note>
                 )}
-                <LogFeed events={(events.data ?? []).slice(-400)} height={320} label={`Log of ${project} #${issue}`} empty={events.isPending ? "Reading the log…" : <Said text={NO_JOURNAL} />} />
+                <LogFeed events={(events.data ?? []).slice(-400)} height={320} label={`Log of ${project} #${issue}`} empty={events.isPending ? "Reading the log…" : <Said text={NO_JOURNAL} aside />} />
               </>
             )}
           </section>

@@ -4,6 +4,7 @@
 // the place of the copy on screen (#466). While a dialog or a drawer is open,
 // the toasts stand clear of it (toastPlace.ts).
 import { create } from "zustand";
+import { useOffers } from "../api/offers";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import s from "./toast.module.css";
 import { Icon } from "./Icon";
@@ -51,6 +52,7 @@ export const toast = {
 
 function Item({ t }: { t: Toast }) {
   const drop = useToasts((st) => st.drop);
+  const { said } = useOffers();
   useEffect(() => {
     if (t.tone === "alarm" && !t.leaves) return;
     const id = window.setTimeout(() => drop(t.id), t.leaves ?? 5200);
@@ -61,7 +63,7 @@ function Item({ t }: { t: Toast }) {
       <Icon name={t.tone === "alarm" || t.tone === "warn" ? "alert" : t.tone === "ok" ? "check" : "clock"} size={15} />
       <div className={s.text}>
         <strong>{t.title}</strong>
-        {t.body && <span>{t.body}</span>}
+        {t.body && <span>{said(t.body)}</span>}
       </div>
       <button type="button" className={s.close} onClick={() => drop(t.id)} aria-label="Dismiss">
         <Icon name="close" size={13} />

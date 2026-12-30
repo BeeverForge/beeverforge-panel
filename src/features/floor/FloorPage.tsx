@@ -1,5 +1,6 @@
 // The floor: every production line at once, what needs you beside it, what finished below.
 import { useEffect, useState } from "react";
+import { useOffers } from "../../api/offers";
 import { jobsReadOf } from "../../live/jobsRead";
 import { JobsStale } from "../../live/JobsStale";
 import { useLines } from "./model";
@@ -36,6 +37,7 @@ export function FloorPage() {
   const jobs = jobsReadOf(engine);
   const [adding, setAdding] = useState(false);
   // With lines on the floor or with none, and never on a guess.
+  const { offers } = useOffers();
   const offer = useLineOffer().state;
   const offered = offer === "allowed";
   // An open form goes with what let it be opened, and nothing typed in it is sent (#332). It waits while the
@@ -51,7 +53,7 @@ export function FloorPage() {
           <Cabinet lines={lines} loading={loading || !settled} error={projectsError} />
           {/* Read meanwhile, and shown where it will stay. */}
           <div hidden={!settled}>
-            {offered && (
+            {offered && offers("register_project") && (
               <div className={s.lineActions}>
                 <Button size="sm" tier="quiet" icon="plus" onClick={() => setAdding(true)}>
                   {NEW_LINE}

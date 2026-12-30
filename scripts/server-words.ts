@@ -18,6 +18,7 @@ export interface Vocabulary {
   gate_answers: (Keyed[number] & { label: string; doing: string })[];
   knowledge_arms: (Keyed[number] & { what: string })[];
   attention: string[];
+  not_offered: Keyed;
   merge_wait: { auto: string; human: string };
 }
 
@@ -40,6 +41,7 @@ function listsOf(v: Vocabulary): [string, Set<string>][] {
     ["merge-gate answers", keys(v.gate_answers)],
     ["knowledge-map arms", keys(v.knowledge_arms)],
     ["attention states", new Set(v.attention)],
+    ["features a deployment may leave out", keys(v.not_offered)],
   ];
 }
 

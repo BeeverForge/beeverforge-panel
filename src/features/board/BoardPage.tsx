@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { DndContext, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { useOffers } from "../../api/offers";
 import { q } from "../../api/queries";
 import type { BoardCard, ColumnWindow } from "../../api/types";
 import { WhoUnread } from "../../app/WhoUnread";
@@ -25,6 +26,7 @@ import { TechLeadDoor } from "../line/TechLeadDoor";
 import s from "./board.module.css";
 
 export function BoardPage() {
+  const { said } = useOffers();
   const { project } = useParams({ from: "/p/$project/board" });
   const search = useSearch({ from: "/p/$project/board" });
   const navigate = useNavigate({ from: "/p/$project/board" });
@@ -166,7 +168,7 @@ export function BoardPage() {
         // READ, AND NO COLUMNS: not a read that failed, so not "could not be read". The server's
         // sentence says why nothing can be placed and which command makes the columns.
         <Note tone="alarm" icon="alert">
-          {board.data.why}
+          {said(board.data.why)}
         </Note>
       ) : !columns || !cards ? (
         <Note tone="alarm" icon="alert">

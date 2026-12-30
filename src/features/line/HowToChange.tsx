@@ -1,14 +1,30 @@
 // "How to change any of this" on a line's page (#100; B42, B43, B44). The panel edits nothing
 // here: every setting names the command or the file that owns it, because that is where it is
 // changed, reviewed and versioned. The words are the panel's own; the board names are the server's
-// (`hosted_boards`), and a free way is always written before the cloud's.
+// (`hosted_boards`), and a free way is always written before the cloud's. Where the people here cannot run a
+// command (#364) what is left is the repository's own file, and the deployment's sentence for the rest.
+import { useOffers } from "../../api/offers";
 import s from "./line.module.css";
 
 /** "A, B and C": the server's names, joined. */
 const join = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]);
 
 export function HowToChange({ project, hostedBoards }: { project: string; hostedBoards?: string[] }) {
+  const { shell } = useOffers();
   const boards = (hostedBoards ?? []).filter(Boolean);
+  if (shell !== null)
+    return (
+      <details className={s.how}>
+        <summary>How to change any of this</summary>
+        <p>
+          <strong>In the repository.</strong> How the project builds and checks itself, and what decides whether a person has to merge (<code>merge_policy:</code>), are in its
+          own <code>.beeverforge/project.yaml</code>, committed on its base branch.
+        </p>
+        <p>
+          <strong>On the server.</strong> The models, the agents and their credentials, the tracker, the forge, the board and the box image. {shell}
+        </p>
+      </details>
+    );
   const compose = "docker compose --env-file .env.compose";
   return (
     <details className={s.how}>

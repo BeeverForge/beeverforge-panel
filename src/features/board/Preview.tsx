@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { noAnswer } from "../../api/http";
+import { useOffers } from "../../api/offers";
 import { q, keys } from "../../api/queries";
 import { previewVerb } from "../../api/actions";
 import { useAllowed, useMay } from "../../api/useMay";
@@ -41,8 +42,21 @@ const waitingFor = (a: Accepted | null, p: PreviewRead | undefined) =>
 const healthTone = (health: string | null | undefined) => (health === "healthy" ? "ok" : health === "started" || !health ? "idle" : "alarm");
 const healthWords = (health: string) => (health === "started" ? "started, not health-checked" : health);
 
-export function Preview({ project, unit, card = unit, autoOpen, walk = false }: { project: string; unit: string; /** The card it is of, as the board names it: `unit` may be only its number. */ card?: string; autoOpen?: boolean; walk?: boolean }) {
+interface Previewed {
+  project: string;
+  unit: string;
+  /** The card it is of, as the board names it: `unit` may be only its number. */
+  card?: string;
+  autoOpen?: boolean;
+  walk?: boolean;
+}
+
+/** Neither drawn nor asked for where the deployment offers no previews (#364). A link to one opens its card. */
+export const Preview = (of: Previewed) => (useOffers().offers("preview") ? <OfferedPreview {...of} /> : null);
+
+function OfferedPreview({ project, unit, card = unit, autoOpen, walk = false }: Previewed) {
   const client = useQueryClient();
+  const { shell, said } = useOffers();
   // EACH VERB ASKS FOR ITS OWN ACTION (#336), and is absent where the server does not say yes. What the
   // preview says, and the way into one that runs, are for everybody who reads the card.
   const on = { card };
@@ -173,7 +187,7 @@ export function Preview({ project, unit, card = unit, autoOpen, walk = false }: 
       <p>
         <Dot tone={p.live ? "ok" : starting ? "run" : failed ? "alarm" : "idle"} pulse={starting} label={failed ? "Preview failed" : undefined} /> {failed ? <b>{p.headline}</b> : p.headline}
       </p>
-      {p.why && <p className={s.sub}>{p.why}</p>}
+      {p.why && <p className={s.sub}>{said(p.why)}</p>}
       {/* A link asked to walk in, and the server's sentence may only be that a preview can be started: said
           to a person who is not offered that, as the product room says it (`PreviewWalk`). */}
       {walkAsked && start === "refused" && !p.live && !starting && <p className={s.sub}>The preview is not running, so it was not opened.</p>}
@@ -295,7 +309,7 @@ export function Preview({ project, unit, card = unit, autoOpen, walk = false }: 
         <p className={s.sub} data-part="logs">
           {/* The core's own command for them (`beeverforge preview logs`, its docs/reference/cli.md):
               they are kept before every stop, so a failed preview still says why. */}
-          Its logs are kept in <code>{p.log_dir}</code>; <code>{`beeverforge preview logs ${project} ${previewed}`}</code> reads them.
+          Its logs are kept in <code>{p.log_dir}</code>{shell === null && <>; <code>{`beeverforge preview logs ${project} ${previewed}`}</code> reads them</>}.
         </p>
       )}
       {p.proposal_url &&

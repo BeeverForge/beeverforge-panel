@@ -5,6 +5,7 @@ import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { mergeEngineFrame } from "../live/engineFrame";
 import { act } from "./actions";
 import { get, Refusal, seg } from "./http";
+import { readyFor } from "./offers";
 import { readWords, type VocabularyRead } from "./words";
 import type {
   ActionRow,
@@ -119,7 +120,7 @@ export const q = {
       gcTime: Infinity,
     }),
   whoami: () =>
-    queryOptions({ queryKey: keys.whoami, queryFn: ({ signal }) => get<WhoamiRead>("/api/v1/whoami", signal),
+    queryOptions({ queryKey: keys.whoami, queryFn: async ({ signal }) => readyFor(await get<WhoamiRead>("/api/v1/whoami", signal)),
       staleTime: 60_000,
       // A read that failed is asked again by the person (the board's button), not by every component that
       // mounts (retryOnMount): a refetch puts a failed query with no data back to pending, the page behind it goes back

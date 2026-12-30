@@ -44,6 +44,8 @@ export interface Words {
   requirementStatuses: ReadonlyMap<string, RequirementStatusWord>;
   /** The arms a ticket's cost is compared by, in the server's order. EMPTY ON A CORE UP TO 0.4.3, which names none (#41). */
   arms: readonly KnowledgeArm[];
+  /** The features a deployment may leave out (`useOffers`). None, by a core up to 0.4.3. */
+  notOffered: ReadonlySet<string>;
 }
 
 /** One arm of the knowledge map's comparison: which tickets ran with the map, and which without. */
@@ -125,6 +127,7 @@ export function readWords(read: VocabularyRead | null | undefined): Words {
           what: text(`what arm ${key} says`, a.what),
           part: text(`the part of arm ${key}`, a.part),
         })).map(([, a]) => a),
+    notOffered: new Set((read?.not_offered ?? []).map((f) => f.key ?? "")),
   };
   if (!words.attention.size) missing.push("attention");
   if (missing.length) throw new Error(`the API's vocabulary is missing ${missing.join(", ")}`);

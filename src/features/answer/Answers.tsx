@@ -38,9 +38,10 @@ export function splitNote(note: string): { first: string; rest: string[] } {
 /** The lines under the question, as the server wrote them; none when the note is one line. */
 export const evidenceOf = (need: InboxItem | undefined, job: EngineJob | undefined): string[] => splitNote(need?.note || job?.action?.note || "").rest;
 
-/** The question, in one sentence, for whichever kind of ask this is. */
-export function questionOf(kind: string, need: InboxItem | undefined, job: EngineJob | undefined): string {
-  const note = splitNote(need?.note || job?.action?.note || "").first;
+/** The question, in one sentence, for whichever kind of ask this is. `said` is `useOffers`'s, for what the server
+ *  words: a decision's question is an agent's, and is asked as it was written, as the lines under a note are. */
+export function questionOf(kind: string, need: InboxItem | undefined, job: EngineJob | undefined, said = (note: string) => note): string {
+  const note = said(splitNote(need?.note || job?.action?.note || "").first);
   switch (kind) {
     case "decision":
       return need?.decision?.question || job?.action?.decision?.question || "A decision is waiting for your answer.";

@@ -1,3 +1,4 @@
+import { useOffers } from "../api/offers";
 import { Icon } from "./Icon";
 import { safeHref } from "./safeHref";
 import { Said } from "./text";
@@ -41,8 +42,11 @@ interface Props {
 /** A way into the engine's own UI. Where nobody said where it is, the control stays and says why
  *  it cannot be followed (the server's sentence) — an empty address is not "no link", it resolves
  *  to the page you are on. An address that is not a web one is said the same way, never linked.
- *  Every way into the engine is drawn here, so the rule has one owner (#255). */
+ *  Every way into the engine is drawn here, so the rule has one owner (#255), and so has a deployment
+ *  that offers none: nothing is drawn (#364). */
 export function EngineLink({ href, hint, read = "read", what = "this", label = "Engine", iconOnly = false, iconAfter = false, size = 14, className, offClassName, said = false }: Props) {
+  const offered = useOffers();
+  if (!offered.offers("engine_link")) return null;
   const icon = <Icon name="external" size={size} />;
   const body = iconOnly ? icon : iconAfter ? <>{label} {icon}</> : <>{icon} {label}</>;
   const to = safeHref(href);
@@ -61,7 +65,7 @@ export function EngineLink({ href, hint, read = "read", what = "this", label = "
       </span>
     );
   }
-  const why = href ? ENGINE_LINK_UNREADABLE : read === "failed" ? ENGINE_LINK_UNREAD : hint || "Nobody said where this deployment's engine UI is.";
+  const why = href ? ENGINE_LINK_UNREADABLE : read === "failed" ? ENGINE_LINK_UNREAD : (hint && offered.said(hint)) || "Nobody said where this deployment's engine UI is.";
   if (said) {
     return (
       <span className={[className, offClassName].filter(Boolean).join(" ")}>

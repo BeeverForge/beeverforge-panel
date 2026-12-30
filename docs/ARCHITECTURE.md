@@ -116,6 +116,18 @@ address or an act as it always did.
 - `language` is what the person reads, and `<html lang>` is what the page's texts are in, so the first is put in the second
   only where the panel has texts in that language: `en-GB` is, `pt-BR` is not, or a screen reader would read English aloud
   as Portuguese. `TEXTS` in `src/app/language.ts` is where a translation adds its own.
+- `not_offered` lists the features the deployment leaves out, by the keys of the vocabulary's list of that name, and
+  `useOffers` (`src/api/offers.ts`) is the one place that reads it. A page asks it, `offers("preview")`, before it draws or
+  reads anything of a feature, beside `useMay` and never in its place. A key the vocabulary does not have is ignored, and
+  said once in the browser's console. `scripts/offers.test.ts` fails for a key of the contract that no page asks for, and
+  `e2e/stage/not-offered.spec.ts` walks every page of the router with all of them left out, and with none.
+- `shell_remedy` in that list says that the people here cannot run a command on the server. The clause of a server's
+  sentence that names one then gives way to the sentence `whoami` sends under that name, and the reason stays
+  (`src/api/commands.ts`). The server does not mark its commands, so they are known by how it writes them: a program an
+  operator runs, in backticks or with an option. `<Said>` does it, `said` of `useOffers` where a sentence is drawn another
+  way, and `Refusal` for each refusal. **What people and agents write is left alone**: a card, a decision's question, the
+  lines under a note, a review, the text a run failed with, a log and a conversation, the server's own messages in one
+  included. What reads a command is loaded only there, before `whoami` is answered (`readyFor`).
 
 ## Names the core refuses
 

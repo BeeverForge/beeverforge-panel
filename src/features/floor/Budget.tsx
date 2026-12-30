@@ -5,6 +5,7 @@
 // the read was refused, or it got no answer. Each is said as itself, because they mean different
 // things to whoever reads them (A29, #81).
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useOffers } from "../../api/offers";
 import { q } from "../../api/queries";
 import type { BudgetRead } from "../../api/types";
 import { useLive } from "../../live/status";
@@ -78,10 +79,11 @@ export function Budget({ className }: { className?: string }) {
   const link = useLive((st) => st.engine);
   const budget = useQuery({ ...q.budget(), refetchInterval: link === "live" ? false : 60_000 });
   const said = budgetSaid(budget);
+  const offered = useOffers();
   if (!said) return null;
   return (
     <p className={`${s.budget} ${className ?? ""}`} data-state={said.state}>
-      {said.text}
+      {offered.said(said.text)}
     </p>
   );
 }

@@ -3,9 +3,10 @@
 // in a block of their own (the core's page does the same with `data-park-evidence`). An address
 // among them is a link when it is a web address (`safeHref`, #228) and stays text when it is not.
 import { Fragment, useContext } from "react";
+import { useOffers } from "../../api/offers";
 import type { EngineJob, InboxItem } from "../../api/types";
 import { safeHref } from "../../ui/safeHref";
-import { evidenceOf } from "./Answers";
+import { evidenceOf, splitNote } from "./Answers";
 import { cutByServer, OpenRun, RUN_DETAILS } from "./cutReason";
 import s from "./evidence.module.css";
 
@@ -42,16 +43,19 @@ function Words({ line }: { line: string }) {
 
 /** Says that a reason ends where the SERVER cut it, so that the cut is not taken for the end of the sentence, and
  *  opens the run's details, which have the whole of it (#465). It says "the rest", and not that there is one: a core
- *  up to 0.4.3 has no more to give, and the details then say so and hold the run's log. */
+ *  up to 0.4.3 has no more to give, and the details then say so and hold the run's log. Where the deployment's sentence
+ *  took the place of the clause that was cut (#364), no cut is drawn to point at, and the way to the rest stays. */
 export function CutReason({ need, job, onPlate }: { need?: InboxItem; job?: EngineJob; onPlate?: boolean }) {
   const openRun = useContext(OpenRun);
+  const { said } = useOffers();
   const project = need?.project ?? job?.project;
   const issue = need?.issue ?? job?.issue;
-  if (!project || !issue || !cutByServer(need?.note || job?.action?.note || "")) return null;
+  const note = need?.note || job?.action?.note || "";
+  if (!project || !issue || !cutByServer(note)) return null;
   const rest = "Read the rest in the run's details";
   return (
     <p className={s.cut} data-plate={onPlate || undefined}>
-      The server cut this reason where it says “…”.{" "}
+      {cutByServer(said(splitNote(note).first)) && "The server cut this reason where it says “…”. "}
       {openRun ? (
         // The key finds what stands for this button when its ask turned over to the plate meanwhile.
         <button type="button" aria-label={`${rest}: ${project} #${issue}`} data-focus-key={`rest:${project}#${issue}`} onClick={() => openRun(project, issue)}>

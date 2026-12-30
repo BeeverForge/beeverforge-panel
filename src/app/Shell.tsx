@@ -4,6 +4,7 @@
 import { Link, Navigate, Outlet, useMatch, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { deploymentOf } from "../api/deployment";
+import { useOffers } from "../api/offers";
 import { q } from "../api/queries";
 import { useScope } from "../api/scope";
 import { useMay, useRoles } from "../api/useMay";
@@ -21,7 +22,7 @@ import { safeHref } from "../ui/safeHref";
 import { Toaster } from "../ui/toast";
 import { usePickup } from "../features/answer/useAnswer";
 import { Budget } from "../features/floor/Budget";
-import { AlsoCauses, CensusStrip, Command, commandBeside, FactoryCauses, Meta, MoreCauses, OnTheirLines } from "../features/floor/Verdict";
+import { AlsoCauses, besideOf, CensusStrip, Command, FactoryCauses, Meta, MoreCauses, OnTheirLines } from "../features/floor/Verdict";
 // Loaded the first time somebody opens it: most visits never do.
 const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ default: m.CommandPalette })));
 import type { FloorRead } from "../api/types";
@@ -270,6 +271,7 @@ export function Shell() {
 // engine frames only, which its product page never read.
 function BuildSplit() {
   const engine = useEngine();
+  const offered = useOffers();
   const build = engine.data?.build;
   const split = build?.agree === false;
   // The floor bar and the line bar read the same entry; elsewhere it is read only while split.
@@ -280,7 +282,7 @@ function BuildSplit() {
   // The newest read of the floor failed: what it said before is not repeated (#64).
   const f = floor.isError ? undefined : floor.data;
   const fix = f?.cause === "builds_disagree" ? f : f?.also?.find((c) => c.cause === "builds_disagree");
-  const detail = fix && "detail" in fix ? fix.detail : "";
+  const { cmd, detail } = besideOf(offered, { cmd: fix?.cmd, detail: fix && "detail" in fix ? fix.detail : "" });
   return (
     <div className={`${s.split} ${s.buildSplit}`} role="alert">
       <Icon name="alert" size={15} />
@@ -300,7 +302,7 @@ function BuildSplit() {
         </p>
         {fix?.cmd ? (
           <>
-            <Command cmd={fix.cmd} />
+            {cmd && <Command cmd={cmd} />}
             {detail && (
               <p>
                 <Said text={detail} />
@@ -395,7 +397,7 @@ function FloorBar({ project }: { project: string }) {
 
   // The command that fixes what the verdict names, written once: not again where the sentence or
   // its detail already carries it.
-  const cmd = commandBeside(f?.cmd, f?.clause, f?.detail);
+  const { cmd, detail } = besideOf(useOffers(), { cmd: f?.cmd, clause: f?.clause, detail: heard?.detail ?? f?.detail });
 
   return (
     <section className={s.floor} aria-label="The floor" data-level={level}>
@@ -415,9 +417,9 @@ function FloorBar({ project }: { project: string }) {
             </Headline>
           )}
           {cmd && <Command cmd={cmd} />}
-          {(heard?.detail ?? f?.detail) && (
+          {detail && (
             <p className={s.detail}>
-              <Said text={(heard?.detail ?? f?.detail)!} />
+              <Said text={detail} />
             </p>
           )}
         </div>

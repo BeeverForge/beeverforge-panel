@@ -5,6 +5,7 @@
 // and this says why, in the preview's own words.
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useOffers } from "../../api/offers";
 import { q } from "../../api/queries";
 import { previewUnit } from "../board/previewUnit";
 import { tryAddress } from "../board/tryAddress";
@@ -12,7 +13,16 @@ import { Note } from "../../ui/Button";
 import { leave } from "./leave";
 import s from "./product.module.css";
 
-export function PreviewWalk({ project, card }: { project: string; card: string }) {
+interface Walk {
+  project: string;
+  card: string;
+}
+
+/** Where the deployment offers no previews, the link opens the card and says no more (#364). */
+export const PreviewWalk = (to: Walk) => (useOffers().offers("preview") ? <WalkIn {...to} /> : null);
+
+function WalkIn({ project, card }: Walk) {
+  const { said: drawn } = useOffers();
   const read = useQuery({ ...q.preview(project, previewUnit(card)), staleTime: 0 });
   const p = read.data;
   // The address "Try it" opens on the board: the first service, in the server's order (#417).
@@ -44,7 +54,7 @@ export function PreviewWalk({ project, card }: { project: string; card: string }
       </Note>
     );
   }
-  const said = [p.headline, p.why].filter(Boolean).join(" — ");
+  const said = [p.headline, p.why && drawn(p.why)].filter(Boolean).join(" — ");
   return (
     <Note icon="alert">
       {address
