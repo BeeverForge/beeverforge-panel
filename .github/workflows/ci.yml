@@ -111,7 +111,10 @@ jobs:
     env:
       PANEL_IMAGE: beeverforge-panel:ci
     steps:
+      # The scan runs Trivy, a program downloaded from elsewhere: no token is left in .git/config for it.
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc

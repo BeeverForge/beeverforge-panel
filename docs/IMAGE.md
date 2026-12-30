@@ -66,8 +66,10 @@ brings its packages up to date ([`docker/Dockerfile`](../docker/Dockerfile)):
 - **nginx comes from nginx.org's repository** for that release, and from no other: the newest of the
   base's line (1.30), signed with nginx.org's key, which the base holds. Alpine's own repository has a
   package named `nginx` too, built with another prefix (`/var/lib/nginx`), and a later revision of it
-  would otherwise replace nginx.org's. The build stops unless the nginx it ends with is nginx.org's,
-  and apk's world then names its version exactly, as the base's did.
+  would otherwise replace nginx.org's. The build stops when nginx.org's repository cannot be read (apk
+  alone would only warn, and keep the base's nginx), when the nginx it ends with is not nginx.org's, and
+  when that nginx is older than 1.30.7, the first of the line with the fixes the base lacks. apk's world
+  then names its version exactly, as the base's did.
 - **The base's files stay the base's.** apk keeps a file the base changed (`nginx.conf`), and the
   package's own copy it writes beside it is removed. The files it replaces are given back to user 101
   and group root, writable by the group, as in the base. The image's user, entrypoint, command, port,
@@ -79,6 +81,12 @@ which nginx runs. A new line of nginx is a change of the base's tag, made in a p
 
 Two builds of one commit can hold different packages when a repository moved between them. CI tests
 and scans its own build; the release scans the build it publishes ([RELEASING.md](RELEASING.md)).
+Here, Docker reuses the layer of an earlier build of the same Dockerfile, packages and all: to take the
+packages the repositories hold now, build without its cache, from the newest base:
+
+```bash
+docker build --pull --no-cache -f docker/Dockerfile -t beeverforge-panel .
+```
 
 ## The scan
 
@@ -87,7 +95,8 @@ vulnerability that has a fix** (`--scanners vuln --severity HIGH,CRITICAL --igno
 nobody has fixed yet does not fail it: there is nothing to take. Trivy is pinned in the script by its
 version and by the SHA-256 of its release's archive, which Trivy's own release attests; to move it,
 change the three together, from archives checked with
-`gh attestation verify <archive> --repo aquasecurity/trivy`.
+`gh attestation verify <archive> --repo aquasecurity/trivy`. The archives pinned are Linux's, for x86_64
+and aarch64, so the script runs there (and in WSL) and refuses anywhere else.
 
 ```bash
 npm run image
@@ -110,8 +119,8 @@ that changed nothing of the image, until the repositories carry the fix and a bu
 Trivy's table names each package, the vulnerability, the version installed and the version with the
 fix.
 
-1. **Run the job again.** Every build takes the newest packages, so a fix the repositories received
-   since the last build is in the next one.
+1. **Run the job again.** Every build in CI takes the newest packages, so a fix the repositories
+   received since the last build is in the next one. Here, build with `--pull --no-cache` (above).
 2. **nginx, with a fix nginx.org has not published for the base's line.** Trivy judges nginx.org's
    package by Alpine's advisories, by version, so Alpine's own nginx can have the fix first. Wait for
    nginx.org's next release of the line, or move the base to a line that has the fix, in a pull request

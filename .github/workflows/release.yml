@@ -1,7 +1,10 @@
 # Publishes the panel's image, and nothing else does (the core's ADR-0059 D4): only a version tag,
 # which only this repository's admins, its release managers and the nightly release's App may
-# create, and nobody may move or delete. A mistake in a release uses up its version, so everything
-# that can refuse one runs before anything is published; the release's page is written last.
+# create, and nobody may move or delete. A mistake in a release uses up its version, so every check
+# of what is published runs before anything is: the tag against the package, the image's tests, and
+# the scan of each architecture. After the push, each tag is read back, and one that names another
+# image than the one scanned stops the release before its attestation and its page; the page is
+# written last.
 # How a release is made: docs/RELEASING.md. scripts/release-workflow.test.ts holds this file to it.
 name: release
 
@@ -55,7 +58,11 @@ jobs:
     env:
       BUILT: localhost:5000/beeverforge-panel
     steps:
+      # The scan runs Trivy, a program downloaded from elsewhere, in this job that may write packages:
+      # no token is left in .git/config for it, and nothing later here needs one.
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: docker/setup-qemu-action@v3
       # Docker's registry, named by digest, on the runner's loopback alone.
       - name: Start the registry the build is scanned in

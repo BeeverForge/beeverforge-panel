@@ -8,7 +8,9 @@
 #   bash scripts/image-scan.bash <reference> <platform>...    read from its registry, one platform at a time
 #
 # Exit status: 0, nothing found; 3, a vulnerability with a fix in at least one of them; any other,
-# a scan did not finish, and nothing was judged.
+# a scan did not finish, and nothing was judged (that outweighs a finding).
+#
+# It runs on Linux, on x86_64 or aarch64: the two Trivy is pinned for here.
 #
 # TRIVY IS PINNED, by its version and by the SHA-256 of its release's archive, and no other runs: not a
 # `trivy` on the PATH, not a download whose checksum differs. The checksums are the ones the build
@@ -64,7 +66,7 @@ scan() {
     what="$1 ($2)"
   fi
   local status=0
-  (cd "$work/empty" && "$trivy" "${ask[@]}" "$1") || status=$?
+  (cd "$work/empty" && "$trivy" "${ask[@]}" -- "$1") || status=$?
   if [ "$status" -eq "$FINDING" ]; then
     echo "::error title=$what has a vulnerability with a fix::Trivy lists it above. docs/IMAGE.md (When the scan fails) says what to do; nothing is published with one."
   elif [ "$status" -ne 0 ]; then

@@ -105,7 +105,8 @@ CI runs the platform and browser checks on Linux; Windows is switched off in its
 for the stage, the image's settings script and its scan. Run `npm run lint:sh` when ShellCheck is
 available. After changing `docker/`, `index.html`, `public/` or the router's addresses, run
 `npm run test:image`, which needs Docker, and [the scan](docs/IMAGE.md#the-scan) on the image you
-built; CI also runs the browser suite through [the image](docs/IMAGE.md). Report any checks you
+built, with `--pull --no-cache` so it holds today's packages (the scan runs on Linux, or WSL, on x86_64
+or aarch64); CI also runs the browser suite through [the image](docs/IMAGE.md). Report any checks you
 could not run; do not treat a unit-test pass as proof of the browser or live-service behaviour.
 
 ## Reading the system first
