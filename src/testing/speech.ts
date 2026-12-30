@@ -11,6 +11,9 @@ export interface Speech {
    *  browser's own microphone, so what is allowed there and what is blocked is the browser's to say. "waits" is its question,
    *  not answered yet. */
   mic: "allowed" | "real" | "waits" | "not-allowed" | "audio-capture" | "service-not-allowed";
+  /** Whether what it holds is said at once, or once the test `answers`. */
+  slow: boolean;
+  answers: () => void;
   /** What a download comes to; `null` is one that lasts until `arrives`. */
   download: boolean | null;
   arrives: (got: boolean) => void;
@@ -36,6 +39,8 @@ export function fakeSpeech(given: Partial<Speech> = {}): Speech {
   const speech: Speech = {
     langs: { "en-US": "available" },
     mic: "allowed",
+    slow: false,
+    answers: () => {},
     download: true,
     arrives: () => {},
     looked: [],
@@ -74,6 +79,7 @@ export function fakeSpeech(given: Partial<Speech> = {}): Speech {
 
     static async available(options: { langs: string[]; quality?: string }): Promise<State> {
       speech.looked.push(options);
+      if (speech.slow) await new Promise<void>((done) => (speech.answers = done));
       // As Chromium 159 and Edge 159 answer: a better one than the least is behind a setting that is off.
       if (options.quality && options.quality !== "command") return "unavailable";
       return speech.langs[options.langs[0]!] ?? "unavailable";

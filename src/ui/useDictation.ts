@@ -53,53 +53,77 @@ export interface Dictation {
   end: () => void;
 }
 
-/** `offered` is whether the person may write in the box, and `away` whether something covers it. */
-export function useDictation(box: RefObject<Box | null>, { offered, away = false }: { offered: boolean; away?: boolean }): Dictation {
+/** Under something modal, by the page's own word for it: every dialog, drawer, dropped list and the find box hides what
+ *  is under it from assistive technology, and the product room makes it inert under its own. One that did neither
+ *  would leave the box in use behind it. */
+const COVERED = '[inert], [aria-hidden="true"]';
+
+/** One press of the control. IT STANDS until what it began is over, or until it is withdrawn: by the next press, once
+ *  the message is sent, when nobody can see the box, and where the person may not write any more. The browser takes
+ *  its time to answer, so after each answer it is asked whether the press still stands. */
+interface Press {
+  /** The language that the browser is getting for it. */
+  getting: string;
+}
+
+/** `offered` is whether the person may write in the box. */
+export function useDictation(box: RefObject<Box | null>, { offered }: { offered: boolean }): Dictation {
   const [at, setAt] = useState<Dictation["at"]>("idle");
   const [none, setNone] = useState(whyNone);
   const [{ says, failed }, setSaid] = useState({ says: "", failed: false });
   const [heard, setHeard] = useState("");
-  const say = (says: string, failed = false) => setSaid({ says, failed });
 
+  const standing = useRef<Press | null>(null);
   const open = useRef<Listening | null>(null);
   /** What the microphone was closed by, for what is said of it at its end. */
   const closed = useRef(OFF);
-  /** The offer that a press was made under. What it asked of the browser can be answered after that is over. */
-  const offer = useRef<object | null>(null);
 
-  useEffect(() => {
-    if (!offered) return;
-    offer.current = {};
-    return () => {
-      offer.current = null;
-      open.current?.abort();
-      open.current = null;
+  const say = useCallback((says: string, failed = false) => setSaid({ says, failed }), []);
+  /** The press is over, and this is what came of it. */
+  const over = useCallback(
+    (says: string, failed = false) => {
+      standing.current = null;
       setAt("idle");
-      setHeard("");
-      say("");
-    };
-  }, [offered]);
+      say(says, failed);
+    },
+    [say],
+  );
+  const end = useCallback(() => {
+    open.current?.abort();
+    open.current = null;
+    setHeard("");
+    over("");
+  }, [over]);
+  useEffect(() => (offered ? end : undefined), [offered, end]);
 
-  const stop = useCallback((because: string) => {
-    if (!open.current) return;
-    closed.current = because;
-    setAt("idle");
-    say(`${because} ${LAST_WORDS}`);
-    open.current.stop();
-  }, []);
-  const on = at === "opening" || at === "listening";
+  const withdraw = useCallback(
+    (because: string) => {
+      if (!standing.current) return;
+      const { getting } = standing.current;
+      if (getting) return over(`The browser may still be getting ${getting} ready. Press Dictate to go on.`);
+      over(`${because} ${open.current ? LAST_WORDS : NOTHING_HEARD}`);
+      closed.current = because;
+      open.current?.stop();
+    },
+    [over],
+  );
+  const stands = at !== "idle";
   useEffect(() => {
-    if (!on) return;
-    const seen = () => (away || document.hidden) && stop(OUT_OF_SIGHT);
-    seen();
-    document.addEventListener("visibilitychange", seen);
-    return () => document.removeEventListener("visibilitychange", seen);
-  }, [on, away, stop]);
+    if (!stands) return;
+    const look = () => (document.hidden || box.current?.closest(COVERED)) && withdraw(OUT_OF_SIGHT);
+    look();
+    document.addEventListener("visibilitychange", look);
+    const covers = new MutationObserver(look);
+    covers.observe(document, { subtree: true, attributeFilter: ["inert", "aria-hidden"] });
+    return () => {
+      document.removeEventListener("visibilitychange", look);
+      covers.disconnect();
+    };
+  }, [stands, box, withdraw]);
 
   function begin({ tag, name }: Language) {
     let wrote = false;
     closed.current = OFF;
-    setAt("opening");
     say("Opening the microphone. The browser may ask you to allow it.");
     const mine = listen(tag, {
       opened() {
@@ -114,47 +138,36 @@ export function useDictation(box: RefObject<Box | null>, { offered, away = false
       hears: setHeard,
       ended(error) {
         open.current = null;
-        setAt("idle");
         setHeard("");
         // A silence ends it too, and is no failure.
-        if (!error || error === "no-speech") return say(`${closed.current} ${wrote ? WRITTEN : NOTHING_HEARD}`);
-        say(FAILED[error] ?? BROKE_OFF, true);
+        if (!error || error === "no-speech") return over(`${closed.current} ${wrote ? WRITTEN : NOTHING_HEARD}`);
+        over(FAILED[error] ?? BROKE_OFF, true);
       },
     });
-    open.current = mine;
+    // It can be over already.
+    if (standing.current) open.current = mine;
   }
 
   async function press() {
-    if (at === "preparing") return;
-    if (on) return stop(OFF);
+    if (standing.current) return withdraw(OFF);
     // One that was stopped and whose last words did not come yet.
-    open.current?.abort();
-    open.current = null;
-    setHeard("");
-    const under = offer.current;
+    end();
+    const mine: Press = (standing.current = { getting: "" });
+    setAt("opening");
     const found = await languageHere();
-    if (!under || offer.current !== under) return;
+    if (standing.current !== mine) return;
     if (typeof found === "string") {
       setNone(found);
-      return say(found, true);
+      return over(found, true);
     }
     if (found.ready) return begin(found);
+    mine.getting = found.name;
     setAt("preparing");
     say(`The browser is getting ${found.name} ready, and may be downloading it. You can type meanwhile.`);
     const ready = await getReady(found.tag);
-    if (offer.current !== under) return;
-    setAt("idle");
+    if (standing.current !== mine) return;
     // The microphone waits for a press of its own: a download can end long after the person looked away.
-    say(ready ? `${found.name} is ready. Press Dictate to start.` : `The browser did not get ${found.name} ready. Press Dictate to try again.`, !ready);
-  }
-
-  function end() {
-    if (at === "preparing") return;
-    open.current?.abort();
-    open.current = null;
-    setAt("idle");
-    setHeard("");
-    say("");
+    over(ready ? `${found.name} is ready. Press Dictate to start.` : `The browser did not get ${found.name} ready. Press Dictate to try again.`, !ready);
   }
 
   return { at, none, says, failed, heard, press: () => void press(), end };

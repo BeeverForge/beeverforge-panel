@@ -9,7 +9,8 @@ import { type Page } from "@playwright/test";
 import { fakeSpeech, type Speech } from "../../src/testing/speech";
 import { seriousViolations } from "../a11y";
 import { productStream } from "../conversation";
-import { expect, test } from "../test";
+import { expect } from "../test";
+import { test } from "./stage";
 
 test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
 
@@ -120,6 +121,62 @@ test("the microphone is off once the conversation is covered, and once it is lef
   expect((await started(page)).map(({ state }) => state)).toEqual(["over", "over"]);
 });
 
+/** With the microphone on, `open` puts something over the box, which turns it off; Escape takes that away again. */
+async function offUnder(page: Page, what: string, open: () => Promise<unknown>) {
+  await test.step(what, async () => {
+    const n = (await started(page)).length;
+    await mic(page).click();
+    await listens(page);
+    await open();
+    await expect.poll(async () => (await started(page))[n]!.state, { message: `it goes on listening under ${what}`, timeout: 5_000 }).toBe("stopping");
+    await hears(page, "The last words.", true);
+    await page.evaluate(() => window.speech.ends());
+    await page.keyboard.press("Escape");
+    await expect(says(page, "The microphone was turned off, because this was out of sight. Check what was written before you send it.")).toHaveCount(1);
+    await expect(mic(page)).toHaveAttribute("aria-pressed", "false");
+  });
+}
+const press = (page: Page, name: string | RegExp) => () => page.getByRole("button", { name }).click();
+const find = (page: Page) => () => page.keyboard.press("Control+k");
+
+test("the tech lead's microphone is off once a run's details cover its box, or anything else does", async ({ page, stage }) => {
+  const LINE = "tidepool-mobile";
+  await stage({ project: LINE, title: `Under its details ${Date.now()}`, outcome: "delivers" });
+  await allow(page);
+  await withSpeech(page);
+  await page.goto(`/p/${LINE}`);
+  await offUnder(page, "a run's details", press(page, "Run details"));
+  await offUnder(page, "Find", find(page));
+  await offUnder(page, "the lines", press(page, / — choose another line$/));
+  await offUnder(page, "the product's dock", press(page, "Ask the product"));
+  await page.setViewportSize({ width: 375, height: 800 });
+  await offUnder(page, "the pages of a narrow bar", press(page, / — choose another page$/));
+  await offUnder(page, "More", press(page, "More"));
+
+  // In its own drawer, on the line's other pages.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/p/${LINE}/board`);
+  await page.getByRole("button", { name: /^Tech lead/ }).click();
+  await offUnder(page, "Find, over the drawer", find(page));
+});
+
+test("the product's microphone is off under whatever covers its box, in the room and in the dock", async ({ page }) => {
+  await allow(page);
+  await withSpeech(page);
+  await room(page);
+  await offUnder(page, "Find", find(page));
+  await offUnder(page, "the lines", press(page, / — choose another line$/));
+  await page.setViewportSize({ width: 360, height: 800 });
+  await offUnder(page, "a view of the product's on a phone", press(page, "Requirements"));
+  await offUnder(page, "More", press(page, "More"));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/p/${PRODUCT}/board`);
+  await page.getByRole("button", { name: "Ask the product", exact: true }).click();
+  await expect(box(page)).toBeEditable();
+  await offUnder(page, "Find, over the dock", find(page));
+});
+
 test("a question to the tech lead is dictated too, and asked when the person asks it", async ({ page }) => {
   await allow(page);
   await withSpeech(page);
@@ -139,6 +196,19 @@ test("a question to the tech lead is dictated too, and asked when the person ask
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect.poll(() => asked).toEqual([{ params: { project: "atlas-docs", question: "What is running?" } }]);
   expect((await started(page)).map(({ state }) => state)).toEqual(["over"]);
+});
+
+// Forced colours take away the background, which is all that shows that it is on.
+test("with forced colours, the control that is on has an edge", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await allow(page);
+  await withSpeech(page);
+  await room(page);
+  const edge = () => mic(page).evaluate((el) => parseFloat(getComputedStyle(el).borderBottomWidth));
+  const off = await edge();
+  await mic(page).click();
+  await listens(page);
+  expect((await edge()) - off, "it looks as it does when it is off").toBeGreaterThanOrEqual(3);
 });
 
 // What it says is longer than what the composer says of itself, and stands in the same place.

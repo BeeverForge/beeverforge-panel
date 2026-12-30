@@ -4,10 +4,12 @@
 // stand-in in the shape of the Web Speech API's draft (`src/testing/speech.ts`); the control is the real one, on
 // a box of a form as the composers have it.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { useRef } from "react";
+import { useRef, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeSpeech, type Speech } from "../testing/speech";
+import { Dialog } from "./Dialog";
 import { Dictate, DictationSaid } from "./Dictate";
+import { Drop } from "./Drop";
 import { useDictation } from "./useDictation";
 
 let speech: Speech;
@@ -15,9 +17,9 @@ let speech: Speech;
 let sent: string[];
 let told: string[];
 
-function Composer({ offered = true, away = false }: { offered?: boolean; away?: boolean }) {
+function Composer({ offered = true }: { offered?: boolean }) {
   const box = useRef<HTMLTextAreaElement>(null);
-  const dictation = useDictation(box, { offered, away });
+  const dictation = useDictation(box, { offered });
   return (
     <form
       onSubmit={(e) => {
@@ -272,12 +274,10 @@ describe("a language the browser has to get first", () => {
     expect(speech.installed).toEqual([]);
     await press();
     expect(speech.installed).toHaveLength(1);
-    expect([mic().getAttribute("aria-busy"), pressed(), said()]).toEqual(["true", "false", "The browser is getting American English ready, and may be downloading it. You can type meanwhile."]);
-    await press();
-    expect(speech.installed, "asked for once").toHaveLength(1);
+    expect([mic().getAttribute("aria-busy"), pressed(), said()]).toEqual(["true", "true", "The browser is getting American English ready, and may be downloading it. You can type meanwhile."]);
     act(() => speech.arrives(true));
     await settled();
-    expect([mic().getAttribute("aria-busy"), said()]).toEqual([null, "American English is ready. Press Dictate to start."]);
+    expect([mic().getAttribute("aria-busy"), pressed(), said()]).toEqual([null, "false", "American English is ready. Press Dictate to start."]);
     expect(speech.started, "the microphone is opened by a press alone").toEqual([]);
     await press();
     expect(states()).toEqual(["on"]);
@@ -372,13 +372,39 @@ describe("when nobody can see that it listens", () => {
     expect([box().value, said(), states()]).toEqual(["Ship it.", `${LEFT} Check what was written before you send it.`, ["over"]]);
   });
 
-  it("is off once something covers the box", async () => {
-    const view = await open();
+  // THE PAGE'S OWN WORD FOR IT, and no box's: what it makes inert, as the product room does under its sheets, and
+  // what a modal hides from assistive technology, as each of the panel's does (`Dialog`, `Drop`, Find).
+  const nothing = () => {};
+  const covers: [string, (covered: boolean) => ReactElement][] = [
+    ["what makes the page under it inert", (covered) => <div inert={covered}><Composer /></div>],
+    ["a drawer", (covered) => <><Composer /><Dialog open={covered} onOpenChange={nothing} title="#12" variant="drawer">Its run</Dialog></>],
+    ["a dialog over the drawer the box is in", (covered) => <><Dialog open onOpenChange={nothing} title="The tech lead" variant="drawer"><Composer /></Dialog><Dialog open={covered} onOpenChange={nothing} title="Sure?">Yes</Dialog></>],
+    // A modal leaves what is said live in reach, and hides what stands around it piece by piece.
+    ["a dialog, on a page with something said live", (covered) => <><section><p aria-live="polite">Reviewing</p><Composer /></section><Dialog open={covered} onOpenChange={nothing} title="Sure?">Yes</Dialog></>],
+  ];
+  it.each(covers)("is off once the box is under %s", async (_, page) => {
+    speech = fakeSpeech();
+    const view = render(page(false));
+    await settled();
     await press();
-    view.rerender(<Composer away />);
-    expect([pressed(), states()]).toEqual(["false", ["stopping"]]);
+    expect(states()).toEqual(["on"]);
+    view.rerender(page(true));
+    await settled();
+    expect(states()).toEqual(["stopping"]);
     ends();
-    expect(said()).toBe(`${LEFT} Nothing was heard.`);
+    view.rerender(page(false));
+    await settled();
+    expect([pressed(), said()]).toEqual(["false", `${LEFT} Nothing was heard.`]);
+  });
+
+  it("is off once a list drops over the page", async () => {
+    speech = fakeSpeech();
+    render(<><Composer /><Drop label="More" width={200} trigger={<button type="button">More</button>}>{() => "Theme"}</Drop></>);
+    await settled();
+    await press();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await settled();
+    expect(states()).toEqual(["stopping"]);
   });
 
   it("is off once the person may not write, and once the page is left, and writes nothing after", async () => {
@@ -412,6 +438,98 @@ describe("when nobody can see that it listens", () => {
     speech.arrives(true);
     await settled();
     expect(speech.started).toEqual([]);
+  });
+});
+
+// What the browser is asked takes its time, and by then the press may be nobody's.
+describe("a press that is withdrawn while the browser is asked", () => {
+  const hide = (hidden: boolean) => {
+    vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  };
+  const page = (covered: boolean, offered = true) => <div inert={covered}><Composer offered={offered} /></div>;
+  const OUT = "The microphone was turned off, because this was out of sight. Nothing was heard.";
+  const GETTING = "The browser may still be getting American English ready. Press Dictate to go on.";
+  /** Each way, and what is said after it of a press that waited for the language, and for a download. */
+  const ways: [string, (view: ReturnType<typeof render>) => Promise<unknown>, string, string][] = [
+    ["the message was sent", async () => fireEvent.click(screen.getByRole("button", { name: "Send" })), "Enter sends", "Enter sends"],
+    ["it was pressed again", press, "The microphone is off. Nothing was heard.", GETTING],
+    ["the page was hidden, and is back", async () => (hide(true), hide(false)), OUT, GETTING],
+    ["the box was covered, and is not any more", async (view) => (view.rerender(page(true)), await settled(), view.rerender(page(false))), OUT, GETTING],
+    ["the person might not write, and may again", async (view) => (view.rerender(page(false, false)), await settled(), view.rerender(page(false))), "Enter sends", "Enter sends"],
+  ];
+  async function begun(given: Partial<Speech>) {
+    speech = fakeSpeech(given);
+    const view = render(page(false));
+    await settled();
+    await press();
+    return view;
+  }
+
+  it.each(ways)("opens no microphone: %s", async (_, withdraw, says) => {
+    const view = await begun({ slow: true });
+    expect([speech.looked.length, pressed()], "it can be withdrawn from the moment it is made").toEqual([1, "true"]);
+    await withdraw(view);
+    await settled();
+    const then = [pressed(), said()];
+    act(() => speech.answers());
+    await settled();
+    expect([speech.looked.length, speech.started]).toEqual([1, []]);
+    expect([then, [pressed(), said()]]).toEqual([["false", says], ["false", says]]);
+    // The next press is one of its own.
+    speech.slow = false;
+    await press();
+    expect([pressed(), states()]).toEqual(["true", ["on"]]);
+  });
+
+  it.each(ways)("says nothing of a language that comes later: %s", async (_, withdraw, __, says) => {
+    const view = await begun({ langs: { "en-US": "downloadable" }, download: null });
+    expect([pressed(), mic().getAttribute("aria-busy")]).toEqual(["true", "true"]);
+    await withdraw(view);
+    await settled();
+    expect([pressed(), mic().getAttribute("aria-busy"), said()]).toEqual(["false", null, says]);
+    act(() => speech.arrives(true));
+    await settled();
+    expect([pressed(), said(), speech.started]).toEqual(["false", says, []]);
+    // It is there now, so the next press listens.
+    await press();
+    expect(states()).toEqual(["on"]);
+  });
+
+  it("is not taken for the one made after it, whose own answer opens the microphone", async () => {
+    await begun({ slow: true });
+    const first = speech.answers;
+    await press();
+    await press();
+    expect([speech.looked.length, pressed()]).toEqual([2, "true"]);
+    act(() => first());
+    await settled();
+    expect(speech.started).toEqual([]);
+    act(() => speech.answers());
+    await settled();
+    expect(states()).toEqual(["on"]);
+  });
+
+  it("nor is its download", async () => {
+    await begun({ langs: { "en-US": "downloadable" }, download: null });
+    const first = speech.arrives;
+    await press();
+    await press();
+    expect([speech.installed.length, pressed()]).toEqual([2, "true"]);
+    act(() => first(false));
+    await settled();
+    expect([pressed(), said()]).toEqual(["true", "The browser is getting American English ready, and may be downloading it. You can type meanwhile."]);
+    act(() => speech.arrives(true));
+    await settled();
+    expect([pressed(), said()]).toEqual(["false", "American English is ready. Press Dictate to start."]);
+  });
+
+  it("asks nothing more of the browser once it is", async () => {
+    await begun({ slow: true, langs: { "en-US": "downloadable" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    act(() => speech.answers());
+    await settled();
+    expect(speech.installed).toEqual([]);
   });
 });
 

@@ -7,10 +7,12 @@
     background: color-mix(in srgb, var(--text) 9%, transparent);
     color: var(--text);
   }
-  /* Getting a language ready is not being off. */
-  .dictate[aria-busy="true"] {
-    opacity: 1;
-    cursor: progress;
+  /* Forced colours take the background away: the edge the open view's button has there. */
+  @media (forced-colors: active) {
+    .dictate[aria-pressed="true"] {
+      border-color: Highlight;
+      border-bottom-width: 4px;
+    }
   }
   .says {
     min-width: 0;

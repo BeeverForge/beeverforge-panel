@@ -13,10 +13,10 @@ export function Dictate({ dictation: { at, none, press } }: { dictation: Dictati
       tier="quiet"
       className={`${uiStyles.icon} ${s.dictate}`}
       aria-label="Dictate"
-      aria-pressed={at === "opening" || at === "listening"}
+      // From the press on, whatever it waits for: another one takes it back.
+      aria-pressed={at !== "idle"}
       // Not `busy`, which disables it: whoever pressed it would lose the focus.
       aria-busy={preparing || undefined}
-      aria-disabled={preparing || undefined}
       title="Your voice stays on this device."
       refused={none || undefined}
       onClick={press}

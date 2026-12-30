@@ -890,8 +890,7 @@ export function Conversation({
   const attachments = useAttachments(project, room, session, { open: maySay && (room || theirs), shut: noFiles || (none ? ONLY_THE_ROOM : "") });
   const [dropping, setDropping] = useState(false);
   const [hint, setHint] = useState("");
-  // A phone's panel over the conversation, or the conversations' drawer, hides that the microphone is on.
-  const dictation = useDictation(composer, { offered: maySay, away: covered || inert });
+  const dictation = useDictation(composer, { offered: maySay });
   const thread = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const now = useNow();
