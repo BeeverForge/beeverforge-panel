@@ -1,7 +1,8 @@
 // Nothing is drawn until the server's words are read: the panel keeps no copy to fall back to.
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Refusal } from "../api/http";
+import { offersOf, OffersContext, sayUnknown, wordRefusals } from "../api/offers";
 import { q } from "../api/queries";
 import { WordsContext } from "../api/words";
 import { Button } from "../ui/Button";
@@ -26,7 +27,13 @@ export function WordsGate({ children }: { children: ReactNode }) {
   const me = useQuery({ ...q.whoami(), enabled: false }).data;
   useServedTheme(me !== undefined, me?.theme);
   useServedLanguage(me?.language);
-  const brand = read.data?.brand;
+  const words = read.data;
+  const offered = useMemo(() => words && offersOf(words, me), [words, me]);
+  useLayoutEffect(() => {
+    if (words) sayUnknown(words, me);
+    wordRefusals((text) => offered?.said(text) ?? text);
+  }, [words, me, offered]);
+  const brand = words?.brand;
   // Before the page's own title (`usePageTitle`), which is set in an effect and puts the page first.
   useLayoutEffect(() => {
     if (brand) document.title = brand;
@@ -41,7 +48,12 @@ export function WordsGate({ children }: { children: ReactNode }) {
   if (failing && failing !== last) setLast(failing);
   const error = failing ?? last;
 
-  if (read.data) return <WordsContext.Provider value={read.data}>{children}</WordsContext.Provider>;
+  if (words && offered)
+    return (
+      <WordsContext.Provider value={words}>
+        <OffersContext.Provider value={offered}>{children}</OffersContext.Provider>
+      </WordsContext.Provider>
+    );
 
   const status = statusOf(error);
   const [title, said] = !error

@@ -5,6 +5,7 @@
 // never the same as one that is empty. So each part says which it is, and one that failed does not
 // hide the others.
 import { useQuery } from "@tanstack/react-query";
+import { useOffers } from "../../api/offers";
 import { q } from "../../api/queries";
 import { useScope } from "../../api/scope";
 import { useAllowed } from "../../api/useMay";
@@ -23,6 +24,7 @@ import { AskTheProduct } from "../../app/AskTheProduct";
 import s from "./board.module.css";
 
 export function PrDrawer({ project, pr, onClose }: { project: string; pr: string; onClose: () => void }) {
+  const { said } = useOffers();
   // A pull request is code, and the core keeps it on the floor even where a product credential may
   // read the board (`app._the_product_owners_board` refuses `?pr=`): it is not asked for one (#247).
   const scope = useScope();
@@ -77,8 +79,8 @@ export function PrDrawer({ project, pr, onClose }: { project: string; pr: string
           {p.refused && (
             <section>
               <h3 className={s.h3}>The forge refused the merge</h3>
-              <pre className={s.refused}>{p.refused}</pre>
-              <p className={s.sub}>These are the forge's own words, not this platform's summary of them.{merges && " Clear what they name and merge again."}</p>
+              <pre className={s.refused}>{said(p.refused)}</pre>
+              <p className={s.sub}>{said(p.refused) === p.refused && "These are the forge's own words, not this platform's summary of them."}{merges && " Clear what they name and merge again."}</p>
             </section>
           )}
 

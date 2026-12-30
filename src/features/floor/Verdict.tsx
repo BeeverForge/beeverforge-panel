@@ -4,6 +4,7 @@
 // and a line's page draw it with these, so the two cannot come to say it differently (#81).
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
+import { useOffers, type Offers } from "../../api/offers";
 import type { FloorCause, FloorRead } from "../../api/types";
 import { Dot } from "../../ui/Button";
 import { Said } from "../../ui/text";
@@ -18,8 +19,18 @@ export function commandBeside(cmd: Text, ...said: Text[]): string {
   return cmd && !said.some((text) => text?.includes(cmd)) ? cmd : "";
 }
 
-/** The command that fixes what the verdict names. */
+/** What stands under a verdict's sentence: the command (`commandBeside`) and the detail, "" for none. WHERE COMMANDS
+ *  ARE NOT OFFERED (#364) `cmd` is the deployment's sentence, once for the verdict: not where the clause named a
+ *  command, for it ends with the sentence then, and the detail never does. */
+export function besideOf({ shell, said }: Offers, { cmd, clause, detail }: { cmd?: Text; clause?: Text; detail?: Text }): { cmd: string; detail: string } {
+  if (shell === null) return { cmd: commandBeside(cmd, clause, detail), detail: detail ?? "" };
+  const names = (text: Text) => Boolean(text) && said(text!, true) !== text;
+  return { cmd: (cmd || names(detail)) && !names(clause) ? shell : "", detail: said(detail ?? "", true) };
+}
+
+/** The command that fixes what the verdict names, or the sentence `besideOf` gives for it. */
 export function Command({ cmd, className }: { cmd: string; className?: string }) {
+  if (useOffers().shell !== null) return <p className={className}>{cmd}</p>;
   return (
     <p className={`${s.cmd} ${className ?? ""}`}>
       <span className={s.run}>Run</span>
@@ -44,22 +55,26 @@ const toneOf = ({ level, cause }: Pick<FloorCause, "level" | "cause">) =>
  *  summary that names one held line must not hide that two others are held too. */
 export function AlsoCauses({ also, more, className }: { also: FloorCause[] | null | undefined; more: number | null | undefined; className?: string }) {
   const rest = more ?? 0;
+  const offered = useOffers();
   if (!also?.length && rest <= 0) return null;
   return (
     <ul className={`${s.also} ${className ?? ""}`} aria-label="Also true">
       {(also ?? []).map((c) => {
-        const cmd = commandBeside(c.cmd, c.clause);
+        const { cmd } = besideOf(offered, c);
         return (
           <li key={`${c.cause}${c.project}${c.clause}`} data-level={c.level}>
             <Dot tone={toneOf(c)} />
             <span>
               Also — <Said text={c.clause} />
-              {cmd && (
-                <>
-                  {" "}
-                  <code>{cmd}</code>
-                </>
-              )}
+              {cmd &&
+                (offered.shell === null ? (
+                  <>
+                    {" "}
+                    <code>{cmd}</code>
+                  </>
+                ) : (
+                  `${/[.!?…]$/.test(c.clause) ? "" : "."} ${cmd}`
+                ))}
             </span>
           </li>
         );
@@ -91,6 +106,7 @@ export function MoreCauses({ more, className }: { more: number | null | undefine
  *  the line's row says it, and each link carries it for whoever cannot see that row. */
 export function OnTheirLines({ also, className }: { also: FloorCause[] | null | undefined; className?: string }) {
   const head = useId();
+  const { said } = useOffers();
   const groups = new Map<string, { tone: ReturnType<typeof toneOf>; lines: Map<string, string[]> }>();
   for (const c of (also ?? []).filter(onALine)) {
     const group = groups.get(c.word) ?? { tone: toneOf(c), lines: new Map<string, string[]>() };
@@ -113,7 +129,7 @@ export function OnTheirLines({ also, className }: { also: FloorCause[] | null | 
             <ul className={s.tags} aria-label={word}>
               {[...g.lines].map(([project, clauses]) => (
                 <li key={project}>
-                  <Link to="/p/$project" params={{ project }} className={s.tag} title={clauses.map((t) => t.replaceAll("`", "")).join("\n")}>
+                  <Link to="/p/$project" params={{ project }} className={s.tag} title={clauses.map((t) => said(t).replaceAll("`", "")).join("\n")}>
                     {project}
                     <span className="sr-only">
                       {clauses.map((t, i) => (

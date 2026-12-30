@@ -4,6 +4,7 @@
 // written, and nothing a person wrote is dropped by changing how it is shown (#70).
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useOffers } from "../../api/offers";
 import { q } from "../../api/queries";
 import { useAllowed, useMay } from "../../api/useMay";
 import { Refused } from "../../app/Refused";
@@ -77,6 +78,7 @@ export function CardForm(form: Form) {
 }
 
 function TheForm({ project, board, editing, onClose, onCreated, onRefused, saves, drawn }: Form & { saves: boolean; drawn: boolean }) {
+  const offered = useOffers();
   const writes = useBoardWrites(project);
   // Refused, the draft is never sent to be checked: the form says nothing of pickup, and a card is
   // edited as written, since only the server's parser can say that fields hold all of it.
@@ -507,7 +509,7 @@ function TheForm({ project, board, editing, onClose, onCreated, onRefused, saves
             {gate.state === "refused" && (
               <>
                 <Icon name="alert" size={14} /> Pickup would refuse it:{" "}
-                {gate.said}. It can still be saved{" "}
+                {offered.said(gate.said)}. It can still be saved{" "}
                 {backlog ? `in ${backlog}` : "without queueing it"}.
               </>
             )}

@@ -13,7 +13,7 @@ import { ago, exactly, money, useNow } from "../../live/clock";
 import { Dot, Note, Skeleton } from "../../ui/Button";
 import { Said } from "../../ui/text";
 import { LogFeed, findIn } from "./LogFeed";
-import { NO_JOURNAL, WAITING_FOR_LINE } from "./workerOutput";
+import { NO_JOURNAL, WAITING_FOR_LINE, WORKER_OUTPUT } from "./workerOutput";
 import s from "./logs.module.css";
 
 const CAP = 400;
@@ -66,7 +66,7 @@ export function LogsPage() {
             </select>
           </div>
           <p className={s.sub}>
-            These logs are one journal per job on this machine, not container output. The worker's own output is in <code>docker compose logs -f worker</code>.
+            <Said text={`These logs are one journal per job on this machine, not container output. ${WORKER_OUTPUT}`} aside />
           </p>
           {!journal.isPending && !journal.isError && (
             <p className={s.sub} aria-live="polite">
@@ -185,13 +185,13 @@ function RunLog({ project, issue }: { project: string; issue: string }) {
               searching && events.length ? (
                 "No line matches."
               ) : live && !streaming ? (
-                read.isPending ? "Reading the journal…" : <Said text={WAITING_FOR_LINE} />
+                read.isPending ? "Reading the journal…" : <Said text={WAITING_FOR_LINE} aside />
               ) : live ? (
-                <Said text={WAITING_FOR_LINE} />
+                <Said text={WAITING_FOR_LINE} aside />
               ) : read.isPending ? (
                 "Reading the journal…"
               ) : (
-                <Said text={NO_JOURNAL} />
+                <Said text={NO_JOURNAL} aside />
               )
             } />
         </>

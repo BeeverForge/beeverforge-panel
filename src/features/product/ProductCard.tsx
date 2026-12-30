@@ -13,6 +13,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { act } from "../../api/actions";
+import { useOffers } from "../../api/offers";
 import { useRoomAllowed } from "../../api/roomMay";
 import { cameTo } from "../../app/notDone";
 import { Button, Note, Skeleton } from "../../ui/Button";
@@ -82,6 +83,7 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
     queryFn: async () => ((await act("product_board", { project, card: cardRef }, { reads: true })).data?.card as RoomCard | undefined) ?? { ref: cardRef, readable: false },
   });
   const [said, setSaid] = useState<Said | null>(null);
+  const offered = useOffers();
   const [busy, setBusy] = useState("");
   const withdraws = useRoomAllowed(project, "product_withdraw_card", { card: cardRef });
   // Asked when it stops being theirs to do: dropped, so that it does not come back by itself, unless the
@@ -122,7 +124,7 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
   const kept = (what: string) => said?.how === what && !said.ok;
   const outcome = said && (
     <p ref={lastWord} tabIndex={-1} className={s.cardSaid} role="status" data-ok={said.ok}>
-      {said.message}
+      {offered.said(said.message)}
     </p>
   );
 
@@ -168,7 +170,7 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
         <div className={s.cardAct} data-parked>
           <p className={s.sub}>{c.parked.line}</p>
           {!c.parked.offered && !(resuming && kept("resume")) ? (
-            c.parked.note && <p className={s.sub}>{c.parked.note}</p>
+            c.parked.note && <p className={s.sub}>{offered.said(c.parked.note)}</p>
           ) : resuming ? (
             <form
               className={s.confirm}
@@ -341,7 +343,8 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
 
 /** A control drawn where the server offers it; where it does not, its sentence, and no button. */
 function Offered({ offer, kept = false, children }: { offer?: Offer; kept?: boolean; children: React.ReactNode }) {
+  const { said } = useOffers();
   if (!offer) return null;
-  if (!offer.offered && !kept) return offer.note ? <p className={s.sub}>{offer.note}</p> : null;
+  if (!offer.offered && !kept) return offer.note ? <p className={s.sub}>{said(offer.note)}</p> : null;
   return <div className={s.cardAct}>{children}</div>;
 }

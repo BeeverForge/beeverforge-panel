@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { useOffers } from "../../api/offers";
 import { q } from "../../api/queries";
 import { useMay } from "../../api/useMay";
 import type { EngineJob, JobAction } from "../../api/types";
@@ -30,7 +31,7 @@ import { waitedFrom } from "../answer/waiting";
 import { useGateRun } from "../answer/gateRun";
 import { useScan } from "../answer/useAnswer";
 import { placeOf, stationTimes } from "../floor/model";
-import { AlsoCauses, Command, commandBeside, Meta } from "../floor/Verdict";
+import { AlsoCauses, besideOf, Command, Meta } from "../floor/Verdict";
 import { boxOf, UNREAD_BOX } from "../floor/box";
 import { PickupSwitch } from "../floor/PickupSwitch";
 import { LogFeed } from "../logs/LogFeed";
@@ -78,11 +79,11 @@ export function LinePage() {
   const heard = useFloorHeard(floor);
   const f = heard ? undefined : floor.data;
   const level = heard?.level ?? f?.level ?? "unknown";
-  const detail = heard?.detail ?? f?.detail;
   // The verdict is said once, under the line's name, whether a job is on the line or not: its
   // command, why, the poller's facts and the causes it demoted (#81). The command is written once,
   // and not again where the sentence or its detail already carries it.
-  const cmd = commandBeside(f?.cmd, f?.clause, f?.detail);
+  const offered = useOffers();
+  const { cmd, detail } = besideOf(offered, { cmd: f?.cmd, clause: f?.clause, detail: heard?.detail ?? f?.detail });
 
   return (
     <div className={s.page}>
@@ -139,7 +140,7 @@ export function LinePage() {
                 <p className={s.now} aria-live="polite">
                   {kind && kind !== "rate_limit" ? (
                     <>
-                      <Dot tone="alarm" /> {needLabel(words, kind)}: {questionOf(kind, need, job)}
+                      <Dot tone="alarm" /> {needLabel(words, kind)}: {questionOf(kind, need, job, offered.said)}
                       <WaitedFor waited={waitedFrom(need?.parked_at ?? job.action?.parked_at, log.events)} now={now} className={s.waited} />
                     </>
                   ) : (
@@ -216,6 +217,7 @@ export function LinePage() {
  *  where the pull request is and why it is not Merge's to press (#65). The note is the server's. */
 function MergeWatch({ project, job, action }: { project: string; job: EngineJob; action: JobAction }) {
   const asked = useGateRun(project, job.issue ?? "", job);
+  const { said } = useOffers();
   const reading = asked?.phase === "running" && asked.answer === "review";
   const pr = safeHref(action.pr_url);
   const number = pr && new URL(pr).pathname.split("/").filter(Boolean).pop();
@@ -228,7 +230,7 @@ function MergeWatch({ project, job, action }: { project: string; job: EngineJob;
   return (
     <div className={s.watch} data-working={action.working || undefined}>
       <p>{action.working ? (reading ? "A fresh review you asked for is reading this pull request. It will ask again when it ends." : `A repair pass you asked for${pass} is rewriting this pull request — it will ask again when the pass ends.`) : "Auto-merge is armed: nothing is asked of you."}</p>
-      {action.note && <p>{action.note}</p>}
+      {action.note && <p>{said(action.note)}</p>}
       {pr ? (
         <a className={s.prLink} href={pr} target="_blank" rel="noreferrer">
           View the pull request{number && /^\d+$/.test(number) ? ` #${number}` : ""}
@@ -347,6 +349,7 @@ function Outside({ href, label, what }: { href: string; label: string; what: str
 }
 
 function Cockpit({ project }: { project: string }) {
+  const { offers, shell } = useOffers();
   const c = useQuery(q.cockpit(project));
   const d = c.data;
   // The tracker, the forge, the board and the box are the project row's, not the cockpit's: they
@@ -481,7 +484,7 @@ function Cockpit({ project }: { project: string }) {
           {/* Drawn by the one renderer of every way into the engine (#255): an address that is not a
               web one is said, never followed (#228), and one nobody gave says the server's sentence.
               A deployment that gave neither has no row, as before. */}
-          {d.links?.temporal || d.engine_ui_hint ? (
+          {offers("engine_link") && (d.links?.temporal || d.engine_ui_hint) ? (
             <div>
               <dt>Engine</dt>
               <dd>
@@ -516,7 +519,7 @@ function Cockpit({ project }: { project: string }) {
           </div>
           <div>
             <dt>Tasks</dt>
-            <dd>{d.links?.ecs ? <Outside href={d.links.ecs} label="open" what={`${project}'s tasks`} /> : <><code>docker ps</code> on this machine: the boxes run here</>}</dd>
+            <dd>{d.links?.ecs ? <Outside href={d.links.ecs} label="open" what={`${project}'s tasks`} /> : shell === null ? <><code>docker ps</code> on this machine: the boxes run here</> : <>on this machine: the boxes run here</>}</dd>
           </div>
         </dl>
       )}

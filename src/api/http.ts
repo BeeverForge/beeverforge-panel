@@ -2,6 +2,7 @@
 // sentence, its status and its parsed body, so a caller that prints `error.message` prints the
 // remedy (the default panel learned this in #181). A request nobody answers is given up here (#344).
 import { limitOf, spoken, type Limit } from "./limits";
+import { refusedWith } from "./offers";
 
 const TOKEN_KEY = "beeverforge_token";
 
@@ -92,7 +93,7 @@ export class Refusal extends Error {
           (body as { message?: unknown }).message)
         : "";
     const spoke = typeof said === "string" && said !== "";
-    super(spoke ? said : `the API answered ${status}`);
+    super(spoke ? refusedWith(said) : `the API answered ${status}`);
     this.spoke = spoke;
     this.name = "Refusal";
     this.status = status;

@@ -149,7 +149,9 @@ test("on a phone the pill is inside the screen and over nothing but the thread",
   await page.mouse.wheel(0, -600);
   stream.tell({ kind: "reply_partial", conversation: "", turn: "m", text: `${LONG.join("\n\n")} More.`, n: 2 });
   await expect(pill(page)).toBeVisible();
-  const [on, over] = [(await pill(page).boundingBox())!, (await thread(page).boundingBox())!];
+  // Both at one moment. The person's role gives a phone's bar a row more as it lands, which pushes the room down until it
+  // measures itself again (--room-top): before that is painted, and not before a test can ask.
+  const [on, over] = await pill(page).evaluate((el) => [el, el.parentElement!.querySelector("[role=log]")!].map((e) => e.getBoundingClientRect().toJSON() as DOMRect) as [DOMRect, DOMRect]);
   expect(on.x).toBeGreaterThanOrEqual(0);
   expect(on.x + on.width).toBeLessThanOrEqual(390);
   expect(on.height, "the pill's words broke in two").toBeLessThan(34);

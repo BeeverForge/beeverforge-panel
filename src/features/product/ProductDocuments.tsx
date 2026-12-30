@@ -9,6 +9,7 @@
 // out here: they have their own tab.
 import { useMemo, useState } from "react";
 import { askedAgain, getFile, seg } from "../../api/http";
+import { useOffers } from "../../api/offers";
 import { Button, Note, Skeleton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toast";
@@ -57,6 +58,7 @@ async function download(project: string, path: string) {
 }
 
 export function ProductDocuments({ project, onAsk }: { project: string; /** None for somebody who may not write in the conversation. */ onAsk?: (path: string) => void }) {
+  const { said } = useOffers();
   // Opened again, the tab is read again at once, however soon, and shows what it held until the
   // answer lands; never on a clock (#371). The count on its button is the same read, held as the
   // client holds any.
@@ -115,7 +117,7 @@ export function ProductDocuments({ project, onAsk }: { project: string; /** None
                           {x.path}
                           {x.type ? ` · ${x.type}` : ""}
                         </span>
-                        {x.unread && <span className={s.sub}>Could not be read: {x.unread}</span>}
+                        {x.unread && <span className={s.sub}>Could not be read: {said(x.unread)}</span>}
                       </span>
                       <span className={s.docActs}>
                         {onAsk && (

@@ -111,7 +111,7 @@ function Records({ project, issue, task }: { project: string; issue: string; tas
                 <p className={s.muted}>
                   {when(park.ts)} · by {text(park.by)} · cause: {spaced(park.cause)}
                 </p>
-                <p className={s.wrap}>{park.note ?? `Note ${NOT_RECORDED}.`}</p>
+                <p className={s.wrap}>{park.note == null ? `Note ${NOT_RECORDED}.` : <Said text={park.note} />}</p>
               </li>
             ))}
           </ol>

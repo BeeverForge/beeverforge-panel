@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { askedAgain, get, noAnswer } from "../../api/http";
 import { registerProject, type NewProject } from "../../api/actions";
+import { useOffers } from "../../api/offers";
 import { keys } from "../../api/queries";
 import { sayNotDone } from "../../app/notDone";
 import { Refused } from "../../app/Refused";
@@ -39,6 +40,7 @@ interface Reading {
 const question = (address: string, repo: string) => `${address}\n${repo}`;
 
 export function RegisterProject({ may = true, onRefused, onClose }: { /** False once the server refused it, and nothing more is sent. */ may?: boolean; onRefused?: () => void; onClose: () => void }) {
+  const { said } = useOffers();
   const client = useQueryClient();
   const [name, setName] = useState("");
   const [where, setWhere] = useState("");
@@ -144,7 +146,7 @@ export function RegisterProject({ may = true, onRefused, onClose }: { /** False 
           ) : current.error ? (
             `It could not be read — ${current.error}`
           ) : current.out?.refusal ? (
-            `It would be refused: ${current.out.refusal}`
+            `It would be refused: ${said(current.out.refusal)}`
           ) : current.out?.kind === "local" && !hostedCheckout ? (
             <>
               Read as <strong>local</strong>: a checkout on the machine the factory runs on. The repository there is the forge and the board is a file beside it, so there is nothing more to fill in and no credential.{" "}

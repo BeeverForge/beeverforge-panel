@@ -148,13 +148,17 @@ describe("a choice made here", () => {
     fireEvent.click(screen.getByRole("button", { name: "dark" }));
     await answers({ theme: "dark" });
     expect(shown()).toBe("light");
+    // The page holds that choice until it is left, or one is kept: so no later test starts with it.
+    vi.restoreAllMocks();
+    fireEvent.click(screen.getByRole("button", { name: "light" }));
   });
 
   it("is not made by opening the page", async () => {
     root.dataset.theme = "light";
     open();
-    await answers({ theme: "light" });
-    expect(kept()).toEqual([null, "light"]);
+    await answers({ theme: "dark" });
+    expect(kept()).toEqual([null, "dark"]);
+    expect(shown()).toBe("dark");
   });
 });
 

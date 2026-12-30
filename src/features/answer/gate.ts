@@ -2,6 +2,7 @@
 // requester's acceptance is read from, and what the preview says. Kept out of the component's file
 // so a hot reload of the component does not drop the state of the page.
 import { useQuery } from "@tanstack/react-query";
+import { useOffers } from "../../api/offers";
 import { q } from "../../api/queries";
 import type { Accepted, EngineJob, InboxItem } from "../../api/types";
 
@@ -18,8 +19,10 @@ export const acceptedOf = (need: InboxItem | undefined, job: EngineJob | undefin
 /** What the preview says at a merge gate: why it is out of date, whether or not it is up (the
  *  old page said so too, and the reason is about the head, not about whether anything runs), or
  *  that it is up; nothing when it is neither. Asked at most once a minute per card, and a read that
- *  fails says nothing: a line is drawn only for what was read, never for what is absent. */
-export function usePreviewAtGate(project: string, issue: string, enabled: boolean) {
+ *  fails says nothing: a line is drawn only for what was read, never for what is absent. Neither is it
+ *  asked where the deployment offers no previews (#364). */
+export function usePreviewAtGate(project: string, issue: string, atGate: boolean) {
+  const enabled = useOffers().offers("preview") && atGate;
   const read = useQuery({ ...q.preview(project, issue), staleTime: 60_000, enabled: enabled && Boolean(project && issue) });
   // Not asked is not said either: another part of the page may have read it, and that answer is here too.
   const p = enabled ? read.data : undefined;

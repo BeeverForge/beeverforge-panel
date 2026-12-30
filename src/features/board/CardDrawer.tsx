@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { noAnswer } from "../../api/http";
+import { useOffers } from "../../api/offers";
 import { q } from "../../api/queries";
 import type { BoardCard } from "../../api/types";
 import { useScope } from "../../api/scope";
@@ -36,6 +37,7 @@ import s from "./board.module.css";
 import f from "../answer/answers.module.css";
 
 export function CardDrawer({ project, cardRef, listed, preview, onClose }: { project: string; cardRef: string; /** The card as the page lists it, which may be on a page of delivered cards the drawer's own read of the board does not hold. */ listed?: BoardCard; preview: boolean; onClose: () => void }) {
+  const { said } = useOffers();
   const ref = cardRef.replace(/^#/, "");
   // The read takes the reference as the board gave it; a key such as `PROJ-12` must not gain a `#`
   // that a tracker's URL would take for a fragment.
@@ -201,7 +203,7 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose }: { pro
           {/* The question for whoever reads the card, and each answer for who may give it (`Answers`). */}
           {need && needKind && (
             <div className={s.needAsk}>
-              <p className={s.sub}>{questionOf(needKind, need, waitingJob)}</p>
+              <p className={s.sub}>{questionOf(needKind, need, waitingJob, said)}</p>
               <Evidence need={need} job={waitingJob} />
               {needKind === "decision" && <DecisionFacts need={need} job={waitingJob} />}
               <GateFacts project={project} issue={ref} need={need} job={waitingJob} atMerge={needKind === "merge"} onCard />

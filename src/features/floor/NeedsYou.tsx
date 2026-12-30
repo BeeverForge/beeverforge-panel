@@ -1,6 +1,7 @@
 // Everything that waits on a person, across every line, with its answers on it. The same answers
 // the red plates carry; here they are in one column so nothing that needs you is off screen.
 import { Link } from "@tanstack/react-router";
+import { useOffers } from "../../api/offers";
 import type { EngineJob, InboxItem } from "../../api/types";
 import { needLabel, useWords } from "../../api/words";
 import { duration, useNow } from "../../live/clock";
@@ -59,6 +60,7 @@ export function NeedsYou({ items, jobs, error, loading, readAt }: { items: Inbox
 }
 
 function Item({ it, job }: { it: InboxItem; job?: EngineJob }) {
+  const { said } = useOffers();
   const now = useNow();
   const words = useWords();
   const kind = kindOf(it, job) ?? "impediment";
@@ -74,7 +76,7 @@ function Item({ it, job }: { it: InboxItem; job?: EngineJob }) {
         <WaitedFor waited={waited} now={now} className={s.when} />
       </div>
       {it.title && <p className={s.cardTitle}>{it.title}</p>}
-      <p className={s.q}>{questionOf(kind, it, job)}</p>
+      <p className={s.q}>{questionOf(kind, it, job, said)}</p>
       <Evidence need={it} job={job} />
       {kind === "decision" && <DecisionFacts need={it} job={job} />}
       <GateFacts project={it.project ?? ""} issue={it.issue ?? ""} need={it} job={job} atMerge={kind === "merge"} />

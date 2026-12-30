@@ -2,8 +2,9 @@
 // BeeverForge/beeverforge-panel#14: the rules about the page's look that the core's
 // tests/test_the_panel_is_pushed_to.py held `panel.html` to, held over this panel's source. Dark is the
 // control room and the default, light is designed rather than inverted, every colour goes through the
-// tokens so a theme cannot be broken by a rule that forgot it, the OS does not choose, and the chrome
-// carries no emoji ("muito cuidado com uso amador de emoji", the product owner, quoted by that guard).
+// tokens so a theme cannot be broken by a rule that forgot it, the OS chooses only for a person whose theme
+// is the system's where they sign in (#366), and the chrome carries no emoji ("muito cuidado com uso
+// amador de emoji", the product owner, quoted by that guard).
 import { readFileSync, readdirSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";

@@ -6,6 +6,7 @@
 // as an empty map, which would read as "nothing is mapped".
 import { useQuery } from "@tanstack/react-query";
 import { Refusal } from "../../api/http";
+import { useOffers } from "../../api/offers";
 import { q } from "../../api/queries";
 import type { BoardColumns as BoardRead } from "../../api/types";
 import { useMay } from "../../api/useMay";
@@ -20,6 +21,7 @@ import s from "./line.module.css";
 const isOutcome = (error: unknown) => error instanceof Refusal && (error.body as { ok?: unknown } | null)?.ok === false;
 
 export function BoardColumns({ project }: { project: string }) {
+  const { shell } = useOffers();
   const words = useWords();
   // The core gives this row to an operator and does not mark it as one that only reads, so it is asked about as a
   // change is (#340): whoever may not run it is told why, and nothing is sent for them.
@@ -79,8 +81,14 @@ export function BoardColumns({ project }: { project: string }) {
         </dl>
       )}
       <p className={s.columnsHow}>
-        Which column is which stage, and which one work is picked up from: <code>beeverforge project set-board-columns {project} todo=&lt;column&gt; …</code>{" "}
-        (<code>--pickup &lt;column&gt;</code> for the pickup column).
+        Which column is which stage, and which one work is picked up from
+        {shell === null ? (
+          <>
+            : <code>beeverforge project set-board-columns {project} todo=&lt;column&gt; …</code> (<code>--pickup &lt;column&gt;</code> for the pickup column).
+          </>
+        ) : (
+          <>, is set on the server. {shell}</>
+        )}
       </p>
     </section>
   );
