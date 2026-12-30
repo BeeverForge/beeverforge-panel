@@ -29,6 +29,32 @@ describe("adoptStoredToken", () => {
     expect(token()).toBe("fromcookie");
   });
 
+  // The API compares the cookie's value as it arrives, and decodes nothing.
+  it.each(["ab+cd/ef==", "a:b@c!d&e", "it's(1)*~"])("writes %s as it is, and reads it back", (value) => {
+    localStorage.setItem("beeverforge_token", value);
+    adoptStoredToken();
+    expect(cookies()).toBe(`beeverforge_token=${value}`);
+    expect(token()).toBe(value);
+  });
+
+  it.each(["50%25off", "semi;colon", "comma,x", "sp ace", 'q"uote', "back\\slash", "ação"])("still encodes %s, which no cookie holds as it is, and reads it back", (value) => {
+    localStorage.setItem("beeverforge_token", value);
+    adoptStoredToken();
+    expect(cookies()).toBe(`beeverforge_token=${encodeURIComponent(value)}`);
+    localStorage.clear();
+    expect(token()).toBe(value);
+  });
+
+  it("writes again a cookie an older page wrote encoded, and never one that holds another credential", () => {
+    localStorage.setItem("beeverforge_token", "ab+cd/ef==");
+    document.cookie = `beeverforge_token=${encodeURIComponent("ab+cd/ef==")}; path=/`;
+    adoptStoredToken();
+    expect(cookies()).toBe("beeverforge_token=ab+cd/ef==");
+    document.cookie = `beeverforge_token=${encodeURIComponent("of+another")}; path=/`;
+    adoptStoredToken();
+    expect(cookies()).toBe(`beeverforge_token=${encodeURIComponent("of+another")}`);
+  });
+
   it("does nothing when nothing is stored", () => {
     adoptStoredToken();
     expect(cookies()).not.toContain("beeverforge_token");

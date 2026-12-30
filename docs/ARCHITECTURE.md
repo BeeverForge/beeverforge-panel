@@ -21,6 +21,15 @@ two sockets. The core's ADR-0059 records why it is a repository of its own
 /api/product/stream (WS) ───┘  the product conversation, one socket per conversation on screen
 ```
 
+All four say who they are for by the credential's cookie, which the browser sends with a stream by itself.
+None names the credential in its address: an address is written in the log of every hop it passes. There is
+one exception, for the floor's socket. Where the core refuses the cookie and takes the same credential in a
+header (`cookieRefused` in `src/live/gate.ts`), the next opening names it in the address, and the one after
+tries the cookie again. That happens where a sibling host has set a second cookie of the same name over plain
+http, and where a proxy that ends TLS does not send `X-Forwarded-Proto`, so the core looks for the cookie's
+other name. `scripts/no-credential-in-an-address.test.ts` fails for any other address that names one, and
+`src/live/streamCredential.test.tsx` has each case.
+
 Polling only runs while a stream is down: 20 s for the jobs and the floor, 15 s for what needs
 you and 60 s for the trackers' budget while the engine stream is down, 30 s for the projects and
 15 s for a line's messages while the floor socket is. Two reads run on a timer whatever the streams

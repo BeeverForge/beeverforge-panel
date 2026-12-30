@@ -8,15 +8,30 @@ const TOKEN_KEY = "beeverforge_token";
 const tokenCookie = () =>
   location.protocol === "https:" ? "__Host-beeverforge_token" : "beeverforge_token";
 
-/** One credential cookie or none: two (a sibling host planted one) is treated as none. */
-function cookieToken(): string {
+/** The value of each credential cookie this page can see, as it is written. */
+const credentialCookies = (): string[] => {
   const name = tokenCookie();
-  const all = document.cookie
+  return document.cookie
     .split(";")
     .map((c) => c.trim())
-    .filter((c) => c.startsWith(`${name}=`));
-  return all.length === 1 ? decodeURIComponent(all[0]!.slice(name.length + 1)) : "";
+    .filter((c) => c.startsWith(`${name}=`))
+    .map((c) => c.slice(name.length + 1));
+};
+
+/** One credential cookie or none: two (a sibling host planted one) is treated as none. */
+function cookieToken(): string {
+  const all = credentialCookies();
+  return all.length === 1 ? decodeURIComponent(all[0]!) : "";
 }
+
+/** Whether a cookie holds this token as it is: every character one may have (RFC 6265), but for `%`, which
+ *  `cookieToken` would decode. */
+const cookieHolds = (value: string) => /^[\x21\x23\x24\x26-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]+$/.test(value);
+
+/** The credential as its cookie is written. The API compares a cookie's value as it arrived and decodes
+ *  nothing: encoded, a token with `+`, `/` or `=` in it (base64) was refused by every stream. One a cookie
+ *  cannot hold is still encoded, for this page to read back; the API takes that one in a header alone. */
+const asCookie = (value: string) => (cookieHolds(value) ? value : encodeURIComponent(value));
 
 export function token(): string {
   return cookieToken() || localStorage.getItem(TOKEN_KEY) || "";
@@ -25,7 +40,7 @@ export function token(): string {
 export function setToken(value: string) {
   localStorage.setItem(TOKEN_KEY, value);
   const secure = location.protocol === "https:" ? "; Secure" : "";
-  document.cookie = `${tokenCookie()}=${encodeURIComponent(value)}; path=/; SameSite=Strict; max-age=2592000${secure}`;
+  document.cookie = `${tokenCookie()}=${asCookie(value)}; path=/; SameSite=Strict; max-age=2592000${secure}`;
 }
 
 export function clearToken() {
@@ -36,12 +51,25 @@ export function clearToken() {
   document.cookie = `${tokenCookie()}=; path=/; SameSite=Strict; max-age=0${secure}`;
 }
 
-/** Streams carry only the cookie, reads may carry storage: on load, a stored token with no cookie is
- *  written back so both use the one credential. */
+/** Streams carry only the cookie, reads may carry storage: on load and before the floor's socket opens, a
+ *  stored token with no cookie is written back so both use the one credential. So is one whose cookie an
+ *  older page wrote in the form the API does not read. */
 export function adoptStoredToken() {
-  if (cookieToken()) return;
   const stored = localStorage.getItem(TOKEN_KEY);
-  if (stored) setToken(stored);
+  if (!stored) return;
+  const held = cookieToken();
+  if (!held || (held === stored && credentialCookies()[0] !== asCookie(stored))) setToken(stored);
+}
+
+/** Whether there is a credential, and its cookie is written as the API reads one. */
+export const cookieCarries = () => cookieHolds(token());
+
+/** THE ONE ADDRESS THAT MAY NAME THE CREDENTIAL. Every hop writes an address in its log, and as a rule
+ *  neither a header nor a cookie, so nothing calls this before the server has refused the cookie and taken
+ *  the same credential in a header (`live/gate.ts::cookieRefused`).
+ *  `scripts/no-credential-in-an-address.test.ts` fails for any other. */
+export function nameCredentialIn(address: URL) {
+  address.searchParams.set("token", token());
 }
 
 /** A browser nobody identified still gets its own product conversation, keyed by this cookie. */
@@ -214,6 +242,9 @@ export const get = <T>(path: string, signal?: AbortSignal) => request<T>(path, {
 /** A file's answer, for a page that draws or saves its bytes. The limit is on the answer beginning: from
  *  there the file is on its way, and is not cut however long it takes. */
 export const getFile = (path: string) => withinLimit(limitOf(path), null, (signal) => fetch(path, { headers: authHeaders(), signal }));
+
+/** What the server answers at `path` to this browser's cookies alone, with no header. */
+export const statusByCookie = (path: string) => withinLimit(limitOf(path), null, async (signal) => (await fetch(path, { cache: "no-store", signal })).status);
 
 /** A read a page makes outside the query client, asked again when nobody answered, as the client does. */
 export async function askedAgain<T>(read: () => Promise<T>): Promise<T> {
