@@ -159,14 +159,19 @@ holds the plan, and the label says how soon.
 
 ## SemVer simulation
 
-During the [one-week pilot](docs/RELEASING.md#seven-day-semver-simulation-477) Opus adds
-a release assessment to its existing PR review. The review verdict stays separate.
+During the [one-week pilot](docs/RELEASING.md#seven-day-semver-simulation-477) a nightly report says
+which version the merged changes call for. The BVL classifies each pull request beside its
+[review](#semantic-review): `major`, `minor`, `patch` or `none`, with the reason and any migration,
+or `review` when it is not sure. The review verdict stays separate.
 Only a passing review on the merged PR head counts. A label cannot select a release.
-The Opus review is off ([Semantic review](#semantic-review)), so a pull request merged since has no
-assessment, and the simulation asks a maintainer for one.
 
-To correct the simulation, a repository maintainer with the maintain or admin role can
-leave a single-line PR comment. The simulation reads comments when it runs. Use `/semver <full PR head SHA>
+An administrator of the BVL turns the classification on: **Repositories**, `beeverforge-panel`,
+**Reviewer**, **Edit**, **Say what a change does to the version**. A pull request reviewed before
+that has none, and the simulation asks a maintainer for one. An admin of this repository starts the
+week, or starts it again, by setting the variable `SEMVER_PILOT_START`.
+
+To correct the simulation or settle a `review`, a repository maintainer with the maintain or admin
+role can leave a single-line PR comment. The simulation reads comments when it runs. Use `/semver <full PR head SHA>
 <impact> <reason>` with a reason of up to 300 characters. Choose `major`, `minor`, `patch`,
 `none`, `review` or `milestone` (a compatible feature worth a new beta line). The latest
 eligible comment for that SHA wins. The nightly summary shows both assessments.
@@ -207,7 +212,8 @@ What the review checks is edited there too, with versions.
 **The Opus review is off.** Its workflow, `.github/workflows/opus-semantic-review.yml`, is kept
 disabled so that the panel can go back to it: enable the workflow, require `opus/semantic-review` in
 both rulesets in place of `BVL PANEL Review`, and make the nightly release wait for
-`opus/semantic-review` again, as it did before #524.
+`opus/semantic-review` again, as it did before #524. The [SemVer simulation](#semver-simulation) reads
+the BVL alone, so it would need its reader of the Opus review's comment back too (#478 added it).
 
 ## Licensing
 

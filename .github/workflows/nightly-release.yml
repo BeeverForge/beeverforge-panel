@@ -229,6 +229,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      # What each change does to the version is in the BVL's check on its head.
+      checks: read
     env:
       PILOT_START: ${{ vars.SEMVER_PILOT_START }}
       TRIGGER: ${{ vars.NIGHTLY_TRIGGER }}

@@ -1,7 +1,7 @@
 // Report-only pilot (#477). Nothing here can declare, approve or tag a release.
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { byTheTrigger, command, lastFinal, mergedCommits, merges, type Commit, type Run } from "./nightly-release.ts";
+import { byTheTrigger, command, lastFinal, mergedCommits, merges, REVIEW, type Commit, type Run } from "./nightly-release.ts";
 
 const repo = "BeeverForge/beeverforge-panel";
 const url = "https://github.com/" + repo;
@@ -19,33 +19,48 @@ interface Assessment {
   impact: Impact;
   reason: string;
   milestone?: boolean;
-  migration?: string;
+  migration?: string | null;
 }
 interface Comment { user: { login: string }; body: string }
 interface Pull { number: number; merged_at: string | null; merge_commit_sha: string; head: { sha: string }; base: { ref: string } }
+interface Check { id: number; name: string; status: string; conclusion: string | null; app: { id: number } | null; output: { summary: string | null } }
 const review = (reason: string): Assessment => ({ impact: "review", reason });
 
-/** The machine-readable line immediately after the trusted review header, never PR labels. */
-export function assessment(head: string, comments: Comment[]): Assessment {
-  const marker = "<!-- beeverforge-opus-semantic-review -->";
-  const reviews = comments.filter(c => c.user.login === "github-actions[bot]" && c.body.startsWith(marker));
-  if (reviews.length !== 1) return review("Missing or conflicting Opus reviews");
-  const lines = reviews[0]!.body.split(/\r?\n/);
-  if (lines[1] !== "## Opus semantic review — Passed" ||
-      !lines[3]?.startsWith("Commit: `" + head + "` · [Actions run](" + url + "/actions/runs/")) {
-    return review("No passing review for the merged PR head");
+/** The BVL's GitHub App BY ITS NUMBER, the one the rulesets take its check from. Another App can have
+ *  a name like it. */
+const BVL = 6363720;
+/** A text of the BVL's line. It counts characters, and `length` counts an emoji as two. */
+const short = (value: unknown): value is string => typeof value === "string" && [...value].length <= 300;
+
+/** What the BVL's check on the merged head says the change does to the version, never PR labels.
+ *
+ *  WHAT IS NOT CERTAINLY THE BVL'S WORD ON THIS VERY CHANGE IS A MAINTAINER'S TO SETTLE, and the
+ *  reason says which of these it failed:
+ *  - the check is the newest of the BVL's App on that head: the ones before it were replaced;
+ *  - it finished, and it is a pass;
+ *  - its summary BEGINS with the line, between its two markers. Everything after them is words that
+ *    somebody wrote, and may quote a line like it;
+ *  - the line is in the form read here, and of this commit and this pull request. */
+export function assessment(head: string, number: number, checks: Check[]): Assessment {
+  const [newest] = checks.filter(c => c.app?.id === BVL && c.name === REVIEW).sort((a, b) => b.id - a.id);
+  if (!newest) return review("No " + REVIEW + " by the BVL's App on the merged head");
+  if (newest.status !== "completed" || newest.conclusion !== "success") {
+    return review("The BVL's newest check on the merged head is " + (newest.status === "completed" ? newest.conclusion : newest.status) + ", not a success");
   }
-  if (lines[5] !== "**SemVer simulation**" || lines[6] !== "```json" || lines[8] !== "```") {
-    return review("No pilot assessment for this head");
-  }
+  const [open, line, close] = (newest.output.summary ?? "").split("\n");
+  if (open !== "<!-- bvl:impact" || close !== "-->") return review("The BVL's check does not begin with what the change does to the version");
   try {
-    const { impact, confidence, reason, migration } = JSON.parse(lines[7]!);
-    if (!impacts.includes(impact) || typeof reason !== "string" || !reason.trim() || reason.length > 300 ||
-        typeof migration !== "string" || migration.length > 300) return review("Invalid Opus assessment");
-    if (confidence !== "high") return review("Uncertain " + impact + " · " + reason);
+    const { format, commit, pull_request, impact, confidence, reason, migration } = JSON.parse(line!);
+    if (format !== 1) return review("The BVL's line is not in form 1");
+    if (commit !== head) return review("The BVL's line is of another commit");
+    if (pull_request !== number) return review("The BVL's line is of another pull request");
+    if (!impacts.includes(impact) || !["high", "medium", "low"].includes(confidence) || !short(reason) || !reason.trim() ||
+        (migration !== null && !short(migration))) return review("The BVL's line has a field that is not in its form");
+    // The BVL says `review` itself when it is not sure, with the level it leant to in the reason.
+    if (impact !== "review" && confidence !== "high") return review("Uncertain " + impact + " · " + reason);
     return { impact, reason, migration };
   } catch {
-    return review("Unreadable Opus assessment");
+    return review("The BVL's line cannot be read");
   }
 }
 
@@ -58,7 +73,16 @@ export function inspect(commit: Commit, run: Run = command) {
     if (matches.length !== 1) return { ref, ...review("No unique merged PR for this commit") };
     const pr = matches[0]!;
     const comments: Comment[] = api("/issues/" + pr.number + "/comments?per_page=100", "--paginate", "--slurp").flat();
-    const original = assessment(pr.head.sha, comments);
+    let original: Assessment;
+    try {
+      // EVERY CHECK OF THE HEAD (`filter=all`), so that the newest is chosen here and not by GitHub.
+      const pages: { check_runs: Check[] }[] = api("/commits/" + pr.head.sha + "/check-runs?check_name=" + encodeURIComponent(REVIEW) +
+        "&filter=all&per_page=100", "--paginate", "--slurp");
+      original = assessment(pr.head.sha, pr.number, pages.flatMap(p => p.check_runs));
+    } catch {
+      // A maintainer's decision does not wait for it.
+      original = review("The BVL's checks could not be read");
+    }
     const id = { ref: "#" + pr.number, head: pr.head.sha };
     // Only the most recent explicit decision by a current maintainer for this exact head counts.
     for (const comment of comments.reverse()) {
@@ -69,7 +93,7 @@ export function inspect(commit: Commit, run: Run = command) {
       if (!["admin", "maintain"].includes(role.role_name)) continue;
       const milestone = match[2] === "milestone";
       return { ...id, impact: milestone ? "minor" as const : match[2] as Impact, milestone,
-        reason: login + " chose " + match[2] + " · " + match[3] + " (Opus: " + original.impact + " · " + original.reason + ")",
+        reason: login + " chose " + match[2] + " · " + match[3] + " (BVL: " + original.impact + " · " + original.reason + ")",
         migration: original.migration };
     }
     return { ...id, ...original };
