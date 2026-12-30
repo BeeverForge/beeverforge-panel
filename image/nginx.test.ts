@@ -1,0 +1,72 @@
+// The nginx the image runs, and what bringing its packages up to date leaves of the base's files
+// (PANEL-22). The base, nginxinc/nginx-unprivileged:1.30-alpine-slim, stopped at nginx 1.30.6, below
+// the fixes of 1.30.7; docker/Dockerfile takes nginx from nginx.org's repository, within the base's
+// line, and Alpine's other packages from Alpine's.
+import { describe, expect, inject, it } from "vitest";
+import { docker } from "./docker.ts";
+
+const panel = inject("panel");
+const image = inject("image");
+/** What the container says on both of its outputs: `nginx -V` writes to stderr. */
+const says = (command: string) => docker("exec", panel, "sh", "-c", `${command} 2>&1`);
+/** A command in a container of the image that starts nothing else: its files as built, before the
+ *  entrypoint writes the panel's configuration. */
+const inImage = (...command: string[]) => docker("run", "--rm", "--entrypoint", command[0]!, image, ...command.slice(1));
+/** The first 1.30 that has the fixes of CVE-2026-113425, CVE-2026-118899, CVE-2026-121810,
+ *  CVE-2026-123007, CVE-2026-123633 and CVE-2026-123634. */
+const FIXED = "1.30.7";
+
+const numbers = (version: string) => version.split(".").map(Number);
+const atLeast = (version: string, floor: string) => {
+  const [a, b] = [numbers(version), numbers(floor)];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  return true;
+};
+
+describe("the image's nginx", () => {
+  // Alpine's own repository has a package named nginx too, built otherwise: its prefix is
+  // /var/lib/nginx, where none of the files the image's configuration names would be. An upgrade
+  // that let Alpine's repository answer for nginx could install it silently, on a later revision.
+  it("is nginx.org's build, the one the base's configuration was written for", () => {
+    expect(says("nginx -V")).toContain(" --prefix=/etc/nginx ");
+    const record = docker("exec", panel, "cat", "/lib/apk/db/installed").split("\n\n").find((entry) => entry.split("\n").includes("P:nginx"));
+    expect(record, "apk has no record of nginx").toBeDefined();
+    expect(record!.split("\n")).toContain("m:NGINX Packaging <nginx-packaging@f5.com>");
+  });
+
+  it(`is of the base's line, and has the fixes of ${FIXED}`, () => {
+    const env = JSON.parse(docker("image", "inspect", image, "--format", "{{json .Config.Env}}")) as string[];
+    const base = env.find((line) => line.startsWith("NGINX_VERSION="))?.split("=")[1];
+    expect(base, "the base image names its nginx in NGINX_VERSION").toMatch(/^\d+\.\d+\.\d+$/);
+    const running = /nginx version: nginx\/(\d+\.\d+\.\d+)/.exec(says("nginx -v"))?.[1];
+    expect(running).toBeDefined();
+    expect(running!.split(".").slice(0, 2), "a new line of nginx is the base's to choose").toEqual(base!.split(".").slice(0, 2));
+    expect(atLeast(running!, FIXED), `nginx ${running} is older than ${FIXED}`).toBe(true);
+  });
+});
+
+describe("the base's files", () => {
+  // apk replaces a file of a package it upgrades, as root and without the group's write, unless the
+  // file was changed since; the base gives them to nginx's user and to group root, writable by the
+  // group, and the image keeps them so.
+  it("of nginx's package are owned by nginx's user and group root, and the group may write them", () => {
+    const files = inImage("apk", "info", "-L", "nginx")
+      .split("\n")
+      .filter((file) => file.startsWith("etc/nginx/"))
+      .map((file) => `/${file}`);
+    expect(files).toContain("/etc/nginx/mime.types");
+    const present = inImage("sh", "-c", 'for file; do if [ -e "$file" ] || [ -L "$file" ]; then stat -c "%u:%g %A %n" "$file"; fi; done', "sh", ...files).split("\n");
+    expect(present.length).toBeGreaterThan(5);
+    for (const line of present) {
+      const [owner, mode, file] = line.split(" ");
+      expect(owner, file).toBe("101:0");
+      if (!mode!.startsWith("l")) expect(mode![5], `${file} is ${mode}`).toBe("w");
+    }
+  });
+
+  // A file the base changed is kept, and apk writes the package's own beside it as `<file>.apk-new`.
+  // The image's configuration is the one it has; no second one lies in /etc.
+  it("leave no copy apk set aside", () => {
+    expect(inImage("find", "/etc", "-name", "*.apk-new")).toBe("");
+  });
+});
