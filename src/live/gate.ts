@@ -1,6 +1,6 @@
 // After the server ends a stream, the page asks the gate (a plain read of the floor) whether the
 // session is still valid, and reopens only once it answers. Every wait and every count is bounded.
-import { get, Refusal } from "../api/http";
+import { cookieCarries, get, Refusal, statusByCookie } from "../api/http";
 
 /** How many times a stream is reopened before the page stops and says it is offline. */
 export const MAX_ATTEMPTS = 8;
@@ -27,6 +27,18 @@ export async function askGate(path: string = FLOOR_READ): Promise<GateAnswer> {
   } catch (e) {
     return e instanceof Refusal && e.status === 403 ? "not_allowed" : "down";
   }
+}
+
+/** Whether the server cannot tell the credential's cookie at `path` and takes the same credential in a
+ *  header: a sibling host set a second cookie of that name, or a proxy in front does not say the page is on
+ *  TLS, where the cookie has another name. A socket's refusal says nothing to the page, so it is asked with a
+ *  plain request, AT THE SOCKET'S OWN ADDRESS: a cookie can be set for one path. Any other answer, or none,
+ *  is not a refusal of the cookie. Nor is it one where no cookie can hold the token: the server reads that
+ *  cookie before the address, so the address would open nothing. */
+export async function cookieRefused(path: string): Promise<boolean> {
+  if (!cookieCarries()) return false;
+  const status = await statusByCookie(path).catch(() => 0);
+  return status === 401 && (await askGate()) === "open";
 }
 
 /** Why a stream ended, as the server said it. */

@@ -1,10 +1,10 @@
 // The floor's socket (`/api/stream`): the project list and the tech-lead's conversation for the
 // project on screen, pushed as they change. Reconnects with backoff; the screen says so meanwhile.
 import type { QueryClient } from "@tanstack/react-query";
-import { token } from "../api/http";
+import { adoptStoredToken, nameCredentialIn } from "../api/http";
 import { keys } from "../api/queries";
 import type { MessagesRead, ProjectRow } from "../api/types";
-import { askGate, backoff, type Ended, endedOf, HEALTHY_AFTER_MS, MAX_ATTEMPTS } from "./gate";
+import { askGate, backoff, cookieRefused, type Ended, endedOf, HEALTHY_AFTER_MS, MAX_ATTEMPTS } from "./gate";
 import { useLive } from "./status";
 
 interface UpdateFrame {
@@ -13,6 +13,8 @@ interface UpdateFrame {
   projects?: ProjectRow[] | null;
   chat?: MessagesRead | null;
 }
+
+const ADDRESS = "/api/stream";
 
 export interface FloorSocket {
   follow: (project: string) => void;
@@ -39,11 +41,10 @@ export function startFloorSocket(client: QueryClient): FloorSocket {
   // last one sent. One followed while the socket was still opening was in neither.
   let told = "";
 
-  const url = () => {
-    const u = new URL("/api/stream", location.href);
+  const url = (named: boolean) => {
+    const u = new URL(ADDRESS, location.href);
     u.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-    const t = token();
-    if (t) u.searchParams.set("token", t);
+    if (named) nameCredentialIn(u);
     if (project) u.searchParams.set("project", project);
     told = project;
     return u.toString();
@@ -54,11 +55,18 @@ export function startFloorSocket(client: QueryClient): FloorSocket {
     told = project;
   };
 
-  const open = () => {
+  // THE COOKIE SAYS WHO THIS IS, and the address does not: every hop writes an address in its log. `named` is
+  // the one exception, for a server that has just refused the cookie and not the credential.
+  const open = (named = false) => {
     if (stopped) return;
-    const sock = new WebSocket(url());
+    // A cookie that ran out or was cleared while the page was open is made again.
+    adoptStoredToken();
+    const sock = new WebSocket(url(named));
+    let opened = false;
+    const again = async () => open(!opened && !named && (await cookieRefused(ADDRESS)));
     ws = sock;
     sock.onopen = () => {
+      opened = true;
       if (project !== told) tell(sock);
       ended = null;
       useLive.getState().set({ floor: "live", floorEnded: null });
@@ -101,7 +109,7 @@ export function startFloorSocket(client: QueryClient): FloorSocket {
       const wait = backoff(attempt) * (0.75 + Math.random() * 0.5);
       if (!ended) {
         useLive.getState().set({ floor: "reconnecting" });
-        timer = window.setTimeout(open, wait);
+        timer = window.setTimeout(() => void again(), wait);
         return;
       }
       useLive.getState().set({ floor: "ended", floorEnded: ended });
@@ -109,7 +117,7 @@ export function startFloorSocket(client: QueryClient): FloorSocket {
         if (stopped) return;
         const answer = await askGate();
         if (stopped) return;
-        if (answer === "open") open();
+        if (answer === "open") void again();
         else if (answer === "not_allowed") useLive.getState().set({ floor: "ended", floorEnded: { why: "not_allowed", detail: ended?.detail ?? "" } });
         else sock.onclose?.(new CloseEvent("close"));
       }, wait);

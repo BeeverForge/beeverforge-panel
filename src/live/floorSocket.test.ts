@@ -35,19 +35,20 @@ afterEach(() => {
 });
 
 // The core's tests/test_the_panel_is_pushed_to.py and test_a_stream_ends_when_its_credential_does.py
-// (#14): a handshake carries no header, so the socket carries in its address the credential every
-// read carries; and a socket that merely dropped is backed off and reopened without asking anyone.
+// (#14): a handshake carries no header, so the cookie carries the credential every read carries
+// (`streamCredential.test.tsx` has each case); and a socket that merely dropped is backed off and reopened
+// without asking anyone.
 describe("the floor socket", () => {
   afterEach(() => {
     localStorage.clear();
     document.cookie = "beeverforge_token=; path=/; max-age=0";
   });
 
-  it("carries the credential the reads carry", () => {
+  it("carries the credential the reads carry, in the cookie and not in its address", () => {
     localStorage.setItem("beeverforge_token", "s3cret");
     const floor = startFloorSocket(new QueryClient());
-    expect(new URL(Socket.all[0]!.url).searchParams.get("token")).toBe("s3cret");
-    expect(new URL(Socket.all[0]!.url).pathname).toBe("/api/stream");
+    expect(document.cookie).toContain("beeverforge_token=s3cret");
+    expect(Socket.all[0]!.url).toBe("ws://localhost:3000/api/stream");
     floor.close();
   });
 
@@ -85,11 +86,11 @@ describe("a project followed while the socket opens", () => {
     floor.close();
   });
 
-  it("is not told again when the address already carried it", () => {
+  it("is not told again when the address already carried it", async () => {
     const floor = startFloorSocket(new QueryClient());
     floor.follow("borea");
     Socket.all[0]!.onclose!();
-    vi.advanceTimersByTime(60_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     const again = Socket.all[1]!;
     expect(new URL(again.url).searchParams.get("project")).toBe("borea");
     again.onopen!();
