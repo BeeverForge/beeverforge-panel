@@ -24,6 +24,13 @@
 # directory, so it reads no `.trivyignore` and no `trivy.yaml` of a checkout, and with no TRIVY_
 # variable of the environment's, which are its flags under another name. A finding is fixed in the
 # image, never listed away (docs/IMAGE.md, "When the scan fails").
+#
+# NOR IS IT HANDED A CREDENTIAL. Trivy is given only the variables of KEEP the caller has, and no
+# other: not the means a job with `id-token: write` holds to ask for the workflow's identity
+# (ACTIONS_ID_TOKEN_REQUEST_*), not a token, not a secret a step set. That hands it nothing; it fences
+# nothing in: a program a job runs can reach what the job holds by other ways (on GitHub's runners
+# the job's user has sudo and Docker). What makes this Trivy one to run is the pin. Its download and
+# the check of it are the machine's own curl, sha256sum and tar, and keep the script's environment.
 set -euo pipefail
 
 TRIVY_VERSION=0.77.0
@@ -34,6 +41,16 @@ TRIVY_SHA256_LINUX_ARM64=fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babf
 # not finish, for which Trivy says 1.
 FINDING=3
 ASK=(image --scanners vuln --severity "HIGH,CRITICAL" --ignore-unfixed --exit-code "$FINDING" --no-progress)
+
+# What Trivy needs of the environment, when the caller has it. To read an image from a registry by
+# its digest, as the release does, or from the runner's Docker, as CI does, it needs none: HOME (or
+# XDG_CACHE_HOME) keeps its database where it usually is; without either, its 1.9 GB go to TMPDIR,
+# or /tmp. The rest is for a machine whose Docker, network or certificates are named by the
+# environment: which Docker holds the image, the proxies, the certificate authorities; and PATH, for
+# a Docker credential helper.
+KEEP=(PATH HOME XDG_CACHE_HOME TMPDIR
+  DOCKER_HOST DOCKER_CONTEXT DOCKER_CONFIG DOCKER_CERT_PATH DOCKER_TLS_VERIFY
+  HTTPS_PROXY HTTP_PROXY NO_PROXY https_proxy http_proxy no_proxy SSL_CERT_FILE SSL_CERT_DIR)
 
 work=""
 trivy=""
@@ -58,6 +75,15 @@ install_trivy() {
   trivy=$work/trivy
 }
 
+# <argument>...: the pinned Trivy, in an empty directory, with KEEP of the environment alone.
+run_trivy() {
+  local name given=()
+  for name in "${KEEP[@]}"; do
+    if [ -n "${!name+set}" ]; then given+=("$name=${!name}"); fi
+  done
+  (cd "$work/empty" && env -i "${given[@]}" "$trivy" "$@")
+}
+
 # <image> [<platform>]: Trivy's status for it.
 scan() {
   local ask=("${ASK[@]}") what=$1
@@ -66,7 +92,7 @@ scan() {
     what="$1 ($2)"
   fi
   local status=0
-  (cd "$work/empty" && "$trivy" "${ask[@]}" -- "$1") || status=$?
+  run_trivy "${ask[@]}" -- "$1" || status=$?
   if [ "$status" -eq "$FINDING" ]; then
     echo "::error title=$what has a vulnerability with a fix::Trivy lists it above. docs/IMAGE.md (When the scan fails) says what to do; nothing is published with one."
   elif [ "$status" -ne 0 ]; then
@@ -80,9 +106,8 @@ main() {
     echo "usage: bash scripts/image-scan.bash <image> [<platform>...]" >&2
     return 2
   fi
-  local image=$1 name
+  local image=$1
   shift
-  while IFS= read -r name; do unset "$name"; done < <(compgen -e TRIVY_ || true)
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
   mkdir "$work/empty"
@@ -101,7 +126,7 @@ main() {
     done
   fi
   # Which Trivy judged, and with the advisories of which day.
-  "$trivy" --version
+  run_trivy --version
   if [ "$unfinished" -eq 1 ]; then return 1; fi
   if [ "$found" -eq 1 ]; then return "$FINDING"; fi
   return 0

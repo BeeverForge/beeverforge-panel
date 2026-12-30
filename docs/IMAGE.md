@@ -98,6 +98,12 @@ change the three together, from archives checked with
 `gh attestation verify <archive> --repo aquasecurity/trivy`. The archives pinned are Linux's, for x86_64
 and aarch64, so the script runs there (and in WSL) and refuses anywhere else.
 
+Trivy is given only what it needs of the environment: where its database is kept, which Docker holds
+the image, and how the machine reaches the network (`KEEP` in the script). No token, and not the means
+the release's job holds to ask for the workflow's identity (`id-token: write`). That hands it nothing;
+it does not fence it in, since a program a job runs can reach what the job holds by other ways (on
+GitHub's runners the job's user has `sudo` and Docker). What makes this Trivy one to run is the pin.
+
 ```bash
 npm run image
 bash scripts/image-scan.bash beeverforge-panel
@@ -108,11 +114,15 @@ bash scripts/image-scan.bash beeverforge-panel
 - **The release** scans each architecture of the build it is about to publish, by its digest, before it
   signs in to the registry, and publishes that same digest ([RELEASING.md](RELEASING.md)).
 
-The scan in CI is the release's own, run earlier. So `main` never holds an image the release would
-refuse, and the nightly release, which starts only from a commit whose CI passed, stops on a red
-`main` where everybody sees it. A release can still stop at its own scan, when an advisory came out
-between the merge and the release. The price: an advisory published today turns a pull request red
-that changed nothing of the image, until the repositories carry the fix and a build takes it.
+The scan in CI is the release's own, run earlier, on the architecture of CI's runner (`amd64`). So
+`main` never holds an `amd64` image the release would refuse, and the nightly release, which starts
+only from a commit whose CI passed, stops on a red `main` where everybody sees it. A release can still
+stop at its own scan, when an advisory came out between the merge and the release, and **`arm64` is
+first scanned by the release**: a finding in it alone (an advisory for that architecture, or packages
+that reach Alpine's or nginx.org's `aarch64` repository later than `x86_64`'s) stops the release before
+anything is published, and uses up its version, as any failed release check does. The price of
+scanning in CI: an advisory published today turns a pull request red that changed nothing of the
+image, until the repositories carry the fix and a build takes it.
 
 ### When the scan fails
 

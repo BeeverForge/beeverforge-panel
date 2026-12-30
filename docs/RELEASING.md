@@ -123,7 +123,7 @@ What a run does:
      pull request merged leaves: it stops, and says so ([By hand](#by-hand) finishes it).
    - Otherwise the version is the next patch of the last final tag, and `main`'s CI has to be
      green on the commit the release starts from; its job `image` scans the image as the release
-     does. CI never cancels a run of `main`, so a merge while the night waits does not take that
+     does, for `amd64` alone: `arm64` is first scanned by the release. CI never cancels a run of `main`, so a merge while the night waits does not take that
      result away.
    - A run a person started waits for its go here. Then the release opens its tracking issue,
      `Release x.y.z`.
