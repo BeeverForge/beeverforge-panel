@@ -105,24 +105,29 @@ describe("the step that brings the packages up to date", () => {
     expect(run.said).toMatch(/https:\/\/nginx\.org\/packages\/alpine\/v[\d.]+\/main\b[^\n]*Connection refused/);
   });
 
-  // The floor is the first nginx of the line with the fixes. Raised above any release of the line, it
-  // is above what nginx.org serves today, as 1.30.7 would be if nginx.org served the base's 1.30.6.
+  // The floor is the first nginx of the line with the fixes. Raised above any nginx there will be, it
+  // is above what nginx.org serves, whatever the base's line and version, as 1.30.7 would be if
+  // nginx.org served the base's 1.30.6.
   it("stops the build when the nginx it ends with is below the floor", () => {
     const floor = /apk version -t "\$nginx" (\d+\.\d+\.\d+)/.exec(step)?.[1];
     expect(floor, "the step compares the nginx it installed with a floor").toBeDefined();
-    const above = `${floor!.split(".").slice(0, 2).join(".")}.9999`;
+    const above = "9999.0.0";
     const run = runs(step.replaceAll(floor!, above));
     expect(run.status, run.said).not.toBe(0);
     expect(run.said).toMatch(new RegExp(`nginx \\S+ is older than ${above.replaceAll(".", "\\.")}\\b`));
   });
 
   // Alpine's repository has an nginx of its own, built with another prefix, whose files are not where
-  // the image's configuration names them. Read in nginx.org's place, it is installed, and the build
-  // stops on it, by name.
+  // the image's configuration names them. Here the base's nginx is Alpine's, with NGINX_VERSION naming
+  // its line, and Alpine's repository answers in nginx.org's place: the step ends with Alpine's build
+  // whatever either version is (only Alpine's are there to choose from), and the build stops on it, by
+  // name. Reading Alpine's repository alone would not do: `apk add --upgrade` keeps an installed nginx
+  // newer than the repository's, and finds none in a line Alpine does not carry.
   it("stops the build when the nginx it ends with is not nginx.org's", () => {
     const nginxOrg = "https://nginx.org/packages/alpine/v";
     expect(step).toContain(nginxOrg);
-    const run = runs(step.replaceAll(nginxOrg, "https://dl-cdn.alpinelinux.org/alpine/v"));
+    const alpines = `apk del --no-cache -q nginx; apk add --no-cache -q nginx; export NGINX_VERSION="$(nginx -v 2>&1 | sed 's|.*/||')"`;
+    const run = runs(`set -eu; ${alpines}; ${step.replaceAll(nginxOrg, "https://dl-cdn.alpinelinux.org/alpine/v")}`);
     expect(run.status, run.said).not.toBe(0);
     expect(run.said).toContain(" --prefix=/var/lib/nginx ");
     expect(run.said).toContain("the nginx installed is not nginx.org's build");

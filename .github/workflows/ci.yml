@@ -127,9 +127,11 @@ jobs:
       - name: The image serves the pages and passes everything else to the core
         run: npm run test:image
       # THE RELEASE'S SCAN, ON EVERY BUILD (PANEL-22). The release refuses an image with a HIGH or
-      # CRITICAL vulnerability that has a fix; scanning here too means `main` never holds an image it
-      # would refuse, and the nightly release, which starts only from a commit whose CI passed, stops
-      # where everybody sees it. The price: an advisory published today turns a pull request that
+      # CRITICAL vulnerability that has a fix; scanning here too means `main` never holds an `amd64`
+      # image it would refuse, and the nightly release, which starts only from a commit whose CI
+      # passed, stops where everybody sees it. This runner builds `amd64` alone: `arm64` is first
+      # scanned by the release, where a finding stops it before anything is published and uses up the
+      # version (docs/IMAGE.md). The price: an advisory published today turns a pull request that
       # touched nothing of the image red, until the image's packages have the fix (docs/IMAGE.md). It
       # runs whatever the image's tests found, so one run names both.
       - name: No HIGH or CRITICAL vulnerability that has a fix

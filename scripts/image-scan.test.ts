@@ -35,8 +35,9 @@ const FLAGS = ["image", "--scanners", "vuln", "--severity", "HIGH,CRITICAL", "--
 describe("CI", () => {
   const image = (parse(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8")) as { jobs: Record<string, Job> }).jobs.image!;
 
-  // So `main` never holds an image the release would refuse, and the nightly release, which starts
-  // only from a commit whose CI passed, stops where everybody sees it.
+  // So `main` never holds an `amd64` image the release would refuse (CI's runner is amd64; arm64 is
+  // first scanned by the release), and the nightly release, which starts only from a commit whose CI
+  // passed, stops where everybody sees it.
   it("scans the image it built and tested, and fails on a finding", () => {
     const steps = image.steps;
     const build = steps.findIndex((step) => /^docker build -f docker\/Dockerfile -t "\$PANEL_IMAGE" \.$/.test(step.run ?? ""));
