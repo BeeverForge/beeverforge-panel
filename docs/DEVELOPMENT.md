@@ -115,7 +115,8 @@ CI runs installation, typecheck, lint, unit tests, the production build, the dep
 Shellcheck. Windows is switched off in the matrix of `platform`, not removed: adding `windows-latest`
 back to the list runs those checks there again. The image and the stage are Linux alone.
 
-Two more jobs run beside it. `image` builds the [image](IMAGE.md) and tests a container of it.
+Two more jobs run beside it. `image` builds the [image](IMAGE.md), tests a container of it and
+[scans](IMAGE.md#the-scan) it.
 `stage` runs the browser tests, the specs of `e2e/stage/`, through the image on the
 [stage](../stage/README.md), in parts that run side by side, each with a stage of its own. Each part
 names its specs in `ci.yml`, and a new spec is added to one of them: a unit test refuses a spec that no

@@ -3,6 +3,7 @@
 // The workflow needs a registry and a signed identity to run, so this reads what it says, parsed,
 // and runs the one step whose behaviour is its script.
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -18,6 +19,7 @@ interface Step {
 interface Job {
   needs?: string | string[];
   permissions?: Record<string, string>;
+  env?: Record<string, string>;
   steps: Step[];
 }
 interface Workflow {
@@ -33,7 +35,7 @@ const release = workflows["release.yml"]!;
 /** Whether a job signs in to a registry, pushes to one, or holds the permission to. */
 const publishes = (job: Job) =>
   job.permissions?.packages === "write" ||
-  (job.steps ?? []).some((step) => step.uses?.startsWith("docker/login-action@") || step.with?.push === true || /docker\s+(push|login)|--push\b/.test(step.run ?? ""));
+  (job.steps ?? []).some((step) => step.uses?.startsWith("docker/login-action@") || step.with?.push === true || /docker\s+(push|login)|--push\b|imagetools\s+create/.test(step.run ?? ""));
 const using = (job: Job, action: string) => {
   const found = job.steps.filter((step) => step.uses?.startsWith(`${action}@`));
   expect(found, `one step uses ${action}`).toHaveLength(1);
@@ -73,7 +75,7 @@ describe("the release", () => {
     expect(past).toEqual([]);
   });
 
-  it("publishes the panel's image for both architectures, with an SBOM and its provenance", () => {
+  it("builds the panel's image for both architectures, with an SBOM and its provenance", () => {
     expect(release.env?.IMAGE).toBe("ghcr.io/beeverforge/beeverforge-panel");
     expect(using(publish, "docker/build-push-action").with).toMatchObject({
       file: "docker/Dockerfile",
@@ -81,7 +83,7 @@ describe("the release", () => {
       push: true,
       sbom: true,
       provenance: "mode=max",
-      tags: "${{ steps.meta.outputs.tags }}",
+      tags: "${{ env.BUILT }}:${{ github.ref_name }}",
       labels: "${{ steps.meta.outputs.labels }}",
     });
     expect(using(publish, "docker/setup-qemu-action")).toBeDefined();
@@ -127,6 +129,85 @@ describe("the release", () => {
     expect(page.permissions).toEqual({ contents: "write" });
     expect(Object.entries(release.jobs).filter(([, job]) => job.permissions?.contents === "write").map(([name]) => name)).toEqual(["page"]);
     expect(page.steps.find((step) => step.run)!.env?.REFERENCE).toBe("${{ env.IMAGE }}:${{ github.ref_name }}@${{ needs.publish.outputs.digest }}");
+  });
+});
+
+// WHAT IS PUBLISHED IS WHAT WAS SCANNED (PANEL-22). The build goes to a registry on the runner, which
+// publishes nothing; each architecture of it is scanned there, by its digest (scripts/image-scan.test.ts
+// holds the scan itself); only then does the job sign in, and copy that digest, unchanged, under the
+// release's tags. Building again to publish could bring other packages than the ones scanned.
+describe("the scan", () => {
+  const steps = publish.steps;
+  const index = (what: string, found: (step: Step) => boolean) => {
+    const at = steps.findIndex(found);
+    expect(at, what).toBeGreaterThanOrEqual(0);
+    return at;
+  };
+  const build = () => index("a step builds the image", (step) => step.uses?.startsWith("docker/build-push-action@") === true);
+  const scan = () => index("a step scans it", (step) => /\bscripts\/image-scan\.bash\b/.test(step.run ?? ""));
+  const signIn = () => index("a step signs in", (step) => step.uses?.startsWith("docker/login-action@") === true);
+  const copy = () => index("a step publishes it", (step) => /\bdocker buildx imagetools create\b/.test(step.run ?? ""));
+
+  it("has the build pushed to a registry on the runner, and to no other", () => {
+    const port = /^localhost:(\d+)\/beeverforge-panel$/.exec(publish.env?.BUILT ?? "")?.[1];
+    expect(port, "BUILT names a registry on the runner").toBeDefined();
+    // Docker's registry, named by digest, listening on the runner's loopback alone.
+    const registry = index("a step starts that registry", (step) =>
+      new RegExp(`^docker run -d --name [\\w-]+ -p 127\\.0\\.0\\.1:${port}:5000 registry:[\\d.]+@sha256:[0-9a-f]{64}$`).test(step.run ?? ""),
+    );
+    expect(registry).toBeLessThan(build());
+    // The builder runs in a container of its own: on the runner's network, it reaches that registry.
+    expect(using(publish, "docker/setup-buildx-action").with).toEqual({ "driver-opts": "network=host" });
+  });
+
+  it("scans each architecture of that build, by its digest, before the job signs in", () => {
+    const step = steps[scan()]!;
+    expect(step.env?.SCANNED).toBe("${{ env.BUILT }}@${{ steps.build.outputs.digest }}");
+    const platforms = (using(publish, "docker/build-push-action").with!.platforms as string).split(",");
+    expect(step.run).toBe(`bash scripts/image-scan.bash "$SCANNED" ${platforms.join(" ")}`);
+    expect(build()).toBeLessThan(scan());
+    expect(scan()).toBeLessThan(signIn());
+    expect(signIn()).toBeLessThan(copy());
+  });
+
+  it("publishes that digest under the release's tags, and the attestation names it", () => {
+    expect(steps[copy()]!.env).toEqual({
+      SCANNED: "${{ env.BUILT }}@${{ steps.build.outputs.digest }}",
+      DIGEST: "${{ steps.build.outputs.digest }}",
+      TAGS: "${{ steps.meta.outputs.tags }}",
+    });
+    expect(copy()).toBeLessThan(steps.findIndex((step) => step.uses?.startsWith("actions/attest-build-provenance@")));
+  });
+});
+
+// The copy's own script, run by bash with a stand-in for docker: the registry answers each tag with
+// the index it holds, and the script hashes what it receives.
+describe.skipIf(process.platform === "win32")("the copy", () => {
+  const SCANNED_INDEX = '{"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[]}';
+  const digest = `sha256:${createHash("sha256").update(SCANNED_INDEX).digest("hex")}`;
+  const tags = ["ghcr.io/acme/panel:v1.2.3", "ghcr.io/acme/panel:1.2", "ghcr.io/acme/panel:1"];
+  const copy = (other = "") =>
+    spawnSync("bash", ["-s"], {
+      encoding: "utf8",
+      input: [
+        `export SCANNED='localhost:5000/beeverforge-panel@${digest}' DIGEST='${digest}' OTHER='${other}'`,
+        `export TAGS=$'${tags.join("\\n")}\\n'`,
+        `docker() { printf 'asked: docker %s\\n' "$*" >&2; if [ "$3" = inspect ]; then if [ "$5" = "$OTHER" ]; then printf '{"another":1}'; else printf '%s' '${SCANNED_INDEX}'; fi; fi; }`,
+        publish.steps.find((step) => /imagetools create/.test(step.run ?? ""))!.run,
+      ].join("\n"),
+    });
+
+  it("copies the scanned digest under every tag, and checks what each tag names", () => {
+    const run = copy();
+    expect(run.status, run.stdout + run.stderr).toBe(0);
+    expect(run.stderr).toContain(`asked: docker buildx imagetools create ${tags.map((tag) => `--tag ${tag}`).join(" ")} localhost:5000/beeverforge-panel@${digest}`);
+    for (const tag of tags) expect(run.stderr).toContain(`asked: docker buildx imagetools inspect --raw ${tag}`);
+  });
+
+  it("fails, by name, when a tag names another image than the one scanned", () => {
+    const run = copy("ghcr.io/acme/panel:1.2");
+    expect(run.status).toBe(1);
+    expect(run.stdout).toMatch(new RegExp(`^::error title=The registry holds another image::ghcr\\.io/acme/panel:1\\.2 names sha256:[0-9a-f]{64}, and the image scanned is ${digest}`, "m"));
   });
 });
 
