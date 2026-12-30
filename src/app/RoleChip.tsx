@@ -6,9 +6,16 @@ import { Chip } from "../ui/Button";
 import { capitalise } from "../ui/text";
 import s from "./linebar.module.css";
 
-/** Keyed by its line, so that one whose answer failed on the way is not asked again by coming to it. */
+/** Asks what `RoleChip` draws. Keyed by its line, so that one whose answer failed on the way is not asked again by coming
+ *  to it, and apart from the chip, or an answer that failed while the chip only drew was asked again. */
+export function AskRole({ line }: { line: string }) {
+  useRoles(line);
+  return null;
+}
+
+/** Draws what is known, and asks nothing. */
 export function RoleChip({ line }: { line: string }) {
-  const roles = useRoles(line);
+  const roles = useRoles(line, false);
   if (!roles) return null;
   const said = roles.map(capitalise).join(" · ");
   return (

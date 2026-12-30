@@ -33,3 +33,15 @@ for (const width of [360, 1440]) {
     expect(await seriousViolations(page)).toEqual([]);
   });
 }
+
+// The list of lines takes the core over a second, and comes by the floor's stream too. The chip waited for it, and the row
+// it takes in a phone's bar then moved a page already in use. THE TEST HOLDS BOTH, and never lets them through.
+test("a person's role does not wait for the list of lines", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/v1/projects", () => {});
+  await page.routeWebSocket(/\/api\/stream(\?|$)/, () => {});
+  for (const path of PAGES) {
+    await page.goto(path);
+    await expect(chip(page), path).toBeVisible();
+  }
+});

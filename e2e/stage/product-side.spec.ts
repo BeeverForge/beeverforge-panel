@@ -302,6 +302,56 @@ test.describe("a question open in Requirements on a phone, before the rest of th
     };
   }
 
+  /** The stream of jobs, lost and back when the test says so: a route cannot cut one that is open. A phone's bar says on
+   *  a row of its own that it is lost. */
+  async function connection(page: Page) {
+    await page.addInitScript(() => {
+      class Jobs {
+        static readonly CLOSED = 2;
+        readyState = 1;
+        onopen: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        constructor() {
+          (window as unknown as { jobs: Jobs }).jobs = this;
+          void Promise.resolve().then(() => this.onopen?.());
+        }
+        addEventListener() {}
+        close() {}
+      }
+      window.EventSource = Jobs as unknown as typeof EventSource;
+    });
+    const says = async (what: "onopen" | "onerror", word: string) => {
+      await page.evaluate((what) => (window as unknown as { jobs: Record<string, () => void> }).jobs[what]!(), what);
+      await expect(page.getByRole("banner").getByRole("status")).toHaveText(word);
+      // The room measures where it starts before the bar is painted, and not before a test can ask.
+      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    };
+    return { lost: () => says("onerror", "reconnecting"), back: () => says("onopen", "live") };
+  }
+
+  // What the bar takes moves the sheet's upper edge and not its lower one. At its end a list that gets taller is scrolled
+  // back by the browser too.
+  for (const where of ["at its top", "scrolled", "scrolled to its end"] as const) {
+    test(`stays where it was as the bar takes a row and gives it back over a sheet ${where}`, async ({ page }) => {
+      const { lost, back } = await connection(page);
+      const { sheet, question, scroll, top } = await askedEarly(page, where === "scrolled" ? 700 : 844);
+      if (where === "scrolled to its end") {
+        // A window as tall as leaves 60px to scroll, for the question to be in view there.
+        await page.setViewportSize({ width: 390, height: 844 + (await scroll(10_000)) - 60 });
+        await scroll(10_000);
+      }
+      expect((await scroll()) > 0).toBe(where !== "at its top");
+      await expect(question).toBeInViewport({ ratio: 1 });
+      const [was, started] = [await top(), await top(sheet)];
+      for (const [what, happens, taken] of [["lost", lost, true], ["back", back, false]] as const) {
+        await happens();
+        expect((await top(sheet)) - started > 10, `the bar's row, the connection ${what}`).toBe(taken);
+        await expect(question).toBeInViewport({ ratio: 1 });
+        expect(Math.abs((await top()) - was), `it moved under the finger, the connection ${what}`).toBeLessThanOrEqual(1);
+      }
+    });
+  }
+
   // The browser holds the place by itself in a list that is scrolled, and never in one at its top.
   for (const [where, height] of [["at its top", 844], ["scrolled", 700]] as const) {
     test(`stays where it was as the rest lands in a sheet ${where}`, async ({ page }) => {

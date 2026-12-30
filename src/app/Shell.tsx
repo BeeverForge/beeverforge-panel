@@ -34,7 +34,7 @@ import { Narration } from "./Narration";
 import { dockReadsProducts, fillsTheScreen, isBoardAddress, isProductAddress, sessionChanged, isProductRoom, productDockOffered, roomLine } from "./lines";
 import { LineBar } from "./LineBar";
 import { ProductDock } from "./ProductDock";
-import { RoleChip } from "./RoleChip";
+import { AskRole, RoleChip } from "./RoleChip";
 import { AskTheProductContext } from "./askTheProductContext";
 import { useDockOpen } from "./useDockOpen";
 import { useProducts } from "./useProducts";
@@ -112,11 +112,14 @@ export function Shell() {
   const who = me.data ? String(me.data.display ?? me.data.id ?? "") : "";
   const narrowed = Array.isArray(scopes) ? scopes : undefined;
   // On a line's pages the person's roles there stand in the place of the areas, once the server has said
-  // them (#339); where it has not, the areas are all that is known of what this credential enters. The chip is
-  // what asks, and only on a line the floor lists: a removed one still opens its runs and costs, and nobody
-  // has a role on it.
-  const lines = useProjects(scope.floor && line !== undefined);
-  const stands = line !== undefined && scope.floor && (lines.data ? lines.data.some((p) => p.name === line) : lines.isError);
+  // them (#339); where it has not, the areas are all that is known of what this credential enters. The bar asks
+  // only on a line the floor lists: a removed one still opens its runs and costs, and nobody has a role on it.
+  // THAT LIST TAKES THE CORE OVER A SECOND, so an answer the page itself asked for is drawn before it: later, the
+  // row it takes in a phone's bar moved a page already in use.
+  const onLine = line !== undefined && scope.floor;
+  const lines = useProjects(onLine);
+  const listed = onLine && (lines.data ? lines.data.some((p) => p.name === line) : lines.isError);
+  const stands = listed || (onLine && !lines.data);
   const known = useRoles(line ?? "", false);
   const roles = stands ? known : undefined;
   const identity = who ? (narrowed && !roles ? `${who} · ${narrowed.join(", ") || "no area"}` : who) : "";
@@ -183,7 +186,8 @@ export function Shell() {
           )}
         </Link>
         {line === undefined ? <span className={s.spacer} /> : <LineBar line={line} path={path} productOnly={productOnly} />}
-        {stands && <RoleChip key={line} line={line} />}
+        {stands && <RoleChip line={line!} />}
+        {listed && <AskRole key={line} line={line!} />}
         {dockOffered && <ProductDock project={line!} open={dockOpen} onOpen={() => setDockOpen(true)} onClose={() => setDockOpen(false)} />}
         {scope.floor && <LiveState />}
         {identity && (

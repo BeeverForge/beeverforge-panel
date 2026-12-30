@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { q } from "../api/queries";
 import { WordsContext } from "../api/words";
 import { LiveProvider } from "../live/LiveProvider";
 import { WORDS } from "../testing/words";
@@ -27,6 +28,7 @@ const server = {
   roles: {} as Record<string, string[] | null>,
   reads: ["may"] as string[] | undefined,
   held: null as Promise<void> | null,
+  linesHeld: null as Promise<void> | null,
 };
 let asked: string[];
 let client: QueryClient;
@@ -44,6 +46,7 @@ async function answer(address: string, init?: RequestInit): Promise<Response> {
     const project = url.searchParams.get("project")!;
     return project in server.roles ? json({ project, card: null, roles: server.roles[project], actions: {} }) : json({ detail: "the grants could not be read" }, 500);
   }
+  if (path === "/api/v1/projects") await server.linesHeld;
   if (path === "/api/v1/projects" || path === "/api/v1/product/projects") return json(["acme", "borea"].map((name) => ({ name, enabled: true })));
   if (path === "/api/v1/temporal/jobs") return json({ connected: true, jobs: [] });
   if (path.startsWith("/api/v1/floor")) return json({ word: "Armed", clause: "nothing is running", level: "ok", per_project: {} });
@@ -78,7 +81,7 @@ const quiet = () =>
 
 beforeEach(() => {
   asked = [];
-  Object.assign(server, { scopes: null, roles: { acme: ["viewer"], borea: ["approver", "operator"] }, reads: ["may"], held: null });
+  Object.assign(server, { scopes: null, roles: { acme: ["viewer"], borea: ["approver", "operator"] }, reads: ["may"], held: null, linesHeld: null });
   localStorage.clear();
   vi.stubGlobal("fetch", answer);
   window.scrollTo = () => {};
@@ -189,6 +192,23 @@ describe("what the person is on the line on screen", () => {
     expect(signedIn()).toBe("Vera \u00b7 floor, product");
     await quiet();
     expect(mays()).toEqual(["GET /api/v1/may?project=acme"]);
+  });
+
+  // The list of lines takes the core over a second. The chip came with it, and moved a phone's page already in use.
+  it("is said as soon as the page's own read has it, before the list of lines, and taken back where that has no such line", async () => {
+    let release = () => {};
+    server.linesHeld = new Promise((r) => (release = r));
+    server.roles.gone = ["viewer"];
+    await open("/p/gone/logs");
+    await quiet();
+    expect([chip(), mays()]).toEqual([null, []]);
+    // As a page asks it (`useMay`): whether the core serves it, and then of the line, for who `whoami` says this is.
+    await act(() => client.fetchQuery(q.version()));
+    await act(() => client.fetchQuery(q.may({ project: "gone", who: JSON.stringify(["vera", null, [], null]) })));
+    await waitFor(() => expect(chip()?.textContent).toBe("Your role on gone: Viewer"));
+    release();
+    await waitFor(() => expect(chip()).toBeNull());
+    expect(mays()).toHaveLength(1);
   });
 
   it("is not asked of a line that was removed, whose runs still open with nothing said to have failed", async () => {
