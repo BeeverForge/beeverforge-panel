@@ -2,8 +2,9 @@
 // (PANEL-22). The base, nginxinc/nginx-unprivileged:1.30-alpine-slim, stopped at nginx 1.30.6, below
 // the fixes of 1.30.7; docker/Dockerfile takes nginx from nginx.org's repository, within the base's
 // line, and Alpine's other packages from Alpine's.
+import { readFileSync } from "node:fs";
 import { describe, expect, inject, it } from "vitest";
-import { docker } from "./docker.ts";
+import { docker, dockerSays } from "./docker.ts";
 
 const panel = inject("panel");
 const image = inject("image");
@@ -79,5 +80,24 @@ describe("the base's files", () => {
   // The image's configuration is the one it has; no second one lies in /etc.
   it("leave no copy apk set aside", () => {
     expect(inImage("find", "/etc", "-name", "*.apk-new")).toBe("");
+  });
+});
+
+// The Dockerfile's own step, run in a container of its base where nginx.org's name points at nothing
+// that answers (PANEL-22). apk only warns when it cannot fetch a repository's index and
+// installs from what it has, so without a step that fails then, the build went on with the base's
+// nginx 1.30.6, and the build's checks passed: that nginx is nginx.org's too.
+describe("the step that brings the packages up to date", () => {
+  // Docker's own reading of the file: a line ending in `\` goes on, and the backslash and the line
+  // break go.
+  const instructions = readFileSync(new URL("../docker/Dockerfile", import.meta.url), "utf8").replace(/\\\n/g, "").split("\n");
+  const base = instructions.filter((line) => line.startsWith("FROM ")).at(-1)!.split(/\s+/).filter((word) => !word.startsWith("--"))[1]!;
+  const step = instructions.find((line) => line.startsWith("RUN ") && line.includes("apk upgrade"))!.slice("RUN ".length);
+
+  it("stops the build when nginx.org's repository cannot be read", () => {
+    expect(base).toMatch(/^nginxinc\/nginx-unprivileged:/);
+    const run = dockerSays("run", "--rm", "--user", "root", "--add-host", "nginx.org:127.0.0.1", "--entrypoint", "sh", base, "-c", step);
+    expect(run.status, run.said).not.toBe(0);
+    expect(run.said).toMatch(/https:\/\/nginx\.org\/packages\/alpine\/v[\d.]+\/main\b[^\n]*Connection refused/);
   });
 });

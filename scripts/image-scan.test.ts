@@ -3,7 +3,7 @@
 // no Trivy but the one it pins. The script is run by bash, with a stand-in for Trivy or for its
 // download, so nothing here needs the network or Docker.
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,8 +13,10 @@ import { parse } from "yaml";
 interface Step {
   id?: string;
   if?: string;
+  uses?: string;
   run?: string;
   env?: Record<string, string>;
+  with?: Record<string, unknown>;
   "continue-on-error"?: unknown;
 }
 interface Job {
@@ -43,6 +45,32 @@ describe("CI", () => {
     expect(steps.findIndex((step) => step.run === "npm run test:image")).toBeGreaterThan(build);
     expect(steps[build]!.id).toBeDefined();
     expect(steps[scan]!.if).toBe(`\${{ !cancelled() && steps.${steps[build]!.id!}.outcome == 'success' }}`);
+  });
+});
+
+// Trivy is a program downloaded from elsewhere, so a job that runs it keeps no credential in the
+// checkout for it to read: `actions/checkout` writes the job's token into .git/config unless told not
+// to, and the release's job holds `packages: write`.
+describe("a job that scans", () => {
+  const folder = join(ROOT, ".github/workflows");
+  const scanning = readdirSync(folder)
+    .filter((file) => /\.ya?ml$/.test(file))
+    .flatMap((file) =>
+      Object.entries((parse(readFileSync(join(folder, file), "utf8")) as { jobs: Record<string, Job> }).jobs)
+        .filter(([, job]) => job.steps.some((step) => /\bscripts\/image-scan\.bash\b/.test(step.run ?? "")))
+        .map(([name, job]) => ({ at: `${file}: ${name}`, job })),
+    );
+
+  it("are CI's image job and the release's publishing one", () => {
+    expect(scanning.map(({ at }) => at).sort()).toEqual(["ci.yml: image", "release.yml: publish"]);
+  });
+
+  it("keeps no credential in its checkout", () => {
+    for (const { at, job } of scanning) {
+      const checkouts = job.steps.filter((step) => step.uses?.startsWith("actions/checkout@"));
+      expect(checkouts.length, at).toBeGreaterThan(0);
+      for (const checkout of checkouts) expect(checkout.with?.["persist-credentials"], at).toBe(false);
+    }
   });
 });
 
@@ -84,11 +112,12 @@ describe.skipIf(process.platform === "win32")("the script", () => {
     });
   };
 
-  it("asks Trivy for HIGH and CRITICAL vulnerabilities with a fix, and fails on one", () => {
+  it("asks Trivy for HIGH and CRITICAL vulnerabilities with a fix, and passes when it finds none", () => {
     const run = scan(["beeverforge-panel:ci"]);
     expect(run.status, run.stderr).toBe(0);
     const [where, holds, args] = log()[0]!.split("|");
-    expect(args!.trim().split(" ")).toEqual([...FLAGS, "beeverforge-panel:ci"]);
+    // `--` before the image: a reference is never read as one of Trivy's flags.
+    expect(args!.trim().split(" ")).toEqual([...FLAGS, "--", "beeverforge-panel:ci"]);
     // Nothing of the checkout's is read: no `.trivyignore`, no `trivy.yaml`.
     expect(where).not.toBe(ROOT);
     expect(holds).toBe("");
@@ -98,7 +127,7 @@ describe.skipIf(process.platform === "win32")("the script", () => {
     const run = scan(["localhost:5000/panel@sha256:0123", "linux/amd64", "linux/arm64"], { ANSWER_linux_amd64: "3" });
     expect(run.status).toBe(3);
     expect(log().map((line) => line.split("|")[2]!.trim())).toEqual(
-      ["linux/amd64", "linux/arm64"].map((platform) => [...FLAGS, "--image-src", "remote", "--platform", platform, "localhost:5000/panel@sha256:0123"].join(" ")),
+      ["linux/amd64", "linux/arm64"].map((platform) => [...FLAGS, "--image-src", "remote", "--platform", platform, "--", "localhost:5000/panel@sha256:0123"].join(" ")),
     );
     expect(run.stdout + run.stderr).toMatch(/^::error title=localhost:5000\/panel@sha256:0123 \(linux\/amd64\) has a vulnerability with a fix::[^\n]*docs\/IMAGE\.md/m);
     expect(run.stdout + run.stderr).not.toMatch(/linux\/arm64\) has a vulnerability/);
@@ -118,6 +147,15 @@ describe.skipIf(process.platform === "win32")("the script", () => {
     expect(run.stdout + run.stderr).toMatch(/^::error title=The scan of beeverforge-panel:ci did not finish::/m);
   });
 
+  // A platform that was not judged is not made good by another's finding: the status says the scan
+  // did not finish, and each platform's own error says what happened to it.
+  it("says a scan did not finish before it says one found something", () => {
+    const run = scan(["localhost:5000/panel@sha256:0123", "linux/amd64", "linux/arm64"], { ANSWER_linux_amd64: "3", ANSWER_linux_arm64: "1" });
+    expect(run.status).toBe(1);
+    expect(run.stdout + run.stderr).toMatch(/^::error title=localhost:5000\/panel@sha256:0123 \(linux\/amd64\) has a vulnerability with a fix::/m);
+    expect(run.stdout + run.stderr).toMatch(/^::error title=The scan of localhost:5000\/panel@sha256:0123 \(linux\/arm64\) did not finish::/m);
+  });
+
   it("needs an image", () => {
     const run = spawnSync("bash", [SCRIPT], { cwd: ROOT, encoding: "utf8" });
     expect(run.status).toBe(2);
@@ -126,7 +164,9 @@ describe.skipIf(process.platform === "win32")("the script", () => {
 
   // The whole script, with a download that is not the pinned archive and a `trivy` on the PATH: it
   // runs neither.
-  it.skipIf(!["x86_64", "aarch64"].includes(spawnSync("uname", ["-m"], { encoding: "utf8" }).stdout.trim()))("runs no Trivy but the archive it pins", () => {
+  // On Linux alone, which is where Trivy is pinned: elsewhere the script refuses before any download.
+  const pinned = process.platform === "linux" && ["x86_64", "aarch64"].includes(spawnSync("uname", ["-m"], { encoding: "utf8" }).stdout.trim());
+  it.skipIf(!pinned)("runs no Trivy but the archive it pins", () => {
     stub("curl", `while [ $# -gt 0 ]; do if [ "$1" = -o ]; then printf 'not trivy' > "$2"; shift; else echo "curl $1" >> "${join(dir, "log")}"; fi; shift; done`);
     stub("trivy", `echo "the PATH's trivy ran" >> "${join(dir, "log")}"`);
     const run = spawnSync("bash", [SCRIPT, "beeverforge-panel:ci"], { cwd: ROOT, encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } });
