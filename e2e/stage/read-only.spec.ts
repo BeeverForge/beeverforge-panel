@@ -30,12 +30,14 @@ const ENDED = { live: false, state: "ended", headline: "The preview has ended.",
 
 /** THE CONTROLS THAT ONLY OPEN OR CLOSE A VIEW, by their name. The walk goes into what one opens, once (`everywhere`,
  *  for one that is on every page) or once a page, and never presses one that closes. One that opens a view and is
- *  not here fails the walk, and so does one here that it no longer meets: the list only gets shorter. */
-const VIEW_ONLY: { name: RegExp; does: "opens" | "closes"; everywhere?: true; what: string }[] = [
-  { name: / — choose another line$/, does: "opens", everywhere: true, what: "the lines, each a link to its page" },
-  { name: /^Find(?! a run$| in this log$)/, does: "opens", everywhere: true, what: "the find box" },
-  { name: /^Ask the product$/, does: "opens", everywhere: true, what: "the product's conversation, in the dock" },
-  { name: /^Tech lead/, does: "opens", everywhere: true, what: "the tech lead's conversation" },
+ *  not here fails the walk, and so does one here that it no longer meets: the list only gets shorter.
+ *  `holds` is what a view has once it is drawn. One that loads its own code is open before that, and React may keep
+ *  its place empty a while after the code came: walked then, it had nothing to use and passed. */
+const VIEW_ONLY: { name: RegExp; does: "opens" | "closes"; everywhere?: true; what: string; holds?: (view: Locator) => Locator }[] = [
+  { name: / — choose another line$/, does: "opens", everywhere: true, what: "the lines, each a link to its page", holds: (view) => view.getByRole("combobox", { name: "Lines" }) },
+  { name: /^Find(?! a run$| in this log$)/, does: "opens", everywhere: true, what: "the find box", holds: (view) => view.getByRole("combobox") },
+  { name: /^Ask the product$/, does: "opens", everywhere: true, what: "the product's conversation, in the dock", holds: (view) => view.getByRole("textbox", { name: /^Message / }) },
+  { name: /^Tech lead/, does: "opens", everywhere: true, what: "the tech lead's conversation", holds: (view) => view.getByRole("textbox", { name: "Ask the tech lead" }) },
   { name: /^#\d+/, does: "opens", what: "a card's drawer on the board, a run's details on its line, a card in the product's room" },
   { name: /^Run details$/, does: "opens", what: "the details of the run on the line" },
   { name: /^Close$/, does: "closes", what: "the drawer or the panel it is in" },
@@ -115,8 +117,9 @@ function nextOf({ used, depth, views, leave, again }: { used: string[]; depth: n
   // Without how long ago, which is another every minute.
   const nameOf = (el: Element) =>
     (el.getAttribute("aria-label") || words(el.getAttribute("aria-labelledby")) || text((el as HTMLInputElement).labels?.[0]) || text(el) || el.getAttribute("placeholder") || "").replace(/\d+ \w+ ago|just now/g, " ").replace(/\s+/g, " ").trim();
-  // The find box's own way to do something; its other options go to a page.
-  const does = (el: Element) => el.getAttribute("role") !== "option" || !["Pages", "Lines", "Cards"].includes(words(el.closest("[role=group]")?.getAttribute("aria-labelledby") ?? null));
+  // The find box's own way to do something. Its other options go to a page, and so do the lines to choose from.
+  const list = (el: Element) => words((el.closest("[role=group]") ?? view).getAttribute("aria-labelledby"));
+  const does = (el: Element) => el.getAttribute("role") !== "option" || !["Pages", "Lines", "Cards", "Choose a line"].includes(list(el));
   const seen = new Map<string, number>();
   const state = window as unknown as { walked?: string[] };
   const order = (state.walked ??= []);
@@ -295,6 +298,8 @@ async function walker(page: Page, { as, grants = {}, aside = [] }: { as: "viewer
         if (VIEW_ONLY[next.view]!.everywhere) over.add(next.view);
         // A view loads its own code the first time, and is drawn a moment after. One drawn in its place takes it away.
         await expect.poll(async () => (await dialogs()) > depth || !(await find()), { intervals: [0, 20, 50], message: `"${next.name}" opened nothing on ${here}` }).toBe(true);
+        const { holds } = VIEW_ONLY[next.view]!;
+        if (holds) await expect(holds(page.locator("[role=dialog]:visible").last()), `"${next.name}" is drawn on ${here}`).toBeVisible();
         await settled();
       }
       const now = await dialogs();
