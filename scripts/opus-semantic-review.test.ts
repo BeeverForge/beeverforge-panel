@@ -12,7 +12,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { assessment } from "./semver-pilot.ts";
 
 interface Step { name?: string; run?: string }
 interface Workflow { env: { REVIEW_MARKER: string }; jobs: Record<string, { steps: Step[] }> }
@@ -123,7 +122,9 @@ describe.skipIf(process.platform === "win32")("Opus during the SemVer pilot", ()
     expect(expired.output).toBe('verdict=changes_requested\nreport="Needs tests"\n');
   });
 
-  it("consumes the exact comment produced by the real review and publish steps", () => {
+  // NOTHING READS THIS LINE NOW: the simulation takes the BVL's (`semver-pilot.ts`). The workflow is kept
+  // as the way back, so what it writes is held here, where a reader made again for it would look.
+  it("publishes the assessment under its header, for the reviewed commit, on a first comment and an edit", () => {
     const response = JSON.parse(answer("A new feature"));
     response.structured_output.verdict = "pass";
     const { run, output, temp } = reviewWithOpus({ stdout: JSON.stringify(response), exit: 0, atCall: 2, start });
@@ -156,7 +157,14 @@ describe.skipIf(process.platform === "win32")("Opus during the SemVer pilot", ()
       expect(result.status, result.stderr).toBe(0);
       expect(readFileSync(join(temp, "request"), "utf8")).toContain(comments.length ? "PATCH" : "POST");
       const body = readFileSync(join(temp, "review.md"), "utf8");
-      expect(assessment(head, [{ user, body }])).toMatchObject({ impact: "minor", reason: "A new feature" });
+      const lines = body.split("\n");
+      expect(lines.slice(0, 7)).toEqual([
+        workflow.env.REVIEW_MARKER, "## Opus semantic review — Passed", "",
+        "Commit: `" + head + "` · [Actions run](https://github.com/BeeverForge/beeverforge-panel/actions/runs/10)", "",
+        "**SemVer simulation**", "```json",
+      ]);
+      expect(JSON.parse(lines[7]!)).toEqual(response.structured_output.semver);
+      expect(lines.slice(8, 11)).toEqual(["```", "", "Needs tests"]);
     }
   });
 

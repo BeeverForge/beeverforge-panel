@@ -36,29 +36,40 @@ The panel compares the current patch plan with a recommendation. Only the existi
 can publish. No simulation creates a proposal issue, changes a label, requests an approval
 or writes a version. The release does not wait for the comparison or for Teams.
 
+**The BVL says what each change does to the version**, beside its review and never as a part of its
+verdict. The report reads it from the check `BVL PANEL Review` on the head of each merged pull
+request. It takes the newest check of the BVL's own App (`BVL` in `scripts/semver-pilot.ts` is the
+App's number, the one the rulesets name), only when that check passed, and only when its summary
+begins with a line about that commit and that pull request. A maintainer settles whatever fails one
+of these, and the report says which one it was.
+
 1. In Teams Workflows, create a flow that posts a webhook's Adaptive Card to the
    **Nightly Releases** channel. Store the HTTPS URL in the Actions repository secret
    `NIGHTLY_TEAMS_WEBHOOK`. Treat the URL as a credential.
-2. Set the repository variable `SEMVER_PILOT_START` to the activation time in UTC
-   (`YYYY-MM-DDTHH:MM:SSZ`). Both Opus and the nightly report use the half-open interval
-   from that time until 168 hours later. Remove the variable to pause. Expiry never enables
-   automatic version selection.
-3. Run **Test the panel SemVer notification** from `main` to send a synthetic breaking
+2. In the BVL, an administrator turns the classification on: **Repositories**,
+   `beeverforge-panel`, **Reviewer**, **Edit**, **Say what a change does to the version**, with
+   what each level means for the panel. It counts from the version of the reviewer that is saved,
+   so a pull request reviewed before then has no classification.
+3. Set the repository variable `SEMVER_PILOT_START` to the activation time in UTC
+   (`YYYY-MM-DDTHH:MM:SSZ`). The nightly report uses the half-open interval from that time until
+   168 hours later. **To start the week again, set the variable to a new time.** Remove it to
+   pause. Expiry never enables automatic version selection. The variable does not turn the BVL's
+   classification on or off.
+4. Run **Test the panel SemVer notification** from `main` to send a synthetic breaking
    change. Check delivery in the channel. This workflow has no release job.
-4. The first automatic run that completes planning each night compares the same commit and previous
+5. The first automatic run that completes planning each night compares the same commit and previous
    tag as the release, excluding the release App's own merges. Check the Actions summary
    for all PRs, reasons, migrations and [maintainer feedback](../CONTRIBUTING.md#semver-simulation).
    A card links to the run and comparison. If delivery fails, inspect the simulation job.
    A manual release or a rerun sends no second card. If the plan fails (including red CI
    or a missing final tag), the simulation does not run. A candidate holds publication
    while the report still shows what the changes would require.
-5. Record disagreements and the outcome on [#477](https://github.com/BeeverForge/beeverforge-panel/issues/477)
+6. Record disagreements and the outcome on [#477](https://github.com/BeeverForge/beeverforge-panel/issues/477)
    before deciding whether to implement enforcement. No change to core is part of this test.
 
-Missing, conflicting, stale or uncertain evidence calls for review, including PRs reviewed
-before activation and PRs merged since the Opus review was switched off. Otherwise the highest
-impact wins. Stable versions increment major for breaking changes, minor for new compatible
-capabilities and patch for fixes. During 0.x, compatible changes increment patch unless a
+Missing, stale or uncertain evidence calls for review, including PRs the BVL reviewed before its
+classification was turned on. Otherwise the highest impact wins. Stable versions increment
+major for breaking changes, minor for new compatible capabilities and patch for fixes. During 0.x, compatible changes increment patch unless a
 maintainer marks a feature as a milestone.
 A milestone or breaking change increments minor. A breaking change always simulates a
 release-manager approval. The pilot never proposes 1.0.0. Only internal changes suggest
