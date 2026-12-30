@@ -83,10 +83,9 @@ describe("the base's files", () => {
   });
 });
 
-// The Dockerfile's own step, run in a container of its base where nginx.org's name points at nothing
-// that answers (PANEL-22). apk only warns when it cannot fetch a repository's index and
-// installs from what it has, so without a step that fails then, the build went on with the base's
-// nginx 1.30.6, and the build's checks passed: that nginx is nginx.org's too.
+// The Dockerfile's own step, run in a container of its base, where it meets what its checks are
+// there for (PANEL-22). The image's own tests see only the nginx a build ended with: a check of the
+// step that went missing would pass them for as long as nginx.org serves a good nginx.
 describe("the step that brings the packages up to date", () => {
   // Docker's own reading of the file: a line ending in `\` goes on, and the backslash and the line
   // break go.
@@ -94,10 +93,38 @@ describe("the step that brings the packages up to date", () => {
   const base = instructions.filter((line) => line.startsWith("FROM ")).at(-1)!.split(/\s+/).filter((word) => !word.startsWith("--"))[1]!;
   const step = instructions.find((line) => line.startsWith("RUN ") && line.includes("apk upgrade"))!.slice("RUN ".length);
 
+  /** The step, as root in a container of the base, with `docker run`'s options before the image. */
+  const runs = (script: string, ...options: string[]) => dockerSays("run", "--rm", "--user", "root", ...options, "--entrypoint", "sh", base, "-c", script);
+
+  // apk only warns when it cannot fetch a repository's index, and installs from what it has: without a
+  // step that fails then, the build went on with the base's nginx 1.30.6, which is nginx.org's too.
   it("stops the build when nginx.org's repository cannot be read", () => {
     expect(base).toMatch(/^nginxinc\/nginx-unprivileged:/);
-    const run = dockerSays("run", "--rm", "--user", "root", "--add-host", "nginx.org:127.0.0.1", "--entrypoint", "sh", base, "-c", step);
+    const run = runs(step, "--add-host", "nginx.org:127.0.0.1");
     expect(run.status, run.said).not.toBe(0);
     expect(run.said).toMatch(/https:\/\/nginx\.org\/packages\/alpine\/v[\d.]+\/main\b[^\n]*Connection refused/);
+  });
+
+  // The floor is the first nginx of the line with the fixes. Raised above any release of the line, it
+  // is above what nginx.org serves today, as 1.30.7 would be if nginx.org served the base's 1.30.6.
+  it("stops the build when the nginx it ends with is below the floor", () => {
+    const floor = /apk version -t "\$nginx" (\d+\.\d+\.\d+)/.exec(step)?.[1];
+    expect(floor, "the step compares the nginx it installed with a floor").toBeDefined();
+    const above = `${floor!.split(".").slice(0, 2).join(".")}.9999`;
+    const run = runs(step.replaceAll(floor!, above));
+    expect(run.status, run.said).not.toBe(0);
+    expect(run.said).toMatch(new RegExp(`nginx \\S+ is older than ${above.replaceAll(".", "\\.")}\\b`));
+  });
+
+  // Alpine's repository has an nginx of its own, built with another prefix, whose files are not where
+  // the image's configuration names them. Read in nginx.org's place, it is installed, and the build
+  // stops on it, by name.
+  it("stops the build when the nginx it ends with is not nginx.org's", () => {
+    const nginxOrg = "https://nginx.org/packages/alpine/v";
+    expect(step).toContain(nginxOrg);
+    const run = runs(step.replaceAll(nginxOrg, "https://dl-cdn.alpinelinux.org/alpine/v"));
+    expect(run.status, run.said).not.toBe(0);
+    expect(run.said).toContain(" --prefix=/var/lib/nginx ");
+    expect(run.said).toContain("the nginx installed is not nginx.org's build");
   });
 });

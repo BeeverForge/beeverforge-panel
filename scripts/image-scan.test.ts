@@ -26,6 +26,9 @@ interface Job {
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SCRIPT = join(ROOT, "scripts/image-scan.bash");
+/** The variables Trivy may be given, when the caller has them: where its database is kept, which
+ *  Docker holds the image, and how this machine reaches the network. */
+const KEPT = ["PATH", "HOME", "XDG_CACHE_HOME", "TMPDIR", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR"];
 /** What a finding is, as Trivy is asked: HIGH or CRITICAL, with a fix the image could have. */
 const FLAGS = ["image", "--scanners", "vuln", "--severity", "HIGH,CRITICAL", "--ignore-unfixed", "--exit-code", "3", "--no-progress"];
 
@@ -88,20 +91,26 @@ describe.skipIf(process.platform === "win32")("the script", () => {
     return file;
   };
   const log = () => readFileSync(join(dir, "log"), "utf8").trim().split("\n");
+  /** The names of the variables each call of the stand-in Trivy was given. */
+  const given = () => [...log().map((line) => line.split("|")[3]!), ...readFileSync(join(dir, "version"), "utf8").trim().split("\n")].map((names) => names.trim().split(" ").filter(Boolean));
 
   /** The script's own `main`, with a stand-in Trivy. It answers with ANSWER_<platform> (ANSWER_none
    *  without one), 0 when that is not set, and logs where it ran, what that directory holds, its
-   *  arguments and the TRIVY_ variables it sees. */
+   *  arguments and the names of the variables it was given; for `--version`, to `version` alone. The
+   *  answers reach it in a file: what reaches it of the environment is what the test is about. */
   const scan = (args: string[], env: Record<string, string> = {}) => {
+    const answers = Object.entries(env).filter(([name]) => name.startsWith("ANSWER_"));
+    writeFileSync(join(dir, "answers"), answers.map(([name, value]) => `${name}=${value}\n`).join(""));
     const trivy = stub(
       "trivy",
       [
-        `if [ "$1" = --version ]; then echo "Version: stand-in"; exit 0; fi`,
-        `{ printf '%s|%s|' "$PWD" "$(ls -A)"; printf '%s ' "$@"; printf '|%s\\n' "$(env | grep '^TRIVY_' || true)"; } >> "${join(dir, "log")}"`,
+        `names="$(env | cut -d= -f1 | sort | tr '\\n' ' ')"`,
+        `if [ "$1" = --version ]; then echo "$names" >> "${join(dir, "version")}"; echo "Version: stand-in"; exit 0; fi`,
+        `{ printf '%s|%s|' "$PWD" "$(ls -A)"; printf '%s ' "$@"; printf '|%s\\n' "$names"; } >> "${join(dir, "log")}"`,
         `platform=none previous=""`,
         `for arg; do if [ "$previous" = --platform ]; then platform=$arg; fi; previous=$arg; done`,
-        `answer="ANSWER_\${platform//[^a-z0-9]/_}"`,
-        `exit "\${!answer:-0}"`,
+        `answer="$(sed -n "s/^ANSWER_\${platform//[^a-z0-9]/_}=//p" "${join(dir, "answers")}")"`,
+        `exit "\${answer:-0}"`,
       ].join("\n"),
     );
     return spawnSync("bash", ["-s"], {
@@ -138,7 +147,30 @@ describe.skipIf(process.platform === "win32")("the script", () => {
   it("lets no TRIVY_ variable of the caller's reach Trivy", () => {
     const run = scan(["beeverforge-panel:ci"], { TRIVY_SEVERITY: "CRITICAL", TRIVY_IGNOREFILE: "/etc/hostname", TRIVY_EXIT_CODE: "0" });
     expect(run.status, run.stderr).toBe(0);
-    expect(log()[0]!.split("|")[3]).toBe("");
+    for (const names of given()) expect(names.filter((name) => name.startsWith("TRIVY_"))).toEqual([]);
+  });
+
+  // Trivy is a program downloaded from elsewhere, and the release's job holds `id-token: write`: the
+  // runner hands every step of it the means to ask for the workflow's identity. Trivy is given what
+  // locates its database, the image and the network, and nothing else of the caller's.
+  it("hands Trivy no credential of the caller's, only where its database, the image and the network are", () => {
+    const secrets = {
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: "oidc-request-token",
+      ACTIONS_ID_TOKEN_REQUEST_URL: "https://token.invalid/request",
+      ACTIONS_RUNTIME_TOKEN: "runtime-token",
+      GITHUB_TOKEN: "github-token",
+      SECRET_X: "anything",
+    };
+    const located = { HOME: "/home/scan", TMPDIR: tmpdir(), DOCKER_HOST: "unix:///run/docker.sock", HTTPS_PROXY: "http://proxy.invalid:3128", NO_PROXY: "localhost", SSL_CERT_FILE: "/etc/ssl/certs/ca-certificates.crt" };
+    const run = scan(["localhost:5000/panel@sha256:0123", "linux/amd64", "linux/arm64"], { ...secrets, ...located });
+    expect(run.status, run.stderr).toBe(0);
+    expect(given()).toHaveLength(3);
+    for (const names of given()) {
+      for (const secret of Object.keys(secrets)) expect(names, secret).not.toContain(secret);
+      for (const kept of Object.keys(located)) expect(names, kept).toContain(kept);
+      // What it may be given at all, beside what bash sets for itself (PWD, SHLVL, _).
+      expect(names.filter((name) => !KEPT.includes(name) && !["PWD", "SHLVL", "_"].includes(name))).toEqual([]);
+    }
   });
 
   it("says a scan that did not finish is no pass", () => {
