@@ -124,6 +124,109 @@ for (const theme of ["dark", "light"] as const) {
   });
 }
 
+// BeeverForge/beeverforge-panel#366. The theme the server says, from the first paint of every load after the first, on which
+// it is known only once the server answers: nothing on the page waits for it.
+interface Frame {
+  ground: string;
+  /** Whether a page is drawn, and not only the frame around it. */
+  page: boolean;
+}
+
+/** Notes what the browser paints at each frame, from the first one of each load. */
+const watch = (page: Page) =>
+  page.addInitScript(() => {
+    const frames: Frame[] = ((window as unknown as { frames: Frame[] }).frames = []);
+    (function look() {
+      const root = document.documentElement;
+      const ground = root ? getComputedStyle(root).backgroundColor : "";
+      // Transparent is before the stylesheet, which the first paint waits for.
+      if (ground && ground !== "rgba(0, 0, 0, 0)") frames.push({ ground, page: document.querySelector("main#main:not([aria-busy])") !== null });
+      requestAnimationFrame(look);
+    })();
+  });
+const painted = async (page: Page) => page.evaluate(() => (window as unknown as { frames: Frame[] }).frames);
+const DARK = "rgb(21, 21, 24)";
+const LIGHT = "rgb(243, 243, 241)";
+const grounds = (frames: Frame[]) => [...new Set(frames.map(({ ground }) => ground))];
+
+/** The colour of a screenshot's last corner, as a page of the browser reads the picture. */
+async function corner(page: Page) {
+  const picture = (await page.screenshot()).toString("base64");
+  const reader = await page.context().newPage();
+  const colour = await reader.evaluate(async (b64) => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+    const canvas = new OffscreenCanvas(1, 1).getContext("2d")!;
+    canvas.drawImage(image, image.width - 4, image.height - 4, 1, 1, 0, 0, 1, 1);
+    return `rgb(${[...canvas.getImageData(0, 0, 1, 1).data.slice(0, 3)].join(", ")})`;
+  }, picture);
+  await reader.close();
+  return colour;
+}
+const firstPaint = (page: Page) => expect.poll(() => page.evaluate(() => performance.getEntriesByName("first-contentful-paint").length)).toBe(1);
+
+for (const { said, os, ground } of [
+  { said: "light", os: "dark", ground: LIGHT },
+  { said: "dark", os: "light", ground: DARK },
+  { said: "system", os: "light", ground: LIGHT },
+  { said: "system", os: "dark", ground: DARK },
+] as const) {
+  test(`the server says ${said}, on a ${os} system: the page opens in it before the server has answered`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: os });
+    await watch(page);
+    await saying(page, { theme: said });
+    await page.goto("/");
+    await expect(page.getByRole("region", { name: "Production lines" })).toBeVisible();
+    expect(await corner(page)).toBe(ground);
+    expect((await painted(page)).filter((f) => f.page && f.ground !== ground), "no page was drawn in another").toEqual([]);
+
+    // The next load, with `whoami` held back past the first paint.
+    await page.unrouteAll({ behavior: "wait" });
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/api/v1/whoami", async (route) => {
+      await held;
+      await route.fulfill({ json: { ...((await (await route.fetch()).json()) as object), theme: said } });
+    });
+    await page.reload({ waitUntil: "commit" });
+    await firstPaint(page);
+    expect(await corner(page), "the first paint").toBe(ground);
+    answer();
+    await expect(page.getByRole("region", { name: "Production lines" })).toBeVisible();
+    expect(grounds(await painted(page)), "one colour from the first frame on").toEqual([ground]);
+  });
+}
+
+test("a page that is slow to hear who this is is drawn at once all the same", async ({ page }) => {
+  await page.route("**/api/v1/whoami", () => {});
+  await page.goto("/", { waitUntil: "commit" });
+  await expect(banner(page).getByRole("link", { name: / — the floor$/ })).toBeVisible();
+  expect(await corner(page)).toBe(DARK);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a server that says no theme leaves the default, on a light system too", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await watch(page);
+  for (const load of ["the first", "the next"]) {
+    await page.goto("/");
+    await expect(page.getByRole("region", { name: "Production lines" })).toBeVisible();
+    expect(grounds(await painted(page)), load).toEqual([DARK]);
+  }
+  expect(await page.evaluate(() => [localStorage.getItem("bf_theme"), localStorage.getItem("bf_theme_served"), document.documentElement.lang])).toEqual([null, null, "en"]);
+});
+
+test("a theme chosen in the panel wins over the server's, from the first paint of the next load", async ({ page }) => {
+  await watch(page);
+  await saying(page, { theme: "light" });
+  await page.goto("/");
+  await banner(page).getByRole("button", { name: "Switch to the dark theme" }).click();
+  await expect.poll(() => corner(page)).toBe(DARK);
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Production lines" })).toBeVisible();
+  expect(grounds(await painted(page))).toEqual([DARK]);
+  await expect(banner(page).getByRole("button", { name: "Switch to the light theme" })).toBeVisible();
+});
+
 test("a core with a sign-in page and nothing set says that signing out closes this session alone", async ({ page }) => {
   await asViewer(page);
   for (const path of ["/", `/p/${LINE}`]) {

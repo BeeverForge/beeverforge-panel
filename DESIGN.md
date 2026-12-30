@@ -315,7 +315,7 @@ A near-neutral ink and cream kit with four state colours that each mean one thin
 - **Idle Pewter** (#6b6a72): the dot for idle or stopped.
 - **Brand Ink / Cream / Gold** (#1f1f24 / #faf9f6 / #d4a24c): the brand kit. Unlike the role tokens they do not change in the light theme; the beaver mark (cream strokes, gold tail, ink badge) and the armed answer on the plate use them.
 
-**Light twin.** `:root[data-theme="light"]` in `src/styles/tokens.css` redefines every role token: the ground and cabinet turn to pale stone, card stock goes pure white, gold deepens to a burnt ochre and the reds and greens darken so each keeps AA on its new field. Components use role tokens only, so they need no light-theme code. The product owner chose dark as the default; `prefers-color-scheme` does not pick the theme.
+**Light twin.** `:root[data-theme="light"]` in `src/styles/tokens.css` redefines every role token: the ground and cabinet turn to pale stone, card stock goes pure white, gold deepens to a burnt ochre and the reds and greens darken so each keeps AA on its new field. Components use role tokens only, so they need no light-theme code. The product owner chose dark as the default. The switch in the top bar is a person's own choice and wins for good; without one the panel takes the theme the server says they chose where they sign in (#366). `prefers-color-scheme` picks the theme only for a person whose theme there is the system's.
 
 ### Named Rules
 **The Gold Means Moving Rule.** Gold marks a card that is moving and nothing else. State words for other states, switches, selected segments, armed confirmations, warnings, highlights and charts are never gold; the checked switch is the text colour (cream on dark, ink on light).

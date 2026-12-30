@@ -102,14 +102,20 @@ which languages it has on a press alone, never because a page was opened.
 
 ## How a deployment presents itself
 
-`/api/v1/whoami` may also say how to present the deployment. Each field is left out where nobody set it, as by a
-core up to `v0.4.3`, and the panel is then what it was without it, which `e2e/stage/deployment-unsaid.spec.ts` holds on
-every page. **None of them says what a person may do**: that is `useMay`'s alone, and the core answers or refuses an
+`/api/v1/whoami` may also say how to present the deployment. A core up to `v0.4.3` says none of it, and a newer one leaves
+out each field that nobody set, but for `logout_ends`, which it says of itself where it has a sign-in page. Without a field
+the panel is what it was, which `e2e/stage/deployment-unsaid.spec.ts` holds on every page. **None of them says what a person may do**: that is `useMay`'s alone, and the core answers or refuses an
 address or an act as it always did.
 
 - `deployment_name`, `return_to` and `logout_ends` are read in `src/api/deployment.ts`: the name is in the top bar and
   the browser's title, Back opens `return_to` in the same tab where it is an absolute http(s) address
   (`src/ui/safeHref.ts`), and Sign out reads "Close this session" for `this_session`.
+- `theme` is applied by `src/app/theme.ts` where nobody chose one in this panel. **Nothing waits for it**: it is kept in
+  the browser, apart from that choice, and `public/theme.js` opens the next load in it before the first paint. A
+  browser's first visit opens in the default and turns when `whoami` answers, before any page is drawn.
+- `language` is what the person reads, and `<html lang>` is what the page's texts are in, so the first is put in the second
+  only where the panel has texts in that language: `en-GB` is, `pt-BR` is not, or a screen reader would read English aloud
+  as Portuguese. `TEXTS` in `src/app/language.ts` is where a translation adds its own.
 
 ## Names the core refuses
 

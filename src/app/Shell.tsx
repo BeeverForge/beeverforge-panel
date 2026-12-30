@@ -41,23 +41,9 @@ import { MoreMenu } from "./MoreMenu";
 import { ProductRefused } from "./ProductRefused";
 import { Refused } from "./Refused";
 import { SignOut } from "./SignOut";
+import { useTheme } from "./theme";
 import { WhoUnread } from "./WhoUnread";
 import s from "./shell.module.css";
-
-function useTheme() {
-  const [theme, setTheme] = useState(() => (document.documentElement.dataset.theme === "light" ? "light" : "dark"));
-  useEffect(() => {
-    if (theme === "light") document.documentElement.dataset.theme = "light";
-    else delete document.documentElement.dataset.theme;
-    try {
-      if (theme === "light") localStorage.setItem("bf_theme", "light");
-      else localStorage.removeItem("bf_theme");
-    } catch {
-      /* private mode: the choice lasts this visit */
-    }
-  }, [theme]);
-  return [theme, () => setTheme((t) => (t === "light" ? "dark" : "light"))] as const;
-}
 
 /** A first connection is quick. Past this long without being live, "connecting" is told in words
  *  even where the bar shows a live page as a dot alone. */

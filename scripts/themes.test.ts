@@ -5,6 +5,7 @@
 // tokens so a theme cannot be broken by a rule that forgot it, the OS does not choose, and the chrome
 // carries no emoji ("muito cuidado com uso amador de emoji", the product owner, quoted by that guard).
 import { readFileSync, readdirSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
 const TOKENS = "src/styles/tokens.css";
@@ -63,13 +64,42 @@ describe("the colours", () => {
 describe("the theme", () => {
   const sources = [...walk("src"), ...walk("public"), "index.html"].filter((p) => /\.(css|tsx?|js|html)$/.test(p) && !/\.test\.tsx?$/.test(p));
 
-  it("is never chosen by the OS: dark is the default, and only a choice made here is kept", () => {
+  // The OS is asked for a person whose theme is the system's, as the server says it (#366), and in the two places that
+  // take what the server says: `src/app/theme.test.tsx` holds the second.
+  it("asks the OS in no other place", () => {
     const asking = sources.filter((p) => /prefers-color-scheme/.test(stripComments(readFileSync(p, "utf8")).replace(/^\s*\/\/.*$/gm, "")));
-    expect(asking).toEqual([]);
-    // The script that runs before the first paint sets light only, and only when it was chosen.
-    const before = readFileSync("public/theme.js", "utf8");
-    expect(before).toMatch(/localStorage\.getItem\("bf_theme"\) === "light"/);
-    expect(before).not.toMatch(/dataset\.theme\s*=\s*"dark"/);
+    expect(asking).toEqual(["src/app/theme.ts", "public/theme.js"]);
+  });
+
+  /** What the script that runs before the first paint leaves on the page. */
+  function before(kept: Record<string, string> | null, osIsLight: boolean) {
+    const dataset: { theme?: string } = {};
+    runInNewContext(readFileSync("public/theme.js", "utf8"), {
+      localStorage: {
+        getItem: (key: string) => {
+          if (!kept) throw new Error("denied");
+          return kept[key] ?? null;
+        },
+      },
+      document: { documentElement: { dataset } },
+      matchMedia: (query: string) => ({ matches: query === "(prefers-color-scheme: light)" && osIsLight }),
+    });
+    return dataset.theme ?? "dark";
+  }
+
+  it.each([
+    ["nothing is kept: dark is the default, whatever the OS is", {}, "dark", "dark"],
+    ["the browser keeps nothing", null, "dark", "dark"],
+    ["light was chosen here", { bf_theme: "light" }, "light", "light"],
+    ["light was chosen here, and the server said dark", { bf_theme: "light", bf_theme_served: "dark" }, "light", "light"],
+    ["dark was chosen here, and the server said light", { bf_theme: "dark", bf_theme_served: "light" }, "dark", "dark"],
+    ["dark was chosen here, and the server said the system's", { bf_theme: "dark", bf_theme_served: "system" }, "dark", "dark"],
+    ["the server said light last time", { bf_theme_served: "light" }, "light", "light"],
+    ["the server said dark last time", { bf_theme_served: "dark" }, "dark", "dark"],
+    ["the server said the system's last time", { bf_theme_served: "system" }, "dark", "light"],
+    ["what is kept is no theme", { bf_theme: "sepia", bf_theme_served: "blue" }, "dark", "dark"],
+  ])("before the first paint, when %s", (_, kept, onADarkOs, onALightOs) => {
+    expect([before(kept, false), before(kept, true)]).toEqual([onADarkOs, onALightOs]);
   });
 });
 
