@@ -5,15 +5,24 @@
 // the list. The browser holds a place by itself only in a list that is scrolled, never in one at its top, and Safari
 // did not before its version 27.
 
-/** Where a thing is in what its list holds, wherever that is scrolled to; the list's own height, and its scroll. */
+/** Where a thing is in what its list holds, wherever that is scrolled to; the list's own height, its scroll, and where on
+ *  the screen it starts. */
 interface Place {
   top: number;
   height: number;
   room: number;
   scroll: number;
+  starts: number;
 }
 const seen = (p: Place) => p.top + p.height > p.scroll && p.top < p.scroll + p.room;
 const whole = (p: Place) => p.top >= p.scroll - 1 && p.top + p.height <= p.scroll + p.room + 1;
+
+/** How far down the list's upper edge went, its lower one still where it was: what is above the list took from its room, as a
+ *  phone's bar does when the person's role lands in it. A list that moved whole, as with the page, is not followed. */
+function pushed(from: Place, to: Place) {
+  const by = to.starts - from.starts;
+  return Math.abs(by + to.room - from.room) <= 1 ? by : 0;
+}
 
 /** The list `el` scrolls in, if any. */
 function listOf(el: HTMLElement): HTMLElement | null {
@@ -33,8 +42,9 @@ function handOn(list: HTMLElement) {
   let ours: boolean;
   const measure = (): Place => {
     const el = held.at(-1)!;
-    const top = el.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
-    return { top, height: el.offsetHeight, room: list.clientHeight, scroll: list.scrollTop };
+    const starts = list.getBoundingClientRect().top;
+    const top = el.getBoundingClientRect().top - starts + list.scrollTop;
+    return { top, height: el.offsetHeight, room: list.clientHeight, scroll: list.scrollTop, starts };
   };
   /** Settles who holds the list through the next change. While the thing is in view the browser's own hand is off: two
    *  would move it twice. Out of view the list is the browser's, or what a person has scrolled away to read would move
@@ -50,7 +60,8 @@ function handOn(list: HTMLElement) {
     const atEnd = now.scroll >= list.scrollHeight - list.clientHeight - 1;
     const before = { ...was, scroll: atEnd ? Math.max(was.scroll, now.scroll) : now.scroll };
     if (ours && seen(before)) {
-      if (Math.abs(now.top - before.top) > 0.5) list.scrollTop = before.scroll + now.top - before.top;
+      const by = now.top - before.top + pushed(before, now);
+      if (Math.abs(by) > 0.5) list.scrollTop = before.scroll + by;
       if (whole(before) && now.height <= now.room && !whole(measure())) held.at(-1)!.scrollIntoView({ block: "nearest" });
     }
     settle(measure());
