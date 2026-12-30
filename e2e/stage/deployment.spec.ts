@@ -1,11 +1,13 @@
 import { type Page } from "@playwright/test";
 import { seriousViolations } from "../a11y";
+import { openPath, routed } from "../routes";
 import { expect, test } from "../test";
 import { asViewer, signOut } from "../viewer";
 
 // BeeverForge/beeverforge-panel#365. What the server says of the deployment, in the bar and in the title. The stage's
 // core sets none of it, so its `whoami` is answered here with the fields put in; what it says of signing out with
-// nothing set is its own answer, on its second core, which has a sign-in page.
+// nothing set is its own answer, on its second core, which has a sign-in page. What a server that says nothing leaves
+// as it was is `deployment-unsaid.spec.ts`.
 const LINE = "tidepool-mobile";
 const NAME = "Acme staging";
 const LONG = "The Very Long Name Of A Deployment That Somebody Gave Without A Thought For The Bar";
@@ -23,8 +25,8 @@ async function saying(page: Page, said: Record<string, unknown>) {
 }
 
 /** Nothing scrolls the page sideways, and nothing in the bar reaches past the screen or is over its neighbour. */
-async function fits(page: Page) {
-  const found = await page.evaluate(() => {
+async function fits(page: Page, on = "") {
+  const found = () => page.evaluate(() => {
     const width = document.documentElement.clientWidth;
     const all = [...document.querySelector("header")!.querySelectorAll("a, button, [role=status], [data-testid]")]
       .filter((el) => getComputedStyle(el).position !== "absolute")
@@ -35,53 +37,61 @@ async function fits(page: Page) {
     );
     return { wide: document.documentElement.scrollWidth - width, out: all.filter(({ box }) => box.left < -0.5 || box.right > width + 0.5).map(({ name }) => name), over };
   });
-  expect(found).toEqual({ wide: 0, out: [], over: [] });
+  await expect.poll(found, { message: `what does not fit ${on}`, intervals: [50, 100] }).toEqual({ wide: 0, out: [], over: [] });
 }
 
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
 
-for (const width of [320, 390, 768, 1280, 1440]) {
-  test(`the deployment's name, the way back and what signing out ends are on every page's bar at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
+for (const [which, name] of [["short", NAME], ["long", LONG]] as const) {
+  test(`a deployment's ${which} name, the way back and what signing out ends are on every page's bar, from 320 to 1440px`, async ({ page }) => {
     const { brand } = (await (await page.request.get("/api/v1/vocabulary")).json()) as { brand: string };
-    for (const name of [NAME, LONG]) {
-      await saying(page, { id: "ana", display: "Ana Example", known: true, logout: "/auth/logout", deployment_name: name, return_to: PORTAL, logout_ends: "this_session" });
-      for (const [path, title, inBar] of [
-        ["/", `${name} · ${brand}`, true],
-        [`/p/${LINE}/board`, `Board · ${LINE} · ${name} · ${brand}`, width > 1180],
-      ] as const) {
-        await page.goto(path);
-        await expect(page).toHaveTitle(title);
+    await saying(page, { id: "ana", display: "Ana Example", known: true, logout: "/auth/logout", deployment_name: name, return_to: PORTAL, logout_ends: "this_session" });
+    // The core takes seconds over the list of lines, and gives every page the same one.
+    const lines = (await (await page.request.get("/api/v1/projects")).json()) as unknown;
+    await page.route((url) => url.pathname === "/api/v1/projects", (route) => route.fulfill({ json: lines }));
+    const seen = new Set<string>();
+    for (const path of routed()) {
+      await test.step(path, async () => {
+        await openPath(page, path, LINE);
         await expect(banner(page).getByRole("status")).toHaveAttribute("data-tone", "ok");
-        if (inBar) {
-          await expect(deployment(page)).toBeInViewport({ ratio: 1 });
-          expect((await deployment(page).boundingBox())!.width, "enough of the name to tell two apart").toBeGreaterThan(60);
-        } else await expect(deployment(page)).toBeHidden();
-        if (path !== "/" && width > 320) {
-          const line = banner(page).getByRole("button", { name: `${LINE} — choose another line` }).locator("span");
-          expect(await line.evaluate((el) => el.scrollWidth - el.clientWidth), "the line's own name is whole").toBeLessThanOrEqual(0);
-        }
-        await fits(page);
-        await expect(page.getByText("Sign out", { exact: true })).toHaveCount(0);
+        await expect(page).toHaveTitle(path === "/" ? `${name} · ${brand}` : new RegExp(`^.+ · ${name} · ${brand}$`));
+        // Several addresses lead to one page.
+        const at = new URL(page.url()).pathname;
+        if (seen.has(at)) return;
+        seen.add(at);
+        const line = banner(page).getByRole("button", { name: `${LINE} — choose another line` });
+        const onLine = at.startsWith("/p/");
+        if (onLine) await expect(banner(page).getByText(`Your role on ${LINE}`)).toBeAttached();
+        for (const width of [320, 390, 768, 1280, 1440]) {
+          await page.setViewportSize({ width, height: 800 });
+          const on = `on ${at} at ${width}px`;
+          if (!onLine || width > 1180) {
+            await expect(deployment(page), on).toBeInViewport({ ratio: 1 });
+            expect((await deployment(page).boundingBox())!.width, `enough of the name to tell two apart, ${on}`).toBeGreaterThan(60);
+          } else await expect(deployment(page), on).toBeHidden();
+          if (onLine && width > 320) expect(await line.locator("span").evaluate((el) => el.scrollWidth - el.clientWidth), `the line's own name is whole, ${on}`).toBeLessThanOrEqual(0);
+          await fits(page, on);
+          await expect(page.getByText("Sign out", { exact: true }), on).toHaveCount(0);
 
-        // Each is in the bar or under More, by name, and never in neither.
-        const more = banner(page).getByRole("button", { name: "More" });
-        const back = banner(page).getByRole("link", { name: "Back" });
-        const ends = banner(page).getByRole("link", { name: "Close this session" });
-        const [barHasBack, barHasEnds] = [await back.isVisible(), await ends.isVisible()];
-        expect(barHasBack, "the way back is in the bar where there is room").toBe(path === "/" ? width > 700 : width >= 1280);
-        if (await more.isVisible()) {
-          await more.click();
-          const menu = page.getByRole("dialog", { name: "More" });
-          await expect(menu.getByText(`On ${name}`)).toBeVisible();
-          await expect(menu.getByRole("link", { name: "Back" })).toHaveAttribute("href", PORTAL);
-          await expect(menu.getByRole("link", { name: "Close this session" })).toBeVisible();
-          await page.keyboard.press("Escape");
-          await expect(menu).toHaveCount(0);
-        } else expect([barHasBack, barHasEnds]).toEqual([true, true]);
-      }
-      await page.unrouteAll({ behavior: "wait" });
+          // Each is in the bar or under More, by name, and never in neither.
+          const more = banner(page).getByRole("button", { name: "More" });
+          const back = banner(page).getByRole("link", { name: "Back" });
+          const ends = banner(page).getByRole("link", { name: "Close this session" });
+          const [barHasBack, barHasEnds] = [await back.isVisible(), await ends.isVisible()];
+          expect(barHasBack, `the way back is in the bar where there is room, ${on}`).toBe(onLine ? width >= 1280 : width > 700);
+          if (await more.isVisible()) {
+            await more.click();
+            const menu = page.getByRole("dialog", { name: "More" });
+            await expect(menu.getByText(`On ${name}`), on).toBeVisible();
+            await expect(menu.getByRole("link", { name: "Back" }), on).toHaveAttribute("href", PORTAL);
+            await expect(menu.getByRole("link", { name: "Close this session" }), on).toBeVisible();
+            await page.keyboard.press("Escape");
+            await expect(menu).toHaveCount(0);
+          } else expect([barHasBack, barHasEnds], on).toEqual([true, true]);
+        }
+      });
     }
+    expect(seen.size, "the pages were met").toBeGreaterThan(8);
   });
 }
 

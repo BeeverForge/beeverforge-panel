@@ -103,8 +103,9 @@ which languages it has on a press alone, never because a page was opened.
 ## How a deployment presents itself
 
 `/api/v1/whoami` may also say how to present the deployment. Each field is left out where nobody set it, as by a
-core up to `v0.4.3`, and the panel is then what it was without it. **None of them says what a person may do**: that is
-`useMay`'s alone, and the core answers or refuses an address or an act as it always did.
+core up to `v0.4.3`, and the panel is then what it was without it, which `e2e/stage/deployment-unsaid.spec.ts` holds on
+every page. **None of them says what a person may do**: that is `useMay`'s alone, and the core answers or refuses an
+address or an act as it always did.
 
 - `deployment_name`, `return_to` and `logout_ends` are read in `src/api/deployment.ts`: the name is in the top bar and
   the browser's title, Back opens `return_to` in the same tab where it is an absolute http(s) address
