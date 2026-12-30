@@ -11,11 +11,16 @@ export function routed(): string[] {
   return [...new Set(all.map(([, parent, path]) => (parent === "line" ? `/p/$project${path === "/" ? "" : `/${path}`}` : path!)))];
 }
 
+/** These name no line. They are drawn at their own address until the lines are read, and then open the line visited last,
+ *  so what is asked of the page before that is asked of another one. */
+const NAMES_NO_LINE = ["/board", "/costs", "/product"];
+
 /** Opens the page at a path of the router, on `line`; whatever a path asks for by its number is number 1. A link to a
  *  card, a pull request or a preview opens the board with a drawer over it, under which the bar is out of reach: it is
  *  closed, and the board is left. */
 export async function openPath(page: Page, path: string, line: string) {
   await page.goto(path.replace("$project", line).replace(/\$\w+/, "1"), { waitUntil: "commit" });
+  if (NAMES_NO_LINE.includes(path)) await page.waitForURL((url) => url.pathname.startsWith("/p/"), { waitUntil: "commit" });
   if (!/\/(card|pr|preview)\/\$ref$/.test(path)) return;
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
