@@ -128,8 +128,9 @@ maximum (162.9 KiB on 29 December 2026).
 `e2e/stage/product-speed.spec.ts` holds the product room's speed budgets
 ([#225](https://github.com/BeeverForge/beeverforge-panel/issues/225)): a first visit usable in under 2
 seconds, a return in under 1, an action answered in under 100 ms, and a sent message on screen in the same
-task as the key press. `e2e/stopwatch.ts` says what each is timed from and to, and on what network; each
-figure is the middle of five runs, and is in the log of a green run too.
+task as the key press. `e2e/stopwatch.ts` says what each is timed from and to, and on what network. A budget
+holds the best of five runs, because a slow runner adds time to most of them and a slower panel to all. The log
+has the five and their middle, of a green run too: read there whether the panel is getting slower.
 
 **In Firefox and WebKit** the product room's walk runs only when somebody starts it, in `by-hand.yml`: from
 Actions, or by pushing a branch to `by-hand/<name>`. It holds no merge. WebKit is Safari's engine, not Safari.
