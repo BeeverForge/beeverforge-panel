@@ -255,18 +255,27 @@ test("accepting a requirement read from the code says no work is filed, and the 
 test.describe("a question open in Requirements on a phone, before the rest of the sheet has landed", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  /** Opens it, and says how far its sheet is scrolled. `land` lets the held read through. */
-  async function askedEarly(page: Page, height: number) {
+  /** Opens it, and says how far its sheet is scrolled. `land` lets the held read through, with `more` after what the
+   *  server says. `two` opens another first, on the row above. */
+  async function askedEarly(page: Page, height: number, { two = false, more = "" } = {}) {
     await page.setViewportSize({ width: 390, height });
     await asProductOwner(page);
     let go = () => {};
     const held = new Promise<void>((through) => (go = through));
     await page.route("**/api/act/product_status", async (route) => {
       await held;
-      await route.continue();
+      const response = await route.fetch();
+      const said = (await response.json()) as { message: string };
+      await route.fulfill({ response, json: { ...said, message: said.message + more } });
     });
     await page.goto(`/p/${PRODUCT}/product`);
     const sheet = await part(page, "Requirements");
+    const above = sheet.getByRole("listitem").filter({ hasText: "Nobody posts into a month finance has closed" });
+    const older = above.getByRole("group", { name: /^Accept requirement \d+\?$/ });
+    if (two) {
+      await above.getByRole("button", { name: "Accept", exact: true }).tap();
+      await expect(older).toBeInViewport({ ratio: 1 });
+    }
     const row = sheet.getByRole("listitem").filter({ hasText: "read from the code" });
     await row.getByRole("button", { name: "Accept", exact: true }).tap();
     const question = row.getByRole("group", { name: /^Accept requirement \d+\?$/ });
@@ -283,8 +292,9 @@ test.describe("a question open in Requirements on a phone, before the rest of th
     return {
       sheet,
       question,
+      older,
       scroll,
-      top: async () => (await question.boundingBox())!.y,
+      top: async (of = question) => (await of.boundingBox())!.y,
       land: async () => {
         go();
         await expect(landed).toHaveCount(1);
@@ -328,6 +338,67 @@ test.describe("a question open in Requirements on a phone, before the rest of th
     await land();
     expect(Math.abs((await read()) - was), "it moved under the eyes").toBeLessThanOrEqual(1);
   });
+
+  test("stays where it was at the very edge, and is not moved clear of it", async ({ page }) => {
+    const { sheet, question, scroll, top, land } = await askedEarly(page, 700);
+    const edge = (await sheet.boundingBox())!;
+    const box = (await question.boundingBox())!;
+    await scroll((await scroll()) + box.y + box.height + 3 - edge.y - edge.height);
+    await expect(question).toBeInViewport({ ratio: 1 });
+    const was = await top();
+    expect(Math.round(edge.y + edge.height - was - box.height), "it is not at the edge").toBe(3);
+    await land();
+    expect(Math.abs((await top()) - was), "it moved under the finger").toBeLessThanOrEqual(1);
+  });
+
+  // As it can on a phone, whose own bar comes and goes while the page is scrolled.
+  test("stays whole when the sheet gets shorter in the frame it is scrolled in", async ({ page }) => {
+    const { sheet, question, scroll, top } = await askedEarly(page, 844);
+    const was = await top();
+    const edge = await sheet.evaluate((el) => {
+      const list = [...el.querySelectorAll("*")].find((e) => getComputedStyle(e).overflowY === "auto")!;
+      list.scrollTop += 1;
+      el.style.height = el.style.maxHeight = "430px";
+      return el.getBoundingClientRect().bottom;
+    });
+    expect(edge, "it is still in view where it was").toBeLessThan(was);
+    await expect(question).toBeInViewport({ ratio: 1 });
+    expect(await scroll()).toBeGreaterThan(1);
+  });
+
+  // Of two, the one opened last is the one held: the other is above it, and stays whole by itself in the first of these.
+  for (const [how, height] of [["a little", 740], ["past the whole of it", 560]] as const) {
+    test(`stays whole when the sheet gets shorter ${how}, with another opened before it`, async ({ page }) => {
+      const { question, top } = await askedEarly(page, 844, { two: true });
+      expect((await top()) > height, "how much of it goes out of view").toBe(how !== "a little");
+      await page.setViewportSize({ width: 390, height });
+      await expect(question).toBeInViewport({ ratio: 1 });
+    });
+  }
+
+  test("stays where it was when what lands is taller than it is, with another opened before it", async ({ page }) => {
+    const { question, scroll, top, land } = await askedEarly(page, 844, { two: true, more: "\n\nAnd a line more.".repeat(14) });
+    const [was, from] = [await top(), await scroll()];
+    await land();
+    await expect(question).toBeInViewport({ ratio: 1 });
+    expect(Math.abs((await top()) - was), "it moved under the finger").toBeLessThanOrEqual(1);
+    expect((await scroll()) - from, "what landed was not taller").toBeGreaterThan((await question.boundingBox())!.height);
+  });
+
+  for (const closes of ["last", "first"] as const) {
+    test(`of two, the one left keeps its place as the one opened ${closes} is closed, and after it`, async ({ page }) => {
+      const { question, older, top, land } = await askedEarly(page, 700, { two: true });
+      const [gone, left] = closes === "last" ? [question, older] : [older, question];
+      await expect(left).toBeInViewport({ ratio: 1 });
+      const was = await top(left);
+      await gone.getByRole("button", { name: "Cancel" }).tap();
+      await expect(gone).toHaveCount(0);
+      expect(Math.abs((await top(left)) - was), "it moved as the other closed").toBeLessThanOrEqual(1);
+      await land();
+      await expect(left).toBeInViewport({ ratio: 1 });
+      expect(Math.abs((await top(left)) - was), "it moved under the finger").toBeLessThanOrEqual(1);
+    });
+  }
 });
 
 // Core: tests/test_events_and_the_agenda.py
