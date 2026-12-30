@@ -5,6 +5,7 @@
 import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { Refused } from "../../app/Refused";
 import { Button } from "../../ui/Button";
+import { holdInView } from "../../ui/holdInView";
 import { focusLost } from "../../ui/returnFocus";
 import s from "./product.module.css";
 
@@ -53,6 +54,8 @@ export function AskInPlace({
     // yes under the edge (#318).
     if (opens) form.current?.scrollIntoView?.({ block: "nearest" });
   }, [busy]);
+  // And it stays there while the rest of its sheet lands around it: a read drawn above it pushed it out again.
+  useLayoutEffect(() => (form.current ? holdInView(form.current) : undefined), []);
   const onKeyDown = (e: KeyboardEvent) => {
     // The key that asked, still held down, does not answer as well.
     if (e.key === "Enter" && e.repeat) e.preventDefault();

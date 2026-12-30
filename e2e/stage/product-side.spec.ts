@@ -249,6 +249,87 @@ test("accepting a requirement read from the code says no work is filed, and the 
   await expect(row.getByRole("button", { name: "Drop", exact: true })).toBeFocused();
 });
 
+// The sentence about the product is a read of its own, drawn above the list. Landed once a question was open, it
+// pushed the question's yes under the edge of the phone. THE TEST HOLDS THAT READ until the question is open, so what
+// comes first is never up to the machine.
+test.describe("a question open in Requirements on a phone, before the rest of the sheet has landed", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  /** Opens it, and says how far its sheet is scrolled. `land` lets the held read through. */
+  async function askedEarly(page: Page, height: number) {
+    await page.setViewportSize({ width: 390, height });
+    await asProductOwner(page);
+    let go = () => {};
+    const held = new Promise<void>((through) => (go = through));
+    await page.route("**/api/act/product_status", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(`/p/${PRODUCT}/product`);
+    const sheet = await part(page, "Requirements");
+    const row = sheet.getByRole("listitem").filter({ hasText: "read from the code" });
+    await row.getByRole("button", { name: "Accept", exact: true }).tap();
+    const question = row.getByRole("group", { name: /^Accept requirement \d+\?$/ });
+    await expect(question).toBeInViewport({ ratio: 1 });
+    const landed = sheet.getByText(/requirements written down/);
+    await expect(landed, "the sentence was there before the question").toHaveCount(0);
+    const scroll = (to?: number) =>
+      question.evaluate((el, to) => {
+        let list = el.parentElement!;
+        while (getComputedStyle(list).overflowY !== "auto") list = list.parentElement!;
+        if (to !== undefined) list.scrollTop = to;
+        return list.scrollTop;
+      }, to);
+    return {
+      sheet,
+      question,
+      scroll,
+      top: async () => (await question.boundingBox())!.y,
+      land: async () => {
+        go();
+        await expect(landed).toHaveCount(1);
+      },
+    };
+  }
+
+  // The browser holds the place by itself in a list that is scrolled, and never in one at its top.
+  for (const [where, height] of [["at its top", 844], ["scrolled", 700]] as const) {
+    test(`stays where it was as the rest lands in a sheet ${where}`, async ({ page }) => {
+      const { question, scroll, top, land } = await askedEarly(page, height);
+      expect((await scroll()) > 0).toBe(where === "scrolled");
+      const was = await top();
+      await land();
+      await expect(question).toBeInViewport({ ratio: 1 });
+      expect(Math.abs((await top()) - was), "it moved under the finger").toBeLessThanOrEqual(1);
+    });
+  }
+
+  test("stays whole when the sheet gets shorter", async ({ page }) => {
+    const { question } = await askedEarly(page, 844);
+    await page.setViewportSize({ width: 390, height: 740 });
+    await expect(question).toBeInViewport({ ratio: 1 });
+  });
+
+  test("does not bring back a person who has scrolled away from it", async ({ page }) => {
+    const { question, scroll, land } = await askedEarly(page, 580);
+    await scroll(0);
+    await expect(question).not.toBeInViewport();
+    await land();
+    expect(await scroll()).toBe(0);
+    await expect(question).not.toBeInViewport();
+  });
+
+  test("does not move what a person who has scrolled away from it is reading", async ({ page }) => {
+    const { sheet, question, scroll, land } = await askedEarly(page, 580);
+    await scroll(40);
+    await expect(question).not.toBeInViewport();
+    const read = async () => (await sheet.getByRole("listitem").first().boundingBox())!.y;
+    const was = await read();
+    await land();
+    expect(Math.abs((await read()) - was), "it moved under the eyes").toBeLessThanOrEqual(1);
+  });
+});
+
 // Core: tests/test_events_and_the_agenda.py
 test("the Cards view is read again when it is opened again, and never on a clock", async ({ page }) => {
   await page.clock.install();
