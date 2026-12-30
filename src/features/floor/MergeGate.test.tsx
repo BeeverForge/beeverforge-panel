@@ -17,6 +17,8 @@ import { FloorPage } from "./FloorPage";
 const server = vi.hoisted(() => ({
   /** What `/api/v1/preview/{project}/{issue}` answers, by card; a missing one is a read that failed. */
   preview: {} as Record<string, unknown>,
+  /** What the job says beside its merge, on both cards. */
+  note: undefined as string | undefined,
   /** The run's own log, as the card on the cabinet reads it. */
   events: [] as unknown[],
 }));
@@ -64,8 +66,8 @@ vi.mock("../../api/http", async (original) => {
       if (path === "/api/v1/inbox")
         return [
           // The older ask is the red plate; the other waits as a strip.
-          { project: "acme", issue: "7", title: "Add a login", kind: "merge", parked_at: "2026-12-03T09:00:00Z", review: REJECTED, accepted: { said: "Ana tried it and accepted it — on an older head than the pull request's", current: false }, options: [{ key: "merge", label: "Merge" }] },
-          { project: "borea", issue: "9", title: "Print the guide", kind: "merge", parked_at: "2026-12-03T09:30:00Z", review: APPROVED, accepted: { said: "Bia tried it and accepted it", current: true }, options: [{ key: "merge", label: "Merge" }] },
+          { project: "acme", issue: "7", title: "Add a login", kind: "merge", note: server.note, parked_at: "2026-12-03T09:00:00Z", review: REJECTED, accepted: { said: "Ana tried it and accepted it — on an older head than the pull request's", current: false }, options: [{ key: "merge", label: "Merge" }] },
+          { project: "borea", issue: "9", title: "Print the guide", kind: "merge", note: server.note, parked_at: "2026-12-03T09:30:00Z", review: APPROVED, accepted: { said: "Bia tried it and accepted it", current: true }, options: [{ key: "merge", label: "Merge" }] },
         ];
       if (path.startsWith("/api/v1/preview/")) {
         const card = path.split("/").pop()!;
@@ -101,6 +103,7 @@ const column = () => screen.findByRole("complementary", { name: /Needs you/ });
 
 beforeEach(() => {
   server.events = [];
+  server.note = undefined;
   server.preview = {
     "7": { live: true, state: "live", stale: ["the pull request moved to a newer head after it was built"] },
     "9": { live: true, state: "live", stale: [] },
@@ -163,6 +166,22 @@ describe("a strip at a merge gate", () => {
     const s = await strip();
     const points = within(within(s).getByRole("list", { name: "What the review found" })).getAllByRole("listitem");
     expect(points.map((li) => li.textContent)).toEqual(["the diff adds gate-suppressions [noqa] — confirm they are legitimate"]);
+  });
+});
+
+// BeeverForge/beeverforge-panel#469. A check with no step and no log, which GitHub never started: the core quotes the
+// check run's annotation in the sentence about it (`checks.advisory_note`), and the panel says that sentence whole.
+describe("a check that never started, at a merge gate", () => {
+  const LOCKED = "The job was not started because your account is locked due to a billing issue.";
+
+  it("is said in the forge's words and is not called failing, on the plate, on a strip and in Needs you", async () => {
+    server.note = `'gates' did not start ("${LOCKED}") and cannot stop this merge — advisory, so nothing is repaired for it`;
+    open();
+    for (const place of [await plate(), await strip(), await column()]) {
+      await waitFor(() => expect(place.textContent).toContain(`'gates' did not start ("${LOCKED}")`));
+      expect(place.textContent).toContain("cannot stop this merge");
+      expect(place.textContent).not.toMatch(/failing/i);
+    }
   });
 });
 

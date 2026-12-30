@@ -169,6 +169,7 @@ jobs:
           - part: 3
             specs: >-
               e2e/stage/board-columns.spec.ts
+              e2e/stage/cut-reason.spec.ts
               e2e/stage/floor-line.spec.ts
               e2e/stage/floorbar.spec.ts
               e2e/stage/line-board-columns.spec.ts

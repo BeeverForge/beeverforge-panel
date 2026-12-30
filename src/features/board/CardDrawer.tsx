@@ -23,6 +23,7 @@ import { queueOf } from "./columns";
 import { CardForm } from "./CardForm";
 import { Answers, kindOf, questionOf } from "../answer/Answers";
 import { Evidence } from "../answer/Evidence";
+import { OpensRuns } from "../line/OpensRuns";
 import { DecisionFacts } from "../answer/DecisionFacts";
 import { GateFacts } from "../answer/GateFacts";
 import { ParkedStop } from "./ParkedStop";
@@ -339,7 +340,7 @@ export function CardDrawer({ project, cardRef, listed, preview, onClose }: { pro
   return (
     <>
       {form}
-      {drawer}
+      <OpensRuns>{drawer}</OpensRuns>
     </>
   );
 }

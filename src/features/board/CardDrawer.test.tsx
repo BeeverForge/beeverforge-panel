@@ -40,6 +40,8 @@ const server = vi.hoisted(() => ({
   /** What the server refuses an answer at a merge gate with. */
   refuseGate: null as Error | null,
   preview: {} as Record<string, unknown>,
+  /** What the details of card 7's run say. */
+  detail: {} as Record<string, unknown>,
 }));
 
 import { usePending } from "../answer/pending";
@@ -59,6 +61,7 @@ vi.mock("../../api/http", async (original) => ({
       return server.inbox;
     }
     if (url.pathname === "/api/v1/temporal/jobs") return server.engine ? server.engine() : { connected: true, jobs: server.jobs };
+    if (url.pathname === "/api/v1/jobs/acme/7/detail") return { project: "acme", issue: "7", title: "Card 7", state: "on_hold", ...server.detail };
     if (url.pathname.startsWith("/api/v1/preview/")) return { unit: "x", live: false, can_start: false, ...server.preview };
     return [];
   },
@@ -323,6 +326,24 @@ describe("a card's waiting job is answered from its drawer", () => {
     await openCard("7");
     expect(await screen.findByRole("button", { name: /Retry from the top/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Skip/ })).toBeTruthy();
+  });
+
+  // #465: the note of a job that failed is cut by the server, and the run's details have the whole of it.
+  it("opens the whole of a reason the server cut over the card, which stays open under it and has the focus back", async () => {
+    const note = "job errored after retries: RuntimeError: could not start the box: Unable to find image…";
+    const failure = "RuntimeError: could not start the box: Unable to find image 'acme-python:latest' locally\npull access denied";
+    server.inbox = [{ project: "acme", issue: "7", title: "Card", kind: "impediment", note, options: [] }];
+    server.detail = { why: note, failure, failure_cut: false };
+    await openCard("7");
+    const rest = await screen.findByRole("button", { name: /^Read the rest in the run's details/ });
+    rest.focus();
+    fireEvent.click(rest);
+    const details = await screen.findByRole("dialog", { name: "acme #7 — Card 7" });
+    expect(await within(details).findByText((_, el) => el?.tagName === "PRE" && el.textContent === failure)).toBeTruthy();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /^acme #7/ })).toBeNull());
+    expect(screen.getByRole("dialog", { name: "#7 — Card 7" })).toBeTruthy();
+    expect(document.activeElement).toBe(rest);
   });
 
   // #407: the inbox item does not say what a stop hears; the job's own row does, so the drawer reads it.

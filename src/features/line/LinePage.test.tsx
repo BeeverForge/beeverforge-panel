@@ -34,6 +34,8 @@ const server = vi.hoisted(() => ({
   journal: [] as unknown[],
   events: [] as unknown[],
   preview: {} as Record<string, unknown>,
+  /** What the details of run 7 say. */
+  detail: {} as Record<string, unknown>,
   /** How the line runs (`/api/factory/<project>`). */
   cockpit: {} as Record<string, unknown> | "pending" | "fails",
 }));
@@ -62,6 +64,7 @@ vi.mock("../../api/http", async (original) => {
       }
       if (path === "/api/v1/inbox") return server.inbox;
       if (path === "/api/v1/jobs") return server.journal;
+      if (path === "/api/v1/jobs/acme/7/detail") return server.detail;
       if (path.startsWith("/api/v1/preview/")) {
         const card = path.split("/").pop()!;
         if (!(card in server.preview)) throw new Error("the preview could not be read");
@@ -413,6 +416,34 @@ describe("a merge gate on a line's page", () => {
 // BeeverForge/beeverforge-panel#77. A decision on a line's page shows what the floor shows: the
 // context, what each answer does, and the tech lead's take once it arrives. The take reaches the
 // job's row on the engine's next read, before the inbox is read again.
+// #465. The line's page has a control that opens the run's details, beside the title of the card: the reason names
+// it, and no second one is drawn.
+describe("a reason the server cut, on a line's page", () => {
+  const note = "job errored after retries: RuntimeError: could not start the box: Unable to find image…";
+  const failure = "RuntimeError: could not start the box: Unable to find image 'acme-python:latest' locally\npull access denied";
+  const held = (said: string): EngineJob => ({ ...running, state: "on_hold", need: "impediment", action: { kind: "impediment", note: said } });
+
+  it("is read whole through Run details, which opens on it", async () => {
+    server.jobs = [held(note)];
+    server.detail = { project: "acme", issue: "7", title: "Add a login", state: "on_hold", why: note, failure, failure_cut: false };
+    open();
+    const said = await screen.findByText(/^The server cut this reason where/);
+    expect(said.textContent).toBe("The server cut this reason where it says “…”. Read the rest in Run details.");
+    expect(within(said).queryByRole("button")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Run details" }));
+    const details = within(await screen.findByRole("dialog"));
+    expect(await details.findByText((_, el) => el?.tagName === "PRE" && el.textContent === failure)).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(details.getByRole("heading", { name: "Why it failed" })));
+  });
+
+  it("is not spoken of where the reason ends by itself", async () => {
+    server.jobs = [held("The spec is unclear.")];
+    open();
+    expect(await screen.findByText(/The spec is unclear\./)).toBeTruthy();
+    expect(screen.queryByText(/The server cut this reason/)).toBeNull();
+  });
+});
+
 describe("a decision on a line's page", () => {
   const decision = {
     stage: "implementing",
