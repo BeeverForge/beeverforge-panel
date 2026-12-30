@@ -83,6 +83,14 @@ never by its version, does there what it did before, and says it in one place fo
 `src/features/floor/lineOffer.ts`, the room of a credential for the product area alone in `src/api/roomMay.ts`,
 and the row a question of the tech lead's runs in `src/features/line/techLeadMay.ts`.
 
+## A person's voice
+
+A message can be dictated, and no audio leaves the person's computer: a browser's recogniser sends it to the
+browser's maker unless it is told not to. `src/ui/speech.ts` is the one file that names a recogniser, and starts
+none that cannot be told (`processLocally`) or that did not take it; there is no other way to fall back to.
+`scripts/speech-guard.test.ts` fails for a second way to a recogniser or to a microphone. The browser is asked
+which languages it has on a press alone, never because a page was opened.
+
 ## Names the core refuses
 
 The core's guards read `panel.html` while it had that page, and refused names in it: a vendor in a

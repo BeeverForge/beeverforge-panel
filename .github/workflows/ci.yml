@@ -193,6 +193,7 @@ jobs:
               e2e/stage/stuck.spec.ts
           - part: 5
             specs: >-
+              e2e/stage/dictation.spec.ts
               e2e/stage/done-window.spec.ts
               e2e/stage/floor.spec.ts
               e2e/stage/line.spec.ts

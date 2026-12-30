@@ -37,6 +37,10 @@ label says how soon ([CONTRIBUTING.md](../CONTRIBUTING.md#issues-and-their-prior
   ([#22](https://github.com/BeeverForge/beeverforge-panel/issues/22)).
 - **On the stage, what the agent says is scripted**, the product role's replies and the tech lead's
   included: a few fixed sentences. A real deployment's come from a model.
+- **Dictation is proved with a stand-in for the browser's recogniser**
+  ([#226](https://github.com/BeeverForge/beeverforge-panel/issues/226)): the browser the tests run in has none. A
+  real voice, and a language the browser has to download, were not tried yet. By MDN's data of December 2026 it
+  works in Chrome from 139 and Firefox from 160, on a computer; elsewhere the control is off and says why.
 
 ## Beside the core's page
 

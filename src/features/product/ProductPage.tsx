@@ -26,9 +26,11 @@ import { ago, useNow } from "../../live/clock";
 import { JobsStale } from "../../live/JobsStale";
 import { holdsLine, useJobsRead } from "../../live/jobsRead";
 import { Button, Dot, Note, Skeleton } from "../../ui/Button";
+import { Dictate, DictationSaid } from "../../ui/Dictate";
 import { Icon } from "../../ui/Icon";
 import { Markdown } from "../../ui/Markdown";
 import { toast } from "../../ui/toast";
+import { useDictation } from "../../ui/useDictation";
 import { bytes, filesKey, named, useAttachments } from "./attachments";
 import type { Filed } from "../requirements/requirements";
 import { AskInPlace } from "./AskInPlace";
@@ -888,6 +890,7 @@ export function Conversation({
   const attachments = useAttachments(project, room, session, { open: maySay && (room || theirs), shut: noFiles || (none ? ONLY_THE_ROOM : "") });
   const [dropping, setDropping] = useState(false);
   const [hint, setHint] = useState("");
+  const dictation = useDictation(composer, { offered: maySay });
   const thread = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const now = useNow();
@@ -1065,6 +1068,7 @@ export function Conversation({
     if (!text && !carried.length) return;
     const said = room ? forRoom(text) : text;
     // Never refused for the connection: without one it waits in the thread, and goes when it is back.
+    dictation.end();
     chat.say(said, carried, pageContext(addressNow(), project));
     if (box) {
       box.value = "";
@@ -1337,9 +1341,13 @@ export function Conversation({
                   e.target.value = "";
                 }}
               />
-              <span className={s.hint} role="status">
-                {hint && attachments.files.some((f) => f.status === "sending") ? hint : "Enter sends · Shift+Enter for a new line · drop files here"}
-              </span>
+              <Dictate dictation={dictation} />
+              <DictationSaid
+                dictation={dictation}
+                over={attachments.files.some((f) => f.status === "sending") ? hint : ""}
+                rest="Enter sends · Shift+Enter for a new line · drop files here"
+                className={s.hint}
+              />
             </>
           )}
           {mayNot && (

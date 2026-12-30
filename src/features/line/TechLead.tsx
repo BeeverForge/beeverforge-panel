@@ -12,11 +12,13 @@ import { sayNotDone } from "../../app/notDone";
 import { Refused } from "../../app/Refused";
 import { ago, duration, useNow } from "../../live/clock";
 import { Button, Note, Skeleton } from "../../ui/Button";
+import { Dictate, DictationSaid } from "../../ui/Dictate";
 import { Icon } from "../../ui/Icon";
 import { Markdown } from "../../ui/Markdown";
 import { AskAgain } from "../board/AskAgain";
 import { Waiting } from "./Waiting";
 import { toast } from "../../ui/toast";
+import { useDictation } from "../../ui/useDictation";
 import { Proposal } from "./Proposal";
 import { useMayAnswer } from "./techLeadMay";
 import { mineOf, threadOf, unsettled, type Asked } from "./thread";
@@ -42,6 +44,7 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
   const asks = mayAsk.state === "allowed";
   const mayAnswer = useMayAnswer(project, msgs.data?.pending ?? []);
   const [q, setQ] = useState("");
+  const question = useRef<HTMLInputElement>(null);
   const refresh = () => void client.invalidateQueries({ queryKey: keys.messages(project) });
   // What this page asked, and what it was answered, until the server's conversation holds them: an
   // answer takes minutes, and the read after it can fail (#262).
@@ -101,6 +104,7 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
   const refused = msgs.isError && refusedRead(msgs.error);
   // The server's sentence, set in one of ours: its own full stop would be a second one.
   const unread = msgs.isError ? (msgs.error as Error).message.replace(/[.\s]+$/, "") : "";
+  const dictation = useDictation(question, { offered: asks && !refused });
   const sug = data?.suggestion;
   const mayApprove = useMay(project, sug?.action ?? "", { card: sug?.issue ?? "" }).state === "allowed";
   // The suggestion is the row it was proposed in; one whose row is no longer in the conversation
@@ -220,7 +224,9 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
         className={s.askBox}
         onSubmit={(e) => {
           e.preventDefault();
-          if (q.trim() && !refused && asks) ask.mutate({ id: ++seq.current, question: q.trim(), at: Date.now(), before: data });
+          if (!q.trim() || refused || !asks) return;
+          dictation.end();
+          ask.mutate({ id: ++seq.current, question: q.trim(), at: Date.now(), before: data });
         }}
       >
         <label htmlFor="tl-ask" className="sr-only">
@@ -230,6 +236,7 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
             says why: the thread above is theirs to read, and nothing else would say that asking is not. */}
         <input
           id="tl-ask"
+          ref={question}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Ask about this line…"
@@ -240,10 +247,12 @@ export function TechLead({ project, inDrawer = false }: { project: string; inDra
           aria-busy={mayAsk.state === "unknown" || undefined}
           aria-describedby={mayAsk.state === "refused" ? "tl-ask-refused" : undefined}
         />
+        {asks && !refused && <Dictate dictation={dictation} />}
         <button type="submit" aria-label="Ask" disabled={refused || !asks || !q.trim() || ask.isPending}>
           {ask.isPending ? <span className={s.dotSpin} /> : <Icon name="send" size={14} />}
         </button>
       </form>
+      <DictationSaid dictation={dictation} />
       <Refused error={ask.error} />
       {mayAsk.state === "refused" && (
         <p id="tl-ask-refused" className={s.askRefused}>
