@@ -39,10 +39,10 @@ describe("CI", () => {
     expect(build, "a step builds the image").toBeGreaterThanOrEqual(0);
     expect(scan, "a step scans it").toBeGreaterThan(build);
     expect(steps[scan]!["continue-on-error"]).toBeUndefined();
-    // The image's tests and the scan each say what they found, whichever fails.
-    const id = steps[build]!.id;
-    expect(id).toBeDefined();
-    for (const step of steps.slice(build + 1)) expect(step.if, step.run).toBe(`\${{ !cancelled() && steps.${id}.outcome == 'success' }}`);
+    // It runs whatever the image's tests found, and only on an image that was built.
+    expect(steps.findIndex((step) => step.run === "npm run test:image")).toBeGreaterThan(build);
+    expect(steps[build]!.id).toBeDefined();
+    expect(steps[scan]!.if).toBe(`\${{ !cancelled() && steps.${steps[build]!.id!}.outcome == 'success' }}`);
   });
 });
 

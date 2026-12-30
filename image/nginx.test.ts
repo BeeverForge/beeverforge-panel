@@ -15,6 +15,12 @@ const inImage = (...command: string[]) => docker("run", "--rm", "--entrypoint", 
 /** The first 1.30 that has the fixes of CVE-2026-113425, CVE-2026-118899, CVE-2026-121810,
  *  CVE-2026-123007, CVE-2026-123633 and CVE-2026-123634. */
 const FIXED = "1.30.7";
+/** apk's record of the nginx package it installed: one `X:value` per line. */
+const record = () => {
+  const found = inImage("cat", "/lib/apk/db/installed").split("\n\n").find((entry) => entry.split("\n").includes("P:nginx"));
+  expect(found, "apk has no record of nginx").toBeDefined();
+  return found!.split("\n");
+};
 
 const numbers = (version: string) => version.split(".").map(Number);
 const atLeast = (version: string, floor: string) => {
@@ -29,9 +35,14 @@ describe("the image's nginx", () => {
   // that let Alpine's repository answer for nginx could install it silently, on a later revision.
   it("is nginx.org's build, the one the base's configuration was written for", () => {
     expect(says("nginx -V")).toContain(" --prefix=/etc/nginx ");
-    const record = docker("exec", panel, "cat", "/lib/apk/db/installed").split("\n\n").find((entry) => entry.split("\n").includes("P:nginx"));
-    expect(record, "apk has no record of nginx").toBeDefined();
-    expect(record!.split("\n")).toContain("m:NGINX Packaging <nginx-packaging@f5.com>");
+    expect(record()).toContain("m:NGINX Packaging <nginx-packaging@f5.com>");
+  });
+
+  // As the base's world held its nginx: an `apk upgrade` in an image built from this one keeps it.
+  it("is held at its own version in apk's world", () => {
+    const version = record().find((line) => line.startsWith("V:"))!.slice(2);
+    expect(version).toMatch(/^\d+\.\d+\.\d+-r\d+$/);
+    expect(inImage("cat", "/etc/apk/world").split("\n").filter((line) => /^nginx\b/.test(line))).toEqual([`nginx=${version}`]);
   });
 
   it(`is of the base's line, and has the fixes of ${FIXED}`, () => {

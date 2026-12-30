@@ -102,8 +102,8 @@ jobs:
         run: node scripts/new-runtime-dependencies.mjs
 
   # The image a deployment runs (docker/Dockerfile): its routing and headers asked of a container of
-  # it, with a stand-in for the core. The browser suite meets the image in `stage`. Linux only: the
-  # image is a Linux image.
+  # it, with a stand-in for the core, and its packages scanned. The browser suite meets the image in
+  # `stage`. Linux only: the image is a Linux image.
   image:
     name: image
     runs-on: ubuntu-latest
@@ -119,9 +119,19 @@ jobs:
       - name: Install panel dependencies
         run: npm run setup
       - name: Build the panel's image
+        id: build
         run: docker build -f docker/Dockerfile -t "$PANEL_IMAGE" .
       - name: The image serves the pages and passes everything else to the core
         run: npm run test:image
+      # THE RELEASE'S SCAN, ON EVERY BUILD (PANEL-22). The release refuses an image with a HIGH or
+      # CRITICAL vulnerability that has a fix; scanning here too means `main` never holds an image it
+      # would refuse, and the nightly release, which starts only from a commit whose CI passed, stops
+      # where everybody sees it. The price: an advisory published today turns a pull request that
+      # touched nothing of the image red, until the image's packages have the fix (docs/IMAGE.md). It
+      # runs whatever the image's tests found, so one run names both.
+      - name: No HIGH or CRITICAL vulnerability that has a fix
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: bash scripts/image-scan.bash "$PANEL_IMAGE"
 
   # The stage (#22): the panel, as its image serves it, in front of a real core, a real engine and a
   # worker whose agent is a scripted harness that calls no model (scripts/stage.bash,

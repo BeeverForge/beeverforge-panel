@@ -29,10 +29,40 @@ LABEL org.opencontainers.image.title="BeeverForge panel" \
       org.opencontainers.image.source="https://github.com/BeeverForge/beeverforge-panel" \
       org.opencontainers.image.licenses="Apache-2.0"
 
-# The base image's own site goes: were the panel's configuration not written, nothing answers in
-# its place.
 USER root
-RUN rm /etc/nginx/conf.d/default.conf
+
+# THE BASE'S PACKAGES, BROUGHT UP TO DATE (PANEL-22). The base's tag was last built on 19 October 2026:
+# it holds nginx 1.30.6, below the fixes of 1.30.7, and Alpine packages that have had fixes since. So
+# every build takes the newest of both, and the scan (scripts/image-scan.bash) refuses an image that
+# still has a HIGH or CRITICAL vulnerability with a fix.
+#
+# Alpine's packages from Alpine's repositories, nginx left out: those carry an nginx of their own,
+# built with another prefix (/var/lib/nginx), and a later revision of it would replace nginx.org's.
+# Then nginx from nginx.org's repository for this Alpine release ALONE (no other repository is read),
+# within the base's line (1.30 for 1.30.6), signed with the key the base keeps in /etc/apk/keys. The
+# build stops unless the nginx it ends with is nginx.org's. apk's world then names that version
+# exactly, as the base's named its own, so an `apk upgrade` in an image built from this one cannot
+# exchange it for Alpine's either.
+#
+# apk keeps a file the base changed (nginx.conf: no `user`, the pid and temporary files in /tmp) and
+# writes the package's own beside it as `.apk-new`, which goes. It replaces the files the base did not
+# change, as root: they are given back to nginx's user and group root, group-writable, as the base
+# gives them. The base image's own site goes too: were the panel's configuration not written, nothing
+# answers in its place.
+RUN set -eu; \
+    apk upgrade --no-cache --ignore nginx; \
+    apk add --no-cache --upgrade --repositories-file /dev/null \
+        --repository "https://nginx.org/packages/alpine/v$(cut -d. -f1,2 /etc/alpine-release)/main" \
+        "nginx~${NGINX_VERSION%.*}"; \
+    if ! nginx -V 2>&1 | grep -q -e ' --prefix=/etc/nginx '; then \
+        nginx -V; echo "the nginx installed is not nginx.org's build: see docker/Dockerfile" >&2; exit 1; \
+    fi; \
+    nginx="$(awk '/^P:nginx$/ { found = 1 } found && /^V:/ { print substr($0, 3); exit }' /lib/apk/db/installed)"; \
+    apk add --no-cache --repositories-file /dev/null "nginx=$nginx"; \
+    find /etc -name '*.apk-new' -print -delete; \
+    chown -R 101:0 /etc/nginx; \
+    chmod -R g+w /etc/nginx; \
+    rm /etc/nginx/conf.d/default.conf
 USER 101
 
 COPY LICENSE NOTICE /usr/share/doc/beeverforge-panel/

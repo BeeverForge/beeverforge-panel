@@ -47,15 +47,23 @@ jobs:
       attestations: write
     outputs:
       digest: ${{ steps.build.outputs.digest }}
+    # WHAT IS PUBLISHED IS WHAT WAS SCANNED (PANEL-22). The build goes first to a registry on this
+    # runner, which publishes nothing. Each architecture of it is scanned there, by the index's
+    # digest, and only then does the job sign in to ghcr.io and copy that index, unchanged, under the
+    # release's tags. Building again to publish could take other packages than the ones scanned:
+    # docker/Dockerfile brings the base's packages up to date at every build.
+    env:
+      BUILT: localhost:5000/beeverforge-panel
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
+      # Docker's registry, named by digest, on the runner's loopback alone.
+      - name: Start the registry the build is scanned in
+        run: docker run -d --name scanned -p 127.0.0.1:5000:5000 registry:3.1.5@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586
+      # The builder runs in a container of its own: on the runner's network, it reaches that registry.
       - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          driver-opts: network=host
 
       # The tags the core's images carry: the release's own, and for a final release `X.Y` and `X`.
       # A candidate moves neither, and there is no `latest`, which `flavor` has to switch off as
@@ -76,12 +84,52 @@ jobs:
           context: .
           file: docker/Dockerfile
           platforms: linux/amd64,linux/arm64
+          # To the runner's own registry: nothing is published yet.
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          tags: ${{ env.BUILT }}:${{ github.ref_name }}
           labels: ${{ steps.meta.outputs.labels }}
           # What is in this image, answerable by somebody who did not build it.
           sbom: true
           provenance: mode=max
+
+      # No HIGH or CRITICAL vulnerability that has a fix, in either architecture (docs/IMAGE.md). A
+      # finding stops the release here, before anything is published: the version is used up, and the
+      # next release carries the fix.
+      - name: Neither architecture has a vulnerability with a fix
+        env:
+          SCANNED: ${{ env.BUILT }}@${{ steps.build.outputs.digest }}
+        run: bash scripts/image-scan.bash "$SCANNED" linux/amd64 linux/arm64
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # A single index copied as it is keeps its digest; each tag is then read back from ghcr.io, and
+      # what it names is hashed here, so a tag that names anything but the index scanned stops the
+      # release before the attestation and the page.
+      - name: Publish the index that was scanned, under the release's tags
+        env:
+          SCANNED: ${{ env.BUILT }}@${{ steps.build.outputs.digest }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          names=()
+          while IFS= read -r tag; do
+            if [ -n "$tag" ]; then names+=("$tag"); fi
+          done <<< "$TAGS"
+          args=()
+          for tag in "${names[@]}"; do args+=(--tag "$tag"); done
+          docker buildx imagetools create "${args[@]}" "$SCANNED"
+          for tag in "${names[@]}"; do
+            published="sha256:$(docker buildx imagetools inspect --raw "$tag" | sha256sum | cut -d' ' -f1)"
+            if [ "$published" != "$DIGEST" ]; then
+              echo "::error title=The registry holds another image::$tag names $published, and the image scanned is $DIGEST."
+              exit 1
+            fi
+          done
 
       - uses: actions/attest-build-provenance@v2
         with:

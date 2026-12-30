@@ -1,8 +1,9 @@
 # Releasing the panel
 
 A release publishes the panel's image, `ghcr.io/beeverforge/beeverforge-panel`, for `linux/amd64`
-and `linux/arm64`, with an SBOM and a build-provenance attestation, and writes the release's page
-on GitHub. Nothing else publishes it: not a merge, not a pull request. The core's compose file is
+and `linux/arm64`, with an SBOM and a build-provenance attestation, once neither architecture has a
+HIGH or CRITICAL vulnerability with a fix ([the scan](IMAGE.md#the-scan)), and writes the release's
+page on GitHub. Nothing else publishes it: not a merge, not a pull request. The core's compose file is
 to name a release by its tag and digest, and the core's maintainers decide which (the core's
 ADR-0059 D4).
 
@@ -121,8 +122,9 @@ What a run does:
    - `main` declares a final version that has no tag, which a release stopped after its version
      pull request merged leaves: it stops, and says so ([By hand](#by-hand) finishes it).
    - Otherwise the version is the next patch of the last final tag, and `main`'s CI has to be
-     green on the commit the release starts from. CI never cancels a run of `main`, so a merge
-     while the night waits does not take that result away.
+     green on the commit the release starts from; its job `image` scans the image as the release
+     does. CI never cancels a run of `main`, so a merge while the night waits does not take that
+     result away.
    - A run a person started waits for its go here. Then the release opens its tracking issue,
      `Release x.y.z`.
 2. **The version pull request**, `The package declares x.y.z`, from `version/x.y.z` to `main`, as
@@ -235,7 +237,8 @@ For a minor, a candidate, or a night the workflow could not finish:
    ```
 
 5. Watch the [`release` workflow](../.github/workflows/release.yml) to the end. It publishes nothing
-   unless the tag matches the package and the image's tests pass.
+   unless the tag matches the package, the image's tests pass, and neither architecture of the
+   image it built has a HIGH or CRITICAL vulnerability with a fix.
 6. A new package may be private, and then the `pullable` job fails: the first release is when that
    shows. In the organisation's packages, open `beeverforge-panel`, **Package settings**, **Change
    visibility**, **Public**, and re-run the failed jobs.
@@ -253,6 +256,14 @@ For a minor, a candidate, or a night the workflow could not finish:
   and highest version); a candidate is a pre-release, and never Latest. A page that exists already
   is left as it is.
 
+**What is published is what was scanned.** The release builds both architectures into a registry on
+its runner, which publishes nothing, and scans each of them there by the digest of their index
+(`scripts/image-scan.bash`). Only then does it sign in to `ghcr.io` and copy that index, unchanged,
+under the release's tags; it reads each tag back and stops when one names any other digest. The
+attestation, the pull without signing in and the release's page all name that digest. Building again
+to publish could have taken other packages than the ones scanned: every build brings the base's
+packages up to date ([where the image's packages come from](IMAGE.md#where-its-packages-come-from)).
+
 To check the attestation:
 
 ```bash
@@ -261,14 +272,18 @@ gh attestation verify oci://ghcr.io/beeverforge/beeverforge-panel:v<version> \
 ```
 
 **What a release does not check.** The tests run on an `amd64` image built before publishing, and
-the published images are built again: the base images are named by version line, not by digest, so
-the two builds can differ. The `arm64` image is not tested.
+the published images are built again: the base images are named by version line, not by digest, and
+every build takes the newest of the base's packages, so the two builds can differ. The scan runs on
+the published images themselves, both architectures. The `arm64` image is not tested.
 
 ### When a release goes wrong
 
 - **A tag whose run failed half way**: the version is used up. Never re-push the tag or publish
   under it again. Fix on `main`, and the next release carries it.
 - **A release that ships a defect**: the next night's release fixes it.
+- **A scan that finds a vulnerability with a fix**: nothing was published, and the version is used
+  up. [When the scan fails](IMAGE.md#when-the-scan-fails) says what to do; the next release scans
+  again.
 
 ## One-time setup (done once, by an admin)
 
