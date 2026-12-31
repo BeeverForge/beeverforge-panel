@@ -827,10 +827,57 @@ describe("main's CI and the publication", () => {
 
   it("stops on a red CI, naming the jobs that did not pass", () => {
     const { run } = scripted([
-      ["gh run list", listing({ databaseId: 4, status: "completed", conclusion: "success", url: "old" }, { databaseId: 5, status: "completed", conclusion: "failure", url: "u5" })],
+      ["gh run list", listing({ databaseId: 4, status: "completed", conclusion: "success", url: "old", attempt: 1 }, { databaseId: 5, status: "completed", conclusion: "cancelled", url: "u5", attempt: 1 })],
       ["gh run view 5", json({ jobs: [{ name: "check", conclusion: "failure" }, { name: "image", conclusion: "success" }, { name: "e2e (windows-latest)", conclusion: "cancelled" }] })],
     ]);
     expect(() => ciGreen("abc", { repo: REPO, run, ...clock() })).toThrow("Not passed: check, e2e (windows-latest). u5");
+  });
+
+  describe("red the first time", () => {
+    const ci = (attempt: number, conclusion: string, status = "completed") => ({ databaseId: 5, status, conclusion, url: "u5", attempt });
+    const RERUN = `gh run rerun 5 --repo ${REPO} --failed`;
+    /** GitHub's listing of CI, one answer for each time it is asked; the last is given for ever after. */
+    const listings = (...rounds: object[]) => {
+      let asked = 0;
+      const { run, lines } = scripted([
+        ["gh run list", () => listing(rounds[Math.min(asked++, rounds.length - 1)]!)],
+        ["gh run rerun", ""],
+        ["gh run view 5", json({ jobs: [{ name: "stage (5/6)", conclusion: "failure" }, { name: "check", conclusion: "failure" }, { name: "image", conclusion: "success" }] })],
+      ]);
+      return { run, reruns: () => lines().filter((line) => line.startsWith("gh run rerun")) };
+    };
+
+    it("runs its failed jobs again once, and is green when they pass", () => {
+      const { run, reruns } = listings(ci(1, "failure"), ci(2, "", "in_progress"), ci(2, "success"));
+      expect(ciGreen("abc", { repo: REPO, run, ...clock(), timeout: 600 })).toBe("u5");
+      expect(reruns()).toEqual([RERUN]);
+    });
+
+    it("waits when GitHub still lists the failure the rerun replaces, and asks for no second one", () => {
+      const { run, reruns } = listings(ci(1, "failure"), ci(1, "failure"), ci(1, "failure"), ci(2, "success"));
+      expect(ciGreen("abc", { repo: REPO, run, ...clock(), timeout: 600 })).toBe("u5");
+      expect(reruns()).toEqual([RERUN]);
+    });
+
+    it("stops when it fails again, naming the jobs", () => {
+      const { run, reruns } = listings(ci(1, "failure"), ci(2, "failure"));
+      expect(() => ciGreen("abc", { repo: REPO, run, ...clock(), timeout: 600 })).toThrow("nothing is released from it. Not passed, after a rerun: check, stage (5/6). u5");
+      expect(reruns()).toEqual([RERUN]);
+    });
+
+    it("is not run a third time when somebody ran it again already", () => {
+      const { run, reruns } = listings(ci(2, "failure"));
+      expect(() => ciGreen("abc", { repo: REPO, run, ...clock() })).toThrow(/after a rerun: check, stage \(5\/6\)/);
+      expect(reruns()).toEqual([]);
+    });
+
+    it("has one deadline for both attempts, so that the wait never outlasts its job", () => {
+      const time = clock();
+      const { run, reruns } = listings(ci(1, "", "in_progress"), ci(1, "failure"), ci(2, "", "in_progress"));
+      expect(() => ciGreen("abc", { repo: REPO, run, ...time })).toThrow(/did not finish within 60 seconds, its rerun included\. u5/);
+      expect(time.clock()).toBe(60);
+      expect(reruns()).toEqual([RERUN]);
+    });
   });
 
   it("stops when no CI run is found for the commit", () => {
@@ -986,6 +1033,7 @@ interface Job {
   environment?: string;
   permissions?: Record<string, string>;
   outputs?: Record<string, string>;
+  "timeout-minutes"?: number;
   steps: Step[];
 }
 const needs = (job: Job) => [job.needs ?? []].flat();
@@ -1028,6 +1076,14 @@ describe("the workflow", () => {
     expect(nightly.jobs.plan!.if).toBe("github.repository == 'BeeverForge/beeverforge-panel'");
     expect(nightly.permissions).toEqual({});
     for (const [name, job] of Object.entries(nightly.jobs)) expect(job.permissions, name).toBeDefined();
+  });
+
+  it("may run `main`'s CI again in the job that asks whether it is green, which has the time for it", () => {
+    const { plan: job } = nightly.jobs;
+    expect(job!.steps.find((step) => step.id === "ci")!.run).toBe('node scripts/nightly-release.ts ci "$SHA"');
+    expect(job!.permissions).toEqual({ contents: "read", actions: "write", issues: "write" });
+    // `ciGreen` waits an hour at most, its rerun included
+    expect(job!["timeout-minutes"]).toBeGreaterThan(60);
   });
 
   it("reads the App's key only in the jobs of the environment deployed from main", () => {
