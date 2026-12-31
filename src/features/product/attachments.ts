@@ -110,7 +110,7 @@ export function useAttachments(project: string, room: boolean, session: string, 
   // stayed until the draft's time passed. Said as the unsent file alone (`draft`): a file's id is its
   // bytes' digest, and without that word the same id reaches a file already sent with the same bytes.
   // Not said while another file of this message has the same bytes, or may have them (one of the same
-  // name and size still going up): the server keeps one copy for both.
+  // size still going up, under any name: a copy is often renamed): the server keeps one copy for both.
   // NOTHING IS SHOWN OF IT: the file is off the message either way, there is nothing the person can
   // mend, and what the server did not erase now it erases when the draft's time has passed.
   // ASKED ONLY WHERE THE SERVER SAYS THIS PERSON MAY: whoever it refuses the act is not sent to it.
@@ -120,7 +120,7 @@ export function useAttachments(project: string, room: boolean, session: string, 
       if (!mayErase) return;
       const same = (f: Pending) => {
         const its = f.id || arrived.current.get(f.key);
-        return its ? its === id : f.status === "sending" && f.name === gone.name && f.size === gone.size;
+        return its ? its === id : f.status === "sending" && f.size === gone.size;
       };
       if (!KEPT.test(id) || rest.some(same)) return;
       void act("product_discard_attachment", { project, attachment: id, room: room ? "1" : "0", session: room ? "" : session, draft: "1" }).catch(() => undefined);

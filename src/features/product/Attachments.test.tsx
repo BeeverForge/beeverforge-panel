@@ -309,6 +309,39 @@ describe("a file taken off the message before it is sent", () => {
     expect(erasures()).toEqual([erased(KEPT, { room: "0", session: "s1" })]);
   });
 
+  it.each([
+    ["the same name", "notes.txt"],
+    ["another name", "copy.txt"],
+  ])("stays on the server while a file of its size, under %s, is still going up", async (_, other) => {
+    open({ session: "s1" });
+    await screen.findByLabelText(/^Message /);
+    pick(file("notes.txt"));
+    await waitFor(() => expect(chips()[0]!.getAttribute("data-status")).toBe("ready"));
+    server.hold = true;
+    pick(file(other));
+    await waitFor(() => expect(chips()[1]?.textContent).toContain("sending…"));
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove notes.txt" })[0]!);
+    await quiet();
+    expect(erasures()).toEqual([]);
+    server.waiting.forEach((go) => go());
+    await quiet();
+    expect(erasures()).toEqual([]);
+    expect(chips().map((c) => c.getAttribute("data-status"))).toEqual(["ready"]);
+  });
+
+  it("is erased while a file of another size is still going up", async () => {
+    open({ session: "s1" });
+    await screen.findByLabelText(/^Message /);
+    pick(file("notes.txt"));
+    await waitFor(() => expect(chips()[0]!.getAttribute("data-status")).toBe("ready"));
+    server.hold = true;
+    pick(file("long.txt", 20));
+    await waitFor(() => expect(chips()[1]?.textContent).toContain("sending…"));
+    takeOff("notes.txt");
+    await quiet();
+    expect(erasures()).toEqual([erased(KEPT, { room: "0", session: "s1" })]);
+  });
+
   it("takes no other file of the message with it", async () => {
     server.ids = { "other.txt": OTHER };
     open({ session: "s1" });
