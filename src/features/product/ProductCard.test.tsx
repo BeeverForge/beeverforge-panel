@@ -353,6 +353,21 @@ describe("another pass", () => {
     expect(sent("product_adjust")).toEqual([{ project: "borea", number: "7", instruction: "the header is missing" }]);
   });
 
+  it.each([
+    ["the number the server names", 12000, 12000],
+    ["what an older server takes, where it names none", undefined, 2000],
+  ])("takes as many characters as the pass does: %s", async (_name, limit, taken) => {
+    const card = await openCard({ ...STARTED, adjust: { ...STARTED.adjust, limit } });
+    fireEvent.click(within(card).getByRole("button", { name: "Send back for another pass" }));
+    const box = within(card).getByLabelText<HTMLTextAreaElement>("What is still wrong");
+    expect(box.maxLength).toBe(taken);
+    const asked = "the header is missing; ".repeat(140).trim();
+    fireEvent.change(box, { target: { value: asked } });
+    fireEvent.click(within(card).getByRole("button", { name: "Send" }));
+    await said("product_adjust said it was done");
+    expect(sent("product_adjust")).toEqual([{ project: "borea", number: "7", instruction: asked }]);
+  });
+
   it("sends the criteria as edited where they may be corrected", async () => {
     const card = await openCard({ ...STARTED, adjust: { ...STARTED.adjust, corrects: true } });
     fireEvent.click(within(card).getByRole("button", { name: "Send back for another pass" }));
@@ -394,6 +409,15 @@ describe("a parked card", () => {
   it("says what the stop means, in the server's words", async () => {
     const card = await openCard(PARKED);
     expect(within(card).getByText(/The work on #7 stopped and waits on a person's decision/)).toBeTruthy();
+  });
+
+  it.each([
+    ["the number the server names", 12000, 12000],
+    ["what an older server takes, where it names none", undefined, 2000],
+  ])("takes as many characters for the next attempt as the server does: %s", async (_name, limit, taken) => {
+    const card = await openCard({ ...PARKED, parked: { ...PARKED.parked, limit } });
+    fireEvent.click(within(card).getByRole("button", { name: "Send it back with an instruction" }));
+    expect(within(card).getByLabelText<HTMLTextAreaElement>("The instruction").maxLength).toBe(taken);
   });
 
   it("sends it back with an instruction alone", async () => {

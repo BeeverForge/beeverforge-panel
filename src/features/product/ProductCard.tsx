@@ -51,13 +51,14 @@ export interface RoomCard {
   queue?: Offer;
   /** `head` is what the person tried; it travels with the yes, so a rebuilt preview is refused. */
   accept?: Offer & { head?: string };
-  /** `corrects`: the card's criteria may be edited with the pass; `criteria` are its current ones. */
-  adjust?: Offer & { corrects?: boolean; criteria?: string[] };
+  /** `corrects`: the card's criteria may be edited with the pass; `criteria` are its current ones.
+   *  `limit`: the most characters the server takes for what is asked of the pass. */
+  adjust?: Offer & { corrects?: boolean; criteria?: string[]; limit?: number };
   /** A card whose work stopped and waits on a person (`ProductModule.parked_view`, core #482):
    *  `line` is what the stop means in the viewer's register (never the tech lead's triage, ADR-0052
    *  D10), `offered` whether this viewer may send it back, `corrects` whether its bar may be
    *  narrowed, and `note` who may when they may not. */
-  parked?: Offer & { line?: string; corrects?: boolean; criteria?: string[] };
+  parked?: Offer & { line?: string; corrects?: boolean; criteria?: string[]; limit?: number };
   /** The latest comments people wrote on it, none the platform wrote (`board.said_by_people`).
    *  `null` is a thread that could not be read; absent, the server sent none for this card. */
   comments?: { author?: string; body?: string; created_at?: string }[] | null;
@@ -74,6 +75,9 @@ const failed = (e: unknown) => cameTo(e) || "I could not do that just now.";
 
 /** What the focus goes to where the control that held it is no more, by its `data-focus-key`. */
 const THE_CARD = "room-card";
+/** What the box for one more pass, or for a stopped card's next attempt, takes where the server
+ *  names no number (a server from before it published one): what such a server takes. */
+const ADJUST_CHARS_WHEN_NOT_TOLD = 2000;
 
 export function ProductCard({ project, cardRef, onBack }: { project: string; cardRef: string; onBack: () => void }) {
   const client = useQueryClient();
@@ -186,7 +190,7 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
               }}
             >
               <p>{(resuming.how === "narrow" ? c.parked.words?.ask_narrow : c.parked.words?.ask_instruction) ?? ""}</p>
-              <textarea className={s.cardInput} rows={3} maxLength={2000} value={resuming.instruction} onChange={(e) => setResuming({ ...resuming, instruction: e.target.value })} placeholder={c.parked.words?.instruction} aria-label={c.parked.words?.instruction ?? "What the next attempt should do"} />
+              <textarea className={s.cardInput} rows={3} maxLength={c.parked?.limit ?? ADJUST_CHARS_WHEN_NOT_TOLD} value={resuming.instruction} onChange={(e) => setResuming({ ...resuming, instruction: e.target.value })} placeholder={c.parked.words?.instruction} aria-label={c.parked.words?.instruction ?? "What the next attempt should do"} />
               {resuming.how === "narrow" && (
                 <textarea className={s.cardInput} rows={4} value={resuming.criteria} onChange={(e) => setResuming({ ...resuming, criteria: e.target.value })} placeholder={c.parked.words?.criteria} aria-label={c.parked.words?.criteria ?? "What it must meet, one per line"} />
               )}
@@ -275,7 +279,7 @@ export function ProductCard({ project, cardRef, onBack }: { project: string; car
                 }}
               >
                 {c.adjust?.words?.ask && <p>{c.adjust.words.ask}</p>}
-                <textarea className={s.cardInput} rows={3} maxLength={2000} value={adjusting.instruction} onChange={(e) => setAdjusting({ ...adjusting, instruction: e.target.value })} placeholder={c.adjust?.words?.instruction} aria-label={c.adjust?.words?.instruction ?? "What is still wrong"} />
+                <textarea className={s.cardInput} rows={3} maxLength={c.adjust?.limit ?? ADJUST_CHARS_WHEN_NOT_TOLD} value={adjusting.instruction} onChange={(e) => setAdjusting({ ...adjusting, instruction: e.target.value })} placeholder={c.adjust?.words?.instruction} aria-label={c.adjust?.words?.instruction ?? "What is still wrong"} />
                 {c.adjust?.corrects && (
                   <textarea className={s.cardInput} rows={4} value={adjusting.criteria} onChange={(e) => setAdjusting({ ...adjusting, criteria: e.target.value })} placeholder={c.adjust?.words?.criteria} aria-label={c.adjust?.words?.criteria ?? "What it must meet, one per line"} />
                 )}
