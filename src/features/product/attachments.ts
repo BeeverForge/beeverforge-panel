@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { act } from "../../api/actions";
 import type { components } from "../../api/generated/openapi";
 import { authHeaders, ensureVisitor, get, Refusal, seg, told } from "../../api/http";
+import { useRoomAllowed } from "../../api/roomMay";
 import { cameTo } from "../../app/notDone";
 
 type Limits = components["schemas"]["AttachmentLimitsRead"];
@@ -112,8 +113,11 @@ export function useAttachments(project: string, room: boolean, session: string, 
   // name and size still going up): the server keeps one copy for both.
   // NOTHING IS SHOWN OF IT: the file is off the message either way, there is nothing the person can
   // mend, and what the server did not erase now it erases when the draft's time has passed.
+  // ASKED ONLY WHERE THE SERVER SAYS THIS PERSON MAY: whoever it refuses the act is not sent to it.
+  const mayErase = useRoomAllowed(project, "product_discard_attachment");
   const erase = useCallback(
     (id: string, gone: Pending, rest: Pending[]) => {
+      if (!mayErase) return;
       const same = (f: Pending) => {
         const its = f.id || arrived.current.get(f.key);
         return its ? its === id : f.status === "sending" && f.name === gone.name && f.size === gone.size;
@@ -121,7 +125,7 @@ export function useAttachments(project: string, room: boolean, session: string, 
       if (!KEPT.test(id) || rest.some(same)) return;
       void act("product_discard_attachment", { project, attachment: id, room: room ? "1" : "0", session: room ? "" : session, draft: "1" }).catch(() => undefined);
     },
-    [project, room, session],
+    [project, room, session, mayErase],
   );
 
   const upload = useCallback(

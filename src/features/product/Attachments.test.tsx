@@ -11,6 +11,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductPage } from "./ProductPage";
+import { keys } from "../../api/queries";
 import { mayDoAll } from "../../testing/mayDoAll";
 
 const KEPT = "a".repeat(64);
@@ -23,6 +24,8 @@ const server = vi.hoisted(() => ({
   refuses: false,
   /** The id the server answers for a file by its name, where a test gives one. */
   ids: {} as Record<string, string>,
+  /** What the server says this person may do, where a test gives it: asked only then. */
+  may: null as null | Record<string, { allowed: boolean; reason?: string; why?: string }>,
   /** Each upload waits for `release()` when held. */
   hold: false,
   waiting: [] as (() => void)[],
@@ -38,6 +41,7 @@ const server = vi.hoisted(() => ({
 vi.mock("../../api/http", async (original) => ({
   ...(await original<typeof import("../../api/http")>()),
   get: async (path: string) => {
+    if (path.startsWith("/api/v1/may")) return { roles: ["requester"], actions: server.may ?? {} };
     if (path !== "/api/v1/product/borea/attachments") return {};
     server.limitsRead += 1;
     return server.limits;
@@ -80,6 +84,8 @@ function open(where: { room?: boolean; session?: string } = {}) {
   localStorage.setItem("bf.prod.room", where.room ? "1" : "0");
   if (where.session) localStorage.setItem("bf.prod.session.borea", where.session);
   const client = mayDoAll(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  // A server that says what this person may do, where a test gives its answer (`server.may`).
+  if (server.may) client.setQueryData(keys.version, { version: "1", reads: ["may"] });
   const tree = () => (
     <QueryClientProvider client={client}>
       <ProductPage />
@@ -108,6 +114,7 @@ beforeEach(() => {
   server.acts = [];
   server.refuses = false;
   server.ids = {};
+  server.may = null;
   server.hold = false;
   server.waiting = [];
   server.said = [];
@@ -329,6 +336,22 @@ describe("a file taken off the message before it is sent", () => {
     await quiet();
     expect(server.said).toHaveLength(1);
     expect(erasures()).toEqual([]);
+  });
+
+  it.each([
+    ["may", true, 1],
+    ["may not", false, 0],
+  ])("is asked of the server only where it says this person %s take a file out", async (_, allowed, asked) => {
+    server.may = { product_say: { allowed: true }, product_discard_attachment: allowed ? { allowed } : { allowed, reason: "not_role", why: "a product owner takes it out" } };
+    open({ session: "s1" });
+    // The picker is drawn once the server has said that this person may write here.
+    await waitFor(() => expect(document.querySelector('input[type="file"]')).toBeTruthy());
+    pick(file("notes.txt"));
+    await waitFor(() => expect(chips()[0]!.getAttribute("data-status")).toBe("ready"));
+    takeOff("notes.txt");
+    await quiet();
+    expect(chips()).toEqual([]);
+    expect(erasures()).toHaveLength(asked);
   });
 
   it("is off the message all the same where the server refuses, and nothing is said of it", async () => {
