@@ -152,8 +152,8 @@ Where a spec goes, and what it has to hold:
    server and do not restate them.
 3. Run it three times in a row on one stage. A second run finds what the first one left behind.
 4. If it holds a row of `docs/PARITY.md`, name it there.
-5. If it holds how long something takes, time it with `e2e/stopwatch.ts`, whose clock is the page's own, take
-   the middle of several runs, and show in the same file that the check turns red on a delay put there
+5. If it holds how long something takes, time it with `e2e/stopwatch.ts`, whose clock is the page's own, hold
+   the best of several runs to the budget, and show in the same file that the check turns red on a delay put there
    (`product-speed.spec.ts`).
 
 ## What the stage cannot reach

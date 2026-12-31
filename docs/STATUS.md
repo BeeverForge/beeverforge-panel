@@ -86,4 +86,5 @@ figure the middle of five:
 
 The room can be used once a line of the conversation is drawn and the message box takes words. With other test
 suites running on the same machine a return took over a second: the figure is the machine's too, and CI's runner is
-another machine.
+another machine. There, over 33 runs on 29 and 30 December 2026, the middle return went from 502 to 1037 ms and the
+best of the five from 436 to 815, so the check holds the best to the budget.
