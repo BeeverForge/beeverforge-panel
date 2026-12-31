@@ -18,6 +18,11 @@ const server = vi.hoisted(() => ({
   limits: {} as Record<string, unknown>,
   limitsRead: 0,
   uploads: [] as { url: string; name: string }[],
+  /** What the server was asked to do, the list of conversations aside; and whether it refuses. */
+  acts: [] as { name: string; params: Record<string, unknown> }[],
+  refuses: false,
+  /** The id the server answers for a file by its name, where a test gives one. */
+  ids: {} as Record<string, string>,
   /** Each upload waits for `release()` when held. */
   hold: false,
   waiting: [] as (() => void)[],
@@ -39,8 +44,12 @@ vi.mock("../../api/http", async (original) => ({
   },
 }));
 vi.mock("../../api/actions", () => ({
-  act: async (name: string) => {
-    if (name !== "product_sessions") return { ok: true, message: "", data: {} };
+  act: async (name: string, params: Record<string, unknown>) => {
+    if (name !== "product_sessions") {
+      server.acts.push({ name, params });
+      if (server.refuses) throw new Error("a file in the project's room is everybody's");
+      return { ok: true, message: "", data: {} };
+    }
     server.lists += 1;
     return { ok: true, message: "", data: { sessions: [], keyed: server.keyed } };
   },
@@ -96,6 +105,9 @@ beforeEach(() => {
   server.limits = { accept: [".png", ".pdf", ".txt"], max_bytes: 1000, max_per_message: 2 };
   server.limitsRead = 0;
   server.uploads = [];
+  server.acts = [];
+  server.refuses = false;
+  server.ids = {};
   server.hold = false;
   server.waiting = [];
   server.said = [];
@@ -105,7 +117,7 @@ beforeEach(() => {
     const name = decodeURIComponent(new Headers(init.headers).get("x-attachment-name") ?? "");
     server.uploads.push({ url, name });
     if (server.hold) await new Promise<void>((go) => server.waiting.push(go));
-    return new Response(JSON.stringify({ ok: true, id: KEPT, name, type: "text/plain", size: 10 }), { status: 200 });
+    return new Response(JSON.stringify({ ok: true, id: server.ids[name] ?? KEPT, name, type: "text/plain", size: 10 }), { status: 200 });
   });
 });
 afterEach(() => {
@@ -238,6 +250,99 @@ describe("a file on its way", () => {
     await waitFor(() => expect(chips()[0]!.getAttribute("data-status")).toBe("ready"));
     send();
     expect(server.said).toEqual([{ text: "", attachments: [expect.objectContaining({ id: KEPT, name: "notes.txt" })] }]);
+  });
+});
+
+describe("a file taken off the message before it is sent", () => {
+  const OTHER = "b".repeat(64);
+  const takeOff = (name: string) => fireEvent.click(screen.getByRole("button", { name: `Remove ${name}` }));
+  const erased = (attachment: string, where: { room: string; session: string }) => ({ name: "product_discard_attachment", params: { project: "borea", attachment, ...where, draft: "1" } });
+  /** What the server was asked to erase: the page asks it other things too. */
+  const erasures = () => server.acts.filter((a) => a.name === "product_discard_attachment");
+
+  it.each([
+    ["one's own conversation", { session: "s1" }, { room: "0", session: "s1" }],
+    ["the project's room", { room: true }, { room: "1", session: "" }],
+  ])("is erased on the server as the unsent file alone, in %s", async (_, where, said) => {
+    open(where);
+    await screen.findByLabelText(/^Message /);
+    pick(file("notes.txt"));
+    await waitFor(() => expect(chips()[0]!.getAttribute("data-status")).toBe("ready"));
+    takeOff("notes.txt");
+    expect(chips()).toEqual([]);
+    await quiet();
+    expect(erasures()).toEqual([erased(KEPT, said)]);
+  });
+
+  it("is erased once it has arrived, when it was taken off while it went up", async () => {
+    server.hold = true;
+    open({ session: "s1" });
+    await screen.findByLabelText(/^Message /);
+    pick(file("notes.txt"));
+    await waitFor(() => expect(chips()[0]!.textContent).toContain("sending…"));
+    takeOff("notes.txt");
+    await quiet();
+    expect(erasures()).toEqual([]);
+    server.waiting.forEach((go) => go());
+    await quiet();
+    expect(erasures()).toEqual([erased(KEPT, { room: "0", session: "s1" })]);
+    expect(chips()).toEqual([]);
+  });
+
+  it("stays on the server while another file of the message has the same bytes", async () => {
+    open({ session: "s1" });
+    await screen.findByLabelText(/^Message /);
+    pick(file("notes.txt"), file("copy.txt"));
+    await waitFor(() => expect(chips().map((c) => c.getAttribute("data-status"))).toEqual(["ready", "ready"]));
+    takeOff("notes.txt");
+    await quiet();
+    expect(erasures()).toEqual([]);
+    takeOff("copy.txt");
+    await quiet();
+    expect(erasures()).toEqual([erased(KEPT, { room: "0", session: "s1" })]);
+  });
+
+  it("takes no other file of the message with it", async () => {
+    server.ids = { "other.txt": OTHER };
+    open({ session: "s1" });
+    await screen.findByLabelText(/^Message /);
+    pick(file("notes.txt"), file("other.txt"));
+    await waitFor(() => expect(chips().map((c) => c.getAttribute("data-status"))).toEqual(["ready", "ready"]));
+    takeOff("other.txt");
+    await quiet();
+    expect(erasures()).toEqual([erased(OTHER, { room: "0", session: "s1" })]);
+    send();
+    expect(server.said).toEqual([{ text: "", attachments: [expect.objectContaining({ id: KEPT, name: "notes.txt" })] }]);
+  });
+
+  it("asks the server nothing for a file that never went up, nor for one its message carried", async () => {
+    open({ session: "s1" });
+    await screen.findByLabelText(/^Message /);
+    await waitFor(() => expect(server.limitsRead).toBe(1));
+    await new Promise((settled) => setTimeout(settled, 0));
+    pick(file("movie.mov"));
+    await waitFor(() => expect(chips()[0]!.getAttribute("data-status")).toBe("refused"));
+    takeOff("movie.mov");
+    pick(file("notes.txt"));
+    await waitFor(() => expect(chips()[0]!.getAttribute("data-status")).toBe("ready"));
+    send();
+    await quiet();
+    expect(server.said).toHaveLength(1);
+    expect(erasures()).toEqual([]);
+  });
+
+  it("is off the message all the same where the server refuses, and nothing is said of it", async () => {
+    server.refuses = true;
+    open({ room: true });
+    await screen.findByLabelText(/^Message /);
+    pick(file("notes.txt"));
+    await waitFor(() => expect(chips()[0]!.getAttribute("data-status")).toBe("ready"));
+    takeOff("notes.txt");
+    await quiet();
+    expect(erasures()).toHaveLength(1);
+    expect(chips()).toEqual([]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText(/^Enter sends/)).toBeTruthy();
   });
 });
 
