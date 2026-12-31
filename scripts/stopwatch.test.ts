@@ -2,7 +2,7 @@
 // 2026, over versions of the panel that hardly differ: the middle of five turned `main` red once with nothing
 // slower in the panel, and a red `main` stops the night's release.
 import { describe, expect, it } from "vitest";
-import { best, BUDGET, figures, median } from "../e2e/stopwatch.ts";
+import { BUDGET, figures, over } from "../e2e/stopwatch.ts";
 
 /** Returns to the product room, in milliseconds. */
 const FASTEST = [436, 495, 502, 566, 737];
@@ -17,23 +17,27 @@ const PRESS = [21, 31, 85, 99, 156];
 
 const slower = (runs: number[], by: number) => runs.map((ms) => ms + by);
 
-describe("the best of five", () => {
-  it("is in its budget on every slow runner measured, where the middle was not", () => {
-    expect(SLOW.map(best)).toEqual([722, 630, 740, 815]);
-    for (const runs of SLOW) expect(best(runs)).toBeLessThan(BUDGET.back);
-    expect(best(PRESS)).toBeLessThan(BUDGET.action);
-    expect(median(SLOW[0]!)).toBeGreaterThan(BUDGET.back);
+describe("a budget", () => {
+  it("is kept on every slow runner measured, the one whose middle run was over it too", () => {
+    for (const runs of SLOW) expect(over("a return", runs, BUDGET.back)).toBe("");
+    expect(over("a view opens", PRESS, BUDGET.action)).toBe("");
   });
 
-  it("is over its budget once the panel itself is slower, on the fastest runner too", () => {
-    expect(best(slower(FASTEST, 600))).toBeGreaterThan(BUDGET.back);
-    for (const runs of SLOW) expect(best(slower(runs, 400))).toBeGreaterThan(BUDGET.back);
-    expect(best(slower(PRESS, 100))).toBeGreaterThan(BUDGET.action);
+  it("is broken once the panel itself is slower, on the fastest runner too", () => {
+    expect(over("a return", slower(FASTEST, 600), BUDGET.back)).not.toBe("");
+    for (const runs of SLOW) expect(over("a return", slower(runs, 400), BUDGET.back)).not.toBe("");
+    expect(over("a view opens", slower(PRESS, 100), BUDGET.action)).not.toBe("");
   });
 
-  it("is told with the middle and all five, in order", () => {
-    expect(figures("a return", [1037, 722, 1100, 991, 1070], BUDGET.back)).toBe(
-      "a return: 722 ms at best, 1037 in the middle of 722, 991, 1037, 1070, 1100; the budget is 1000 ms",
-    );
+  it("is broken by a best run that only meets it", () => {
+    expect(over("a return", [1000, 1200], BUDGET.back)).not.toBe("");
+    expect(over("a return", [999, 1200], BUDGET.back)).toBe("");
+  });
+
+  it("is told with the best, the middle and all five, in order, in the log and when it is broken", () => {
+    const told = "a return: 1022 ms at best, 1337 in the middle of 1022, 1291, 1337, 1370, 1400; the budget is 1000 ms";
+    const runs = [1337, 1022, 1400, 1291, 1370];
+    expect(figures("a return", runs, BUDGET.back)).toBe(told);
+    expect(over("a return", runs, BUDGET.back)).toBe(told);
   });
 });

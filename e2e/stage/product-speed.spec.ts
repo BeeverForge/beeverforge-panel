@@ -6,7 +6,7 @@
 import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "../test";
 import { type Frame, newConversation, productStream, sayInRoom, viewButton } from "../conversation";
-import { answers, best, BUDGET, figures, onTheNetwork, sends, visit } from "../stopwatch";
+import { answers, BUDGET, figures, onTheNetwork, over, sends, visit } from "../stopwatch";
 
 const PRODUCT = "harbour-ledger";
 const ROOM = `/p/${PRODUCT}/product`;
@@ -62,8 +62,8 @@ test.describe("a visit", () => {
     }
     tell(figures("a first visit", first, BUDGET.firstVisit));
     tell(figures("a return", back, BUDGET.back));
-    expect.soft(best(first), "a first visit is over its budget").toBeLessThan(BUDGET.firstVisit);
-    expect.soft(best(back), "a return is over its budget").toBeLessThan(BUDGET.back);
+    expect.soft(over("a first visit", first, BUDGET.firstVisit)).toBe("");
+    expect.soft(over("a return", back, BUDGET.back)).toBe("");
   });
 });
 
@@ -141,7 +141,7 @@ async function actions(page: Page) {
 test("every action is answered in under 100 ms, with a server that says nothing", async ({ page }) => {
   const timed = Object.entries(await actions(page));
   for (const [what, runs] of timed) tell(figures(what, runs, BUDGET.action));
-  for (const [what, runs] of timed) expect.soft(best(runs), `${what}: over the budget`).toBeLessThan(BUDGET.action);
+  for (const [what, runs] of timed) expect.soft(over(what, runs, BUDGET.action)).toBe("");
 });
 
 test("a sent message is on screen in the same task as the key press", async ({ page }) => {
@@ -170,8 +170,8 @@ test.describe("the stopwatch sees a delay", () => {
       }, BUDGET.firstVisit));
     // One of each is enough: the delay is in every visit, so the best of any number has it.
     const { first, back } = await visits(browser, slow);
-    expect(first).toBeGreaterThan(BUDGET.firstVisit);
-    expect(back).toBeGreaterThan(BUDGET.back);
+    expect(over("a first visit", [first], BUDGET.firstVisit)).not.toBe("");
+    expect(over("a return", [back], BUDGET.back)).not.toBe("");
   });
 
   test("a page busy for 150 ms when it is pressed is over an action's budget", async ({ page }) => {
@@ -186,7 +186,7 @@ test.describe("the stopwatch sees a delay", () => {
         true,
       ),
     );
-    expect(await answers(page, () => viewButton(page, "For you").click(), PANEL)).toBeGreaterThan(BUDGET.action);
+    expect(over("a view opens", [await answers(page, () => viewButton(page, "For you").click(), PANEL)], BUDGET.action)).not.toBe("");
   });
 
   test("a message drawn one task later is not drawn in the key press's own", async ({ page }) => {
