@@ -699,24 +699,34 @@ function listed(run: Run, repo: string, workflow: string, ...where: string[]): L
  *  that fails now and then should not cost a night. It is one FOR THE COMMIT and not for each run of
  *  this workflow: only a CI still in its first attempt is run again, so one a person ran again, or an
  *  earlier run of this did, is taken at its word. The rerun has what is left of the same `timeout`,
- *  so that both fit in the job. */
+ *  so that both fit in the job.
+ *
+ *  A RERUN GITHUB REFUSES DOES NOT HIDE WHY THE NIGHT STOPPED: CI is read once more, because somebody
+ *  may have run it again a moment before, and the reason still names the jobs that failed. */
 export function ciGreen(sha: string, { repo, run = command, sleep = pause, clock = monotonic, timeout = 3600, poll = 30 }: { repo: string; run?: Run } & Timing): string {
   const deadline = clock() + timeout;
   let reran = false;
+  let refused = "";
   for (;;) {
     const found = listed(run, repo, CI_WORKFLOW, "--commit", sha, "--event", "push");
-    if (found && found.conclusion === "failure" && found.attempt === 1) {
+    const first = found?.attempt === 1;
+    if (found && found.conclusion === "failure" && first && !refused) {
       // Listed again after the rerun, it is the failure being replaced: GitHub can take a moment.
       if (!reran) {
         console.error(`\`main\`'s CI failed on ${sha}, so its failed jobs run again once: ${found.url}`);
-        run(["gh", "run", "rerun", String(found.databaseId), "--repo", repo, "--failed"]);
         reran = true;
+        try {
+          run(["gh", "run", "rerun", String(found.databaseId), "--repo", repo, "--failed"]);
+        } catch (error) {
+          if (!(error instanceof Stop)) throw error;
+          refused = error.message;
+        }
       }
     } else if (found && found.status === "completed") {
       if (found.conclusion === "success") return found.url;
       const view: { jobs: { name: string; conclusion?: string }[] } = JSON.parse(run(["gh", "run", "view", String(found.databaseId), "--repo", repo, "--json", "jobs"]));
       const failed = view.jobs.filter((job) => !PASSED.includes(job.conclusion ?? "")).map((job) => job.name).sort();
-      throw new Stop(`\`main\`'s CI is not green on ${sha}, so nothing is released from it. Not passed${found.attempt > 1 ? ", after a rerun" : ""}: ${failed.join(", ") || found.conclusion}. ${found.url}`);
+      throw new Stop(`\`main\`'s CI is not green on ${sha}, so nothing is released from it. Not passed${first ? "" : ", after a rerun"}: ${failed.join(", ") || found.conclusion}. ${found.url}${first && refused ? ` They could not be run again: ${refused}` : ""}`);
     }
     if (clock() >= deadline) {
       throw new Stop(found ? `\`main\`'s CI on ${sha} did not finish within ${timeout} seconds${reran ? ", its rerun included" : ""}. ${found.url}` : `no CI run was found for ${sha} on \`main\``);

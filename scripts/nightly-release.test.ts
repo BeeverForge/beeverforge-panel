@@ -837,11 +837,12 @@ describe("main's CI and the publication", () => {
     const ci = (attempt: number, conclusion: string, status = "completed") => ({ databaseId: 5, status, conclusion, url: "u5", attempt });
     const RERUN = `gh run rerun 5 --repo ${REPO} --failed`;
     /** GitHub's listing of CI, one answer for each time it is asked; the last is given for ever after. */
-    const listings = (...rounds: object[]) => {
+    const listings = (...rounds: object[]) => answering("", ...rounds);
+    const answering = (rerun: string | Error, ...rounds: object[]) => {
       let asked = 0;
       const { run, lines } = scripted([
         ["gh run list", () => listing(rounds[Math.min(asked++, rounds.length - 1)]!)],
-        ["gh run rerun", ""],
+        ["gh run rerun", rerun],
         ["gh run view 5", json({ jobs: [{ name: "stage (5/6)", conclusion: "failure" }, { name: "check", conclusion: "failure" }, { name: "image", conclusion: "success" }] })],
       ]);
       return { run, reruns: () => lines().filter((line) => line.startsWith("gh run rerun")) };
@@ -869,6 +870,22 @@ describe("main's CI and the publication", () => {
       const { run, reruns } = listings(ci(2, "failure"));
       expect(() => ciGreen("abc", { repo: REPO, run, ...clock() })).toThrow(/after a rerun: check, stage \(5\/6\)/);
       expect(reruns()).toEqual([]);
+    });
+
+    it("still says that CI is red, and which jobs, when GitHub refuses the rerun", () => {
+      const { run, reruns } = answering(new Stop("`gh run rerun 5` failed: HTTP 403"), ci(1, "failure"));
+      expect(() => ciGreen("abc", { repo: REPO, run, ...clock(), timeout: 600 })).toThrow(
+        "`main`'s CI is not green on abc, so nothing is released from it. Not passed: check, stage (5/6). u5 They could not be run again: `gh run rerun 5` failed: HTTP 403",
+      );
+      expect(reruns()).toEqual([RERUN]);
+    });
+
+    it("waits for the rerun somebody started a moment before, which is why its own was refused", () => {
+      const refusal = new Stop("`gh run rerun 5` failed: the run is already running");
+      const green = answering(refusal, ci(1, "failure"), ci(2, "", "in_progress"), ci(2, "success"));
+      expect(ciGreen("abc", { repo: REPO, run: green.run, ...clock(), timeout: 600 })).toBe("u5");
+      const red = answering(refusal, ci(1, "failure"), ci(2, "failure"));
+      expect(() => ciGreen("abc", { repo: REPO, run: red.run, ...clock(), timeout: 600 })).toThrow(/after a rerun: check, stage \(5\/6\)\. u5$/);
     });
 
     it("has one deadline for both attempts, so that the wait never outlasts its job", () => {
