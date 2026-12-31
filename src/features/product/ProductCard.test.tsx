@@ -411,6 +411,15 @@ describe("a parked card", () => {
     expect(within(card).getByText(/The work on #7 stopped and waits on a person's decision/)).toBeTruthy();
   });
 
+  it.each([
+    ["the number the server names", 12000, 12000],
+    ["what an older server takes, where it names none", undefined, 2000],
+  ])("takes as many characters for the next attempt as the server does: %s", async (_name, limit, taken) => {
+    const card = await openCard({ ...PARKED, parked: { ...PARKED.parked, limit } });
+    fireEvent.click(within(card).getByRole("button", { name: "Send it back with an instruction" }));
+    expect(within(card).getByLabelText<HTMLTextAreaElement>("The instruction").maxLength).toBe(taken);
+  });
+
   it("sends it back with an instruction alone", async () => {
     const card = await openCard(PARKED);
     fireEvent.click(within(card).getByRole("button", { name: "Send it back with an instruction" }));
