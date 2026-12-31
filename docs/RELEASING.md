@@ -138,8 +138,9 @@ What a run does:
      result away.
    - **A red CI on that commit is run again once**, its failed jobs alone, because a test that fails
      now and then should not cost a night. When it fails again nothing is released. The rerun is one
-     for the commit: a CI that a person or an earlier run already ran again is not run a third time.
-     The wait for CI, its rerun included, is an hour at most.
+     for the commit: a CI that a person or an earlier run already ran again is not run a third time,
+     and one that somebody cancelled is not run again at all. The wait for CI, its rerun included, is
+     an hour at most.
    - A run a person started waits for its go here. Then the release opens its tracking issue,
      `Release x.y.z`.
 2. **The version pull request**, `The package declares x.y.z`, from `version/x.y.z` to `main`, as

@@ -888,6 +888,27 @@ describe("main's CI and the publication", () => {
       expect(() => ciGreen("abc", { repo: REPO, run: red.run, ...clock(), timeout: 600 })).toThrow(/after a rerun: check, stage \(5\/6\)\. u5$/);
     });
 
+    it("runs again a CI that ran out of time, and not one that somebody cancelled", () => {
+      const timedOut = listings(ci(1, "timed_out"), ci(2, "success"));
+      expect(ciGreen("abc", { repo: REPO, run: timedOut.run, ...clock(), timeout: 600 })).toBe("u5");
+      expect(timedOut.reruns()).toEqual([RERUN]);
+      const cancelled = listings(ci(1, "cancelled"));
+      expect(() => ciGreen("abc", { repo: REPO, run: cancelled.run, ...clock(), timeout: 600 })).toThrow(/Not passed: check, stage \(5\/6\)\. u5$/);
+      expect(cancelled.reruns()).toEqual([]);
+    });
+
+    it("starts no rerun it has no time to wait for, and names the jobs", () => {
+      // 60 seconds, asked every 30: the failure is first seen as they end
+      const { run, reruns } = listings(ci(1, "", "in_progress"), ci(1, "", "in_progress"), ci(1, "failure"));
+      expect(() => ciGreen("abc", { repo: REPO, run, ...clock() })).toThrow(/is not green on abc.*Not passed: check, stage \(5\/6\)\. u5$/);
+      expect(reruns()).toEqual([]);
+    });
+
+    it("names the jobs and the refusal when the time ends right after GitHub refused the rerun", () => {
+      const { run } = answering(new Stop("HTTP 403"), ci(1, "", "in_progress"), ci(1, "failure"));
+      expect(() => ciGreen("abc", { repo: REPO, run, ...clock() })).toThrow(/Not passed: check, stage \(5\/6\)\. u5 They could not be run again: HTTP 403$/);
+    });
+
     it("has one deadline for both attempts, so that the wait never outlasts its job", () => {
       const time = clock();
       const { run, reruns } = listings(ci(1, "", "in_progress"), ci(1, "failure"), ci(2, "", "in_progress"));

@@ -692,6 +692,10 @@ function listed(run: Run, repo: string, workflow: string, ...where: string[]): L
   return found.reduce<Listed | null>((newest, one) => (!newest || one.databaseId > newest.databaseId ? one : newest), null);
 }
 
+/** How a CI run ends when a job of it failed or ran out of time, which is what a rerun can mend. One
+ *  that somebody cancelled stays as they left it. */
+const RED: readonly string[] = ["failure", "timed_out"];
+
 /** The address of `main`'s CI run on `sha`, once it is green. A release starts from a commit whose
  *  CI passed, so anything else stops it, and the jobs that failed are named.
  *
@@ -699,7 +703,7 @@ function listed(run: Run, repo: string, workflow: string, ...where: string[]): L
  *  that fails now and then should not cost a night. It is one FOR THE COMMIT and not for each run of
  *  this workflow: only a CI still in its first attempt is run again, so one a person ran again, or an
  *  earlier run of this did, is taken at its word. The rerun has what is left of the same `timeout`,
- *  so that both fit in the job.
+ *  so that both fit in the job, and with nothing left of it none is started.
  *
  *  A RERUN GITHUB REFUSES DOES NOT HIDE WHY THE NIGHT STOPPED: CI is read once more, because somebody
  *  may have run it again a moment before, and the reason still names the jobs that failed. */
@@ -710,7 +714,8 @@ export function ciGreen(sha: string, { repo, run = command, sleep = pause, clock
   for (;;) {
     const found = listed(run, repo, CI_WORKFLOW, "--commit", sha, "--event", "push");
     const first = found?.attempt === 1;
-    if (found && found.conclusion === "failure" && first && !refused) {
+    const late = clock() >= deadline;
+    if (found && RED.includes(found.conclusion) && first && !refused && !late) {
       // Listed again after the rerun, it is the failure being replaced: GitHub can take a moment.
       if (!reran) {
         console.error(`\`main\`'s CI failed on ${sha}, so its failed jobs run again once: ${found.url}`);
@@ -728,7 +733,7 @@ export function ciGreen(sha: string, { repo, run = command, sleep = pause, clock
       const failed = view.jobs.filter((job) => !PASSED.includes(job.conclusion ?? "")).map((job) => job.name).sort();
       throw new Stop(`\`main\`'s CI is not green on ${sha}, so nothing is released from it. Not passed${first ? "" : ", after a rerun"}: ${failed.join(", ") || found.conclusion}. ${found.url}${first && refused ? ` They could not be run again: ${refused}` : ""}`);
     }
-    if (clock() >= deadline) {
+    if (late) {
       throw new Stop(found ? `\`main\`'s CI on ${sha} did not finish within ${timeout} seconds${reran ? ", its rerun included" : ""}. ${found.url}` : `no CI run was found for ${sha} on \`main\``);
     }
     sleep(poll);
