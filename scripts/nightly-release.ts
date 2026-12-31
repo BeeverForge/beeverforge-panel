@@ -10,7 +10,7 @@
 //              `release freeze` is on
 //   go         whose go the run has: the night's, an admin's, or a release manager's to wait for
 //   rerun      a job that writes has a go decided in this attempt of the run
-//   ci         `main`'s CI is green on the commit the release starts from
+//   ci         `main`'s CI is green on the commit the release starts from, a red one run again once
 //   open       one of the release's own pull requests, opened or brought up to date
 //   wait       every check of its head passed, and the review did
 //   merge      merged, unless `main` moved under a version that is tagged next
@@ -682,28 +682,59 @@ interface Listed {
   status: string;
   conclusion: string;
   url: string;
+  /** 1 for a run nobody ran again. */
+  attempt: number;
 }
 
 /** The newest run of a workflow that `where` selects, or none yet. */
 function listed(run: Run, repo: string, workflow: string, ...where: string[]): Listed | null {
-  const found: Listed[] = JSON.parse(run(["gh", "run", "list", "--repo", repo, "--workflow", workflow, ...where, "--json", "databaseId,status,conclusion,url"]) || "[]");
+  const found: Listed[] = JSON.parse(run(["gh", "run", "list", "--repo", repo, "--workflow", workflow, ...where, "--json", "databaseId,status,conclusion,url,attempt"]) || "[]");
   return found.reduce<Listed | null>((newest, one) => (!newest || one.databaseId > newest.databaseId ? one : newest), null);
 }
 
+/** How a CI run ends when a job of it failed or ran out of time, which is what a rerun can mend. One
+ *  that somebody cancelled stays as they left it. */
+const RED: readonly string[] = ["failure", "timed_out"];
+
 /** The address of `main`'s CI run on `sha`, once it is green. A release starts from a commit whose
- *  CI passed, so anything else stops it, and the jobs that failed are named. */
+ *  CI passed, so anything else stops it, and the jobs that failed are named.
+ *
+ *  ONE RERUN, as a release's own pull request has (`waitGreen`) and as the core's night has: a test
+ *  that fails now and then should not cost a night. It is one FOR THE COMMIT and not for each run of
+ *  this workflow: only a CI still in its first attempt is run again, so one a person ran again, or an
+ *  earlier run of this did, is taken at its word. The rerun has what is left of the same `timeout`,
+ *  so that both fit in the job, and with nothing left of it none is started.
+ *
+ *  A RERUN GITHUB REFUSES DOES NOT HIDE WHY THE NIGHT STOPPED: CI is read once more, because somebody
+ *  may have run it again a moment before, and the reason still names the jobs that failed. */
 export function ciGreen(sha: string, { repo, run = command, sleep = pause, clock = monotonic, timeout = 3600, poll = 30 }: { repo: string; run?: Run } & Timing): string {
   const deadline = clock() + timeout;
+  let reran = false;
+  let refused = "";
   for (;;) {
     const found = listed(run, repo, CI_WORKFLOW, "--commit", sha, "--event", "push");
-    if (found && found.status === "completed") {
+    const first = found?.attempt === 1;
+    const late = clock() >= deadline;
+    if (found && RED.includes(found.conclusion) && first && !refused && !late) {
+      // Listed again after the rerun, it is the failure being replaced: GitHub can take a moment.
+      if (!reran) {
+        console.error(`\`main\`'s CI failed on ${sha}, so its failed jobs run again once: ${found.url}`);
+        reran = true;
+        try {
+          run(["gh", "run", "rerun", String(found.databaseId), "--repo", repo, "--failed"]);
+        } catch (error) {
+          if (!(error instanceof Stop)) throw error;
+          refused = error.message;
+        }
+      }
+    } else if (found && found.status === "completed") {
       if (found.conclusion === "success") return found.url;
       const view: { jobs: { name: string; conclusion?: string }[] } = JSON.parse(run(["gh", "run", "view", String(found.databaseId), "--repo", repo, "--json", "jobs"]));
       const failed = view.jobs.filter((job) => !PASSED.includes(job.conclusion ?? "")).map((job) => job.name).sort();
-      throw new Stop(`\`main\`'s CI is not green on ${sha}, so nothing is released from it. Not passed: ${failed.join(", ") || found.conclusion}. ${found.url}`);
+      throw new Stop(`\`main\`'s CI is not green on ${sha}, so nothing is released from it. Not passed${first ? "" : ", after a rerun"}: ${failed.join(", ") || found.conclusion}. ${found.url}${first && refused ? ` They could not be run again: ${refused}` : ""}`);
     }
-    if (clock() >= deadline) {
-      throw new Stop(found ? `\`main\`'s CI on ${sha} did not finish within ${timeout} seconds` : `no CI run was found for ${sha} on \`main\``);
+    if (late) {
+      throw new Stop(found ? `\`main\`'s CI on ${sha} did not finish within ${timeout} seconds${reran ? ", its rerun included" : ""}. ${found.url}` : `no CI run was found for ${sha} on \`main\``);
     }
     sleep(poll);
   }
@@ -951,7 +982,7 @@ const USAGE = `usage: node scripts/nightly-release.ts <command>
                                        releases are frozen
   go --event <e> --attempt <n> --actor <login> --trigger <login>
   rerun --attempt <n> --given <n> --actor <login>   a job that writes has a go decided in this attempt
-  ci <sha>                             main's CI is green on a commit
+  ci <sha>                             main's CI is green on a commit; a red one is run again once
   open <version> [--issue <n>] [--as <app slug>]
   wait <pr> <head>                     every check of the head passed, and the review
   merge <pr> <head> [--base <sha>]     merged by squash; exits ${MOVED} when main moved from <base>

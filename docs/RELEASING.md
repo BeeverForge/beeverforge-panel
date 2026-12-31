@@ -136,6 +136,11 @@ What a run does:
      green on the commit the release starts from; its job `image` scans the image as the release
      does, for `amd64` alone: `arm64` is first scanned by the release. CI never cancels a run of `main`, so a merge while the night waits does not take that
      result away.
+   - **A red CI on that commit is run again once**, its failed jobs alone, because a test that fails
+     now and then should not cost a night. When it fails again nothing is released. The rerun is one
+     for the commit: a CI that a person or an earlier run already ran again is not run a third time,
+     and one that somebody cancelled is not run again at all. The wait for CI, its rerun included, is
+     an hour at most.
    - A run a person started waits for its go here. Then the release opens its tracking issue,
      `Release x.y.z`.
 2. **The version pull request**, `The package declares x.y.z`, from `version/x.y.z` to `main`, as
@@ -171,7 +176,7 @@ branch and of the tag, and the script's reads of GitHub run up to four times, 15
 apart. A step that writes is never run twice: a comment, a pull request, a merge, a rerun.
 
 **A night that cannot release says why in an issue**, and takes no further step: before the
-release has a tracking issue (a red CI on `main`, a release left half made, a go refused), in the
+release has a tracking issue (a CI on `main` that stays red, a release left half made, a go refused), in the
 issue `The nightly release did not start`, one comment a night; after that, in the tracking issue, which then
 stays open.
 

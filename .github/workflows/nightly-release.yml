@@ -1,7 +1,8 @@
 # Release `main` every night (docs/RELEASING.md, "The night, by itself"; #217).
 #
 # WHAT A RUN DOES, which is releasing by hand, step by step, with nobody at it:
-#   plan     is there a release tonight, which version, and is `main`'s CI green on its commit
+#   plan     is there a release tonight, which version, and is `main`'s CI green on its commit: a
+#            red one is run again once
 #   go       a release a person started waits here for a release manager's go
 #   track    the release's tracking issue, once the release has its go
 #   version  the pull request that declares the version, to its merge
@@ -124,11 +125,13 @@ jobs:
     # NOT IN A FORK: its schedule would open issues there every night, and it has no App.
     if: github.repository == 'BeeverForge/beeverforge-panel'
     runs-on: ubuntu-latest
-    # The longest wait is `main`'s CI on the commit the release starts from, an hour at most.
+    # The longest wait is `main`'s CI on the commit the release starts from, an hour at most, and its
+    # rerun is in that hour.
     timeout-minutes: 75
     permissions:
       contents: read
-      actions: read
+      # `due` reads this workflow's runs, and `ci` runs the failed jobs of `main`'s CI again once.
+      actions: write
       issues: write
     outputs:
       release: ${{ steps.plan.outputs.release }}
@@ -155,8 +158,8 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      # `due` reads this workflow's runs since the night before (`actions: read`): one that ran the
-      # plan step took its night, whatever started it. A scheduled run and the night's trigger's run
+      # `due` reads this workflow's runs since the night before: one that ran the plan step took its
+      # night, whatever started it. A scheduled run and the night's trigger's run
       # are held to their night; a run a person started is always due, and asks nothing. The script
       # decides which from what this step gives it, so no shell here lets a run around it.
       - id: due
@@ -200,6 +203,8 @@ jobs:
           node scripts/nightly-release.ts plan | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
           echo "sha=$(git rev-parse HEAD)" | tee -a "$GITHUB_OUTPUT"
 
+      # A RED CI IS RUN AGAIN ONCE, its failed jobs alone: a test that fails now and then should not
+      # cost a night. One that somebody ran again already is not run a third time.
       - id: ci
         name: main's CI is green on that commit
         if: steps.plan.outputs.release == 'true'
