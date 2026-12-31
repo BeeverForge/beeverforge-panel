@@ -102,6 +102,22 @@ describe("a refusal", () => {
     expect(got).toMatchObject({ message: "this credential is scoped to product", status, body: { detail: "this credential is scoped to product" } });
   });
 
+  it.each([[], { field: "title" }, "", "  "])("uses the message when detail is not a sentence (%j)", async (detail) => {
+    const body = { detail, message: "Choose a shorter title" };
+    answering(422, body);
+    await expect(request("/api/x")).rejects.toMatchObject({ message: body.message, spoke: true, status: 422, body });
+  });
+
+  it("prefers a detail sentence over the message", async () => {
+    answering(409, { detail: "Reload the card", message: "Conflict" });
+    await expect(request("/api/x")).rejects.toMatchObject({ message: "Reload the card", spoke: true });
+  });
+
+  it.each([{ detail: "  " }, { detail: "  ", message: " " }])("falls back to the status for %j", async (body) => {
+    answering(422, body);
+    await expect(request("/api/x")).rejects.toMatchObject({ message: "the API answered 422", spoke: false, status: 422, body });
+  });
+
   it("whose body is not a sentence still says its status", async () => {
     answering(418, ["not", "a", "sentence"]);
     await expect(request("/api/x")).rejects.toMatchObject({ message: "the API answered 418", status: 418 });

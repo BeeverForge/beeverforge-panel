@@ -87,14 +87,12 @@ export class Refusal extends Error {
   /** Whether the server gave a sentence, and this is it. */
   readonly spoke: boolean;
   constructor(status: number, body: unknown) {
-    const said =
-      body && typeof body === "object"
-        ? ((body as { detail?: unknown; message?: unknown }).detail ??
-          (body as { message?: unknown }).message)
-        : "";
-    const spoke = typeof said === "string" && said !== "";
-    super(spoke ? refusedWith(said) : `the API answered ${status}`);
-    this.spoke = spoke;
+    const answer = body as { detail?: unknown; message?: unknown } | null;
+    const said = [answer?.detail, answer?.message].find(
+      (value): value is string => typeof value === "string" && value.trim() !== "",
+    );
+    super(said ? refusedWith(said) : `the API answered ${status}`);
+    this.spoke = said !== undefined;
     this.name = "Refusal";
     this.status = status;
     this.body = body;
