@@ -113,6 +113,11 @@ describe("a refusal", () => {
     await expect(request("/api/x")).rejects.toMatchObject({ message: "Reload the card", spoke: true });
   });
 
+  it.each([{ detail: "  " }, { detail: "  ", message: " " }])("falls back to the status for %j", async (body) => {
+    answering(422, body);
+    await expect(request("/api/x")).rejects.toMatchObject({ message: "the API answered 422", spoke: false, status: 422, body });
+  });
+
   it("whose body is not a sentence still says its status", async () => {
     answering(418, ["not", "a", "sentence"]);
     await expect(request("/api/x")).rejects.toMatchObject({ message: "the API answered 418", status: 418 });
