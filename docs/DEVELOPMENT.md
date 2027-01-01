@@ -69,8 +69,8 @@ page: a control that changes something is offered to nobody the server would ref
 It has six projects. `stage` and `release` are empty, and a card put in their queue is picked up: within
 three minutes, or at once with **Pick up the next card now** on the line's page.
 `harbour-ledger`, `tidepool-mobile`, `quarry-api` and `atlas-docs` are the synthetic world
-(`stage/world/`), with their cards and requirements already there and pickup off: a card of theirs runs
-when a person starts it. Everything in it is invented: no customer, no real code.
+(`stage/world/`). All four have sample cards and pickup turned off. Start a card manually to run it.
+Only `harbour-ledger` and `tidepool-mobile` have sample requirements in `stage/world/requirements/`.
 
 **A card chooses its outcome in its own text**, with a line `scripted-outcome: <name>` in its
 objective. With no such line it is delivered: it stops at the merge gate, and waits for a person.
