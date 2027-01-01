@@ -23,7 +23,8 @@ const PAGE = 30;
 /** THE STAGE IS MINUTES OLD, SO NOTHING IN IT WAS DELIVERED TWO WEEKS AGO: a card is delivered only by
  *  its merge, now. `EARLIER` cards are added to what the core answers for the line. Each answer is
  *  still the core's to the same question, its cards and its sentence included; only its page and its
- *  counts are changed to count them. */
+ *  counts are changed to count them. Where the page starts is one of those: the core starts a page
+ *  asked past its own last card right after that card, and says so. */
 async function withEarlierDeliveries(page: Page, project: string) {
   const { cards, windows } = (await (await page.request.get(`/api/v1/board/${project}?done=all&done_offset=0`)).json()) as Windowed;
   const delivered = cards!.filter((card) => card.column === "Done");
@@ -39,7 +40,7 @@ async function withEarlierDeliveries(page: Page, project: string) {
     const response = await route.fetch();
     const read = (await response.json()) as Windowed;
     const done = read.windows.done;
-    const counted = { ...done, total: all.length, said: done.said.replace(/, [^,]* in all.*$/, `, ${all.length} in all`) };
+    const counted = { ...done, total: all.length, unlisted: 0, total_is_a_floor: false, said: done.said.replace(/, [^,]* in all.*$/, `, ${all.length} in all`) };
     if (asked.get("done") !== "all") return route.fulfill({ response, json: { ...read, windows: { done: counted } } });
     const offset = Number(asked.get("done_offset") ?? 0);
     const shown = all.slice(offset, offset + PAGE);
@@ -48,7 +49,7 @@ async function withEarlierDeliveries(page: Page, project: string) {
       json: {
         ...read,
         cards: [...read.cards!.filter((card) => card.column !== "Done"), ...shown],
-        windows: { done: { ...counted, shown: shown.length, more: all.length > offset + PAGE, said: counted.said.replace(/^\d+/, String(shown.length)) } },
+        windows: { done: { ...counted, shown: shown.length, offset, more: all.length > offset + PAGE, said: counted.said.replace(/^\d+/, String(shown.length)).replace(/from number \d+/, `from number ${offset + 1}`) } },
       },
     });
   });

@@ -3,8 +3,10 @@
 // message may carry (`AttachmentLimitsRead`), and shown while it goes up, refused or ready.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { act } from "../../api/actions";
 import type { components } from "../../api/generated/openapi";
 import { authHeaders, ensureVisitor, get, Refusal, seg, told } from "../../api/http";
+import { useRoomAllowed } from "../../api/roomMay";
 import { cameTo } from "../../app/notDone";
 
 type Limits = components["schemas"]["AttachmentLimitsRead"];
@@ -97,7 +99,34 @@ export function useAttachments(project: string, room: boolean, session: string, 
     [],
   );
 
+  /** The server's id for each file that arrived, known before the next draw shows it as ready. */
+  const arrived = useRef(new Map<string, string>());
+  /** Taken off the message while still going up: the server is told once it has arrived. */
+  const leaving = useRef(new Map<string, Pending>());
+
   const settle = (key: string, change: Partial<Pending>) => setFiles((all) => all.map((f) => (f.key === key ? { ...f, ...change } : f)));
+
+  // A FILE TAKEN OFF THE MESSAGE IS ERASED ON THE SERVER TOO. It was kept there as it was attached, and
+  // stayed until the draft's time passed. Said as the unsent file alone (`draft`): a file's id is its
+  // bytes' digest, and without that word the same id reaches a file already sent with the same bytes.
+  // Not said while another file of this message has the same bytes, or may have them (one of the same
+  // size still going up, under any name: a copy is often renamed): the server keeps one copy for both.
+  // NOTHING IS SHOWN OF IT: the file is off the message either way, there is nothing the person can
+  // mend, and what the server did not erase now it erases when the draft's time has passed.
+  // ASKED ONLY WHERE THE SERVER SAYS THIS PERSON MAY: whoever it refuses the act is not sent to it.
+  const mayErase = useRoomAllowed(project, "product_discard_attachment");
+  const erase = useCallback(
+    (id: string, gone: Pending, rest: Pending[]) => {
+      if (!mayErase) return;
+      const same = (f: Pending) => {
+        const its = f.id || arrived.current.get(f.key);
+        return its ? its === id : f.status === "sending" && f.size === gone.size;
+      };
+      if (!KEPT.test(id) || rest.some(same)) return;
+      void act("product_discard_attachment", { project, attachment: id, room: room ? "1" : "0", session: room ? "" : session, draft: "1" }).catch(() => undefined);
+    },
+    [project, room, session, mayErase],
+  );
 
   const upload = useCallback(
     async (key: string, file: File) => {
@@ -113,16 +142,22 @@ export function useAttachments(project: string, room: boolean, session: string, 
         });
         const out = (await res.json().catch(() => ({}))) as { ok?: boolean; id?: string; name?: string; type?: string; size?: number; message?: string; detail?: string };
         if (res.ok && out.ok !== false && KEPT.test(String(out.id ?? ""))) {
+          // Taken off the message while it went up: it is not the message's, and the server is told now.
+          const left = leaving.current.get(key);
+          if (leaving.current.delete(key)) return erase(out.id!, left!, latest.current);
+          arrived.current.set(key, out.id!);
           settle(key, { status: "ready", id: out.id!, name: out.name || file.name, type: out.type || file.type, size: out.size ?? file.size });
         } else {
+          leaving.current.delete(key);
           const no = told(new Refusal(res.status, out), { project });
           settle(key, { status: "refused", why: no.spoke ? no.message : `it could not be sent (${cameTo(no)})` });
         }
       } catch {
+        leaving.current.delete(key);
         settle(key, { status: "refused", why: "it could not be sent — the connection failed" });
       }
     },
-    [project, room, session],
+    [project, room, session, erase],
   );
 
   useEffect(() => {
@@ -166,14 +201,26 @@ export function useAttachments(project: string, room: boolean, session: string, 
     [limits.data, upload, open, shut],
   );
 
-  const remove = useCallback((key: string) => {
-    early.current.delete(key);
-    setFiles((all) => {
-      const gone = all.find((f) => f.key === key);
-      if (gone?.preview) URL.revokeObjectURL(gone.preview);
-      return all.filter((f) => f.key !== key);
-    });
-  }, []);
+  const remove = useCallback(
+    (key: string) => {
+      const waited = early.current.delete(key);
+      const gone = latest.current.find((f) => f.key === key);
+      const rest = latest.current.filter((f) => f.key !== key);
+      latest.current = rest;
+      setFiles((all) => {
+        const drawn = all.find((f) => f.key === key);
+        if (drawn?.preview) URL.revokeObjectURL(drawn.preview);
+        return all.filter((f) => f.key !== key);
+      });
+      if (!gone || gone.status === "refused") return;
+      const id = gone.id || arrived.current.get(key) || "";
+      arrived.current.delete(key);
+      if (id) erase(id, gone, rest);
+      // Still going up, and not one that waited to: the server will have kept it by the time it answers.
+      else if (!waited) leaving.current.set(key, gone);
+    },
+    [erase],
+  );
 
   /** What goes with the message: the files that arrived, or null while one is still going up. */
   const ready = useCallback((): Sent[] | null => {
