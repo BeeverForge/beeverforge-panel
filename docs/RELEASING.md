@@ -39,10 +39,10 @@ or writes a version. The release does not wait for the comparison or for Teams.
 
 **The BVL says what each change does to the version**, beside its review and never as a part of its
 verdict. The report reads it from the check `BVL PANEL Review` on the head of each merged pull
-request. It takes the newest check of the BVL's own App (`BVL` in `scripts/semver-pilot.ts` is the
-App's number, the one the rulesets name), only when that check passed, and only when its summary
-begins with a line about that commit and that pull request. A maintainer settles whatever fails one
-of these, and the report says which one it was.
+request. It takes the newest check of the BVL's own two Apps (`BVL` in `scripts/semver-pilot.ts` is
+their numbers, and the rulesets name one of them), only when that check passed, and only when its
+summary begins with a line about that commit and that pull request. A maintainer settles whatever
+fails one of these, and the report says which one it was.
 
 1. In Teams Workflows, create a flow that posts a webhook's Adaptive Card to the
    **Nightly Releases** channel. Store the HTTPS URL in the Actions repository secret
