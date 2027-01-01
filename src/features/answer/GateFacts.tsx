@@ -10,7 +10,7 @@ import type { EngineJob, InboxItem } from "../../api/types";
 import { Icon } from "../../ui/Icon";
 import { safeHref } from "../../ui/safeHref";
 import { useWords } from "../../api/words";
-import { acceptedOf, lookOf, usePreviewAtGate, type Ground } from "./gate";
+import { acceptedOf, linkOfLook, lookOf, usePreviewAtGate, type Ground } from "./gate";
 import { useGateRun, type GateRun } from "./gateRun";
 import { Looked } from "./Looked";
 import s from "./gateFacts.module.css";
@@ -46,11 +46,14 @@ export function GateFacts({ project, issue, need, job, atMerge, onCard = false, 
   const run = useGateRun(project, issue, job);
   const points = review?.points ?? [];
   const pr = atMerge ? prOf(need, job) : null;
+  // The question beside these facts is the server's note, which says what was verified: only the
+  // address to follow is added here.
   const look = lookOf(need, job);
-  if (!look && !review?.word && !accepted && !preview && !pr && !run) return null;
+  const where = linkOfLook(look);
+  if (!where && !review?.word && !accepted && !preview && !pr && !run) return null;
   return (
     <div className={s.facts} data-ground={ground}>
-      {look && <Looked look={look} />}
+      {look && where && <Looked look={look} linkOnly />}
       {pr && (
         <p className={s.line} data-pr={"href" in pr ? "link" : "unreadable"}>
           {"href" in pr ? (

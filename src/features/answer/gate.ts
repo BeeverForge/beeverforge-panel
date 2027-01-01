@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useOffers } from "../../api/offers";
 import { q } from "../../api/queries";
 import type { Accepted, EngineJob, GateLook, InboxItem } from "../../api/types";
+import { safeHref } from "../../ui/safeHref";
 
 /** The ground it is drawn on: the colour that is legible there is not the same on all three. */
 export type Ground = "page" | "card" | "plate";
@@ -23,6 +24,9 @@ export const lookOf = (need: InboxItem | undefined, job: EngineJob | undefined):
   const look = need?.look ?? job?.look;
   return look && (look.stage || typeof look.verified === "boolean") ? look : null;
 };
+
+/** The address a person follows before a release: only an absolute http(s) one of a named stage. */
+export const linkOfLook = (look: GateLook | null): string | null => (look?.stage ? safeHref(look.url, { rooted: false }) : null);
 
 /** What the preview says at a merge gate: why it is out of date, whether or not it is up (the
  *  old page said so too, and the reason is about the head, not about whether anything runs), or

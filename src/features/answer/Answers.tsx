@@ -50,13 +50,8 @@ export function questionOf(kind: string, need: InboxItem | undefined, job: Engin
       return need?.decision?.question || job?.action?.decision?.question || "A decision is waiting for your answer.";
     case "merge":
       return `The pull request waits for your review${note ? ` — ${note}` : ""}.`;
-    case "approval": {
-      // Where `look` is sent, the note only puts it into one sentence, and `Looked` says it with the
-      // address as a link. An approval the server did not act on is said in the note's place, so the
-      // note stays unless the job's own row says there was none.
-      const repeated = lookOf(need, job) !== null && job !== undefined && !job.refused;
-      return (!repeated && note) || "A production release waits for your approval.";
-    }
+    case "approval":
+      return note || "A production release waits for your approval.";
     case "rate_limit":
       return `Paused on a usage limit${note ? ` — ${note}` : ""}. It retries by itself.`;
     case "wedged":
