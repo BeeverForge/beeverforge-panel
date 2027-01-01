@@ -4,7 +4,7 @@
 import { useEffect, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Approval } from "../../api/actions";
-import type { DecisionOption, EngineJob, InboxItem } from "../../api/types";
+import type { DecisionOption, EngineJob, GateLook, InboxItem } from "../../api/types";
 import { Refusal } from "../../api/http";
 import { q } from "../../api/queries";
 import { useMay, type May } from "../../api/useMay";
@@ -14,7 +14,10 @@ import { SIGN_IN, signInAt, stepUpAt } from "../../app/signIn";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { useFocusKept } from "../../ui/useFocusKept";
+import { lookOf } from "./gate";
+import facts from "./gateFacts.module.css";
 import { isKept, keepRelease, takeKept, type KeptRelease } from "./keptRelease";
+import { Looked } from "./Looked";
 import { jobKey, usePending } from "./pending";
 import { useAnswer } from "./useAnswer";
 import s from "./answers.module.css";
@@ -186,7 +189,7 @@ export function Answers({ project, issue, kind, need, job, onPlate, compact }: P
   const dialogs = (
     <>
       {dialog === "adjust" && <AdjustDialog {...t} may={adjust.state === "allowed"} left={job?.action?.adjusts_left} onRefused={onRefused} onClose={onClose} />}
-      {dialog === "approve" && <ApproveDialog {...t} may={release.state !== "refused"} title={need?.title ?? job?.title ?? ""} kept={kept} onRefused={onRefused} onClose={onClose} />}
+      {dialog === "approve" && <ApproveDialog {...t} may={release.state !== "refused"} title={need?.title ?? job?.title ?? ""} look={lookOf(need, job)} kept={kept} onRefused={onRefused} onClose={onClose} />}
       {dialog === "stop" && <StopDialog {...t} may={stop.state === "allowed"} onRefused={onRefused} onClose={onClose} />}
     </>
   );
@@ -482,7 +485,7 @@ const LOGIN = ["approver", "password"];
  *  login and password where it still needs those. Which one is the catalogue's to say (`approve_prod`
  *  in `/api/v1/actions`), never a version number or a guess: a wrong one posts a password to a server
  *  that ignores it, or leaves out one it needs. */
-function ApproveDialog({ project, issue, title, kept, ...asking }: Asked & Asking & { title: string; kept: KeptRelease | null }) {
+function ApproveDialog({ project, issue, title, look, kept, ...asking }: Asked & Asking & { title: string; look: GateLook | null; kept: KeptRelease | null }) {
   const catalogue = useQuery(q.actions());
   const me = useQuery(q.whoami());
   const row = catalogue.data?.find((r) => r.name === "approve_prod");
@@ -523,6 +526,12 @@ function ApproveDialog({ project, issue, title, kept, ...asking }: Asked & Askin
 
   return (
     <Dialog open onOpenChange={(o) => !o && asking.onClose()} title={`Release #${issue} to production`} description={title} width={480}>
+      {/* Above whichever form or sentence follows: what is being released is judged first. */}
+      {look && (
+        <div className={`${facts.facts} ${s.looked}`} data-ground="page">
+          <Looked look={look} />
+        </div>
+      )}
       {body}
     </Dialog>
   );

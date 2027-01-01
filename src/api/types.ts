@@ -11,6 +11,7 @@ export type WhoamiRead = Schemas["WhoamiRead"];
 export type ActionRow = Schemas["ActionRow"];
 export type MayRead = Schemas["MayRead"];
 export type PromoteRead = Schemas["PromoteRead"];
+export type GateLook = Schemas["GateLook"];
 export type BudgetRead = Schemas["BudgetRead"];
 export type VersionRead = Schemas["VersionRead"];
 export type ScanResult = Schemas["ScanResult"];
@@ -212,6 +213,8 @@ export interface EngineJob {
   options?: N<InboxOption[]>;
   /** The requester's acceptance, on a job at its merge gate; the inbox's item carries it too. */
   accepted?: N<Accepted>;
+  /** What was looked at before the production gate; null anywhere else, and where the job could not be asked. */
+  look?: N<GateLook>;
 }
 
 export interface EngineRead {
@@ -263,6 +266,8 @@ export interface InboxItem {
   decision?: N<Decision>;
   options?: N<InboxOption[]>;
   accepted?: N<Accepted>;
+  /** As on the job's row, on an item at the production gate. */
+  look?: N<GateLook>;
 }
 
 /** The requester's "that's it" at a merge gate: who accepted, on which head, and the server's own
