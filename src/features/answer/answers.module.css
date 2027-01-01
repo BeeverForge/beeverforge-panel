@@ -182,6 +182,10 @@
     margin-bottom: 14px;
     color: var(--text-2);
   }
+  /* What was looked at before the release, above its form. */
+  .looked {
+    margin-bottom: 14px;
+  }
   /* A second line of a hint. */
   .note {
     display: block;

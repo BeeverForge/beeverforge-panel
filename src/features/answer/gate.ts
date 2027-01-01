@@ -4,7 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useOffers } from "../../api/offers";
 import { q } from "../../api/queries";
-import type { Accepted, EngineJob, InboxItem } from "../../api/types";
+import type { Accepted, EngineJob, GateLook, InboxItem } from "../../api/types";
 
 /** The ground it is drawn on: the colour that is legible there is not the same on all three. */
 export type Ground = "page" | "card" | "plate";
@@ -14,6 +14,14 @@ export type Ground = "page" | "card" | "plate";
 export const acceptedOf = (need: InboxItem | undefined, job: EngineJob | undefined): Accepted | null => {
   const a = need?.accepted ?? job?.accepted;
   return a?.said ? a : null;
+};
+
+/** What was looked at before the production gate, from the inbox's item or the job's own row; null
+ *  where the server said nothing that can be told: an older core sends no `look` at all, and one
+ *  with no stage on a run recorded before `verified` was kept has neither to say. */
+export const lookOf = (need: InboxItem | undefined, job: EngineJob | undefined): GateLook | null => {
+  const look = need?.look ?? job?.look;
+  return look && (look.stage || typeof look.verified === "boolean") ? look : null;
 };
 
 /** What the preview says at a merge gate: why it is out of date, whether or not it is up (the

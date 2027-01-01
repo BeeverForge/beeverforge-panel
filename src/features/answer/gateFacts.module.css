@@ -36,6 +36,11 @@
   .pr {
     font-weight: 600;
   }
+  /* An address is as long as the project made it: it wraps rather than running off the card. */
+  .looked {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
   /* A finger's room, over the blank around the link. */
   @media (pointer: coarse) {
     .pr {
