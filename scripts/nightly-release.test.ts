@@ -23,7 +23,7 @@ import {
   PLAN_JOB,
   PLAN_STEP,
   REVIEW,
-  REVIEW_APP,
+  REVIEW_APPS,
   SCOPE,
   Stop,
   TRIGGER_VARIABLE,
@@ -566,7 +566,7 @@ const ran = (name: string, id: number, conclusion: string | null = "success", st
   details_url: `https://github.com/${REPO}/actions/runs/${id * 100}/job/${id}`,
 });
 /** The review's check, as the BVL's App writes it: `null` while it goes on. */
-const reviewed = (conclusion: string | null, started = "2026-07-10T02:00:00Z", id = 90, app = REVIEW_APP): CheckRun => ({
+const reviewed = (conclusion: string | null, started = "2026-07-10T02:00:00Z", id = 90, app = REVIEW_APPS[0]!): CheckRun => ({
   id, name: REVIEW, status: conclusion === null ? "in_progress" : "completed", conclusion, started_at: started,
   details_url: `https://bvl.example.invalid/reviews/${id}`, app: { slug: app },
 });
@@ -593,7 +593,22 @@ describe("a release's pull request's checks", () => {
     expect(checks([...everything(), replaced, reviewed("success", "2026-07-10T02:05:00Z", 91)]).state).toBe("green");
   });
 
-  it("take the review from the BVL's App alone, whoever else names a check like it", () => {
+  it("take the review from either App of the BVL, and the newest of the two", () => {
+    const [before, after] = ["bvl-beeverforge", "beeverforge-verification-lab"];
+    expect(REVIEW_APPS).toEqual([before, after]);
+    for (const app of REVIEW_APPS) {
+      expect(checks([...everything(), reviewed("success", "2026-07-10T02:00:00Z", 90, app)]).state, app).toBe("green");
+      expect(checks([...everything(), reviewed("failure", "2026-07-10T02:00:00Z", 90, app)]).state, app).toBe("refused");
+    }
+    for (const [first, last] of [[before, after], [after, before]]) {
+      const then = (conclusion: string | null) => reviewed(conclusion, "2026-07-10T03:00:00Z", 91, last);
+      expect(checks([...everything(), then("success"), reviewed("failure", "2026-07-10T02:00:00Z", 90, first)]).state, last).toBe("green");
+      expect(checks([...everything(), then("failure"), reviewed("success", "2026-07-10T02:00:00Z", 90, first)]).state, last).toBe("refused");
+      expect(checks([...everything(), then(null), reviewed("success", "2026-07-10T02:00:00Z", 90, first)]).state, last).toBe("waiting");
+    }
+  });
+
+  it("take the review from the BVL's Apps alone, whoever else names a check like it", () => {
     expect(checks([...everything(), reviewed("success", "2026-07-10T02:00:00Z", 90, "github-actions")])).toMatchObject({ state: "waiting", names: [REVIEW] });
     expect(checks([...everything(), reviewed("failure"), reviewed("success", "2026-07-10T03:00:00Z", 91, "github-actions")])).toMatchObject({ state: "refused", names: [REVIEW] });
     expect(checks([...everything(), reviewed("success"), reviewed("failure", "2026-07-10T03:00:00Z", 91, "github-actions")]).state).toBe("green");
