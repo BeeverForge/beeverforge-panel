@@ -558,7 +558,21 @@ export interface ActResult {
   detail?: string;
 }
 
-export interface MetricsTask {
+/** The four token counts of one run, or of several, as the core counts them (`metrics_view._tokens`).
+ *  A core that does not count the cache sends none of the cache fields. */
+export interface TokenCounts {
+  /** Input neither read from the cache nor written to it. */
+  input_tokens?: number;
+  output_tokens?: number;
+  /** `null` where no run reported it: not measured, never zero. */
+  cache_read_tokens?: N<number>;
+  cache_creation_tokens?: N<number>;
+  /** The share of the input the cache served, over the runs that reported it; `null` when none did. */
+  cache_share?: N<number>;
+  cache_unmeasured_runs?: number;
+}
+
+export interface MetricsTask extends TokenCounts {
   ticket: string;
   title?: string;
   date: string;
@@ -569,8 +583,8 @@ export interface MetricsTask {
   wall_s?: N<number>;
   cost_usd?: number;
   tokens?: number;
-  input_tokens?: number;
-  output_tokens?: number;
+  /** The four counts added; `null` unless every run behind the task reported the cache. */
+  all_tokens?: N<number>;
 }
 
 export interface MetricsRun {
@@ -584,15 +598,17 @@ export interface MetricsRun {
   cost_usd?: number;
   input_tokens?: number;
   output_tokens?: number;
+  cache_read_tokens?: N<number>;
+  cache_creation_tokens?: N<number>;
 }
 
 /** The product role's calls, apart from the board's; `said.labels` are its headings, in the project's language. */
-export interface MetricsProduct {
+export interface MetricsProduct extends TokenCounts {
   calls?: number;
   cost_usd?: number;
   tokens?: number;
   avg_cost_per_call?: number;
-  by_kind?: Record<string, { calls?: number; cost_usd?: number; tokens?: number }>;
+  by_kind?: Record<string, TokenCounts & { calls?: number; cost_usd?: number; tokens?: number }>;
   said?: { labels?: Record<string, string> };
 }
 

@@ -395,3 +395,100 @@ describe("the autonomy tiles", () => {
     expect(block.textContent!.replace("Autonomia", "").match(/\p{L}+/gu) ?? []).toEqual([]);
   });
 });
+
+// The prompt cache, as the core's cost read counts it: four counts, and the share of the input the
+// cache served over the runs that reported it. A run that did not report it is said, never zero.
+describe("the cached side of the tokens", () => {
+  const run = (ticket: string, harness: string, o: Record<string, unknown>) => ({ ticket, kind: "board", date: "2026-05-01", model: `model-${harness}`, harness, role: "executor", cost_usd: 1, ...o });
+  const reported = { input_tokens: 1000, output_tokens: 500, cache_read_tokens: 8000, cache_creation_tokens: 1000 };
+  const silent = { input_tokens: 3000, output_tokens: 200, cache_read_tokens: null, cache_creation_tokens: null };
+  const task = (ticket: string, o: Record<string, unknown>) => ({ ticket, date: "2026-05-01", cost_usd: 1, knowledge: "off", ...o });
+  const seed = () => {
+    server.product = undefined;
+    server.runs = [run("7", "counts", reported), run("8", "counts", silent), run("9", "mute", silent)];
+    server.tasks = [
+      task("7", { ...reported, cache_share: 0.8, cache_unmeasured_runs: 0, all_tokens: 10500 }),
+      task("8", { ...silent, cache_share: null, cache_unmeasured_runs: 1, all_tokens: null }),
+      task("9", { ...silent, cache_share: null, cache_unmeasured_runs: 1, all_tokens: null }),
+    ];
+  };
+  const figures = (section: HTMLElement) => Object.fromEntries([...section.querySelectorAll("dt")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
+  const totals = () => figures(screen.getByRole("region", { name: "Tokens of the tasks" }));
+  const rows = (name: string) =>
+    within(screen.getByRole("region", { name }))
+      .getAllByRole("row")
+      .map((r) => [...r.querySelectorAll("th,td")].map((c) => c.textContent));
+  const bars = (heading: string) => {
+    const list = screen.getByRole("heading", { name: heading }).nextElementSibling!;
+    return Object.fromEntries([...list.querySelectorAll("li")].map((li) => [li.firstElementChild!.textContent, li.children[3]?.textContent]));
+  };
+
+  it("gives the four counts in the totals, the share over the measured runs, and how many are not", async () => {
+    seed();
+    await open();
+    expect(totals()).toEqual({
+      "input, not cached": "7k",
+      output: "900",
+      "read from cache": "8k · 2 runs not measured",
+      "written to cache": "1k · 2 runs not measured",
+      "input served by cache": "80% · 2 runs not measured",
+    });
+  });
+
+  it("gives the four counts of each task, and no zero for one that did not report the cache", async () => {
+    seed();
+    await open();
+    const [head, ...body] = rows("Tasks table");
+    const at = (name: string) => head!.indexOf(name);
+    expect(Object.fromEntries(body.map((r) => [r[0], [r[at("Input / output")], r[at("Cache read / written")]]]))).toEqual({
+      "#7": ["1k / 500", "8k / 1k"],
+      "#8": ["3k / 200", "not measured (1 run)"],
+      "#9": ["3k / 200", "not measured (1 run)"],
+    });
+  });
+
+  it("gives the share by harness, model and day, and says not measured, never 0%, where none reported", async () => {
+    seed();
+    await open();
+    expect(bars("By harness")).toEqual({ counts: "from cache: 80% · 1 run not measured", mute: "from cache: not measured (1 run)" });
+    expect(bars("By model")).toEqual({ "model-counts": "from cache: 80% · 1 run not measured", "model-mute": "from cache: not measured (1 run)" });
+    expect(screen.getByLabelText("Day").getAttribute("aria-valuetext")).toContain("from cache: 80% · 2 runs not measured");
+    expect(document.body.textContent).not.toMatch(/\b0%.{0,12}from cache|from cache: 0%/);
+    fireEvent.change(screen.getByLabelText("Harness"), { target: { value: "mute" } });
+    expect(totals()).toMatchObject({ "input, not cached": "3k", output: "200", "read from cache": "not measured (1 run)", "input served by cache": "not measured (1 run)" });
+  });
+
+  it("gives the median cache counts of an arm over the tasks that reported, with how many did not", async () => {
+    seed();
+    await open();
+    const [head, row] = rows("Knowledge map table");
+    expect(row![head!.indexOf("Median cache read / written")]).toBe("8k / 1k (2 tasks not measured)");
+  });
+
+  it("gives the product role's counts and share, in all and by kind", async () => {
+    seed();
+    const call = (role: string, o: Record<string, unknown>) => run(`_${role}_`, "counts", { ...o, kind: "product", role });
+    server.runs.push(call("product_answer", reported), call("product_draft", silent));
+    await open();
+    const section = screen.getByRole("region", { name: "The product role" });
+    expect(figures(section)).toMatchObject({ "read from cache": "8k · 1 run not measured", "input served by cache": "80% · 1 run not measured" });
+    const [head, ...body] = rows("Product spend table");
+    const at = head!.indexOf("Served by cache");
+    expect(body.map((r) => [r[0], r[at]])).toEqual([
+      ["product_answer", "80%"],
+      ["product_draft", "not measured (1 run)"],
+    ]);
+  });
+
+  it("shows what it showed before for a core that does not count the cache", async () => {
+    server.product = undefined;
+    server.tasks = [task("7", { tokens: 1500, input_tokens: 1000, output_tokens: 500 })];
+    server.runs = [run("7", "counts", { input_tokens: 1000, output_tokens: 500 })];
+    await open();
+    expect(screen.queryByRole("region", { name: "Tokens of the tasks" })).toBeNull();
+    expect(rows("Tasks table")[0]).toEqual(["#", "Title", "Date ↓", "Model", "Harness", "Map", "Turns", "Time", "Cost"]);
+    expect(rows("Knowledge map table")[0]).not.toContain("Median cache read / written");
+    expect(bars("By harness")).toEqual({ counts: undefined });
+    expect(document.body.textContent).not.toMatch(/cache|not measured/i);
+  });
+});

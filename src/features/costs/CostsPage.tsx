@@ -1,11 +1,12 @@
 // What the factory cost, and what it bought: spend by day, model and harness, the time and cost of
 // every task, how many cards merged untouched, and the knowledge-map A/B. Filters narrow spend by
-// pass; autonomy is the card record's and is never re-filtered.
+// pass; autonomy is the card record's and is never re-filtered. Tokens and the share of the input the
+// cache served are re-added from the runs, so they follow the same filters as the spend.
 import { Fragment, useMemo, useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
-import type { Autonomy, MetricsProduct, MetricsRun, MetricsTask } from "../../api/types";
+import type { Autonomy, MetricsProduct, MetricsRun, MetricsTask, TokenCounts } from "../../api/types";
 import { useWords, type KnowledgeArm } from "../../api/words";
 import { useProjects } from "../../live/useLiveQueries";
 import { duration, money } from "../../live/clock";
@@ -26,6 +27,38 @@ const median = (xs: number[]) => {
   return a.length % 2 ? a[m]! : (a[m - 1]! + a[m]!) / 2;
 };
 const tok = (v: number | null) => (v == null ? "—" : v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${Math.round(v / 1e3)}k` : String(Math.round(v)));
+
+/** Some runs' tokens, added as the core adds them (`metrics_view._tokens`): a run that did not report
+ *  the cache is counted apart and left out of the share, top and bottom, never read as zero. */
+function tokensOf(runs: MetricsRun[]): TokenCounts {
+  const total = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  const reported = (xs: (number | null | undefined)[]) => {
+    const said = xs.filter((x): x is number => x != null);
+    return said.length ? total(said) : null;
+  };
+  const measured = runs.filter((r) => r.input_tokens != null && r.cache_read_tokens != null && r.cache_creation_tokens != null);
+  const of = total(measured.map((r) => r.input_tokens! + r.cache_read_tokens! + r.cache_creation_tokens!));
+  return {
+    input_tokens: total(runs.map((r) => r.input_tokens ?? 0)),
+    output_tokens: total(runs.map((r) => r.output_tokens ?? 0)),
+    cache_read_tokens: reported(runs.map((r) => r.cache_read_tokens)),
+    cache_creation_tokens: reported(runs.map((r) => r.cache_creation_tokens)),
+    cache_share: of ? total(measured.map((r) => r.cache_read_tokens!)) / of : null,
+    cache_unmeasured_runs: runs.length - measured.length,
+  };
+}
+
+/** A cache figure with the runs it leaves out: "not measured" and how many, never a zero for them. */
+function withUnmeasured(value: string | null, n = 0) {
+  if (!n) return value ?? "—";
+  const runs = `${n} ${n === 1 ? "run" : "runs"}`;
+  return value == null ? `not measured (${runs})` : `${value} · ${runs} not measured`;
+}
+const cacheRead = (c: TokenCounts) => withUnmeasured(c.cache_read_tokens == null ? null : tok(c.cache_read_tokens), c.cache_unmeasured_runs);
+const cacheWritten = (c: TokenCounts) => withUnmeasured(c.cache_creation_tokens == null ? null : tok(c.cache_creation_tokens), c.cache_unmeasured_runs);
+const cacheBoth = (c: TokenCounts) =>
+  withUnmeasured(c.cache_read_tokens == null && c.cache_creation_tokens == null ? null : `${tok(c.cache_read_tokens ?? null)} / ${tok(c.cache_creation_tokens ?? null)}`, c.cache_unmeasured_runs);
+const cacheShare = (c: TokenCounts) => withUnmeasured(c.cache_share == null ? null : `${Math.round(c.cache_share * 100)}%`, c.cache_unmeasured_runs);
 
 type SortKey = "date" | "cost_usd" | "wall_s" | "turns" | "ticket";
 
@@ -59,15 +92,22 @@ export function CostsPage() {
     const boardCost = sum(board);
     const cost = boardCost + sum(product);
     const walls = tasks.map((t) => t.wall_s ?? 0).filter((x) => x > 0);
+    const keyOf = (r: MetricsRun, k: "date" | "model" | "harness") => String(r[k] ?? "unknown");
     const sumBy = (k: "date" | "model" | "harness") =>
       kept.reduce<Record<string, number>>((acc, r) => {
-        const key = String(r[k] ?? "unknown");
+        const key = keyOf(r, k);
         acc[key] = (acc[key] ?? 0) + (r.cost_usd ?? 0);
         return acc;
       }, {});
-    return { runs: kept, tasks, cost, boardCost, product, count: tickets.size, avgWall: walls.length ? walls.reduce((a, b) => a + b, 0) / walls.length : null, byDay: sumBy("date"), byModel: sumBy("model"), byHarness: sumBy("harness") };
+    const cacheBy = (k: "date" | "model" | "harness") => (key: string) => {
+      const of = kept.filter((r) => keyOf(r, k) === key);
+      return of.length ? `from cache: ${cacheShare(tokensOf(of))}` : null;
+    };
+    return { runs: kept, tasks, cost, boardCost, product, count: tickets.size, avgWall: walls.length ? walls.reduce((a, b) => a + b, 0) / walls.length : null, byDay: sumBy("date"), byModel: sumBy("model"), byHarness: sumBy("harness"), boardTokens: tokensOf(board), cacheByDay: cacheBy("date"), cacheByModel: cacheBy("model"), cacheByHarness: cacheBy("harness") };
   }, [d, f, arms]);
 
+  // A core that does not count the cache sends no such field, and the page shows what it did before.
+  const cached = !!d?.runs?.some((r) => r.cache_read_tokens !== undefined);
   const labels = { ...PRODUCT_WORDS, ...(d?.product?.said?.labels ?? {}) };
   const filtered = Object.values(f).some(Boolean);
   const options = (k: "model" | "harness" | "role") => [...new Set((d?.runs ?? []).map((r) => r[k]).filter(Boolean))] as string[];
@@ -156,22 +196,35 @@ export function CostsPage() {
             </p>
           )}
 
+          {cached && (
+            <section className={s.box} aria-labelledby="task-tokens">
+              <h2 id="task-tokens">Tokens of the tasks</h2>
+              <dl className={s.facts}>
+                <Figure k="input, not cached" v={tok(view.boardTokens.input_tokens ?? 0)} />
+                <Figure k="output" v={tok(view.boardTokens.output_tokens ?? 0)} />
+                <Figure k="read from cache" v={cacheRead(view.boardTokens)} />
+                <Figure k="written to cache" v={cacheWritten(view.boardTokens)} />
+                <Figure k="input served by cache" v={cacheShare(view.boardTokens)} />
+              </dl>
+            </section>
+          )}
+
           <div className={s.charts}>
             <section className={s.box}>
               <h2>Spend per day</h2>
-              <DayChart byDay={view.byDay} />
+              <DayChart byDay={view.byDay} note={cached ? view.cacheByDay : undefined} />
             </section>
             <section className={s.box}>
               <h2>By model</h2>
-              <Bars data={view.byModel} />
+              <Bars data={view.byModel} note={cached ? view.cacheByModel : undefined} />
               <h2 className={s.second}>By harness</h2>
-              <Bars data={view.byHarness} />
+              <Bars data={view.byHarness} note={cached ? view.cacheByHarness : undefined} />
             </section>
           </div>
 
-          <ProductBlock calls={view.product} labels={labels} server={filtered ? undefined : d.product ?? undefined} />
+          <ProductBlock calls={view.product} labels={labels} server={filtered ? undefined : d.product ?? undefined} cached={cached} />
           {d.autonomy && <AutonomyBlock a={d.autonomy} />}
-          <KnowledgeAB tasks={view.tasks} />
+          <KnowledgeAB tasks={view.tasks} cached={cached} />
 
           <section className={s.box}>
             <h2>Tasks — the time and cost of each</h2>
@@ -192,6 +245,8 @@ export function CostsPage() {
                       <th>Map</th>
                       {th("turns", "Turns", true)}
                       {th("wall_s", "Time", true)}
+                      {cached && <th className={s.num}>Input / output</th>}
+                      {cached && <th className={s.num}>Cache read / written</th>}
                       {th("cost_usd", "Cost", true)}
                     </tr>
                   </thead>
@@ -208,6 +263,12 @@ export function CostsPage() {
                         </td>
                         <td className={s.num}>{t.turns ?? "—"}</td>
                         <td className={s.num}>{duration(t.wall_s ? t.wall_s * 1000 : null)}</td>
+                        {cached && (
+                          <td className={s.num}>
+                            {tok(t.input_tokens ?? null)} / {tok(t.output_tokens ?? null)}
+                          </td>
+                        )}
+                        {cached && <td className={s.num}>{cacheBoth(t)}</td>}
                         <td className={s.num}>{money(t.cost_usd)}</td>
                       </tr>
                     ))}
@@ -261,14 +322,15 @@ const PRODUCT_WORDS: Record<string, string> = {
 };
 
 /** The product role's calls, apart from the tasks: every heading the server's, in the project's language. */
-function ProductBlock({ calls, labels: L, server }: { calls: MetricsRun[]; labels: Record<string, string>; server?: MetricsProduct }) {
+function ProductBlock({ calls, labels: L, server, cached }: { calls: MetricsRun[]; labels: Record<string, string>; server?: MetricsProduct; cached: boolean }) {
   if (!calls.length) return null;
-  const kinds: Record<string, { n: number; cost: number; tokens: number }> = {};
+  const kinds: Record<string, { n: number; cost: number; tokens: number; counts: TokenCounts }> = {};
   // With no filter set the server's own totals are shown; a filter narrows the runs, so those are summed.
   const own = server && server.calls != null && server.cost_usd != null && server.tokens != null ? server : null;
-  for (const [k, v] of Object.entries(own?.by_kind ?? {})) kinds[k] = { n: v.calls ?? 0, cost: v.cost_usd ?? 0, tokens: v.tokens ?? 0 };
+  for (const [k, v] of Object.entries(own?.by_kind ?? {})) kinds[k] = { n: v.calls ?? 0, cost: v.cost_usd ?? 0, tokens: v.tokens ?? 0, counts: v };
   for (const r of own?.by_kind ? [] : calls) {
-    const k = (kinds[r.role || r.ticket] ??= { n: 0, cost: 0, tokens: 0 });
+    const name = r.role || r.ticket;
+    const k = (kinds[name] ??= { n: 0, cost: 0, tokens: 0, counts: tokensOf(calls.filter((c) => (c.role || c.ticket) === name)) });
     k.n += 1;
     k.cost += r.cost_usd ?? 0;
     k.tokens += (r.input_tokens ?? 0) + (r.output_tokens ?? 0);
@@ -276,6 +338,7 @@ function ProductBlock({ calls, labels: L, server }: { calls: MetricsRun[]; label
   const n = own ? own.calls! : calls.length;
   const cost = own ? own.cost_usd! : Object.values(kinds).reduce((a, k) => a + k.cost, 0);
   const tokens = own ? own.tokens! : Object.values(kinds).reduce((a, k) => a + k.tokens, 0);
+  const counts: TokenCounts = own ?? tokensOf(calls);
   return (
     <section className={s.box} aria-labelledby="product-spend">
       <h2 id="product-spend">{L.product}</h2>
@@ -285,6 +348,15 @@ function ProductBlock({ calls, labels: L, server }: { calls: MetricsRun[]; label
         <Figure k={L.product_tokens ?? ""} v={tok(tokens)} />
         <Figure k={L.product_avg ?? ""} v={money(cost / n)} />
       </dl>
+      {cached && (
+        <dl className={s.facts}>
+          <Figure k="input, not cached" v={tok(counts.input_tokens ?? 0)} />
+          <Figure k="output" v={tok(counts.output_tokens ?? 0)} />
+          <Figure k="read from cache" v={cacheRead(counts)} />
+          <Figure k="written to cache" v={cacheWritten(counts)} />
+          <Figure k="input served by cache" v={cacheShare(counts)} />
+        </dl>
+      )}
       {/* Focusable so a keyboard can scroll the columns a narrow screen hides. */}
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
       <div className={s.tableWrap} role="region" aria-label="Product spend table" tabIndex={0}>
@@ -295,6 +367,9 @@ function ProductBlock({ calls, labels: L, server }: { calls: MetricsRun[]; label
               <th className={s.num}>{L.product_calls}</th>
               <th className={s.num}>{L.product_cost}</th>
               <th className={s.num}>{L.product_tokens}</th>
+              {cached && <th className={s.num}>Input / output</th>}
+              {cached && <th className={s.num}>Cache read / written</th>}
+              {cached && <th className={s.num}>Served by cache</th>}
             </tr>
           </thead>
           <tbody>
@@ -306,6 +381,13 @@ function ProductBlock({ calls, labels: L, server }: { calls: MetricsRun[]; label
                   <td className={s.num}>{kinds[k]!.n}</td>
                   <td className={s.num}>{money(kinds[k]!.cost)}</td>
                   <td className={s.num}>{tok(kinds[k]!.tokens)}</td>
+                  {cached && (
+                    <td className={s.num}>
+                      {tok(kinds[k]!.counts.input_tokens ?? null)} / {tok(kinds[k]!.counts.output_tokens ?? null)}
+                    </td>
+                  )}
+                  {cached && <td className={s.num}>{cacheBoth(kinds[k]!.counts)}</td>}
+                  {cached && <td className={s.num}>{cacheShare(kinds[k]!.counts)}</td>}
                 </tr>
               ))}
           </tbody>
@@ -386,12 +468,17 @@ const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.l
 
 /** One arm's figures, counted as the core's own readout counts them (`metrics_view._knowledge_ab`):
  *  tokens and their input / output split only over the tasks that recorded tokens, time only over
- *  the tasks that recorded one, cost and turns over every task. */
+ *  the tasks that recorded one, cost and turns over every task, and the cache over the tasks whose
+ *  every run reported it. */
 function armStat(ts: MetricsTask[]) {
   const counted = ts.filter((t) => t.tokens);
   const tokens = counted.map((t) => t.tokens!);
   const turns = ts.map((t) => t.turns ?? 0);
+  const whole = ts.filter((t) => t.all_tokens != null);
   return {
+    read: median(whole.map((t) => t.cache_read_tokens ?? 0)),
+    written: median(whole.map((t) => t.cache_creation_tokens ?? 0)),
+    unmeasured: ts.length - whole.length,
     n: ts.length,
     tok: median(tokens),
     meanTok: mean(tokens),
@@ -416,7 +503,7 @@ function ArmTag({ arm, name }: { arm?: KnowledgeArm; name?: string | null }) {
 }
 
 /** The knowledge-map A/B, recomputed from the filtered tasks so it never contradicts the table. */
-function KnowledgeAB({ tasks }: { tasks: MetricsTask[] }) {
+function KnowledgeAB({ tasks, cached }: { tasks: MetricsTask[]; cached: boolean }) {
   const { arms } = useWords();
   const ran: Record<string, MetricsTask[]> = {};
   const unrecorded: MetricsTask[] = [];
@@ -461,6 +548,7 @@ function KnowledgeAB({ tasks }: { tasks: MetricsTask[] }) {
               <th className={s.num}>Median tokens</th>
               <th className={s.num}>Mean tokens</th>
               <th className={s.num}>Median input / output</th>
+              {cached && <th className={s.num}>Median cache read / written</th>}
               <th className={s.num}>Median cost</th>
               <th className={s.num}>Median time</th>
               <th className={s.num}>Mean turns</th>
@@ -478,6 +566,12 @@ function KnowledgeAB({ tasks }: { tasks: MetricsTask[] }) {
                 <td className={s.num}>
                   {tok(st[k]!.input)} / {tok(st[k]!.output)}
                 </td>
+                {cached && (
+                  <td className={s.num}>
+                    {st[k]!.read == null ? "not measured" : `${tok(st[k]!.read)} / ${tok(st[k]!.written)}`}
+                    {!!st[k]!.unmeasured && ` (${st[k]!.unmeasured} ${st[k]!.unmeasured === 1 ? "task" : "tasks"}${st[k]!.read == null ? "" : " not measured"})`}
+                  </td>
+                )}
                 <td className={s.num}>{money(st[k]!.cost)}</td>
                 <td className={s.num}>{duration(st[k]!.wall ? st[k]!.wall! * 1000 : null)}</td>
                 <td className={s.num}>{st[k]!.meanTurns.toFixed(1)}</td>

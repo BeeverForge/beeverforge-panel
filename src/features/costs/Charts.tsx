@@ -8,7 +8,7 @@ const PAD = { l: 40, r: 8, t: 10, b: 22 };
 /** Spend per day as a filled line; every day of the window is on the axis, empty ones at zero. Drawn
  *  at the width it has, so its print is the same size on a phone. A slider laid over the days reads one
  *  out: by a finger, a mouse or the arrow keys. */
-export function DayChart({ byDay, height = 180 }: { byDay: Record<string, number>; height?: number }) {
+export function DayChart({ byDay, note, height = 180 }: { byDay: Record<string, number>; note?: (day: string) => string | null; height?: number }) {
   const id = useId();
   const [at, setAt] = useState<number | null>(null);
   const [W, setW] = useState(600);
@@ -34,7 +34,7 @@ export function DayChart({ byDay, height = 180 }: { byDay: Record<string, number
   const area = `${line}L${x(vals.length - 1)},${H - pad.b}L${x(0)},${H - pad.b}Z`;
   const ticks = [0, max / 2, max];
   const end = all.length - 1;
-  const day = (i: number) => `${all[i]} — ${money(vals[i])}`;
+  const day = (i: number) => [`${all[i]} — ${money(vals[i])}`, note?.(all[i]!)].filter(Boolean).join(" · ");
   // A mouse reads a day by passing over it; a finger and the arrow keys move the slider itself.
   const over = (e: PointerEvent<HTMLInputElement>) => {
     if (e.pointerType !== "mouse") return;
@@ -116,7 +116,7 @@ export function ArmBars({ title, rows }: { title: string; rows: { key: string; l
 }
 
 /** A share of spend as labelled bars: easier to compare than a doughnut. */
-export function Bars({ data }: { data: Record<string, number> }) {
+export function Bars({ data, note }: { data: Record<string, number>; note?: (key: string) => string | null }) {
   const rows = Object.entries(data).sort((a, b) => b[1] - a[1]);
   const max = Math.max(...rows.map(([, v]) => v), 0.01);
   const total = rows.reduce((t, [, v]) => t + v, 0);
@@ -132,6 +132,7 @@ export function Bars({ data }: { data: Record<string, number> }) {
           <span className={s.barValue}>
             {money(v)} <span>{total ? Math.round((v / total) * 100) : 0}%</span>
           </span>
+          {note && <span className={s.barNote}>{note(k)}</span>}
         </li>
       ))}
     </ul>
