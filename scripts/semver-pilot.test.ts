@@ -107,6 +107,16 @@ describe("what the BVL's check on the merged head says", () => {
     expect(read(check(says.minor), check(says.major, { id: 91, app: { id: 15368 } })).impact).toBe("minor");
   });
 
+  it("counts from either App of the BVL, and the newest of the two", () => {
+    const before = { id: 6363720 }, after = { id: 6446546 };
+    for (const app of [before, after]) expect(read(check(says.major, { app })).impact).toBe("major");
+    for (const [first, last] of [[before, after], [after, before]]) {
+      const older = check(says.major, { app: first });
+      expect(read(check(says.minor, { id: 91, app: last }), older).impact).toBe("minor");
+      expect(read(check(says.minor, { id: 91, app: last, conclusion: "failure" }), older).impact).toBe("review");
+    }
+  });
+
   it("is the newest check's, whatever the order they come in", () => {
     const older = check(says.major), newer = check(says.minor, { id: 91 });
     expect(read(older, newer).impact).toBe("minor");

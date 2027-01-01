@@ -201,8 +201,10 @@ or by the BeeverForge factory app. Without one, the pull request's own descripti
 author can write here, so say in it what the change has to do.
 
 `check` and `BVL PANEL Review` are required on `main` and on `release/*`, and the rulesets take
-`BVL PANEL Review` from the BVL's GitHub App (`bvl-beeverforge`) alone. Only a pass lets a merge through:
-changes requested, an inconclusive review and one that could not finish do not. The review replaces
+`BVL PANEL Review` from the BVL's GitHub App alone. In January 2027 the reviews move from one App,
+`bvl-beeverforge`, to another, `beeverforge-verification-lab`: the rulesets name the one that counts
+now, and a check of the other does not let a merge through. Only a pass does: changes requested, an
+inconclusive review and one that could not finish do not. The review replaces
 required human approvals: the rulesets require zero approvals, and a person presses merge. The
 nightly release's own pull requests are reviewed like any other
 ([docs/RELEASING.md](docs/RELEASING.md)).

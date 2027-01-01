@@ -26,9 +26,10 @@ interface Pull { number: number; merged_at: string | null; merge_commit_sha: str
 interface Check { id: number; name: string; status: string; conclusion: string | null; app: { id: number } | null; output: { summary: string | null } }
 const review = (reason: string): Assessment => ({ impact: "review", reason });
 
-/** The BVL's GitHub App BY ITS NUMBER, the one the rulesets take its check from. Another App can have
- *  a name like it. */
-const BVL = 6363720;
+/** The BVL's GitHub Apps BY THEIR NUMBERS, `bvl-beeverforge` and `beeverforge-verification-lab`. Another
+ *  App can have a name like them. TWO, because the reviews move from the first to the second, and a
+ *  release can hold pull requests that were merged before and after. */
+const BVL: readonly number[] = [6363720, 6446546];
 /** A text of the BVL's line. It counts characters, and `length` counts an emoji as two. */
 const short = (value: unknown): value is string => typeof value === "string" && [...value].length <= 300;
 
@@ -36,13 +37,13 @@ const short = (value: unknown): value is string => typeof value === "string" && 
  *
  *  WHAT IS NOT CERTAINLY THE BVL'S WORD ON THIS VERY CHANGE IS A MAINTAINER'S TO SETTLE, and the
  *  reason says which of these it failed:
- *  - the check is the newest of the BVL's App on that head: the ones before it were replaced;
+ *  - the check is the newest of the BVL's Apps on that head: the ones before it were replaced;
  *  - it finished, and it is a pass;
  *  - its summary BEGINS with the line, between its two markers. Everything after them is words that
  *    somebody wrote, and may quote a line like it;
  *  - the line is in the form read here, and of this commit and this pull request. */
 export function assessment(head: string, number: number, checks: Check[]): Assessment {
-  const [newest] = checks.filter(c => c.app?.id === BVL && c.name === REVIEW).sort((a, b) => b.id - a.id);
+  const [newest] = checks.filter(c => c.app && BVL.includes(c.app.id) && c.name === REVIEW).sort((a, b) => b.id - a.id);
   if (!newest) return review("No " + REVIEW + " by the BVL's App on the merged head");
   if (newest.status !== "completed" || newest.conclusion !== "success") {
     return review("The BVL's newest check on the merged head is " + (newest.status === "completed" ? newest.conclusion : newest.status) + ", not a success");

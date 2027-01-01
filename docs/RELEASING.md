@@ -39,10 +39,10 @@ or writes a version. The release does not wait for the comparison or for Teams.
 
 **The BVL says what each change does to the version**, beside its review and never as a part of its
 verdict. The report reads it from the check `BVL PANEL Review` on the head of each merged pull
-request. It takes the newest check of the BVL's own App (`BVL` in `scripts/semver-pilot.ts` is the
-App's number, the one the rulesets name), only when that check passed, and only when its summary
-begins with a line about that commit and that pull request. A maintainer settles whatever fails one
-of these, and the report says which one it was.
+request. It takes the newest check of the BVL's own two Apps (`BVL` in `scripts/semver-pilot.ts` is
+their numbers, and the rulesets name one of them), only when that check passed, and only when its
+summary begins with a line about that commit and that pull request. A maintainer settles whatever
+fails one of these, and the report says which one it was.
 
 1. In Teams Workflows, create a flow that posts a webhook's Adaptive Card to the
    **Nightly Releases** channel. Store the HTTPS URL in the Actions repository secret
@@ -315,10 +315,11 @@ the published images themselves, both architectures. The `arm64` image is not te
   `contents: write`, `pull requests: write`, `actions: write`, and `checks` and `commit statuses`
   read. It is a bypass actor of `release tag creation` and of no other ruleset: its pull requests
   merge under `main`'s rules like anybody's.
-- **The BVL's App**, `bvl-beeverforge`, installed on this repository by an organisation owner, with
-  its reviewer in **Gate** mode and the check named `BVL PANEL Review`: `REVIEW` and `REVIEW_APP` in
-  `scripts/nightly-release.ts` are those two names, and the release waits for that check from that
-  App alone.
+- **The BVL's App**, installed on this repository by an organisation owner, with its reviewer in
+  **Gate** mode and the check named `BVL PANEL Review`. `REVIEW` in `scripts/nightly-release.ts` is that
+  name, and `REVIEW_APPS` the two Apps the release takes the check from, and no other:
+  `bvl-beeverforge`, and `beeverforge-verification-lab`, which the reviews move to in January 2027.
+  The rulesets name one of the two, and `main` merges on that one alone.
 - **The environment `release`**, deployed from `main` only, holds the App's id as the variable
   `RELEASE_APP_ID` and its private key as the secret `RELEASE_APP_PRIVATE_KEY`. A workflow on
   another branch cannot read the key.

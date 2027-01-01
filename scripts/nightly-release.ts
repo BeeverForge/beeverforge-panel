@@ -72,10 +72,14 @@ export const PLAN_STEP = "is there a release, and which";
 export const CI_WORKFLOW = "ci.yml";
 export const RELEASE_WORKFLOW = "release.yml";
 
-/** The check `main`'s ruleset requires from the BeeverForge Verification Lab (BVL), and the GitHub App
- *  that writes it: a check of that name from anybody else is not the review. */
+/** The check `main`'s ruleset requires from the BeeverForge Verification Lab (BVL), and the GitHub Apps
+ *  that may write it: a check of that name from anybody else is not the review.
+ *
+ *  TWO APPS, WHILE THE REVIEWS MOVE from one installation of the BVL to the other, each with an App of
+ *  its own. The ruleset names one of them, and GitHub merges on that one alone: a release has to go out
+ *  the night before the ruleset changes and the night after. */
 export const REVIEW = "BVL PANEL Review";
-export const REVIEW_APP = "bvl-beeverforge";
+export const REVIEW_APPS: readonly string[] = ["bvl-beeverforge", "beeverforge-verification-lab"];
 /** The check a release's pull request waits for BY NAME, so it is not called green before CI has
  *  started: `ci.yml`'s `check`, which passes only when every job of CI did. */
 export const EXPECTED: readonly string[] = ["check"];
@@ -575,7 +579,7 @@ export function checks(checkRuns: CheckRun[]): Checks {
   let review: CheckRun | undefined;
   for (const run of checkRuns) {
     if (run.name === REVIEW) {
-      if (run.app?.slug === REVIEW_APP && (!review || later(run, review))) review = run;
+      if (REVIEW_APPS.includes(run.app?.slug ?? "") && (!review || later(run, review))) review = run;
       continue;
     }
     const held = latest.get(run.name);
