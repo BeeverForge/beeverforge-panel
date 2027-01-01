@@ -133,6 +133,7 @@ export type Text3 = string
 export type Parts = SeeAllPart[]
 export type LineStart = number
 export type LineEnd = number
+export type Asked = (string | null)
 export type Turns = Turn[]
 export type Token3 = string
 export type Approve = string
@@ -536,6 +537,7 @@ filed?: Filed
 performed?: Performed
 folds?: Folds
 see_all?: (SeeAll | null)
+asked?: Asked
 [k: string]: unknown
 }
 /**

@@ -19,6 +19,8 @@ interface Park {
   offered: boolean;
   corrects: boolean;
   criteria: string[];
+  /** The most characters the server takes for what the next attempt should do. */
+  limit: number;
   words: Record<"send_back" | "narrow" | "instruction" | "criteria" | "send", string>;
 }
 interface RoomCard {
@@ -95,8 +97,9 @@ test("a parked card is sent back from the room, refused in the server's words wi
   await stop.getByRole("button", { name: park.words.send_back }).click();
   const box = stop.getByLabel(park.words.instruction);
   const send = stop.getByRole("button", { name: park.words.send, exact: true });
-  const long = "a".repeat(2001);
-  // THE BOX'S OWN CAP IS BYPASSED ON PURPOSE: it holds 2000 characters (`maxLength`), and `fill` would
+  await expect(box).toHaveAttribute("maxlength", String(park.limit));
+  const long = "a".repeat(park.limit + 1);
+  // THE BOX'S OWN CAP IS BYPASSED ON PURPOSE: it holds what the server takes (`maxLength`), and `fill` would
   // stop there, so the core's limit and its refusal would never be reached. The value is set past the
   // cap through the native setter, and an `input` event lets React's `onChange` see all of it.
   await box.evaluate((el, value) => {
@@ -108,7 +111,7 @@ test("a parked card is sent back from the room, refused in the server's words wi
   await send.click();
   const refused = await refusal;
   expect(refused).toMatchObject({ ok: false, data: { refusal: "not_valid" } });
-  expect(refused.message).toMatch(/2001 characters.* 2000\. Nothing changed\.$/);
+  expect(refused.message).toMatch(new RegExp(`\\b${park.limit + 1} characters.* ${park.limit}\\. Nothing changed\\.$`));
   await expect(card.getByRole("status")).toHaveText(refused.message);
   await expect(box).toHaveValue(long);
   await expect(stop.getByText(park.line)).toBeVisible();
