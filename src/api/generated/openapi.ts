@@ -1007,7 +1007,8 @@ export interface paths {
         /**
          * Cost Metrics
          * @description The PER-PROJECT cost dashboard payload — spend by period / model / harness / role + a
-         *     per-task table, from the metrics table (observability.metrics). `project` scopes it (defaults
+         *     per-task table, from the metrics table (observability.metrics), with the token counts and the
+         *     share of the input the prompt cache served (`cache_by_*`). `project` scopes it (defaults
          *     to the first project). Best-effort: empty series when the table is unset/unreadable, so the
          *     Costs view renders 'no data yet' instead of erroring.
          *
@@ -1035,7 +1036,8 @@ export interface paths {
          * Cost Metrics
          * @deprecated
          * @description The PER-PROJECT cost dashboard payload — spend by period / model / harness / role + a
-         *     per-task table, from the metrics table (observability.metrics). `project` scopes it (defaults
+         *     per-task table, from the metrics table (observability.metrics), with the token counts and the
+         *     share of the input the prompt cache served (`cache_by_*`). `project` scopes it (defaults
          *     to the first project). Best-effort: empty series when the table is unset/unreadable, so the
          *     Costs view renders 'no data yet' instead of erroring.
          *
@@ -1618,7 +1620,8 @@ export interface paths {
         /**
          * Product Attachment Upload
          * @description Keep one file for a message in a conversation of this person's — `{ok, id, name, type,
-         *     size}`, or `{ok: false, message}` with the sentence the person is shown.
+         *     size}`, or `{ok: false, message}` with the sentence the person is shown. It is their draft
+         *     until a message they send carries it.
          */
         post: operations["product_attachment_upload_api_product__project__attachments_post"];
         delete?: never;
@@ -1676,8 +1679,8 @@ export interface paths {
         };
         /**
          * Product Attachment
-         * @description A file sent in one of this person's conversations, back to them — an image shown, anything
-         *     else downloaded; nothing is ever rendered as a page on the panel's origin.
+         * @description A file sent in one of this person's conversations, or one they attached there and have not
+         *     sent, back to them — an image shown, anything else downloaded; nothing is ever rendered as a page on the panel's origin.
          */
         get: operations["product_attachment_api_product__project__attachments__ident__get"];
         put?: never;
@@ -3240,6 +3243,7 @@ export interface components {
             need?: string | null;
             /** Options */
             options?: components["schemas"]["Option"][] | null;
+            look?: components["schemas"]["GateLook"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -3342,6 +3346,23 @@ export interface components {
             label?: string | null;
             /** Doing */
             doing?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * GateLook
+         * @description What was looked at before a production gate. `stage` is the stage a person is asked to look
+         *     at, `""` when the project has none; `url` the address it declares for it, `""` when it declares
+         *     none. `verified` is whether the promotion observed that stage: `false` means that no stage was
+         *     verified before this gate, `null` that the run was recorded before this was said.
+         */
+        GateLook: {
+            /** Stage */
+            stage?: string | null;
+            /** Url */
+            url?: string | null;
+            /** Verified */
+            verified?: boolean | null;
         } & {
             [key: string]: unknown;
         };
@@ -3508,6 +3529,7 @@ export interface components {
             accepted?: {
                 [key: string]: unknown;
             } | null;
+            look?: components["schemas"]["GateLook"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -3529,9 +3551,12 @@ export interface components {
          *
          *     `failure` is the whole text a job that failed past its retries failed with, held or ended, with
          *     every credential in it shown as `[credential withheld]`; the note and `why` quote its beginning.
-         *     `null` where the job has none: its note is then all there is. At most 6,000 characters are kept,
-         *     the end of a longer text, cut between two lines or two words: `failure_cut` is then `true`, and
-         *     `failure` begins with `…`. Both are absent when the job did not answer (`unread`).
+         *     `null` where the job has none, as one that was cancelled or that the engine ended: its note is
+         *     then all there is. `failure_cut` is `true` when some of the text was dropped. At most 6,000
+         *     characters are kept, the end of a longer text, which then begins with `…`; what docker or git
+         *     said past 4,000 has `…[its start was dropped]` where its start was. Both are absent where
+         *     nothing could be read to say it: the job did not answer (`unread`), the engine did not give what
+         *     a closed job ended on, or the body is an `error`.
          */
         JobDetailRead: {
             /** Connected */
@@ -3542,6 +3567,7 @@ export interface components {
             failure?: string | null;
             /** Failure Cut */
             failure_cut?: boolean | null;
+            look?: components["schemas"]["GateLook"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -3713,6 +3739,30 @@ export interface components {
             by_role?: {
                 [key: string]: number;
             } | null;
+            /** Cache By Day */
+            cache_by_day?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            } | null;
+            /** Cache By Model */
+            cache_by_model?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            } | null;
+            /** Cache By Harness */
+            cache_by_harness?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            } | null;
+            /** Cache By Role */
+            cache_by_role?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            } | null;
             /** Tasks */
             tasks?: {
                 [key: string]: unknown;
@@ -3737,6 +3787,20 @@ export interface components {
             cost_usd?: number | null;
             /** Tokens */
             tokens?: number | null;
+            /** Input Tokens */
+            input_tokens?: number | null;
+            /** Output Tokens */
+            output_tokens?: number | null;
+            /** Cache Read Tokens */
+            cache_read_tokens?: number | null;
+            /** Cache Creation Tokens */
+            cache_creation_tokens?: number | null;
+            /** Cache Share */
+            cache_share?: number | null;
+            /** Cache Unmeasured Runs */
+            cache_unmeasured_runs?: number | null;
+            /** All Tokens */
+            all_tokens?: number | null;
             /** Tasks */
             tasks?: number | null;
             /** Avg Cost Per Task */
