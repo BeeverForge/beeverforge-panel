@@ -214,7 +214,7 @@ Running the image by hand, its settings and what it serves are in [docs/IMAGE.md
 
 ## Try it with a pretend factory
 
-Want to click around first? The repository comes with a stage: a real BeeverForge core and its engine on your machine, four invented projects, and an agent that follows a script. No model is called and no token is spent.
+Want to click around first? The stage runs a real BeeverForge core and its engine on your machine. Its agent follows a script, so no model is called and no token is spent. Of the [six projects](stage/README.md#the-six-projects), `stage` and `release` start empty with automatic pickup enabled. The other four come with sample cards and requirements and wait for you to start work.
 
 You need Linux, or Windows with WSL, and Node 24, npm 11.17 or later, Python 3.12 or later, Git and curl. On Windows, the stage runs inside WSL and the panel beside it.
 
