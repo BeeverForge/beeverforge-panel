@@ -68,12 +68,16 @@ export function workflowNote(id: string | null | undefined, state: JobsState): s
   return state === "reading" ? "reading the workflow id…" : "workflow id not known";
 }
 
-/** A job holds its line while it runs and while it waits on a person: one line runs one job. */
+/** A job holds a place on its line while it runs and while it waits on a person. A line holds as many
+ *  as its lane: one card at a time unless the project or the deployment says more. */
 export const holdsLine = (job: EngineJob, project: string) => job.project === project && (job.status === "running" || Boolean(job.need));
 
 /** A scan reads a line's queue to start its next card, so it is offered only where it could start
  *  something: over a job list the engine answered (an unknown floor is not an idle one), to a
- *  session that may read the floor, on a line no job holds. */
-export function scanOffered(read: JobsRead, project: string, refused = false): boolean {
-  return read.state === "current" && !read.refused && !refused && !read.jobs.some((j) => holdsLine(j, project));
+ *  session that may read the floor, on a line whose lane has room. `lane` is how many cards the line
+ *  builds at once, as the server said it; where it said none, only a line no job holds is sure to
+ *  have room, since a lane is never smaller than one. */
+export function scanOffered(read: JobsRead, project: string, refused = false, lane?: number | null): boolean {
+  const room = typeof lane === "number" && Number.isInteger(lane) && lane >= 1 ? lane : 1;
+  return read.state === "current" && !read.refused && !refused && read.jobs.filter((j) => holdsLine(j, project)).length < room;
 }

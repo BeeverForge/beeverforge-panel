@@ -1,6 +1,7 @@
 // The kanban post: one row per production line, one pigeonhole per station. A live card sits in
 // the slot of the station it is at and travels to the next one when the server says it moved; a
-// card that needs a person turns over to its red side, with the answer on it.
+// card that needs a person turns over to its red side, with the answer on it. A line building
+// several cards at once gives each a row of its own under the line's name (PANEL-21).
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { AnimatePresence, LayoutGroup, m, useReducedMotion } from "motion/react";
@@ -23,7 +24,7 @@ import { runStartedAt } from "../../live/runClock";
 import { WaitedFor } from "../answer/WaitedFor";
 import { waitedFrom } from "../answer/waiting";
 import { useGateRun } from "../answer/gateRun";
-import { placeOf, stationTimes, useLineLog, type Line } from "./model";
+import { placeOf, stationTimes, useLineLog, type Line, type Track } from "./model";
 import { NoLines } from "./NoLines";
 import { PickupSwitch } from "./PickupSwitch";
 import s from "./floor.module.css";
@@ -54,10 +55,11 @@ export function Cabinet({ lines, loading, error }: { lines: Line[]; loading: boo
       <LayoutGroup>
         {loading
           ? [0, 1, 2].map((i) => <SkeletonRow key={i} />)
-          : lines.map((line) => {
-              const stream = Boolean(line.job) && streamed++ < STREAM_CAP;
-              return <LineRow key={line.name} line={line} stream={stream} reduce={Boolean(reduce)} />;
-            })}
+          : lines.flatMap((line) => tracksOf(line).map((track) => {
+              const stream = Boolean(track.job) && streamed++ < STREAM_CAP;
+              // The first row keeps the line's own key, so a line of one card is the row it always was.
+              return <LineRow key={track.at ? `${line.name}#${track.job?.issue}` : line.name} line={track} stream={stream} reduce={Boolean(reduce)} />;
+            }))}
       </LayoutGroup>
       {!loading && !lines.length && (
         <div className={s.emptyRow}>
@@ -66,6 +68,12 @@ export function Cabinet({ lines, loading, error }: { lines: Line[]; loading: boo
       )}
     </section>
   );
+}
+
+/** A row for each card the line is building, the line's name on the first; one idle row for none. */
+function tracksOf(line: Line): Track[] {
+  if (!line.cards.length) return [{ ...line, job: undefined, need: undefined, first: false, at: 0 }];
+  return line.cards.map((card, at) => ({ ...line, ...card, at }));
 }
 
 /** How long a finished station took; null while it runs, or when its log does not say. */
@@ -88,7 +96,7 @@ function SkeletonRow() {
   );
 }
 
-function LineRow({ line, stream, reduce }: { line: Line; stream: boolean; reduce: boolean }) {
+function LineRow({ line, stream, reduce }: { line: Track; stream: boolean; reduce: boolean }) {
   const words = useWords();
   // Every line shares the cabinet's columns, one per station; its own stations may skip some.
   const columns = words.stations;
@@ -99,6 +107,8 @@ function LineRow({ line, stream, reduce }: { line: Line; stream: boolean; reduce
   const kind = kindOf(line.need, job);
   const held = Boolean(job && position?.mode === "held" && kind && kind !== "rate_limit");
   const running = Boolean(job && position?.mode === "moving" && kind !== "rate_limit");
+  // The line's word is gold while any of its cards moves, not only the one on its first row.
+  const lineMoving = line.cards.length > 1 ? line.cards.some((c) => placeOf(words, c.job, stations, [])?.mode === "moving" && kindOf(c.need, c.job) !== "rate_limit") : running;
   // A state that names no station (a run just starting) still puts its card on the line.
   if (position && position.at < 0) position.at = 0;
   const times = stationTimes(words, events, stations, position?.at);
@@ -176,14 +186,16 @@ function LineRow({ line, stream, reduce }: { line: Line; stream: boolean; reduce
     : null;
 
   return (
-    <div className={s.row} data-held={held || undefined} data-idle={!job || undefined}>
-      <LineLabel line={line} atLabel={columns[atCol]?.label} running={running} pips={pips} />
+    <div className={s.row} data-held={held || undefined} data-idle={!job || undefined} data-more={line.at > 0 || undefined}>
+      {line.at > 0 ? <TrackLabel line={line} atLabel={columns[atCol]?.label} pips={pips} /> : <LineLabel line={line} atLabel={columns[atCol]?.label} running={lineMoving} pips={pips} />}
       {cells}
     </div>
   );
 }
 
-function LineLabel({ line, atLabel, running, pips }: { line: Line; atLabel?: string; running: boolean; pips: { key: string; label: string; state: string; took: number | null }[] | null }) {
+type Pips = { key: string; label: string; state: string; took: number | null }[] | null;
+
+function LineLabel({ line, atLabel, running, pips }: { line: Track; atLabel?: string; running: boolean; pips: Pips }) {
   // The project list's newest read failed: this row is the last one read, and pickup is not known.
   const known = line.pickupKnown;
   const level = line.verdict?.level ?? "unknown";
@@ -214,28 +226,48 @@ function LineLabel({ line, atLabel, running, pips }: { line: Line; atLabel?: str
           <Said text={clause} />
         </p>
       )}
-      {pips && (
-        // The cabinet's stations in small, for the narrow screen where the slots are folded away, and
-        // with them the time each finished station took: it is printed here too (#463). Not drawn at all
-        // where the slots are, so nobody is read the stations twice.
-        <ol className={s.pips} aria-label={`Stations of ${line.name}`}>
-          {pips.map((p) => (
-            <li key={p.key} data-state={p.state} title={p.label}>
-              <i aria-hidden="true" />
-              <span className="sr-only">
-                {p.label}: {p.state}
-              </span>
-              {p.took !== null && <span className={s.pipTook}>{short(p.took)}</span>}
-            </li>
-          ))}
-        </ol>
-      )}
+      <PipList line={line} pips={pips} />
       <div className={s.labelFoot}>
         <PickupSwitch project={line.name} enabled={known ? line.row.enabled !== false : undefined} className={s.pickup} />
         {box && <BoxMark box={box} />}
         <EngineLink href={line.engineUrl} hint={line.engineHint} read={line.engineRead} what={`${line.name}'s workflows`} size={12} className={s.projEngine} offClassName={s.engineOff} />
       </div>
     </div>
+  );
+}
+
+/** The label of a line's second card and after: which card the row carries and where, the line's
+ *  name for a screen reader, and its stations in small. What is the line's own is on its first row. */
+function TrackLabel({ line, atLabel, pips }: { line: Track; atLabel?: string; pips: Pips }) {
+  return (
+    <div className={s.label}>
+      {line.job && atLabel && (
+        <span className={s.where}>
+          <span className="sr-only">{line.name} </span>#{line.job.issue} at {atLabel}
+        </span>
+      )}
+      <PipList line={line} pips={pips} />
+    </div>
+  );
+}
+
+/** The cabinet's stations in small, for the narrow screen where the slots are folded away, and with
+ *  them the time each finished station took: it is printed here too (#463). Not drawn at all where the
+ *  slots are, so nobody is read the stations twice. Named for the card where the line has several. */
+function PipList({ line, pips }: { line: Track; pips: Pips }) {
+  if (!pips) return null;
+  return (
+    <ol className={s.pips} aria-label={`Stations of ${line.name}${line.cards.length > 1 ? ` #${line.job?.issue}` : ""}`}>
+      {pips.map((p) => (
+        <li key={p.key} data-state={p.state} title={p.label}>
+          <i aria-hidden="true" />
+          <span className="sr-only">
+            {p.label}: {p.state}
+          </span>
+          {p.took !== null && <span className={s.pipTook}>{short(p.took)}</span>}
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -264,7 +296,7 @@ function Card({
   held,
   reduce,
 }: {
-  line: Line;
+  line: Track;
   events: JournalEvent[];
   station: Station;
   since?: number;
@@ -289,7 +321,7 @@ function Card({
   const merging = job.action?.kind === "merge_wait" && (job.action.auto || job.action.working);
   return (
     <m.article
-      layoutId={job.run_id ?? job.workflow_id ?? line.name}
+      layoutId={job.run_id ?? job.workflow_id ?? `${line.name}#${job.issue}`}
       layout={!reduce}
       transition={{ type: "spring", stiffness: 420, damping: 38, mass: 0.9 }}
       className={s.card}
@@ -347,7 +379,7 @@ function Card({
   );
 }
 
-function Plate({ line, kind, atLabel, events, reduce }: { line: Line; kind: string; atLabel: string; events: JournalEvent[]; reduce: boolean }) {
+function Plate({ line, kind, atLabel, events, reduce }: { line: Track; kind: string; atLabel: string; events: JournalEvent[]; reduce: boolean }) {
   const label = needLabel(useWords(), kind);
   const job = line.job!;
   const now = useNow();
@@ -381,7 +413,7 @@ function Plate({ line, kind, atLabel, events, reduce }: { line: Line; kind: stri
 const ONE_LINE = 60;
 
 /** An ask waiting its turn: one line on the card's own stock — what, how long, the answers. */
-function Strip({ line, kind, atLabel, events, reduce }: { line: Line; kind: string; atLabel: string; events: JournalEvent[]; reduce: boolean }) {
+function Strip({ line, kind, atLabel, events, reduce }: { line: Track; kind: string; atLabel: string; events: JournalEvent[]; reduce: boolean }) {
   const label = needLabel(useWords(), kind);
   const job = line.job!;
   const now = useNow();

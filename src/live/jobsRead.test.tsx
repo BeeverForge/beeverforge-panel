@@ -154,6 +154,37 @@ describe("a scan", () => {
   it("is offered for a list that was read and is empty: an idle floor is the engine's own answer", () => {
     expect(scanOffered(read({ jobs: [] }), "acme")).toBe(true);
   });
+
+  // PANEL-21. A line builds as many cards at once as its lane holds, in the server's number: a scan is
+  // offered where fewer jobs than that hold the line, and where the server says none, only on a line no
+  // job holds, since a lane is never smaller than one.
+  describe("on a line whose lane the server says", () => {
+    const two = [job({ issue: "2", run_id: "r2" }), job({ issue: "3", run_id: "r3" })];
+
+    it("is offered on a lane of two with one job running: the lane has room", () => {
+      expect(scanOffered(read({ jobs: [job()] }), "acme", false, 2)).toBe(true);
+    });
+
+    it("is not offered on a lane of two that two jobs hold, whichever way they hold it", () => {
+      expect(scanOffered(read({ jobs: two }), "acme", false, 2)).toBe(false);
+      expect(scanOffered(read({ jobs: [job(), job({ issue: "3", status: "completed", need: "decision" })] }), "acme", false, 2)).toBe(false);
+    });
+
+    it("counts only the line's own jobs against its lane", () => {
+      expect(scanOffered(read({ jobs: [job(), job({ project: "borea", issue: "4" })] }), "acme", false, 2)).toBe(true);
+    });
+
+    it("keeps every other reason not to offer one", () => {
+      expect(scanOffered(read({ jobs: [job()], state: "kept", why: DEADLINE }), "acme", false, 2)).toBe(false);
+      expect(scanOffered(read({ jobs: [job()], refused: true }), "acme", false, 2)).toBe(false);
+      expect(scanOffered(read({ jobs: [job()] }), "acme", true, 2)).toBe(false);
+    });
+
+    it.each([undefined, null, 0, -1, 1.5, Number.NaN])("reads a size of %s as no size said: only a line no job holds", (size) => {
+      expect(scanOffered(read({ jobs: [job()] }), "acme", false, size)).toBe(false);
+      expect(scanOffered(read(), "acme", false, size)).toBe(true);
+    });
+  });
 });
 
 // BeeverForge/beeverforge-panel#207. The id is the engine's: a run it no longer lists has none to

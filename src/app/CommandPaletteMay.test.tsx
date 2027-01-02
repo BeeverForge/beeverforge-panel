@@ -27,6 +27,8 @@ const server = {
   reads: ["may"] as string[] | undefined,
   jobs: [] as unknown[],
   held: null as Promise<void> | null,
+  /** Each line's verdict on the floor's read, where a test needs its lane. */
+  perProject: {} as Record<string, unknown>,
 };
 let asked: string[];
 let client: QueryClient;
@@ -49,7 +51,7 @@ async function answer(address: string, init?: RequestInit): Promise<Response> {
   }
   if (path === "/api/v1/projects" || path === "/api/v1/product/projects") return json(["acme", "borea", "ceres"].map((name) => ({ name, enabled: true })));
   if (path === "/api/v1/temporal/jobs") return json({ connected: true, jobs: server.jobs });
-  if (path.startsWith("/api/v1/floor")) return json({ word: "Armed", clause: "nothing is running", level: "ok", per_project: {} });
+  if (path.startsWith("/api/v1/floor")) return json({ word: "Armed", clause: "nothing is running", level: "ok", per_project: server.perProject });
   if (path.startsWith("/api/v1/board/")) return json({ board: true, columns: [], cards: [] });
   return json([]);
 }
@@ -80,7 +82,7 @@ const quiet = () =>
 
 beforeEach(() => {
   asked = [];
-  Object.assign(server, { scopes: null, may: {}, reads: ["may"], jobs: [], held: null });
+  Object.assign(server, { scopes: null, may: {}, reads: ["may"], jobs: [], held: null, perProject: {} });
   localStorage.clear();
   vi.stubGlobal("fetch", answer);
   window.scrollTo = () => {};
@@ -165,6 +167,21 @@ describe("the find box's scan", () => {
     await find();
     await quiet();
     expect(mays()).toEqual(["GET /api/v1/may?project=acme", "GET /api/v1/may?project=ceres"]);
+  });
+
+  // PANEL-21. A line builds as many cards at once as its lane holds: where the server says the lane has room
+  // beside the card it runs, a scan could start the next one. Where it says no lane, a line a job holds has none.
+  it("is offered on a line whose lane, as the server says it, has room beside the card it runs", async () => {
+    server.may = { acme: { scan: YES }, borea: { scan: YES }, ceres: { scan: YES } };
+    server.jobs = [
+      { project: "borea", issue: "4", status: "running", state: "implementing" },
+      { project: "ceres", issue: "5", status: "running", state: "implementing" },
+    ];
+    const verdict = { word: "Working", short: "Working", level: "ok", cause: "running", clause: "a card is on the line", cmd: "" };
+    server.perProject = { borea: { ...verdict, lane: { lane: 2, running: 1, cards: ["4"] } }, ceres: verdict };
+    await open("/logs");
+    await find();
+    await waitFor(() => expect(scans()).toEqual(["Pick up the next card on acme now", "Pick up the next card on borea now"]));
   });
 
   it("is offered as before on a core that does not say what a person may do", async () => {

@@ -1,6 +1,7 @@
 // One line per project: what the cabinet draws, assembled from the reads the server answers —
 // the projects, the live jobs, each project's floor verdict, what needs a person, and the cockpit
 // that says whether a line has a planner. Nothing here decides a verdict; it only places things.
+// A line builds as many cards at once as its lane holds, so it carries every one of them (PANEL-21).
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { q } from "../../api/queries";
 import type { EngineJob, FloorVerdict, InboxItem, JournalEvent, ProjectRow } from "../../api/types";
@@ -11,6 +12,14 @@ import { useJobLog } from "../../live/jobLog";
 import { enteredAt } from "../answer/waiting";
 import { engineReadOf, type LinkRead } from "../../ui/EngineLink";
 
+/** A card a line is building: its job, and what it asks of a person. */
+export interface LineCard {
+  job: EngineJob;
+  need: InboxItem | undefined;
+  /** The oldest ask on the floor — the one the server's sentence names — is the reversed plate. */
+  first: boolean;
+}
+
 export interface Line {
   name: string;
   row: ProjectRow;
@@ -20,10 +29,8 @@ export interface Line {
   verdict: FloorVerdict | undefined;
   stations: Station[];
   singleAgent: boolean;
-  job: EngineJob | undefined;
-  need: InboxItem | undefined;
-  /** The oldest ask on the floor — the one the server's sentence names — is the reversed plate. */
-  first: boolean;
+  /** Every card the line is building, the one that started first first; none on an idle line. */
+  cards: LineCard[];
   /** The engine's UI for this line's workflows (the cockpit's link), and why not when there is none. */
   engineUrl: string | undefined;
   engineHint: string | undefined;
@@ -31,6 +38,23 @@ export interface Line {
   engineRead: LinkRead;
   /** The same for one run: its own link is on the job; the reason is the engine frame's. */
   runHint: string | undefined;
+}
+
+/** One row of the cabinet: a line, and the card the row carries (none on an idle line). A line
+ *  building several cards gives each a row of its own; the first carries the line's name. */
+export interface Track extends Line {
+  job: EngineJob | undefined;
+  need: InboxItem | undefined;
+  first: boolean;
+  /** Which of the line's cards this row carries: 0 on the row with the line's name. */
+  at: number;
+}
+
+/** The cards a line is building: its running jobs, the one that started first first. The engine's
+ *  order is not kept, so a card stays on its row while the others come and go. */
+export function cardsOn(jobs: EngineJob[], project: string): EngineJob[] {
+  const started = (j: EngineJob) => Date.parse(j.start_time ?? "") || 0;
+  return jobs.filter((j) => j.status === "running" && j.project === project).sort((a, b) => started(a) - started(b));
 }
 
 /** What a line says of itself while the floor cannot be read: not the verdict it had, not "reading". */
@@ -105,16 +129,16 @@ export function useLines() {
   const cockpits = useQueries({ queries: names.map((n) => ({ ...q.cockpit(n) })) });
 
   const jobs = engine.data?.jobs ?? [];
-  const live = new Map<string, EngineJob>();
-  for (const j of jobs) if (j.status === "running" && j.project) live.set(j.project, j);
+  const head = inbox.data?.find((it) => it.kind !== "rate_limit");
 
   const lines: Line[] = names.map((name, i) => {
     const row = projects.data!.find((p) => p.name === name)!;
     const singleAgent = cockpits[i]?.data?.single_agent ?? true;
     const stations = stationsFor(words, singleAgent);
-    const job = live.get(name);
-    const need = inbox.data?.find((it) => it.project === name && it.issue === job?.issue);
-    const head = inbox.data?.find((it) => it.kind !== "rate_limit");
+    const cards = cardsOn(jobs, name).map((job) => {
+      const need = inbox.data?.find((it) => it.project === name && it.issue === job.issue);
+      return { job, need, first: Boolean(need && head && need === head) };
+    });
     return {
       name,
       row,
@@ -124,9 +148,7 @@ export function useLines() {
       verdict: floor.isError ? (isDeclined(floor.error) ? DECLINED : UNREAD) : floor.data?.per_project?.[name],
       stations,
       singleAgent,
-      job,
-      need,
-      first: Boolean(need && head && need === head),
+      cards,
       engineUrl: cockpits[i]?.data?.links?.temporal || undefined,
       engineHint: cockpits[i]?.data?.engine_ui_hint || undefined,
       engineRead: engineReadOf(cockpits[i]),

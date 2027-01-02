@@ -35,7 +35,7 @@ The control model is inverted: interactive AI coding asks a person to approve ev
 
 ## Operating Context
 
-- One deployment hosts several projects. Each project is one production line ("floor") that runs **one job at a time**; a parked job holds its floor until somebody answers it (single-line strict, ADR-0010).
+- One deployment hosts several projects. Each project is one production line ("floor") that runs **as many jobs at once as its lane holds**: one unless the project, or the deployment's jobs per project, says more, and the floor shows every one; a parked job holds its floor until somebody answers it (single-line strict, ADR-0010).
 - A job walks stations in order: sizing, spec check, prepare, plan (two-stage projects only), code, validate (the project's own gates), review, pull request, then merge (by policy or by a person), and optionally a production approval and deploy watch.
 - What needs a person: a parked decision with options, a pull request at the human merge gate (merge / re-review / adjust / address comments / discard), a held card (resume / skip), a usage-limit pause (retry now / skip), a production release approval, a wedged job (stop).
 - Live data arrives over two SSE streams and two WebSockets; the server computes every verdict (the floor sentence, what needs you, which buttons exist). The front end renders server sentences and derives nothing it could get wrong.

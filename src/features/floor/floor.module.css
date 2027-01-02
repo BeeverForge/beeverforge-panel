@@ -48,6 +48,15 @@
   .row[data-idle] {
     min-height: 64px;
   }
+  /* A line building more than one card gives each a row of its own. The rows after its first carry
+     no rule across the line's column, so the line reads as one under its name; each card's stations
+     are ruled off from those of the card above. */
+  .row[data-more] {
+    border-top: 0;
+  }
+  .row[data-more] > .cell {
+    border-top: 1px solid var(--rule);
+  }
   .row[data-held] {
     grid-template-rows: minmax(104px, auto) auto;
   }
@@ -648,6 +657,13 @@
     .row[data-idle] {
       grid-template-columns: 1fr;
       min-height: 0;
+    }
+    /* Folded, a line's second card and after are ruled off whole, under the card above. */
+    .row[data-more] {
+      border-top: 1px solid var(--rule);
+    }
+    .row[data-more] > .cell {
+      border-top: 0;
     }
     .label {
       flex-direction: row;
