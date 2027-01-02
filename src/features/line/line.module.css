@@ -53,6 +53,14 @@
     color: var(--text-2);
     cursor: pointer;
   }
+  /* How many of the line's cards run, beside its pickup: said, not a control. */
+  .lane {
+    margin-right: 6px;
+    font-size: var(--t-12);
+    color: var(--text-2);
+    white-space: nowrap;
+    cursor: default;
+  }
   .headerLink {
     display: inline-flex;
     align-items: center;
@@ -103,6 +111,53 @@
     background: var(--cabinet);
     border: 1px solid var(--rule);
     border-radius: var(--r-3);
+  }
+  /* The cards a line is building, where it builds more than one: one row each, the one drawn below
+     marked, over the card itself. */
+  .cards {
+    display: flex;
+    flex-direction: column;
+    margin: -6px 0 14px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .cardPick {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 8px;
+    width: 100%;
+    min-height: 36px;
+    padding: 5px 6px;
+    border: 0;
+    border-top: 1px solid var(--rule);
+    background: none;
+    color: var(--text-2);
+    text-align: left;
+    cursor: pointer;
+  }
+  .cards li:first-child .cardPick {
+    border-top: 0;
+  }
+  .cardPick:hover {
+    background: color-mix(in srgb, var(--text) 4%, transparent);
+  }
+  .cardPick[aria-pressed="true"] {
+    color: var(--text);
+    font-weight: 600;
+    background: color-mix(in srgb, var(--text) 7%, transparent);
+  }
+  .cardPickTitle {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cardPickNow {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: var(--t-12);
+    font-weight: 400;
+    color: var(--text-2);
   }
   .liveHead {
     display: flex;
@@ -815,6 +870,13 @@
     }
     .runTook {
       display: none;
+    }
+    /* What each card is doing goes under its title. */
+    .cardPick {
+      grid-template-columns: 40px minmax(0, 1fr);
+    }
+    .cardPickNow {
+      grid-column: 2;
     }
   }
 }

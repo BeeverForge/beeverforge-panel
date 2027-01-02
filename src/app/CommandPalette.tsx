@@ -9,7 +9,8 @@ import { keys, q } from "../api/queries";
 import { useScope } from "../api/scope";
 import { useMayOn } from "../api/useMay";
 import { scanOffered, useJobsRead } from "../live/jobsRead";
-import { useProjects } from "../live/useLiveQueries";
+import { laneOf } from "../live/lane";
+import { useFloor, useProjects } from "../live/useLiveQueries";
 import { Icon } from "../ui/Icon";
 import { keepOpenForToasts } from "../ui/toastPlace";
 import { useScan } from "../features/answer/useAnswer";
@@ -37,9 +38,13 @@ export function CommandPalette({ open, onOpenChange, productOnly }: { open: bool
   const boards = useQueries({ queries: names.map((n) => ({ ...q.board(n), enabled: open, staleTime: 15_000 })) });
   const scan = useScan();
   const jobsRead = useJobsRead(asked);
-  // Only where a scan could start something: over a job list the engine answered, on a line no job holds. And only
-  // where the server lets this person ask for one (#337): it is asked of those lines, once the box is open.
-  const scannable = useMayOn(open ? names.filter((n) => scanOffered(jobsRead, n)) : [], "scan");
+  // Each line's lane, as the server says it beside its verdict; a newest read that failed says none. Asked
+  // while the box is open, as the offers are.
+  const floor = useFloor("", asked && open);
+  const laneSize = (line: string) => (floor.isError ? undefined : laneOf(floor.data?.per_project?.[line])?.size);
+  // Only where a scan could start something: over a job list the engine answered, on a line whose lane has room.
+  // And only where the server lets this person ask for one (#337): it is asked of those lines, once the box is open.
+  const scannable = useMayOn(open ? names.filter((n) => scanOffered(jobsRead, n, false, laneSize(n))) : [], "scan");
   const [term, setTerm] = useState("");
   const opener = useRef<Opener | null>(null);
 

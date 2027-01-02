@@ -110,6 +110,17 @@ export interface FloorVerdict {
   cause: string;
   clause: string;
   cmd: string;
+  /** The project's lane, beside its verdict on the deployment's floor alone. Left out by a core that
+   *  does not say it, and when the server could not read the jobs. */
+  lane?: N<LaneReading>;
+}
+
+/** A project's lane on the floor's read (`runtime/lanes.reading`): `lane`, how many of its cards it
+ *  builds at once (the project's own, else the deployment's jobs per project, else one), and
+ *  `running`, how many hold a place in it now. A card that waits for a person holds none. */
+export interface LaneReading {
+  lane?: N<number>;
+  running?: N<number>;
 }
 
 /** `/api/v1/floor[/{project}]` (`floor.ladder.FloorState`) */

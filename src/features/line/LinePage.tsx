@@ -1,6 +1,7 @@
 // One production line in depth: where its card is and what it is doing this second, what it
-// asks of you, its live log, how it is set up, and every run it finished.
-import { useState } from "react";
+// asks of you, its live log, how it is set up, and every run it finished. A line building several
+// cards at once lists them, and the one picked is drawn in full (PANEL-21).
+import { Fragment, useState } from "react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useOffers } from "../../api/offers";
@@ -14,6 +15,7 @@ import { DecisionFacts } from "../answer/DecisionFacts";
 import { GateFacts } from "../answer/GateFacts";
 import { useFloorHeard } from "../../live/heard";
 import { jobsReadOf, scanOffered, workflowNote } from "../../live/jobsRead";
+import { laneOf, runningSaid } from "../../live/lane";
 import { JobsStale } from "../../live/JobsStale";
 import { needLabel, useWords } from "../../api/words";
 import { Refused } from "../../app/Refused";
@@ -30,7 +32,7 @@ import { WaitedFor } from "../answer/WaitedFor";
 import { waitedFrom } from "../answer/waiting";
 import { useGateRun } from "../answer/gateRun";
 import { useScan } from "../answer/useAnswer";
-import { placeOf, stationTimes } from "../floor/model";
+import { cardsOn, placeOf, stationTimes } from "../floor/model";
 import { AlsoCauses, besideOf, Command, Meta } from "../floor/Verdict";
 import { boxOf, UNREAD_BOX } from "../floor/box";
 import { PickupSwitch } from "../floor/PickupSwitch";
@@ -47,12 +49,16 @@ export function LinePage() {
   const projects = useProjects();
   const row = projects.data?.find((p) => p.name === project);
   const floor = useFloor(project);
+  // The line's lane is said beside its verdict on the deployment's floor alone (the line bar reads it too).
+  const deployment = useFloor();
   const engine = useEngine();
   const inbox = useInbox();
   const cockpit = useQuery(q.cockpit(project));
   const scan = useScan(true);
   const mayScan = useMay(project, "scan").state === "allowed";
   const [brief, setBrief] = useState<string | null>(null);
+  // The card picked, with its line's name: the page stays mounted when another line is opened.
+  const [picked, setPicked] = useState<string | null>(null);
 
   const words = useWords();
   const singleAgent = cockpit.data?.single_agent ?? true;
@@ -60,8 +66,10 @@ export function LinePage() {
   // The list the page has, marked when the newest read of it failed: it is the last one the engine
   // gave, or none (#64).
   const jobsRead = jobsReadOf(engine);
-  const jobs = jobsRead.jobs.filter((j) => j.project === project);
-  const job = jobs.find((j) => j.status === "running");
+  // Every card the line is building, the one that started first first; the one picked is drawn, and
+  // the first while none is, or once the one picked has left the line.
+  const cards = cardsOn(jobsRead.jobs, project);
+  const job = cards.find((j) => `${project}#${j.issue}` === picked) ?? cards[0];
   const log = useJobLog(project, job?.issue ?? "", Boolean(job?.issue));
   const position = placeOf(words, job, stations, log.events);
   const times = stationTimes(words, log.events, stations, position?.at);
@@ -84,6 +92,13 @@ export function LinePage() {
   // and not again where the sentence or its detail already carries it.
   const offered = useOffers();
   const { cmd, detail } = besideOf(offered, { cmd: f?.cmd, clause: f?.clause, detail: heard?.detail ?? f?.detail });
+  // How many of the line's cards run, where the line builds more than one at once or has more than
+  // one on it: a line of one card at a time, with one card or none, is the page it was. In the
+  // server's numbers where it says the lane (a newest read that failed says none); else the cards
+  // listed, and nothing over a list never read.
+  const lane = deployment.isError ? undefined : laneOf(deployment.data?.per_project?.[project]);
+  const counted = lane?.running !== undefined || jobsRead.state === "current" || jobsRead.state === "kept";
+  const count = counted && ((lane?.size ?? 1) > 1 || cards.length > 1) ? runningSaid(lane, cards.length) : undefined;
 
   return (
     <div className={s.page}>
@@ -103,8 +118,13 @@ export function LinePage() {
           <AlsoCauses also={f?.also} more={f?.also_more} />
         </div>
         <div className={s.headerActions}>
+          {count && (
+            <span className={s.lane} title={lane ? `how many of this line's cards hold a place in its lane, of the ${lane.size} it builds at once, as the server counts them` : "the cards on this line now: the server did not say how many it builds at once"}>
+              {count}
+            </span>
+          )}
           <PickupSwitch project={project} enabled={pickupWord === "unknown" ? undefined : pickupWord === "on"} className={s.pickup} title={pickupWord === "unknown" ? `The project list ${projects.isError ? `could not be read — ${(projects.error as Error).message}` : "has not been read yet"}, so this line's pickup is not known.` : undefined} />
-          {mayScan && scanOffered(jobsRead, project, heard?.refused) && (
+          {mayScan && scanOffered(jobsRead, project, heard?.refused, lane?.size) && (
             <Button icon="scan" busy={scan.isPending} onClick={() => scan.mutate(project)} title="Read this line's queue now instead of waiting for the next pickup">
               Pick up the next card now
             </Button>
@@ -118,13 +138,15 @@ export function LinePage() {
       <div className={s.grid}>
         <div className={s.main}>
           <section className={s.live} aria-labelledby="live-title">
+            {cards.length > 1 && <CardPicker project={project} cards={cards} on={job} onPick={(issue) => setPicked(`${project}#${issue}`)} />}
             {engine.isPending ? (
               <div className={s.liveHead}>
                 <Skeleton w="45%" h={20} />
                 <Skeleton w="100%" h={64} style={{ marginTop: 14 }} />
               </div>
             ) : job ? (
-              <>
+              // Keyed by the card drawn, so nothing typed or scrolled for one card is left on another's.
+              <Fragment key={job.issue ?? ""}>
                 <div className={s.liveHead}>
                   <div className={s.liveTitle}>
                     <span className={s.issue}>#{job.issue}</span>
@@ -184,7 +206,7 @@ export function LinePage() {
                   </span>
                 </div>
                 <LogFeed events={log.events} follow height={340} label={`Live log of #${job.issue}`} empty={log.link === "connecting" ? "Connecting to the run's log…" : "The run has not written a line yet."} />
-              </>
+              </Fragment>
             ) : (
               // The header above says why and how to fix it; this card says only that no card is on
               // the line, and repeats none of it (B7 counted one command written three times here).
@@ -209,6 +231,32 @@ export function LinePage() {
       </div>
       {brief && <RunBriefing project={project} issue={brief} atReason={brief === job?.issue} onClose={() => setBrief(null)} />}
     </div>
+  );
+}
+
+/** The cards a line is building, where it builds more than one: each says what it is doing, or what it
+ *  asks, and is drawn in full below, with its live log, once it is picked. */
+function CardPicker({ project, cards, on, onPick }: { project: string; cards: EngineJob[]; on: EngineJob | undefined; onPick: (issue: string) => void }) {
+  const words = useWords();
+  const inbox = useInbox();
+  return (
+    <ul className={s.cards} aria-label={`Cards on ${project}`}>
+      {cards.map((j) => {
+        const kind = kindOf(inbox.data?.find((it) => it.project === project && it.issue === j.issue), j);
+        const asks = kind && kind !== "rate_limit" ? kind : null;
+        return (
+          <li key={j.issue ?? j.run_id ?? ""}>
+            <button type="button" className={s.cardPick} aria-pressed={j === on} onClick={() => onPick(j.issue ?? "")}>
+              <span className={s.issue}>#{j.issue}</span>
+              <span className={s.cardPickTitle}>{j.title || "…"}</span>
+              <span className={s.cardPickNow}>
+                <Dot tone={asks ? "alarm" : kind ? "clock" : "run"} /> {asks ? needLabel(words, asks) : nowOf(words, j.state)}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
