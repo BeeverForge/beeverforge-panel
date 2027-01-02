@@ -176,6 +176,18 @@ describe("a line building two cards at once", () => {
     // One red plate on the screen, however many cards ask.
     expect(within(cabinet()).getAllByRole("article", { name: /needs you first/ })).toHaveLength(1);
   });
+
+  it("says the line is moving in gold while any of its cards moves, not only the one on its first row", async () => {
+    const eight = parked("8", "Export the ledger", 45, "Keep the old column names?", 2);
+    server.jobs = [job("7", "Add a login", "implementing", 20), eight.job];
+    server.inbox = [eight.ask];
+    open();
+    // #8 started first, so its row carries the line's name; it is held, and #7 moves.
+    const held = await cardOf("8");
+    expect(held.getAttribute("aria-label")).toBe("#8 Export the ledger, held Code");
+    expect(within(held.parentElement!.parentElement!).getByRole("link", { name: "acme" })).toBeTruthy();
+    expect(within(cabinet()).getByText("working").dataset.running).toBe("true");
+  });
 });
 
 describe("a line building one card", () => {
